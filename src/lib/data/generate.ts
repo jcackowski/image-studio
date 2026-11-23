@@ -138,7 +138,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			});
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
 			const images = await Promise.all(res.data.map(decodeImage));
-			const sidecar = await saveOutputs(images, {
+			const meta = {
 				title: input.draft.title || fallbackTitle(input.idea || r.prompt),
 				idea: input.idea,
 				prompt: r.prompt,
@@ -149,7 +149,18 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				parentId: input.parentId ?? null,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
 				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
-			});
+			};
+			let sidecar;
+			try {
+				sidecar = await saveOutputs(images, meta);
+			} catch (e) {
+				// The image was made and paid for, so the spend is logged even though there is no result to link it to.
+				await recordUsage({ at: new Date().toISOString(), kind: 'image', model: id, costUsd: meta.costUsd, tokens: meta.tokens, parentId: meta.parentId, title: meta.title });
+				const billed = meta.costUsd === null ? 'and billed' : `and billed $${meta.costUsd.toFixed(4)}`;
+				const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
+				attempts.push({ model: id, error: message });
+				return { kind: 'error', message, attempts };
+			}
 			await recordUsage({
 				at: sidecar.createdAt,
 				kind: 'image',
