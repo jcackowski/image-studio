@@ -23,6 +23,8 @@
 		onswitch: (id: string) => void;
 		oncreate: () => void;
 		onrename: () => void;
+		/** Asks to delete the current workspace. For Default, the page explains why it can't be. */
+		ondelete: () => void;
 		/** Name of the connected library folder. */
 		folderName: string;
 		settingsDisabled: boolean;
@@ -42,6 +44,7 @@
 		onswitch,
 		oncreate,
 		onrename,
+		ondelete,
 		folderName,
 		settingsDisabled,
 		onsettings
@@ -156,6 +159,17 @@
 					{#if w.id === current}
 						<button class="ws-icon" type="button" disabled={switchDisabled} onclick={onrename} title={switchDisabled ? busyNote : `Rename ${w.name}`}>
 							<Icon name="edit" size={16} /><span class="visually-hidden">Rename {w.name}</span>
+						</button>
+						<!-- Default stays focusable but unavailable, so its reason can be read and shown. -->
+						<button
+							class="ws-icon"
+							type="button"
+							disabled={switchDisabled}
+							aria-disabled={w.id === 'default' ? 'true' : undefined}
+							onclick={ondelete}
+							title={w.id === 'default' ? "Default can't be deleted: there must always be one workspace" : `Delete ${w.name}`}
+						>
+							<Icon name="trash" size={16} /><span class="visually-hidden">{w.id === 'default' ? "Delete Default (unavailable: there must always be one workspace)" : `Delete ${w.name}`}</span>
 						</button>
 					{/if}
 				</li>
@@ -436,6 +450,10 @@
 	.ws-icon:hover:not(:disabled) {
 		color: var(--text);
 		background: var(--surface-2);
+	}
+	.ws-icon[aria-disabled='true'] {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.ws-icon:disabled {
 		cursor: not-allowed;

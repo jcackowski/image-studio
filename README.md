@@ -50,6 +50,7 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 - **Library:** every result with its settings and cost, as a grid or a list. **Reuse** loads an old idea, references and settings; **Delete** moves a result to the Trash.
 - **Trash:** the current workspace's deleted results, most recently deleted first, as a grid or a list. **Restore** puts one back in the Library; **Delete forever** removes its files from the folder; **Empty trash** removes them all. Both ask first.
 - **All trash:** deleted results from every workspace, each labelled with its workspace. **Restore** puts a result back in its own workspace.
+- **Deleting a workspace:** the trash button beside the current workspace's name, after typing its name to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
 - **Usage:** what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key.
 
 Free cleanup models don't cost anything. Paid generations show an estimate on the ticket before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.

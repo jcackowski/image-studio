@@ -18,6 +18,7 @@
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import HistoryDialog from '#lib/components/HistoryDialog.svelte';
 	import WorkspaceDialog from '#lib/components/WorkspaceDialog.svelte';
+	import TypeToConfirmDialog from '#lib/components/TypeToConfirmDialog.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { stripReferenceLines } from '#lib/prompt.ts';
@@ -44,6 +45,10 @@
 	let allTrash = $state<TrashedResult[]>([]);
 	/** The open New workspace or Rename dialog. */
 	let wsDialog = $state<'create' | 'rename' | null>(null);
+	/** Trashed workspaces, for All trash. */
+	let trashedWorkspaces = $state<{ workspace: Workspace; results: number }[]>([]);
+	/** The open type-to-confirm warning: deleting the current workspace, or deleting a trashed one forever. */
+	let wsConfirm = $state<{ kind: 'trash' | 'forever'; workspace: Workspace; results: number } | null>(null);
 	let sourceFiles = $state<{ name: string; path: string }[]>([]);
 	let sourceDir = $state('source');
 	/** Set while the Library, Trash or a switch is loading or changing files; separate from each workspace's own task. */
@@ -159,14 +164,20 @@
 	const allTrashItems = $derived<LibraryItem[]>(
 		allTrash.map((s) => ({ ...s, refs: [], rootId: s.id, seq: 1, parentSeq: null, seriesSize: 1, seriesCost: s.costUsd ?? 0, seriesTokens: s.tokens ?? 0 }))
 	);
-	const workspaceNames = $derived(new Map(allTrash.map((s) => [s.workspace!, s.workspaceName])));
+	const workspaceNames = $derived(
+		new Map([
+			...allTrash.map((s) => [s.workspace!, s.workspaceName] as const),
+			...trashedWorkspaces.map((t) => [t.workspace.id, `${t.workspace.name} (deleted workspace)`] as const)
+		])
+	);
 
 	/** This workspace's Trash and All trash. */
 	async function loadTrash() {
 		const ws = workspace;
 		try {
-			const [t, all] = await Promise.all([api.trash(ws), api.allTrash()]);
+			const [t, all, gone] = await Promise.all([api.trash(ws), api.allTrash(), api.listTrashedWorkspaces()]);
 			allTrash = all;
+			trashedWorkspaces = gone;
 			if (ws === workspace) trash = t;
 		} catch {
 			// The Trash views show what they last loaded; the rest of the app is unaffected.
@@ -226,6 +237,74 @@
 		}
 	}
 
+	/** Opens the warning for deleting the current workspace; Default and a workspace with a task running are refused. */
+	function askDeleteWorkspace() {
+		const c = cur;
+		if (workspace === 'default') {
+			c.fail("Default can't be deleted: there must always be one workspace.");
+			return;
+		}
+		if (c.working) {
+			c.fail(`Wait for the ${c.busy === 'generate' ? 'image' : 'cleanup'} running in ${currentWorkspace.name} to finish before deleting it.`);
+			return;
+		}
+		wsConfirm = { kind: 'trash', workspace: currentWorkspace, results: items.length };
+	}
+
+	/** Moves the current workspace and its results to the trash, clears its draft, and goes to Default. */
+	async function trashWorkspaceNow(w: Workspace) {
+		const { results } = await api.trashWorkspace(w.id);
+		const old = composers.get(w.id);
+		if (old) discardUnsaved(old);
+		composers.delete(w.id);
+		clearTimeout(saveTimers.get(w.id));
+		try {
+			localStorage.removeItem(`draft:${w.id}`);
+		} catch {
+			// Storage can be unavailable; then there was no saved draft either.
+		}
+		libBusy = true;
+		try {
+			await loadWorkspaces();
+			rememberWorkspace(workspace);
+			await Promise.all([reloadLibrary(), loadTrash()]);
+		} finally {
+			libBusy = false;
+		}
+		cur.status = `Deleted "${w.name}" and moved its ${results} result${results === 1 ? '' : 's'} to the trash. Restore it from All trash.`;
+		cur.error = '';
+	}
+
+	async function restoreWorkspaceNow(w: Workspace) {
+		const c = cur;
+		libBusy = true;
+		c.error = '';
+		try {
+			const { results } = await api.restoreWorkspace(w.id);
+			await loadWorkspaces();
+			await Promise.all([reloadLibrary(), loadTrash()]);
+			c.status = `Restored "${w.name}" with ${results} result${results === 1 ? '' : 's'}.`;
+		} catch (e) {
+			c.fail(`Could not restore "${w.name}": ${(e as Error).message}`);
+		} finally {
+			libBusy = false;
+		}
+	}
+
+	/** Deletes a trashed workspace and its results for good; its source folder stays on disk. */
+	async function deleteWorkspaceForeverNow(w: Workspace) {
+		const { results, sourceDir: dir } = await api.deleteWorkspaceForever(w.id);
+		libBusy = true;
+		try {
+			await loadWorkspaces();
+			await loadTrash();
+		} finally {
+			libBusy = false;
+		}
+		cur.status = `Permanently deleted "${w.name}" and its ${results} result${results === 1 ? '' : 's'}. Its source folder, ${dir}, was left in your library folder.`;
+		cur.error = '';
+	}
+
 	// Grid or list, remembered per view in this browser.
 	let libraryLayout = $state<'grid' | 'list'>('grid');
 	let trashLayout = $state<'grid' | 'list'>('grid');
@@ -247,12 +326,14 @@
 	}
 
 	/** Restores or deletes a trashed result in its own workspace, which in All trash may not be the current one. */
-	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem) {
+	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem): Promise<string | null> {
 		const ws = item.workspace ?? workspace;
-		if (action === 'restore') await api.restoreResult(ws, item.id);
+		let restoredWorkspace: string | null = null;
+		if (action === 'restore') ({ restoredWorkspace } = await api.restoreResult(ws, item.id));
 		else await api.deleteForever(ws, item.id);
 		// A result restored from the old trash/ folder moved, and a deleted one is gone, so their shown copies go.
 		forgetImages([...item.files, ...item.files.map((f) => f.replace(/^trash\//, ''))]);
+		return restoredWorkspace;
 	}
 
 	async function restore(item: LibraryItem) {
@@ -261,9 +342,12 @@
 		c.error = '';
 		const home = item.workspace && item.workspace !== workspace ? ` of ${workspaces.find((w) => w.id === item.workspace)?.name ?? 'its workspace'}` : '';
 		try {
-			await postTrashAction('restore', item);
+			const restoredWorkspace = await postTrashAction('restore', item);
+			if (restoredWorkspace) await loadWorkspaces();
 			await Promise.all([reloadLibrary(), loadTrash()]);
-			c.status = `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library${home}.`;
+			c.status = restoredWorkspace
+				? `Restored "${restoredWorkspace}", which was in the trash, so ${item.title ? `"${item.title}"` : 'the result'} could go back to its Library. Its other results are still in its Trash.`
+				: `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library${home}.`;
 			await tick();
 			mainEl?.focus();
 		} catch (e) {
@@ -862,6 +946,7 @@
 			onswitch={switchWorkspace}
 			oncreate={() => (wsDialog = 'create')}
 			onrename={() => (wsDialog = 'rename')}
+			ondelete={askDeleteWorkspace}
 			{folderName}
 			settingsDisabled={anyTaskRunning || libBusy}
 			{onsettings}
@@ -986,6 +1071,25 @@
 			{:else if view === 'usage'}
 				<UsageView />
 			{:else if view === 'alltrash'}
+				{#if trashedWorkspaces.length}
+					<section class="panel" aria-labelledby="gone-ws-h">
+						<h2 id="gone-ws-h" class="panel-title">Deleted workspaces</h2>
+						<ul class="gone-ws">
+							{#each trashedWorkspaces as t (t.workspace.id)}
+								<li>
+									<p>
+										<strong>{t.workspace.name}</strong>
+										<span class="hint">Deleted {new Date(t.workspace.trashedAt!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, {t.results} result{t.results === 1 ? '' : 's'}</span>
+									</p>
+									<div class="row">
+										<button class="btn small accent" type="button" disabled={isBusy} onclick={() => restoreWorkspaceNow(t.workspace)}>Restore workspace<span class="visually-hidden"> {t.workspace.name}</span></button>
+										<button class="btn small danger" type="button" disabled={isBusy} onclick={() => (wsConfirm = { kind: 'forever', workspace: t.workspace, results: t.results })}>Delete forever<span class="visually-hidden"> {t.workspace.name}</span></button>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 				<section class="panel" aria-label="Deleted results in every workspace">
 					<div class="panel-head">
 						<p class="hint">
@@ -1082,6 +1186,21 @@
 		initial={wsDialog === 'rename' ? currentWorkspace.name : ''}
 		onsave={saveWorkspaceName}
 		onclose={() => (wsDialog = null)}
+	/>
+{/if}
+
+{#if wsConfirm}
+	{@const w = wsConfirm.workspace}
+	{@const n = wsConfirm.results}
+	<TypeToConfirmDialog
+		title={wsConfirm.kind === 'trash' ? `Delete workspace "${w.name}"?` : `Delete "${w.name}" forever?`}
+		message={wsConfirm.kind === 'trash'
+			? `The workspace and its ${n} result${n === 1 ? '' : 's'} move to the trash. You can restore them together from All trash.`
+			: `Its ${n} result${n === 1 ? '' : 's'} are deleted from disk and its name becomes free. This can't be undone. Its source folder, ${w.sourceDir}, stays in your library folder.`}
+		expected={w.name}
+		confirmLabel={wsConfirm.kind === 'trash' ? 'Delete workspace' : 'Delete forever'}
+		onconfirm={() => (wsConfirm!.kind === 'trash' ? trashWorkspaceNow(w) : deleteWorkspaceForeverNow(w))}
+		onclose={() => (wsConfirm = null)}
 	/>
 {/if}
 
@@ -1391,6 +1510,34 @@
 	.refining p {
 		display: grid;
 		gap: 2px;
+	}
+	.gone-ws {
+		list-style: none;
+		margin: var(--s-3) 0 0;
+		padding: 0;
+		display: grid;
+		gap: var(--s-3);
+	}
+	.gone-ws li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-2) var(--s-4);
+		padding: var(--s-3);
+		background: var(--surface);
+		border: 1px solid var(--grid);
+		border-radius: var(--r-control);
+	}
+	.gone-ws p {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.accent {
+		color: var(--accent);
+		border-color: var(--accent);
 	}
 	.ws-crumb {
 		margin-right: 0.3em;

@@ -73,6 +73,10 @@ export function allTrash(): Promise<TrashedResult[]> {
 export const emptyTrash = lib.emptyTrash;
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
+export const trashWorkspace = lib.trashWorkspace;
+export const restoreWorkspace = lib.restoreWorkspace;
+export const listTrashedWorkspaces = lib.listTrashedWorkspaces;
+export const deleteWorkspaceForever = lib.deleteWorkspaceForever;
 
 /** Images in a workspace's source folder, to add without dragging from Explorer. */
 export function sourceFiles(workspace: string): Promise<{ dir: string; files: { name: string; path: string }[] }> {

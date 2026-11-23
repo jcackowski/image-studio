@@ -191,6 +191,8 @@ export interface OutputSidecar {
 	costUsd: number | null;
 	/** Set while the result is in the trash: when it was deleted. */
 	trashedAt?: string;
+	/** Set when it went to the trash because its whole workspace was deleted, so restoring the workspace brings it back. */
+	trashedWithWorkspace?: boolean;
 	/** usage.total_tokens from OpenRouter; missing on older results or when not reported. */
 	tokens?: number | null;
 	createdAt: string;
