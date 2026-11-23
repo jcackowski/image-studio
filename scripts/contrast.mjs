@@ -45,7 +45,12 @@ const PAIRS = [
 	['control', 'ticket', 3, 'control outlines on the ticket'],
 	['focus', 'surface', 3, 'focus ring on panels'],
 	['focus', 'bg', 3, 'focus ring on the chrome'],
-	['focus', 'ticket', 3, 'focus ring on the ticket']
+	['focus', 'ticket', 3, 'focus ring on the ticket'],
+	['text-2', 'surface-2', 4.5, 'setup: key details in the connected box, limit estimate on hover'],
+	['accent', 'surface-2', 4.5, 'setup: link in the connected box'],
+	['danger', 'surface-2', 4.5, 'setup: key problem in the connected box'],
+	['control', 'surface-2', 3, 'setup: limit choice outline on hover'],
+	['accent', 'accent-soft', 3, 'setup: selected limit outline']
 ];
 
 const rows = [];

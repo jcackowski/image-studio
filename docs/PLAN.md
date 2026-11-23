@@ -17,7 +17,7 @@ Flow:
 | Stack | SvelteKit + Vite, `@sveltejs/adapter-static` (single-page app, `ssr = false`), TypeScript |
 | Browsers | Chrome and Edge on a computer; others get a "use Chrome or Edge" message, because only they let a page save to a folder you pick |
 | Storage | The picked folder is the only real copy. The browser keeps only the folder handle and key (IndexedDB) and view preferences (`localStorage`) |
-| Key | Pasted once and stored by the browser, no passphrase; sent only to `openrouter.ai`. The setup screen advises a credit limit on the key |
+| Key | Made by **Connect OpenRouter** (OAuth PKCE) with a spending limit the user picks ($5/$10/$20, default $10) and a 90-day expiry, so a leaked key can do little; or pasted under **Use my own API key**. Stored by the browser with no passphrase unless **Remember on this device** is unticked (then memory only); sent only to `openrouter.ai` |
 | Prompt cleanup | **Free** OpenRouter vision models only, called from the browser |
 | Image generation | Paid models. Nano Banana (Gemini image) first; other paid models only after you confirm |
 | References | The cleanup model sees dropped images; file names don't matter |
@@ -43,6 +43,12 @@ Checked 2026-11-22 and 2026-11-23. The browser-specific findings, with sources a
 - **Free vision models** that support `structured_outputs` and `seed`: `nvidia/nemotron-3.5-super-vl:free`, `inclusionai/ling-3.2-flash:free`, `particle-ai/particle-1:free`.
 - **Free model limits:** 20 requests/min. 50/day if under 10 credits were ever purchased, 1000/day otherwise. ([limits](https://openrouter.ai/docs/api/reference/limits))
 - **Browser calls (CORS):** preflights for `/chat/completions`, `/images` and `/key` return `204` with `access-control-allow-origin: *` and allow `Authorization`, `Content-Type` and `X-Title`.
+- **Connect OpenRouter** ([OAuth PKCE](https://openrouter.ai/docs/use-cases/oauth-pkce)), checked 2026-11-23:
+  - `https://openrouter.ai/auth?callback_url&code_challenge&code_challenge_method=S256` plus optional `limit` (USD), `expiration` (`1-hour`, `1-day`, `7-days`, `30-days`, `90-days`, `180-days`, `1-year`, `never`), `key_label` and `state`. `limit` and `expiration` pre-fill OpenRouter's approval form (seen signed in); the user can change them.
+  - A signed-out user is sent to OpenRouter's sign-up first. After approval the tab returns to `callback_url?code=…&state=…`; `http://127.0.0.1:5198/` was accepted. The code works once and expires after 10 minutes.
+  - `POST /api/v1/auth/keys` with `{ code, code_verifier, code_challenge_method: "S256" }` returns `{ key }`. Its preflight returns `204` with `access-control-allow-origin: *` and allows `content-type`; errors carry the same header.
+  - `GET /api/v1/key` returns `limit`, `limit_remaining`, `limit_reset` and `expires_at` (ISO 8601 or null) ([reference](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key.md)).
+  - Spent credits: `402` when the account or key is out of credits, `403` when a budget or the key's own limit is spent ([errors](https://openrouter.ai/docs/api-reference/errors)).
 - **Chat completions request fields** ([API reference](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.md)):
   - Image part: `{ "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,…", "detail": "auto" } }`. Only `url` is required.
   - Text part: `{ "type": "text", "text": "…" }`. Text first, then images.
@@ -73,7 +79,8 @@ src/lib/data/
   usage.ts                        usage.jsonl, plus GET /key
   api.ts                          what the page calls: models(), library(), trash(), addRefFile(), cleanup(), preview(), generate(), usage() …
 src/lib/client/
-  settings.ts                     IndexedDB: folder handle and key; folder picker; permission check and request
+  settings.ts                     IndexedDB: folder handle, key and pending Connect; folder picker; permission check and request
+  oauth.ts                        Connect OpenRouter: PKCE challenge, auth URL, callback check, code-for-key exchange
   session.ts                      one tab at a time (Web Lock, BroadcastChannel)
   library-image.ts                object URLs for images in the folder
   images.ts                       JPEG previews for the cleanup model
@@ -171,9 +178,12 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 
 ## Setup and sessions
 
-- **First visit:** paste the key (checked with a free `GET /key`), choose the folder, **Open library**. The browser asks to let the page edit files in it.
+- **First visit:** step 1 explains that images are paid to OpenRouter per use, offers a suggested spending limit ($5/$10/$20 with "about N images" at $0.041 each, `src/lib/config.ts`) and **Connect OpenRouter**. Connect saves a pending sign-in (PKCE verifier, `state`, Remember choice, any chosen folder) in IndexedDB and sends the tab to OpenRouter (`src/lib/client/oauth.ts`). On return, `+page.svelte` strips `code` and `state` from the address, checks `state` against the pending entry (ignored after 15 minutes), swaps the code for a key, and goes straight into the app when the folder is already allowed; otherwise setup shows "Connected" with the folder chosen. **Use my own API key** (a disclosure) takes a pasted key instead, checked with a free `GET /key`. Then choose the folder and **Open library**; the browser asks to let the page edit files in it.
+- **Remember on this device** (ticked by default): unticked, the key is never stored and is gone after a reload.
+- **Connected state:** setup shows the key's limit left and expiry from `GET /key`, or "No spending limit on this key" with a link to set one; a key OpenRouter no longer accepts says so and points to Remove key.
+- **Dev bypass:** on the dev server only (`import.meta.env.DEV`), `?dev-key` opens the library with a placeholder key that is never saved or checked; OpenRouter calls fail with 401.
 - **Later visits:** straight in while the browser still allows the folder; after a browser restart, **Open library** asks again.
-- **Settings** (sidebar foot, gear icon) reopens setup, headed "Settings"; Cancel returns to the app as it was, with focus back on the button. **Remove key** (shown there while a key is saved) deletes the key from IndexedDB and memory, empties the field, says "Key removed from this browser." (`role="status"`) and focuses the field; Cancel is then gone until a key is entered and **Open library** succeeds.
+- **Settings** (sidebar foot, gear icon) reopens setup, headed "Settings"; Cancel returns to the app as it was, with focus back on the button. **Remove key** (shown while there is a key) deletes the key from IndexedDB and memory, says "Key removed from this browser." (`role="status"`), shows the Connect options again and focuses **Connect OpenRouter**; Cancel is then gone until a key is entered and **Open library** succeeds. The key itself keeps working on OpenRouter until it expires or is deleted there.
 - **Lost folder:** if the folder was moved, renamed or deleted, or access was taken back, the app says so and points to **Settings**; a missing folder never shows as an empty library.
 - **One tab:** a second tab or window shows "AI Image Studio is open in another tab" with **Use it here**, which takes over; the other tab stops using the folder.
 - **Offline:** the service worker caches the app, so it starts without a network and shows the Library; only OpenRouter calls need one.
