@@ -1,7 +1,6 @@
 <script lang="ts">
-	import '@fontsource-variable/atkinson-hyperlegible-next';
-	import '@fontsource/courier-prime/400.css';
-	import '@fontsource/courier-prime/700.css';
+	import '@fontsource-variable/geist';
+	import '@fontsource-variable/geist-mono';
 	import '#lib/styles/tokens.css';
 	import '#lib/styles/global.css';
 	import favicon from '#lib/assets/favicon.svg';

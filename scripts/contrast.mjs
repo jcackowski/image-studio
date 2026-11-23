@@ -9,8 +9,8 @@ function tokens(block) {
 	for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) out[m[1]] = m[2].toLowerCase();
 	return out;
 }
-const darkStart = css.indexOf('@media (prefers-color-scheme: dark)');
-const light = tokens(css.slice(0, darkStart));
+const darkStart = css.indexOf("[data-theme='dark']");
+const light = tokens(css.slice(0, css.indexOf('@media (prefers-color-scheme: dark)')));
 const dark = { ...light, ...tokens(css.slice(darkStart)) };
 
 function lum(hex) {
@@ -25,24 +25,26 @@ function ratio(a, b) {
 
 // [foreground, background, minimum, what it is]
 const PAIRS = [
-	['ink', 'table', 4.5, 'body text on the table'],
-	['ink', 'mount', 4.5, 'text on mounts and inputs'],
-	['ink-soft', 'table', 4.5, 'secondary text on the table'],
-	['ink-soft', 'mount', 4.5, 'secondary text on mounts'],
-	['ticket-ink', 'ticket', 4.5, 'ticket text'],
-	['ticket-rule', 'ticket', 3, 'ticket rules and field outlines'],
-	['pencil', 'table', 4.5, 'error text on the table'],
-	['pencil', 'ticket', 4.5, 'error text on the ticket'],
-	['pencil-ink', 'pencil', 4.5, 'Send button label'],
-	['pencil', 'ticket', 3, 'Send button edge against the ticket'],
-	['line', 'table', 3, 'control outlines on the table'],
-	['line', 'mount', 3, 'control outlines on mounts'],
-	['focus', 'table', 3, 'focus ring on the table'],
-	['focus', 'mount', 3, 'focus ring on mounts'],
-	['focus', 'ticket', 3, 'focus ring on the ticket'],
-	['focus-film', 'film', 3, 'focus ring on the contact sheet'],
-	['film-ink', 'film', 4.5, 'captions on the contact sheet'],
-	['film-edge', 'film', 4.5, 'edge-print numbers']
+	['text', 'bg', 4.5, 'text on the chrome'],
+	['text', 'surface', 4.5, 'text on panels'],
+	['text', 'surface-2', 4.5, 'text on wells and hover'],
+	['text', 'ticket', 4.5, 'ticket text'],
+	['text', 'accent-soft', 4.5, 'selected nav item'],
+	['text-2', 'bg', 4.5, 'secondary text on the chrome'],
+	['text-2', 'surface', 4.5, 'secondary text on panels'],
+	['text-2', 'ticket', 4.5, 'secondary text on the ticket'],
+	['accent-text', 'accent', 4.5, 'primary button label'],
+	['accent', 'surface', 4.5, 'links and accent text on panels'],
+	['accent', 'ticket', 3, 'primary button edge on the ticket'],
+	['danger', 'surface', 4.5, 'error text on panels'],
+	['danger', 'ticket', 4.5, 'adjustment notes on the ticket'],
+	['ok', 'surface', 4.5, 'success text on panels'],
+	['control', 'surface', 3, 'control outlines on panels'],
+	['control', 'bg', 3, 'control outlines on the chrome'],
+	['control', 'ticket', 3, 'control outlines on the ticket'],
+	['focus', 'surface', 3, 'focus ring on panels'],
+	['focus', 'bg', 3, 'focus ring on the chrome'],
+	['focus', 'ticket', 3, 'focus ring on the ticket']
 ];
 
 const rows = [];
