@@ -34,7 +34,7 @@ export function systemPrompt(target: CatalogModel): string {
 		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
 		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
-		'- When revising a previous draft, apply the new instructions to it and keep everything else unchanged.',
+		'- When revising a previous draft, apply the new instructions to it and keep everything else unchanged. If the previous draft asked questions, the instructions may answer them; use those answers and do not ask the same questions again.',
 		'- Reply with JSON only, matching the schema.'
 	].join('\n');
 }
@@ -91,7 +91,8 @@ function userText(input: CleanupInput): string {
 				role: r.role,
 				note: r.note
 			})),
-			suggested: input.previous.suggested
+			suggested: input.previous.suggested,
+			...(input.previous.questions.length > 0 ? { questions: input.previous.questions } : {})
 		};
 		parts.push(`Previous draft:\n${JSON.stringify(prev)}`);
 	}

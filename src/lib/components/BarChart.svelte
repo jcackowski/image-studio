@@ -42,6 +42,20 @@
 	const barW = $derived(Math.max(2, slot - 2));
 	const y = (v: number) => pad.top + plotH - (v / max) * plotH;
 
+	/** Axis labels are 11px mono (about 6.6px a character); keep every nth one so neighbours never touch. */
+	const tickIndexes = $derived(bars.flatMap((b, i) => (b.tick ? [i] : [])));
+	const tickEvery = $derived.by(() => {
+		if (tickIndexes.length < 2) return 1;
+		const longest = Math.max(...tickIndexes.map((i) => bars[i].tick.length));
+		const needed = longest * 6.6 + 8;
+		const spacing = (tickIndexes[1] - tickIndexes[0]) * slot;
+		return Math.max(1, Math.ceil(needed / spacing));
+	});
+	const showTick = (i: number) => {
+		const k = tickIndexes.indexOf(i);
+		return k !== -1 && (tickIndexes.length - 1 - k) % tickEvery === 0;
+	};
+
 	/** A bar path with 4px rounded top corners and a square foot on the baseline. */
 	function barPath(i: number, v: number): string {
 		const x = pad.left + i * slot + 1;
@@ -68,7 +82,7 @@
 				{#if b.value > 0}
 					<path class="bar" class:dim={hover !== null && hover !== i} d={barPath(i, b.value)} />
 				{/if}
-				{#if b.tick}
+				{#if showTick(i)}
 					<text class="axis" x={pad.left + i * slot + slot / 2} y={height - 6} text-anchor="middle">{b.tick}</text>
 				{/if}
 				<!-- Hit target: the full column, wider and taller than the bar. -->

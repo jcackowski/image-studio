@@ -197,6 +197,24 @@
 		const timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 1000);
 		return () => clearInterval(timer);
 	});
+	// Buttons are disabled while busy, which drops keyboard focus to <body>. When the work ends,
+	// put focus back on the control that started it, unless something else has taken focus since.
+	let focusBeforeBusy: HTMLElement | null = null;
+	$effect.pre(() => {
+		if (busy !== '' && focusBeforeBusy === null) {
+			const a = document.activeElement;
+			focusBeforeBusy = a instanceof HTMLElement && a !== document.body ? a : null;
+			return;
+		}
+		if (busy !== '') return;
+		const el = focusBeforeBusy;
+		focusBeforeBusy = null;
+		tick().then(() => {
+			const lost = !document.activeElement || document.activeElement === document.body;
+			if (lost && el?.isConnected && !(el as HTMLButtonElement).disabled) el.focus();
+		});
+	});
+
 	const ticketProgress = $derived(
 		busy === 'generate' ? { label: 'Generating', seconds: elapsed } : busy === 'cleanup' && draft ? { label: 'Revising prompt', seconds: elapsed } : null
 	);
