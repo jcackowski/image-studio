@@ -103,6 +103,13 @@ export type CleanupResult =
 
 export interface LibraryItem extends OutputSidecar {
 	refs: RefInfo[];
+	/** Id of the first result in this item's series (itself when it was not refined from anything). */
+	rootId: string;
+	/** 1-based position in the series, oldest first. */
+	seq: number;
+	/** Position of the result this was refined from, or null. */
+	parentSeq: number | null;
+	seriesSize: number;
 }
 
 export interface ModelInfo {
@@ -112,6 +119,10 @@ export interface ModelInfo {
 }
 
 export interface OutputSidecar {
+	/** The record's library path, e.g. outputs/2026-11/<stamp>-<model>.json */
+	id: string;
+	/** The result this one was refined from, if any. */
+	parentId: string | null;
 	idea: string;
 	prompt: string;
 	model: string;

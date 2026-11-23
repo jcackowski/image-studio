@@ -1,8 +1,13 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
+	import Progress from './Progress.svelte';
 	import type { Draft, Preview } from '../types';
 
 	interface Props {
+		/** Shown in place of the Send label while a revision or generation runs. */
+		progress: { label: string; seconds: number } | null;
+		/** Change this number to open "What should change?" (used by Refine). */
+		reviseSignal: number;
 		draft: Draft;
 		preview: Preview | null;
 		ticketNo: number;
@@ -19,6 +24,8 @@
 	}
 
 	let {
+		progress,
+		reviseSignal,
 		draft,
 		preview,
 		ticketNo,
@@ -53,6 +60,10 @@
 		mode = 'revise';
 		queueMicrotask(() => reviseArea?.focus());
 	}
+
+	$effect(() => {
+		if (reviseSignal > 0) startRevise();
+	});
 
 	function saveEdit() {
 		onsaveedit(editText.trim() ? editText : null);
@@ -156,7 +167,9 @@
 				<button class="btn" type="button" onclick={() => (mode = 'view')}>Cancel</button>
 			</div>
 		{:else if mode === 'view'}
-			<button class="btn primary send" type="button" bind:this={sendButton} disabled={busy || !preview} onclick={onsend}>Send</button>
+			<button class="btn primary send" type="button" bind:this={sendButton} disabled={busy || !preview} onclick={onsend}>
+				{#if progress}<Progress label={progress.label} seconds={progress.seconds} />{:else}Send{/if}
+			</button>
 			<div class="row-actions">
 				<button class="btn" type="button" disabled={busy} onclick={startEdit}>Edit</button>
 				<button class="btn" type="button" disabled={busy} onclick={startRevise}>Revise</button>
@@ -253,6 +266,11 @@
 		width: 100%;
 		min-height: 44px;
 		font-size: var(--step-1);
+	}
+	/* While working, the button stays legible instead of fading like a plain disabled control. */
+	.send:disabled:has(:global(.progress)) {
+		opacity: 1;
+		font-size: var(--step-0);
 	}
 	.row-actions {
 		display: grid;
