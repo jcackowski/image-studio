@@ -120,3 +120,20 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		return w;
 	});
 }
+
+/** Renames a workspace. Only its file changes: no results move, and its source folder keeps its name. */
+export function renameWorkspace(id: string, name: string): Promise<Workspace> {
+	return queued(async () => {
+		const all = (await listWorkspaces()).workspaces;
+		const w = all.find((x) => x.id === id);
+		if (!w) throw new Error(`There is no workspace with the id "${id}".`);
+		const problem = nameProblem(
+			name,
+			all.filter((x) => x.id !== id).map((x) => x.name)
+		);
+		if (problem) throw new Error(problem);
+		const next: Workspace = { ...w, name: name.trim() };
+		await folder().write(fileOf(id), JSON.stringify(next, null, 2));
+		return next;
+	});
+}

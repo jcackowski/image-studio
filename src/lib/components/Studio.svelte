@@ -14,6 +14,7 @@
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import HistoryDialog from '#lib/components/HistoryDialog.svelte';
+	import WorkspaceDialog from '#lib/components/WorkspaceDialog.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { stripReferenceLines } from '#lib/prompt.ts';
@@ -31,7 +32,9 @@
 		Preview,
 		OutputSidecar,
 		RefInfo,
-		UnsavedResult
+		TrashedResult,
+		UnsavedResult,
+		Workspace
 	} from '#lib/types.ts';
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
@@ -58,6 +61,13 @@
 	let items = $state<LibraryItem[]>([]);
 	/** The workspace that Studio, Library and Trash act on. */
 	let workspace = $state('default');
+	/** Every workspace that isn't trashed, Default first. */
+	let workspaces = $state<Workspace[]>([{ id: 'default', name: 'Default', sourceDir: 'source' }]);
+	const currentWorkspace = $derived(workspaces.find((w) => w.id === workspace) ?? workspaces[0]);
+	/** Trashed results across every workspace, for All trash. */
+	let allTrash = $state<TrashedResult[]>([]);
+	/** The open New workspace or Rename dialog. */
+	let wsDialog = $state<'create' | 'rename' | null>(null);
 	let sourceFiles = $state<{ name: string; path: string }[]>([]);
 	let sourceDir = $state('source');
 	let busy = $state<Busy>('loading');
@@ -87,11 +97,73 @@
 		trash.items.map((s) => ({ ...s, refs: [], rootId: s.id, seq: 1, parentSeq: null, seriesSize: 1, seriesCost: s.costUsd ?? 0, seriesTokens: s.tokens ?? 0 }))
 	);
 
+	/** All trash, shaped like Library items, with each result's workspace name. */
+	const allTrashItems = $derived<LibraryItem[]>(
+		allTrash.map((s) => ({ ...s, refs: [], rootId: s.id, seq: 1, parentSeq: null, seriesSize: 1, seriesCost: s.costUsd ?? 0, seriesTokens: s.tokens ?? 0 }))
+	);
+	const workspaceNames = $derived(new Map(allTrash.map((s) => [s.workspace!, s.workspaceName])));
+
+	/** This workspace's Trash and All trash. */
 	async function loadTrash() {
 		try {
-			trash = await api.trash(workspace);
+			[trash, allTrash] = await Promise.all([api.trash(workspace), api.allTrash()]);
 		} catch {
-			// The Trash view shows what it last loaded; the rest of the app is unaffected.
+			// The Trash views show what they last loaded; the rest of the app is unaffected.
+		}
+	}
+
+	// ---------- Workspaces ----------
+
+	const WORKSPACE_KEY = 'workspace';
+
+	/** Reloads the workspace list, keeping the current one if it still exists, otherwise Default. */
+	async function loadWorkspaces() {
+		const { workspaces: all, skipped } = await api.workspaces();
+		workspaces = all.filter((w) => !w.trashedAt);
+		if (!workspaces.some((w) => w.id === workspace)) workspace = 'default';
+		if (skipped.length) fail(`Couldn't read ${skipped.join(', ')}. Results from that workspace show in Default until the file is fixed.`);
+	}
+
+	function rememberWorkspace(id: string) {
+		try {
+			localStorage.setItem(WORKSPACE_KEY, id);
+		} catch {
+			// Storage can be unavailable; the workspace still applies for this visit.
+		}
+	}
+
+	/** Makes another workspace current. The composer is kept; refining stops, since that result belongs to the old workspace. */
+	async function switchWorkspace(id: string) {
+		if (isBusy || id === workspace) return;
+		workspace = id;
+		rememberWorkspace(id);
+		refining = null;
+		historyFor = null;
+		status = '';
+		error = '';
+		sourceFiles = [];
+		sourceDir = currentWorkspace.sourceDir;
+		busy = 'loading';
+		try {
+			await Promise.all([reloadLibrary(), loadTrash()]);
+			status = `Switched to ${currentWorkspace.name}.`;
+		} catch (e) {
+			fail((e as Error).message);
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function saveWorkspaceName(name: string) {
+		if (wsDialog === 'create') {
+			const w = await api.createWorkspace(name);
+			await loadWorkspaces();
+			await switchWorkspace(w.id);
+			status = `Created ${w.name}. Its source artwork folder is ${w.sourceDir}.`;
+		} else {
+			const w = await api.renameWorkspace(workspace, name);
+			await loadWorkspaces();
+			status = `Renamed to ${w.name}.`;
 		}
 	}
 
@@ -115,9 +187,11 @@
 		}
 	}
 
+	/** Restores or deletes a trashed result in its own workspace, which in All trash may not be the current one. */
 	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem) {
-		if (action === 'restore') await api.restoreResult(workspace, item.id);
-		else await api.deleteForever(workspace, item.id);
+		const ws = item.workspace ?? workspace;
+		if (action === 'restore') await api.restoreResult(ws, item.id);
+		else await api.deleteForever(ws, item.id);
 		// A result restored from the old trash/ folder moved, and a deleted one is gone, so their shown copies go.
 		forgetImages([...item.files, ...item.files.map((f) => f.replace(/^trash\//, ''))]);
 	}
@@ -125,10 +199,11 @@
 	async function restore(item: LibraryItem) {
 		busy = 'loading';
 		error = '';
+		const home = item.workspace && item.workspace !== workspace ? ` of ${workspaces.find((w) => w.id === item.workspace)?.name ?? 'its workspace'}` : '';
 		try {
 			await postTrashAction('restore', item);
 			await Promise.all([reloadLibrary(), loadTrash()]);
-			status = `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library.`;
+			status = `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library${home}.`;
 			await tick();
 			mainEl?.focus();
 		} catch (e) {
@@ -245,11 +320,11 @@
 
 	// ---------- Views (Studio / Library), kept in the URL hash ----------
 
-	let view = $state<'studio' | 'library' | 'trash' | 'usage'>('studio');
+	let view = $state<'studio' | 'library' | 'trash' | 'usage' | 'alltrash'>('studio');
 	let mainEl = $state<HTMLElement>();
 
 	function readHash() {
-		const views = { '#library': 'library', '#trash': 'trash', '#usage': 'usage' } as const;
+		const views = { '#library': 'library', '#trash': 'trash', '#usage': 'usage', '#all-trash': 'alltrash' } as const;
 		view = views[location.hash as keyof typeof views] ?? 'studio';
 	}
 
@@ -265,6 +340,18 @@
 		readHash();
 		libraryLayout = readLayout('layout:library');
 		trashLayout = readLayout('layout:trash');
+		try {
+			workspace = localStorage.getItem(WORKSPACE_KEY) ?? 'default';
+		} catch {
+			// Storage can be unavailable; Default is used.
+		}
+		try {
+			await loadWorkspaces();
+		} catch (e) {
+			workspace = 'default';
+			fail((e as Error).message);
+		}
+		sourceDir = currentWorkspace.sourceDir;
 		// The library comes from the folder and the models from OpenRouter; offline, the library still shows.
 		const [m, lib] = await Promise.allSettled([api.models(), api.library(workspace)]);
 		if (lib.status === 'fulfilled') items = lib.value.items;
@@ -667,6 +754,13 @@
 			{view}
 			libraryCount={items.length}
 			trashCount={trash.results}
+			allTrashCount={allTrash.length}
+			{workspaces}
+			current={workspace}
+			switchDisabled={isBusy}
+			onswitch={switchWorkspace}
+			oncreate={() => (wsDialog = 'create')}
+			onrename={() => (wsDialog = 'rename')}
 			{folderName}
 			settingsDisabled={isBusy}
 			{onsettings}
@@ -676,7 +770,9 @@
 	<div class="center">
 		<main class="main" bind:this={mainEl} tabindex="-1" aria-labelledby="view-h">
 			<header class="view-head">
-				<h1 id="view-h">{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage' })[view]}</h1>
+				<h1 id="view-h">
+					{#if view === 'studio' || view === 'library' || view === 'trash'}<span class="ws-crumb">{currentWorkspace.name}<span aria-hidden="true">&nbsp;/</span><span class="visually-hidden"> workspace, </span></span>{/if}{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage', alltrash: 'All trash' })[view]}
+				</h1>
 				<div class="messages">
 					<p role="status" class="status">{status}</p>
 					<div role="alert" class="alert">
@@ -788,6 +884,20 @@
 				/>
 			{:else if view === 'usage'}
 				<UsageView />
+			{:else if view === 'alltrash'}
+				<section class="panel" aria-label="Deleted results in every workspace">
+					<div class="panel-head">
+						<p class="hint">
+							{#if allTrash.length === 0}Nothing is in the trash in any workspace.{:else}{allTrash.length} deleted result{allTrash.length === 1 ? '' : 's'} across every workspace, most recently deleted first. Restore puts a result back in its own workspace.{/if}
+						</p>
+						{#if allTrash.length > 0}
+							<LayoutToggle name="alltrash-layout" value={trashLayout} onchange={(v) => { trashLayout = v; saveLayout('layout:trash', v); }} />
+						{/if}
+					</div>
+					{#if allTrashItems.length}
+						<ResultCollection items={allTrashItems} busy={isBusy} layout={trashLayout} large {workspaceNames} onrestore={restore} ondeleteforever={askDeleteForever} />
+					{/if}
+				</section>
 			{:else if view === 'trash'}
 				<section class="panel" aria-label="Deleted results">
 					<div class="panel-head">
@@ -864,6 +974,15 @@
 		{/if}
 	</div>
 </div>
+
+{#if wsDialog}
+	<WorkspaceDialog
+		mode={wsDialog}
+		initial={wsDialog === 'rename' ? currentWorkspace.name : ''}
+		onsave={saveWorkspaceName}
+		onclose={() => (wsDialog = null)}
+	/>
+{/if}
 
 {#if fallback}
 	<FallbackDialog options={fallback.options} failures={fallback.failures} onpick={pickFallback} onclose={closeFallback} />
@@ -1171,6 +1290,11 @@
 	.refining p {
 		display: grid;
 		gap: 2px;
+	}
+	.ws-crumb {
+		margin-right: 0.3em;
+		color: var(--text-2);
+		font-weight: 500;
 	}
 	.confirm::backdrop {
 		background: rgb(5 10 20 / 0.55);
