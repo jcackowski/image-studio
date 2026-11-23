@@ -64,7 +64,8 @@ The dev server always uses port 5198 and exits if it's taken. Stop it with Ctrl+
 
 - **Studio:** pick the image model, add references (Add images, paste, drag and drop, or the source folder) and type your idea, then **Clean up prompt**. The free model writes the prompt and a title, labels each reference (subject, style, image to edit, …), and may suggest an aspect ratio or resolution. Review the work ticket, then **Send**, **Edit** (your text is sent word for word) or **Revise** (tell the model what to change).
 - **Refine:** on any result, loads that image as the image to edit, keeps its prompt and settings, and asks what should change. New images join its series as versions; **History** shows every version and lets you branch from any of them.
-- **Library:** every result with its settings and cost. **Reuse** loads an old idea, references and settings; **Delete** moves a result to the trash; **Empty trash** deletes the trash permanently.
+- **Library:** every result with its settings and cost, as a grid or a list. **Reuse** loads an old idea, references and settings; **Delete** moves a result to the Trash.
+- **Trash:** deleted results, most recently deleted first, as a grid or a list. **Restore** puts one back in the Library; **Delete forever** removes one from disk; **Empty trash** removes them all. Both ask first.
 - **Usage:** what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key.
 
 Free cleanup models don't cost anything. Paid generations show an estimate on the ticket before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.
@@ -78,7 +79,7 @@ Everything below is in `library/` (or `LIBRARY_DIR`) and is not committed to git
 | `outputs/<yyyy-mm>/` | Generated images as `<title>-<yyyymmdd-hhmmss>.<ext>`, each with a `.json` record of the same name (prompt, model, settings, references, cost, tokens, parent version) |
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder" |
-| `trash/` | Deleted results; move files back into `outputs/` to restore |
+| `trash/` | Deleted results, keeping their `outputs/…` paths; restore them from the Trash view |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice |
 

@@ -178,6 +178,8 @@ export interface OutputSidecar {
 	refIds: string[];
 	cleanupModel: string | null;
 	costUsd: number | null;
+	/** Set while the result is in the trash: when it was deleted. */
+	trashedAt?: string;
 	/** usage.total_tokens from OpenRouter; missing on older results or when not reported. */
 	tokens?: number | null;
 	createdAt: string;

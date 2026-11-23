@@ -145,13 +145,17 @@ All under `library/`, which is gitignored. The path can be overridden with an en
   - The sidecar holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens (`usage.total_tokens`) and timestamp; `id` (the record's own path) and `parentId` (the result it was refined from, or null).
   - Results saved before titles existed keep their old `<stamp>-<model>` names.
 - `library/source/`: put source artwork here. The app lists it, so you can add references without dragging from Explorer.
-- `library/trash/`: results deleted in the Library move here, keeping their `outputs/…` paths. Move them back to restore. **Empty trash** in the Library deletes it permanently after a confirmation that opens on Cancel.
+- `library/trash/`: results deleted in the Library move here, keeping their `outputs/…` paths; the record gets a `trashedAt` time. The **Trash** view (sidebar) lists them newest deletion first:
+  - **Restore** moves a result back to `outputs/` and drops `trashedAt`; it refuses if a file already sits at the old path.
+  - **Delete forever** removes one result's record and images; **Empty trash** removes everything. Both confirm first, opening on Cancel. Usage totals are unaffected.
+  - Trashed images are served from `/library/trash/…`.
 - `library/usage/usage.jsonl`: one line per OpenRouter call (images and cleanups) with time, model, cost and tokens. It is separate from the results so spending stays on record after deletes. On first use it is filled in from every existing result, including the trash.
 - The gallery reads the sidecars:
   - **Reuse** loads a past result's idea, references and settings back into the form.
   - **Refine** loads the result itself as the image to edit (copied into `refs/`), keeps its prompt with the old "Image N is…" lines stripped, and opens "What should change?". New results record it as their parent.
   - **Version history:** results linked by `parentId` form a series, numbered oldest first (`src/lib/series.ts`). Tiles show "#2 of 3"; History lists every version with "refined from #N" and a Refine button to branch from any of them. A result whose parent is in the trash starts its own series.
   - **Delete** (Library only) asks first, then moves the result to `library/trash/`. Reference images are kept.
+  - Recent results, the Library and the Trash share one component (`ResultCollection.svelte`) that shows a grid or a list and only the actions each view passes in. Library and Trash each have a Grid/List switch, remembered per view in the browser.
   - **Series totals:** each series' summed cost and tokens show in the Refining banner, in History, and on the ticket as "Series total after this".
 
 ## Usage view
@@ -168,7 +172,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Layout (CSS grid, full window at every width):**
   - Desktop: left sidebar (Studio / Library navigation; theme switch and Stop server at its foot), main column, right rail holding the work ticket. Each column scrolls on its own.
   - Up to 1200px: the sidebar shrinks to an icon rail.
-  - Up to 800px: the sidebar becomes a top bar; composer, ticket and recent results stack in one column.
+  - Up to 800px: the sidebar becomes a top bar of icons only (Studio, Library, Trash, Usage, a single theme button that cycles System/Light/Dark, and Stop), which fits at 320px; composer, ticket and recent results stack in one column.
   - Library view: past results full width, no rail.
 - **Work ticket:** a plain panel on a blue-tinted background with a full-width Send button.
 - **Theme:** System / Light / Dark switch. A pinned choice is saved in the browser and applied before first paint.
