@@ -20,6 +20,16 @@ export const CLEANUP_CHAIN = [
 
 export const CLEANUP_SEED = 7;
 
+/** What a 1K Nano Banana 2.1 image costs in practice, for the "about N images" estimates on setup. */
+export const USD_PER_IMAGE_ESTIMATE = 0.041;
+
+/** Spending limits offered for a key made with Connect OpenRouter, in US dollars. */
+export const LIMIT_CHOICES = [5, 10, 20] as const;
+export const DEFAULT_LIMIT = 10;
+
+/** How long a key made with Connect OpenRouter lasts; one of the values OpenRouter's auth page accepts. */
+export const KEY_EXPIRATION = '90-days';
+
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
 export const CLEANUP_PROMPT_VERSION = 4;
 

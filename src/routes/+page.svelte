@@ -5,7 +5,8 @@
 	import { clearDrafts } from '#lib/client/drafts.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
 	import { claim } from '#lib/client/session.ts';
-	import { hasAccess, isSupported, loadSaved } from '#lib/client/settings.ts';
+	import { DEV_KEY, devKeyRequested, forgetKey, hasAccess, isSupported, loadSaved, saveFolder, saveKey, takePending } from '#lib/client/settings.ts';
+	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
 	import { setApiKey, useFolder } from '#lib/data/context.ts';
 	import { handleFolder } from '#lib/data/folder-fsa.ts';
 
@@ -14,6 +15,12 @@
 	let phase = $state<Phase>('loading');
 	let savedFolder = $state<FileSystemDirectoryHandle | null>(null);
 	let savedKey = $state('');
+	/** False when the key is only kept in memory ("Remember on this device" unticked). */
+	let remembered = $state(true);
+	/** A folder chosen on setup before leaving for OpenRouter, shown as chosen on return. */
+	let setupFolder = $state<FileSystemDirectoryHandle | null>(null);
+	/** Why the last Connect OpenRouter didn't finish. */
+	let connectError = $state('');
 	let folderName = $state('');
 	/** Bumped on every (re)connect, so the studio reloads from the new folder. */
 	let connection = $state(0);
@@ -36,10 +43,59 @@
 	async function start() {
 		const saved = await loadSaved();
 		savedFolder = saved.folder;
-		savedKey = saved.key;
+		if (!savedKey) {
+			savedKey = saved.key;
+			remembered = true;
+		}
+		if (await finishConnect()) return;
+		if (devKeyRequested(new URL(location.href))) {
+			savedKey = DEV_KEY;
+			remembered = false;
+		}
 		// Straight in when the browser still allows the folder; otherwise a click is needed to ask again.
-		if (saved.folder && saved.key && (await hasAccess(saved.folder).catch(() => false))) connect(saved.folder, saved.key);
+		if (saved.folder && savedKey && (await hasAccess(saved.folder).catch(() => false))) connect(saved.folder, savedKey, remembered);
 		else phase = 'setup';
+	}
+
+	/**
+	 * Back from openrouter.ai after Connect OpenRouter: swaps the code for a key. Returns true when it
+	 * has decided what to show; false when this isn't a return from OpenRouter.
+	 */
+	async function finishConnect(): Promise<boolean> {
+		const url = new URL(location.href);
+		const reply = readCallback(url);
+		if (!reply) return false;
+		// The code works once; keep it out of the address bar, history and bookmarks.
+		history.replaceState(history.state, '', withoutCallback(url));
+		const pending = await takePending();
+		const problem = checkCallback(pending, reply.state);
+		if (problem || !pending) {
+			connectError = `Couldn't finish connecting to OpenRouter. ${problem} Connect again.`;
+			phase = 'setup';
+			return true;
+		}
+		let key: string;
+		try {
+			key = await exchange(reply.code, pending.verifier);
+			if (pending.remember) await saveKey(key);
+			else await forgetKey();
+		} catch (err) {
+			connectError = `Couldn't finish connecting to OpenRouter: ${(err as Error).message} Connect again.`;
+			setupFolder = pending.folder;
+			phase = 'setup';
+			return true;
+		}
+		savedKey = key;
+		remembered = pending.remember;
+		const folder = pending.folder ?? savedFolder;
+		if (folder && (await hasAccess(folder).catch(() => false))) {
+			if (pending.folder) await saveFolder(pending.folder).catch(() => {});
+			connect(folder, key, pending.remember);
+		} else {
+			setupFolder = pending.folder;
+			phase = 'setup';
+		}
+		return true;
 	}
 
 	async function showElsewhere(reason: 'open' | 'taken') {
@@ -80,7 +136,10 @@
 		savedKey = '';
 	}
 
-	async function connect(folder: FileSystemDirectoryHandle, key: string) {
+	async function connect(folder: FileSystemDirectoryHandle, key: string, remember: boolean) {
+		connectError = '';
+		setupFolder = null;
+		remembered = remember;
 		// Work in progress belongs to one library: another folder's workspace ids could coincide, so its drafts go.
 		const same = savedFolder ? await folder.isSameEntry(savedFolder).catch(() => false) : false;
 		if (!same) {
@@ -119,7 +178,7 @@
 {/if}
 
 {#if phase === 'setup'}
-	<Setup {savedFolder} {savedKey} canCancel={connection > 0} onready={connect} oncancel={cancelSettings} onkeyremoved={keyRemoved} />
+	<Setup savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} canCancel={connection > 0} onready={connect} oncancel={cancelSettings} onkeyremoved={keyRemoved} />
 {/if}
 
 {#if connection > 0}

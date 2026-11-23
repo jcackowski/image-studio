@@ -9,16 +9,16 @@ Live at https://imagestudio.jaycackowski.com. `docs/PLAN.md` describes how it wo
 ## Requirements
 
 - Chrome or Edge on a computer. Other browsers can't save to a folder you pick, so they show a message instead.
-- An OpenRouter API key. Set a credit limit on it in your OpenRouter account.
+- An OpenRouter account with credits. Setup can create the account; images are paid per use (about $0.04 for a 1K Nano Banana 2.1 image).
 
 ## First run
 
 1. Open the app.
-2. Paste your OpenRouter key.
+2. Pick a suggested spending limit ($5, $10 or $20) and choose **Connect OpenRouter**. OpenRouter asks you to sign in or create an account, then to approve a new key with that limit and a 90-day expiry, and sends you back. To use a key you already have instead, open **Use my own API key** and paste it.
 3. **Choose folder**: an empty folder, or a `library` folder from the earlier local-server version, which keeps your past results.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
-The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one.
+The browser remembers the key and the folder. Untick **Remember on this device** on a shared computer: the key is then forgotten when the page is closed or reloaded. If the browser asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one.
 
 **Install as an app** (optional, tested in Chrome): use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one for OpenRouter calls. Like a browser tab, it asks for folder access again after the browser is restarted.
 
@@ -26,7 +26,7 @@ It works in one tab or window at a time. Opening it a second time offers **Use i
 
 If an image is paid for but can't be saved to the folder, it stays on screen with **Try saving again** and **Download** until you save, download or discard it.
 
-The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. **Settings** → **Remove key** deletes it from this browser (the folder stays chosen; the app reopens once a key is entered again). Clearing the site's data forgets the key and the folder, not your files: pick the same folder and paste the key again.
+The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. **Settings** shows how much of the key's limit is left and when it expires. **Remove key** deletes it from this browser (the folder stays chosen; the app reopens once you connect again); the key itself works until it expires unless you delete it on OpenRouter. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and connect again.
 
 ## Development
 
@@ -38,6 +38,8 @@ npm test         # unit tests (vitest)
 npm run build    # static site into build/
 npm run start    # serve build/ on http://127.0.0.1:5200
 ```
+
+On the dev server, `http://127.0.0.1:5198/?dev-key` opens the library without an OpenRouter key. Nothing is saved, and OpenRouter calls fail with 401. The production build ignores the parameter.
 
 The build is plain static files in `build/`, with the app in `index.html`. It's hosted on Netlify at https://imagestudio.jaycackowski.com, which deploys `main` on every push. `netlify.toml` holds the build command (tests, then build), the Node version comes from `.nvmrc`, and it also sets the security headers that a `<meta>` tag can't.
 

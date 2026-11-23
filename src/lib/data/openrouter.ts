@@ -13,8 +13,8 @@ export function classifyStatus(status: number): ErrorKind {
 const PLAIN: Record<number, string> = {
 	400: 'OpenRouter rejected the request as invalid.',
 	401: 'The OpenRouter API key is missing or invalid.',
-	402: 'Your OpenRouter account is out of credits.',
-	403: 'OpenRouter refused the request (budget limit or moderation).',
+	402: 'Your OpenRouter account or key is out of credits. Add credits at openrouter.ai/credits.',
+	403: "OpenRouter refused the request: this key's spending limit was reached, or moderation blocked it. Raise the limit at openrouter.ai/settings/keys.",
 	413: 'The request is too large (try fewer or smaller references).',
 	429: 'Rate limited by OpenRouter.',
 	502: 'The model failed to generate (not billed).'
