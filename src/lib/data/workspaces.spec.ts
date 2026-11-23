@@ -5,7 +5,7 @@ import { walk } from './folder';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
 import { readUsage } from './usage';
-import { confirmsName, createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from './workspaces';
+import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -233,14 +233,6 @@ describe('usage by workspace', () => {
 });
 
 describe('deleting a workspace', () => {
-	it('confirms only an exact match of the name', () => {
-		expect(confirmsName('RPG story', 'RPG story')).toBe(true);
-		expect(confirmsName('rpg story', 'RPG story')).toBe(false);
-		expect(confirmsName('RPG story ', 'RPG story')).toBe(false);
-		expect(confirmsName(' RPG story', 'RPG story')).toBe(false);
-		expect(confirmsName('', 'RPG story')).toBe(false);
-	});
-
 	async function setUp() {
 		const w = await createWorkspace('RPG story');
 		const a = await lib.saveOutputs([{ bytes: PNG }], meta('Hero', w.id));

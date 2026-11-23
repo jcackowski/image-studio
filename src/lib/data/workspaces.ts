@@ -111,11 +111,6 @@ export async function removeWorkspaceFile(id: string): Promise<void> {
 	await folder().remove(`workspaces/${id}`, { recursive: true });
 }
 
-/** True when the typed text confirms the name exactly: same case, no extra spaces. */
-export function confirmsName(typed: string, name: string): boolean {
-	return typed === name;
-}
-
 /** Creates a workspace and its source folder, source/<name>, made unique if that's taken. */
 export function createWorkspace(name: string): Promise<Workspace> {
 	return queued(async () => {

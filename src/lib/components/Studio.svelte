@@ -10,6 +10,12 @@
 	import * as api from '#lib/data/api.ts';
 	import { isImageFile, makePreview } from '#lib/client/images.ts';
 	import Sidebar from '#lib/components/Sidebar.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
+	import Toasts from '#lib/components/Toasts.svelte';
+	import { Toasts as ToastStore } from '#lib/client/toasts.svelte.ts';
+	import ResizeHandle from '#lib/components/ResizeHandle.svelte';
+	import { clampWidth, readWidth, writeWidth } from '#lib/client/panel-width.ts';
 	import ModelPicker from '#lib/components/ModelPicker.svelte';
 	import References from '#lib/components/References.svelte';
 	import Ticket from '#lib/components/Ticket.svelte';
@@ -18,7 +24,7 @@
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import HistoryDialog from '#lib/components/HistoryDialog.svelte';
 	import WorkspaceDialog from '#lib/components/WorkspaceDialog.svelte';
-	import TypeToConfirmDialog from '#lib/components/TypeToConfirmDialog.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { stripReferenceLines } from '#lib/prompt.ts';
@@ -47,7 +53,7 @@
 	let wsDialog = $state<'create' | 'rename' | null>(null);
 	/** Trashed workspaces, for All trash. */
 	let trashedWorkspaces = $state<{ workspace: Workspace; results: number }[]>([]);
-	/** The open type-to-confirm warning: deleting the current workspace, or deleting a trashed one forever. */
+	/** The open warning: deleting the current workspace, or deleting a trashed one forever. */
 	let wsConfirm = $state<{ kind: 'trash' | 'forever'; workspace: Workspace; results: number } | null>(null);
 	let sourceFiles = $state<{ name: string; path: string }[]>([]);
 	let sourceDir = $state('source');
@@ -61,6 +67,30 @@
 	/** One Composer per workspace opened in this visit, with its work in progress and its running task. */
 	const composers = new SvelteMap<string, Composer>();
 
+	// ---------- Resizable sidebar and rail (wide screens) ----------
+
+	const SIDEBAR_WIDTH_KEY = 'sidebar-width';
+	const RAIL_WIDTH_KEY = 'rail-width';
+	/** Pixels per rem, read on mount, for the rem-based limits. */
+	let rem = $state(16);
+	let viewportWidth = $state(1440);
+	/** Widths the user dragged to, or null for the default. */
+	let sideWidth = $state<number | null>(null);
+	let railWidth = $state<number | null>(null);
+	const sideLimits = $derived({ min: Math.round(15 * rem), max: Math.round(24 * rem) });
+	const railLimits = $derived({ min: Math.round(20 * rem), max: Math.round(40 * rem) });
+	/** The widths on screen, matching the defaults in tokens.css when nothing was dragged. */
+	const sideNow = $derived(sideWidth ?? sideLimits.min);
+	const railNow = $derived(railWidth ?? clampWidth(viewportWidth * 0.26, 20 * rem, 28 * rem));
+
+	function loadPanelWidths() {
+		rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+		const side = readWidth(storage(), SIDEBAR_WIDTH_KEY);
+		const rail = readWidth(storage(), RAIL_WIDTH_KEY);
+		sideWidth = side === null ? null : clampWidth(side, sideLimits.min, sideLimits.max);
+		railWidth = rail === null ? null : clampWidth(rail, railLimits.min, railLimits.max);
+	}
+
 	function storage(): Storage | null {
 		try {
 			return localStorage;
@@ -70,10 +100,18 @@
 	}
 
 	/** The Composer for a workspace, made on first use from its saved draft. */
+	const toasts = new ToastStore();
+
 	function composerFor(id: string): Composer {
 		let c = composers.get(id);
 		if (c) return c;
 		c = new Composer(id);
+		const composer = c;
+		// Messages show as toasts, one status and one error per workspace; another workspace's are named.
+		composer.onmessage = (kind, text) => {
+			const shown = text && composer.workspace !== workspace ? `${workspaces.find((w) => w.id === composer.workspace)?.name ?? 'Another workspace'}: ${text}` : text;
+			toasts.set(`${composer.workspace}:${kind}`, kind, shown, () => composer.working);
+		};
 		const store = storage();
 		const saved = store && loadDraft(store, id);
 		if (saved) {
@@ -215,8 +253,7 @@
 		libBusy = true;
 		try {
 			await Promise.all([reloadLibrary(), loadTrash()]);
-			// A workspace keeps its last message (for example, a task that finished while you were away).
-			if (!cur.status && !cur.error) cur.status = `Switched to ${currentWorkspace.name}.`;
+			cur.status = `Switched to ${currentWorkspace.name}.`;
 		} catch (e) {
 			cur.fail((e as Error).message);
 		} finally {
@@ -489,6 +526,7 @@
 	}
 
 	onMount(async () => {
+		loadPanelWidths();
 		readHash();
 		libraryLayout = readLayout('layout:library');
 		trashLayout = readLayout('layout:trash');
@@ -563,6 +601,13 @@
 		}
 	}
 
+	// The source folder list is always shown, so it follows the current workspace.
+	$effect(() => {
+		workspace;
+		untrack(() => loadSource());
+	});
+
+	/** Lists the current workspace's source folder; also run when the window regains focus, after adding files in Explorer. */
 	async function loadSource() {
 		const ws = workspace;
 		try {
@@ -930,10 +975,37 @@
 	}
 </script>
 
-<svelte:window onpaste={onPaste} onhashchange={onHashChange} onbeforeunload={warnBeforeLeaving} />
+<svelte:window onpaste={onPaste} onhashchange={onHashChange} onbeforeunload={warnBeforeLeaving} onfocus={() => view === 'studio' && loadSource()} bind:innerWidth={viewportWidth} />
 
-<div class="shell" class:library={view !== 'studio'}>
-	<div class="side">
+<div
+	class="shell"
+	class:library={view !== 'studio'}
+	style:--sidebar-user={sideWidth === null ? undefined : `${sideWidth}px`}
+	style:--rail-user={railWidth === null ? undefined : `${railWidth}px`}
+>
+	<ResizeHandle
+		label="Resize sidebar"
+		controls="sidebar-panel"
+		edge="left"
+		width={sideNow}
+		min={sideLimits.min}
+		max={sideLimits.max}
+		onresize={(px) => (sideWidth = px)}
+		oncommit={() => writeWidth(storage(), SIDEBAR_WIDTH_KEY, sideNow)}
+	/>
+	{#if view === 'studio'}
+		<ResizeHandle
+			label="Resize work ticket"
+			controls="ticket-rail"
+			edge="right"
+			width={railNow}
+			min={railLimits.min}
+			max={railLimits.max}
+			onresize={(px) => (railWidth = px)}
+			oncommit={() => writeWidth(storage(), RAIL_WIDTH_KEY, railNow)}
+		/>
+	{/if}
+	<div class="side" id="sidebar-panel">
 		<Sidebar
 			{view}
 			libraryCount={items.length}
@@ -956,14 +1028,21 @@
 	<div class="center">
 		<main class="main" bind:this={mainEl} tabindex="-1" aria-labelledby="view-h">
 			<header class="view-head">
-				<h1 id="view-h">
-					{#if view === 'studio' || view === 'library' || view === 'trash'}<span class="ws-crumb">{currentWorkspace.name}<span aria-hidden="true">&nbsp;/</span><span class="visually-hidden"> workspace, </span></span>{/if}{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage', alltrash: 'All trash' })[view]}
-				</h1>
-				<div class="messages">
-					<p role="status" class="status">{cur.status}</p>
-					<div role="alert" class="alert">
-						{#if cur.error}<p class="error">{cur.error}</p>{/if}
-					</div>
+				<div class="view-head-grid">
+					<h1 id="view-h">
+						{#if view === 'studio' || view === 'library' || view === 'trash'}<span class="ws-crumb">{currentWorkspace.name}<span aria-hidden="true">&nbsp;/</span><span class="visually-hidden"> workspace, </span></span>{/if}{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage', alltrash: 'All trash' })[view]}
+					</h1>
+					{#if view === 'studio' || view === 'library' || view === 'trash'}
+						<div class="head-actions">
+							<WorkspaceActions
+								name={currentWorkspace.name}
+								isDefault={workspace === 'default'}
+								disabled={libBusy}
+								onrename={() => (wsDialog = 'rename')}
+								ondelete={askDeleteWorkspace}
+							/>
+						</div>
+					{/if}
 				</div>
 			</header>
 
@@ -1007,17 +1086,23 @@
 					</div>
 					<label class="field" for="aspect">
 						Aspect
-						<select id="aspect" bind:value={cur.aspect} disabled={isBusy || aspectValues.length === 0} onchange={onSettingChange}>
-							<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
-							{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
-						</select>
+						<span class="select">
+							<select id="aspect" bind:value={cur.aspect} disabled={isBusy || aspectValues.length === 0} onchange={onSettingChange}>
+								<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
+								{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
+							</select>
+							<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
+						</span>
 					</label>
 					<label class="field" for="resolution">
 						Resolution
-						<select id="resolution" bind:value={cur.resolution} disabled={isBusy || resolutionValues.length === 0} onchange={onSettingChange}>
-							<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
-							{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
-						</select>
+						<span class="select">
+							<select id="resolution" bind:value={cur.resolution} disabled={isBusy || resolutionValues.length === 0} onchange={onSettingChange}>
+								<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
+								{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
+							</select>
+							<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
+						</span>
 					</label>
 					{#if cur.target && !chain.includes(cur.target)}
 						<p class="hint wide">This model is outside the Nano Banana chain, so it is tried on its own with no automatic fallback.</p>
@@ -1061,12 +1146,12 @@
 					{maxRefs}
 					{sourceFiles}
 					{sourceDir}
+					{folderName}
 					busy={isBusy}
 					onfiles={addFiles}
 					onsource={addSource}
 					onmove={moveRef}
 					onremove={removeRef}
-					onopensource={loadSource}
 				/>
 			{:else if view === 'usage'}
 				<UsageView />
@@ -1138,7 +1223,7 @@
 		</main>
 
 		{#if view === 'studio'}
-			<aside class="rail" aria-label="Work ticket">
+			<aside class="rail" id="ticket-rail" aria-label="Work ticket">
 				{#if cur.draft}
 					<Ticket
 						progress={ticketProgress}
@@ -1180,6 +1265,8 @@
 	</div>
 </div>
 
+<Toasts {toasts} />
+
 {#if wsDialog}
 	<WorkspaceDialog
 		mode={wsDialog}
@@ -1192,12 +1279,11 @@
 {#if wsConfirm}
 	{@const w = wsConfirm.workspace}
 	{@const n = wsConfirm.results}
-	<TypeToConfirmDialog
+	<ConfirmDialog
 		title={wsConfirm.kind === 'trash' ? `Delete workspace "${w.name}"?` : `Delete "${w.name}" forever?`}
 		message={wsConfirm.kind === 'trash'
 			? `The workspace and its ${n} result${n === 1 ? '' : 's'} move to the trash. You can restore them together from All trash.`
 			: `Its ${n} result${n === 1 ? '' : 's'} are deleted from disk and its name becomes free. This can't be undone. Its source folder, ${w.sourceDir}, stays in your library folder.`}
-		expected={w.name}
 		confirmLabel={wsConfirm.kind === 'trash' ? 'Delete workspace' : 'Delete forever'}
 		onconfirm={() => (wsConfirm!.kind === 'trash' ? trashWorkspaceNow(w) : deleteWorkspaceForeverNow(w))}
 		onclose={() => (wsConfirm = null)}
@@ -1293,14 +1379,23 @@
 	 * before the results at every width. On wide screens it is pinned over the empty third column.
 	 */
 	.shell {
+		/* The column widths in use; on wide screens a dragged width replaces the default. */
+		--side-now: var(--sidebar-w);
+		--rail-now: var(--rail-w);
 		display: grid;
-		grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--rail-w);
+		grid-template-columns: var(--side-now) minmax(0, 1fr) var(--rail-now);
 		height: 100vh;
 		height: 100dvh;
 		background: var(--bg);
 	}
 	.shell.library {
-		grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+		grid-template-columns: var(--side-now) minmax(0, 1fr);
+	}
+	@media (min-width: 75.01rem) {
+		.shell {
+			--side-now: var(--sidebar-user, var(--sidebar-w));
+			--rail-now: var(--rail-user, var(--rail-w));
+		}
 	}
 	.side,
 	.center,
@@ -1322,7 +1417,7 @@
 		top: 0;
 		right: 0;
 		bottom: 0;
-		width: var(--rail-w);
+		width: var(--rail-now);
 		border-left: 1px solid var(--grid);
 		padding: var(--s-4);
 		background: var(--bg);
@@ -1380,34 +1475,55 @@
 		}
 	}
 
+	/*
+	 * Heading, then the workspace's Rename and Delete pinned to the right.
+	 * When the heading bar is narrow, the buttons get their own row under the heading.
+	 */
 	.view-head {
-		display: flex;
-		align-items: center;
-		gap: var(--s-4);
-		flex-wrap: wrap;
-		min-height: 3.5rem;
+		container-type: inline-size;
 		padding: var(--s-3) var(--s-5);
 		border-bottom: 1px solid var(--grid);
+	}
+	.view-head-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: 'title actions';
+		align-items: center;
+		gap: var(--s-4);
+		min-height: calc(3.5rem - 2 * var(--s-3));
+	}
+	.view-head h1 {
+		grid-area: title;
+		align-self: start;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	/* Level with the heading's first line, however many lines a long name wraps to. */
+	.head-actions {
+		grid-area: actions;
+		align-self: start;
+		display: flex;
+		gap: 2px;
+		font-size: var(--step-1);
+		margin-top: calc((1lh - var(--target-main)) / 2);
+	}
+	@container (max-width: 30rem) {
+		.view-head-grid {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'title'
+				'actions';
+			row-gap: 0;
+		}
+		/* The first icon lines up with the heading text. */
+		.head-actions {
+			margin: var(--s-1) 0 0 calc((16px - var(--target-main)) / 2);
+		}
 	}
 	h1 {
 		font-size: var(--step-1);
 		font-weight: 600;
 		letter-spacing: -0.01em;
-	}
-	.messages {
-		flex: 1;
-		min-width: 12rem;
-		font-size: var(--step--1);
-	}
-	.status {
-		color: var(--text-2);
-	}
-	.status:empty,
-	.alert:empty {
-		display: none;
-	}
-	.alert :global(.error) {
-		overflow-wrap: anywhere;
 	}
 
 	.settings {
@@ -1416,6 +1532,36 @@
 	}
 	.settings .wide {
 		grid-column: 1 / -1;
+	}
+	/* Selects draw the same chevron, in the same place, as the Image model picker's trigger. */
+	.select {
+		position: relative;
+		display: block;
+	}
+	.select select {
+		appearance: none;
+		padding-right: 2.5rem;
+		cursor: pointer;
+	}
+	.select select:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	.chevron {
+		position: absolute;
+		top: 50%;
+		right: 4px;
+		translate: 0 -50%;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		color: var(--text-2);
+		rotate: 90deg;
+		pointer-events: none;
+	}
+	.select:has(select:disabled) .chevron {
+		opacity: 0.5;
 	}
 	@media (max-width: 36rem) {
 		.settings {

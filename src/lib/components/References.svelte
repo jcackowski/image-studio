@@ -10,15 +10,18 @@
 		sourceFiles: { name: string; path: string }[];
 		/** The workspace's source folder, library-relative. */
 		sourceDir: string;
+		/** Name of the library folder, shown with the source folder's path. */
+		folderName: string;
 		busy: boolean;
 		onfiles: (files: File[]) => void;
 		onsource: (name: string) => void;
 		onmove: (index: number, by: -1 | 1) => void;
 		onremove: (index: number) => void;
-		onopensource: () => void;
 	}
 
-	let { refs, roles, maxRefs, sourceFiles, sourceDir, busy, onfiles, onsource, onmove, onremove, onopensource }: Props = $props();
+	let { refs, roles, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onmove, onremove }: Props = $props();
+
+	const sourcePath = $derived(`${folderName}/${sourceDir}`);
 
 	const ROLE_NAME: Record<RefRole, string> = {
 		'edit-target': 'Image to edit',
@@ -30,7 +33,6 @@
 
 	let fileInput: HTMLInputElement;
 	let dragging = $state(false);
-	let sourceOpen = $state(false);
 
 	function pick(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
@@ -43,11 +45,6 @@
 		dragging = false;
 		const files = [...(e.dataTransfer?.files ?? [])];
 		if (files.length) onfiles(files);
-	}
-
-	function toggleSource() {
-		sourceOpen = !sourceOpen;
-		if (sourceOpen) onopensource();
 	}
 </script>
 
@@ -68,9 +65,6 @@
 		<h2 id="refs-h" class="panel-title">References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
 		<div class="actions">
 			<button class="btn small" type="button" disabled={busy} onclick={() => fileInput.click()}><Icon name="plus" size={14} />Add images</button>
-			<button class="btn small" type="button" disabled={busy} aria-expanded={sourceOpen} aria-controls="source-panel" onclick={toggleSource}>
-				<Icon name="folder" size={14} />Source folder
-			</button>
 			<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
 		</div>
 	</div>
@@ -103,25 +97,26 @@
 		</li>
 	</ul>
 
-	{#if sourceOpen}
-		<div id="source-panel" class="source">
+	<div class="source">
+		<div class="source-head">
 			<h3 class="panel-title">Source folder</h3>
-			{#if sourceFiles.length === 0}
-				<p class="hint">Nothing here yet. Put artwork in the <code class="mono">{sourceDir}</code> folder inside your library folder and it will be listed.</p>
-			{:else}
-				<ul class="grid">
-					{#each sourceFiles as file (file.path)}
-						<li>
-							<button class="pick" type="button" disabled={busy} onclick={() => onsource(file.name)}>
-								<img src={libUrl(file.path)} alt="" loading="lazy" />
-								<span>Add {file.name}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			<p class="hint source-path"><Icon name="folder" size={14} /><code class="mono">{sourcePath}</code></p>
 		</div>
-	{/if}
+		{#if sourceFiles.length === 0}
+			<p class="hint">Nothing here yet. Put artwork in this folder and it will be listed here.</p>
+		{:else}
+			<ul class="grid">
+				{#each sourceFiles as file (file.path)}
+					<li>
+						<button class="pick" type="button" disabled={busy} onclick={() => onsource(file.name)}>
+							<img src={libUrl(file.path)} alt="" loading="lazy" />
+							<span>Add {file.name}</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
 </section>
 
 <style>
@@ -212,6 +207,26 @@
 		gap: var(--s-3);
 		padding-top: var(--s-3);
 		border-top: 1px solid var(--grid);
+	}
+	.source-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--s-1) var(--s-3);
+		min-width: 0;
+	}
+	.source-path {
+		display: flex;
+		align-items: center;
+		gap: var(--s-1);
+		margin: 0;
+		min-width: 0;
+	}
+	.source-path code {
+		overflow-wrap: anywhere;
+	}
+	.source-path :global(svg) {
+		flex: none;
 	}
 	.pick {
 		width: 100%;

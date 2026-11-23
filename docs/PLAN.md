@@ -58,11 +58,12 @@ The data layer runs in the page and works on a `Folder` interface, so the same c
 
 ```
 src/lib/config.ts                 model chains and defaults
+src/lib/labels.ts                 labels other text refers to by name (Settings)
 src/lib/data/
   folder.ts                       Folder interface (read, write, append, list, remove, size), path checks, copy, walk, serial queue
   folder-fsa.ts                   Folder over the picked directory: write retries, plain errors for a lost folder or lost access
   folder-memory.ts                Folder in memory, for tests
-  context.ts                      the connected Folder and key; the queue every folder change goes through
+  context.ts                      the connected folder and key; the queue every folder change goes through
   openrouter.ts                   fetch wrapper; errors classed transient (429/5xx/524/529) or terminal (400/401/402/403/413)
   catalog.ts                      image-model catalog + per-model pricing, cached in memory (~1h)
   cleanup-core.ts, cleanup.ts     free-model chain, structured-output call, cached drafts
@@ -76,6 +77,8 @@ src/lib/client/
   session.ts                      one tab at a time (Web Lock, BroadcastChannel)
   library-image.ts                object URLs for images in the folder
   images.ts                       JPEG previews for the cleanup model
+  panel-width.ts                  saved widths of the resizable sidebar and rail
+  toasts.svelte.ts                toast messages: one per key, auto-dismiss with hold and pause
 src/lib/components/               Setup (key and folder), Studio (the app), Sidebar, Ticket, ResultCollection, …
 src/routes/+page.svelte           unsupported message, "open in another tab", setup, or the studio
 src/service-worker/               caches the app per build for offline start
@@ -125,7 +128,7 @@ Everything is in the folder you picked. An existing `library/` folder from the s
   - The record holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens and timestamp; `id` (the record's own path); `uid` (a random id such as `r_` and 16 hex characters, which never changes); `sha256` (one checksum per image file, in the order of `files`); and `parentId` (the result it was refined from, or null).
   - Results are linked by their uid (`resultKey` in `src/lib/series.ts`): `parentId` and the usage log's `resultId` hold it. Records saved before uids existed have none and are linked by their path; a link that names a path still finds that result.
   - Images are checked as their tiles load: a missing or empty file, or one that doesn't match its checksum, shows "This image is damaged or incomplete" instead of a broken image. Reuse and Refine are disabled for it; Delete still works.
-- `source/`: your own artwork. The app lists it, so you can add references without dragging from Explorer. Each workspace has its own source folder (see Workspaces below).
+- `source/`: your own artwork. The Studio always lists the current workspace's source folder below References, with its path (`<library folder>/source/…`), so you can add references without dragging from Explorer. The list reloads on a workspace switch and when the window regains focus. A page can't open a folder in Explorer, so the path is shown instead. Each workspace has its own source folder (see Workspaces below).
 - **Workspaces** (`src/lib/data/workspaces.ts`; plan and decisions in `docs/WORKSPACES.md`):
   - Each result's record has a `workspace` field. A record without it, or naming a workspace whose file can't be read, belongs to **Default**. Results stay in `outputs/<yyyy-mm>/`; nothing is moved or migrated.
   - Each workspace is one file, `workspaces/<id>/workspace.json`: `{ id, name, createdAt, trashedAt?, sourceDir }`. Ids are `ws_` plus 6 random hex characters and never change. Default (id `default`) has no file until it's renamed.
@@ -135,13 +138,13 @@ Everything is in the folder you picked. An existing `library/` folder from the s
   - A refined result always goes in its parent's workspace. Generate checks the workspace before the paid call.
   - References and the cleanup cache are shared. Usage lines record the workspace id; totals cover every workspace.
   - A damaged workspace file is skipped with a console warning and reported by `listWorkspaces`; its results show in Default until it's fixed, and the app says which file it couldn't read.
-  - **In the sidebar:** the Workspaces section lists every workspace that isn't trashed, Default first, the current one marked (`aria-current`) with a Rename button. Clicking one makes it current: Studio, Library and Trash then show it, and the view heading reads "<workspace> / <view>". **New workspace…** and **Rename** open one dialog (name field, inline errors, focus back on the trigger); a new workspace becomes current. The current workspace is kept in `localStorage` and falls back to Default when it no longer exists.
+  - **In the sidebar:** the Workspaces section lists every workspace that isn't trashed, Default first, the current one marked (`aria-current`) with a Rename button. Clicking one makes it current: Studio, Library and Trash then show it, and the view heading reads "<workspace> / <view>", with the same Rename and Delete buttons (`WorkspaceActions.svelte`, shared with the sidebar) at the right of the heading bar; when that bar is narrower than 30rem they sit on their own row under the heading. **New workspace…** and **Rename** open one dialog (name field, inline errors, focus back on the trigger); a new workspace becomes current. The current workspace is kept in `localStorage` and falls back to Default when it no longer exists.
   - **Work in progress per workspace** (`src/lib/client/composer.svelte.ts`, `src/lib/client/drafts.ts`): each workspace has its own Studio: idea, references, model, aspect, resolution, work ticket (with an edited prompt), refining state, messages, and its own busy state. Drafts are saved to `localStorage` as `draft:<workspace id>` shortly after they change (references by id and path; their previews are rebuilt from the files), so they survive a reload and a browser restart. They are never written to the library folder. Connecting a different library folder clears them; reconnecting the same folder keeps them.
-  - **Background tasks:** a cleanup or generation belongs to the workspace it was started in. Switching away doesn't cancel it; when it finishes, its result, ticket and message go to that workspace, and another workspace can start its own work meanwhile. A workspace with a task running shows a dot on its tile, and its name is read as, for example, "RPG story, generating". Folder and key waits until no task is running, and leaving the page while one runs asks first. A paid image that couldn't be saved stays in its workspace's "Not saved yet" panel.
+  - **Background tasks:** a cleanup or generation belongs to the workspace it was started in. Switching away doesn't cancel it; when it finishes, its result and ticket go to that workspace and its message shows as a toast named for it ("RPG story: Saved 1 image…"), and another workspace can start its own work meanwhile. A workspace with a task running shows a dot on its tile, and its name is read as, for example, "RPG story, generating". Settings waits until no task is running, and leaving the page while one runs asks first. A paid image that couldn't be saved stays in its workspace's "Not saved yet" panel.
   - **All trash** (`#all-trash`) lists trashed results from every workspace with their workspace's name; Restore and Delete forever act in the result's own workspace. Empty trash stays per workspace.
-  - **Deleting a workspace:** the trash button beside Rename on the current workspace (unavailable for Default, which says why) opens a warning where you type the name exactly (same case, no extra spaces) before **Delete workspace** works; Cancel has focus first. Each live result gets `trashedAt` and `trashedWithWorkspace`, then the workspace file gets `trashedAt` (results first, so an interrupted delete leaves a live workspace with some results in its Trash). The app switches to Default and the workspace's draft is cleared. Its name stays reserved.
+  - **Deleting a workspace:** the trash button beside Rename on the current workspace (unavailable for Default, which says why) (here or at the right of the view heading) opens a warning with **Delete workspace** and **Cancel**; Cancel has focus first. Each live result gets `trashedAt` and `trashedWithWorkspace`, then the workspace file gets `trashedAt` (results first, so an interrupted delete leaves a live workspace with some results in its Trash). The app switches to Default and the workspace's draft is cleared. Its name stays reserved.
   - **Restoring:** All trash lists deleted workspaces (name, deletion time, results) with **Restore workspace**, which clears the workspace first and then the results marked `trashedWithWorkspace`; results that were already in its Trash stay there. Restoring one of its results on its own brings the workspace back too (only that result leaves the trash) and says so.
-  - **Delete forever** on a deleted workspace (again type-to-confirm) removes its results' images and records, then `workspaces/<id>/`, freeing the name. Its source folder is left on disk, and the message names it.
+  - **Delete forever** on a deleted workspace (again a warning with **Delete forever** and **Cancel**) removes its results' images and records, then `workspaces/<id>/`, freeing the name. Its source folder is left on disk, and the message names it.
 - **Trash:** deleting a result in the Library writes a `trashedAt` time into its record; its images stay in `outputs/`. The Library lists records without `trashedAt`. The **Trash** view lists records with it, plus anything in the old `trash/` folder (results deleted before trashing was a flag, kept at their `outputs/…` paths), newest deletion first:
   - **Restore** removes `trashedAt`. A result in the old `trash/` folder is copied back to `outputs/` once; that refuses if a file already sits at the old path.
   - **Delete forever** removes one result's images, then its record, wherever they are; an image already missing is fine. **Empty trash** does that for every trashed result and removes the old `trash/` folder. Both confirm first, opening on Cancel. Usage totals are unaffected.
@@ -168,8 +171,8 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 
 - **First visit:** paste the key (checked with a free `GET /key`), choose the folder, **Open library**. The browser asks to let the page edit files in it.
 - **Later visits:** straight in while the browser still allows the folder; after a browser restart, **Open library** asks again.
-- **Folder and key** (sidebar foot) reopens setup; Cancel returns to the app as it was, with focus back on the button.
-- **Lost folder:** if the folder was moved, renamed or deleted, or access was taken back, the app says so and points to **Folder and key**; a missing folder never shows as an empty library.
+- **Settings** (sidebar foot, gear icon) reopens setup, headed "Settings"; Cancel returns to the app as it was, with focus back on the button.
+- **Lost folder:** if the folder was moved, renamed or deleted, or access was taken back, the app says so and points to **Settings**; a missing folder never shows as an empty library.
 - **One tab:** a second tab or window shows "AI Image Studio is open in another tab" with **Use it here**, which takes over; the other tab stops using the folder.
 - **Offline:** the service worker caches the app, so it starts without a network and shows the Library; only OpenRouter calls need one.
 
@@ -177,7 +180,8 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 
 - **Style:** a modern app shell in the vein of Zed and Untitled UI. Cool blue-grey neutrals, one electric-blue accent, panels separated by 1px grid lines. The icon is the app's picture-frame glyph in white on the accent blue.
 - **Layout (CSS grid, full window at every width):**
-  - Desktop: left sidebar (Studio / Library / Trash for the current workspace; the **Workspaces** section; Usage and **All trash**; theme switch and **Folder and key** at its foot), main column, right rail holding the work ticket. Each column scrolls on its own. In the DOM the rail sits inside the centre column, between the composer and Recent results, so Tab reaches the ticket before the results at every width; on wide screens it is pinned (`position: fixed`) over the grid's empty third column.
+  - Desktop: left sidebar (Studio / Library / Trash for the current workspace; the **Workspaces** section; Usage and **All trash**; theme switch and **Settings** at its foot), main column, right rail holding the work ticket. Each column scrolls on its own. In the DOM the rail sits inside the centre column, between the composer and Recent results, so Tab reaches the ticket before the results at every width; on wide screens it is pinned (`position: fixed`) over the grid's empty third column.
+  - Above 1200px the sidebar (15–24rem) and the rail (20–40rem) can be resized by dragging their inner edge or with the arrow keys on it (a focusable `role="separator"`; Shift for bigger steps, Home and End for the limits). The widths are kept in `localStorage`.
   - Up to 1200px: the sidebar shrinks to an icon rail. Workspaces show as tiles with one or two letters of their name (the full name is the tooltip and the accessible name).
   - Up to 800px: a top bar with a **Menu** button and the app name. Menu opens the full sidebar as a flyout from the left (a modal `<dialog>` over a dimmed backdrop, without the slide under reduced motion); Escape, the backdrop, Close, or choosing an item closes it, and focus returns to Menu. Composer, ticket and recent results stack in one column.
   - Library view: past results full width, no rail.
@@ -193,7 +197,8 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Focus:** a visible ring at least 2px thick with at least 3:1 contrast. Native buttons only. Buttons are disabled while busy; when the work ends, focus returns to the control that started it. The setup and "open in another tab" screens move focus to their heading.
 - **Drag-and-drop is never the only way.** There's also an **Add images** button, paste from the clipboard, and the source-folder picker. References are reordered and removed with buttons.
 - **Targets:** at least 24px, and 44px for the main actions.
-- **Announcements:** status updates use `role="status"` and errors use `role="alert"`. Confirmations are native `<dialog>`s, and focus returns to the button that opened them.
+- **Messages** (`src/lib/client/toasts.svelte.ts`, `Toasts.svelte`): what's running, what just happened and errors show as toasts, bottom right on wide screens and across the bottom on narrow ones. Each workspace has one status toast, updated in place (progress becomes the result), and one error toast. A status toast goes 6 seconds after its last change once its task has finished; the countdown pauses on hover or focus. Errors stay until dismissed or until the next action in that workspace clears them. Every toast has a Dismiss button.
+- **Announcements:** the newest status is announced through a `role="status"` region and the newest error through `role="alert"`, kept apart from the visible toasts so the Dismiss buttons aren't read out. Confirmations are native `<dialog>`s, and focus returns to the button that opened them.
 - **Motion and layout:** reduced motion is the default path, and the layout reflows at 320px. Labels are never placeholder-only.
 - **Alt text:** generated images take theirs from the final prompt; references from the cleanup model's note.
 - **Report:** `docs/A11Y-REPORT.md`, marked CONDITIONAL (self-verified). Screen-reader testing is listed as not done.
