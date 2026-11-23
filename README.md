@@ -18,7 +18,7 @@ Live at https://imagestudio.jaycackowski.com. `docs/PLAN.md` describes how it wo
 3. **Choose folder**: an empty folder, or a `library` folder from the earlier local-server version, which keeps your past results.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
-The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. **Folder and key** in the sidebar changes either one.
+The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one.
 
 **Install as an app** (optional, tested in Chrome): use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one for OpenRouter calls. Like a browser tab, it asks for folder access again after the browser is restarted.
 
@@ -43,14 +43,14 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 
 ## Using it
 
-- **Workspaces:** keep projects apart. Each workspace has its own Studio, Library, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current, **New workspace…** to add one, and the pencil on the current one to rename it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
+- **Workspaces:** keep projects apart. Each workspace has its own Studio, Library, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current, **New workspace…** to add one, and the pencil or trash on the current one, also at the right of the view heading, to rename or delete it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
 - **Work in progress:** each workspace keeps its own idea, references, settings and work ticket, in this browser, through a reload or restart. You can switch while a cleanup or image is running: it finishes in its own workspace, and a dot on that workspace's tile shows it's still working.
-- **Studio:** pick the image model, add references (Add images, paste, drag and drop, or the source folder) and type your idea, then **Clean up prompt**. The free model writes the prompt and a title, labels each reference (subject, style, image to edit, …), and may suggest an aspect ratio or resolution. Review the work ticket, then **Send**, **Edit** (your text is sent word for word) or **Revise** (tell the model what to change).
+- **Studio:** pick the image model, add references (Add images, paste, drag and drop, or the workspace's source folder, listed below the references with its path) and type your idea, then **Clean up prompt**. The free model writes the prompt and a title, labels each reference (subject, style, image to edit, …), and may suggest an aspect ratio or resolution. Review the work ticket, then **Send**, **Edit** (your text is sent word for word) or **Revise** (tell the model what to change).
 - **Refine:** on any result, loads that image as the image to edit, keeps its prompt and settings, and asks what should change. New images join its series as versions; **History** shows every version and lets you branch from any of them.
 - **Library:** every result with its settings and cost, as a grid or a list. **Reuse** loads an old idea, references and settings; **Delete** moves a result to the Trash.
 - **Trash:** the current workspace's deleted results, most recently deleted first, as a grid or a list. **Restore** puts one back in the Library; **Delete forever** removes its files from the folder; **Empty trash** removes them all. Both ask first.
 - **All trash:** deleted results from every workspace, each labelled with its workspace. **Restore** puts a result back in its own workspace.
-- **Deleting a workspace:** the trash button beside the current workspace's name, after typing its name to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
+- **Deleting a workspace:** the trash button beside the current workspace's name, or at the right of the view heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
 - **Usage:** what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key.
 
 Free cleanup models don't cost anything. Paid generations show an estimate on the ticket before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.

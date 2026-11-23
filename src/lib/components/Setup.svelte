@@ -4,6 +4,7 @@
 	import { openrouter, OpenRouterError } from '../data/openrouter';
 	import { hasAccess, pickFolder, requestAccess, saveFolder, saveKey } from '../client/settings';
 	import Icon from './Icon.svelte';
+	import { SETTINGS_LABEL } from '../labels';
 
 	interface Props {
 		/** The folder and key this browser remembers, if any. */
@@ -92,7 +93,7 @@
 </script>
 
 <main class="setup" aria-labelledby="setup-h">
-	<h1 id="setup-h" tabindex="-1" bind:this={heading}>{canCancel ? 'Folder and key' : 'Set up AI Image Studio'}</h1>
+	<h1 id="setup-h" tabindex="-1" bind:this={heading}>{canCancel ? SETTINGS_LABEL : 'Set up AI Image Studio'}</h1>
 	<p class="lead">Your images, prompts and spending records are saved as files in a folder on this PC. Nothing is kept on a server.</p>
 
 	<form onsubmit={submit} novalidate>

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import WorkspaceActions from './WorkspaceActions.svelte';
+	import { SETTINGS_LABEL } from '../labels';
 	import type { Workspace } from '../types';
 
 	type View = 'studio' | 'library' | 'trash' | 'usage' | 'alltrash';
@@ -28,7 +30,7 @@
 		/** Name of the connected library folder. */
 		folderName: string;
 		settingsDisabled: boolean;
-		/** Opens the folder and key settings. */
+		/** Opens Settings: the library folder and OpenRouter key. */
 		onsettings: () => void;
 	}
 
@@ -157,20 +159,7 @@
 						<span class="tile" aria-hidden="true">{initials(w.name)}{#if working.has(w.id)}<span class="working-dot"></span>{/if}</span><span class="label ws-name">{w.name}</span>
 					</button>
 					{#if w.id === current}
-						<button class="ws-icon" type="button" disabled={switchDisabled} onclick={onrename} title={switchDisabled ? busyNote : `Rename ${w.name}`}>
-							<Icon name="edit" size={16} /><span class="visually-hidden">Rename {w.name}</span>
-						</button>
-						<!-- Default stays focusable but unavailable, so its reason can be read and shown. -->
-						<button
-							class="ws-icon"
-							type="button"
-							disabled={switchDisabled}
-							aria-disabled={w.id === 'default' ? 'true' : undefined}
-							onclick={ondelete}
-							title={w.id === 'default' ? "Default can't be deleted: there must always be one workspace" : `Delete ${w.name}`}
-						>
-							<Icon name="trash" size={16} /><span class="visually-hidden">{w.id === 'default' ? "Delete Default (unavailable: there must always be one workspace)" : `Delete ${w.name}`}</span>
-						</button>
+						<WorkspaceActions name={w.name} isDefault={w.id === 'default'} disabled={switchDisabled} {onrename} {ondelete} />
 					{/if}
 				</li>
 			{/each}
@@ -219,7 +208,7 @@
 			}}
 			title={`Library folder: ${folderName}`}
 		>
-			<Icon name="folder" /><span class="label">Folder and key</span>
+			<Icon name="gear" /><span class="label">{SETTINGS_LABEL}</span>
 		</button>
 	</div>
 {/snippet}
@@ -269,6 +258,8 @@
 	.sidebar {
 		display: grid;
 		grid-template-rows: auto auto auto auto 1fr;
+		/* minmax(0, …) keeps a long workspace name from widening the column; the name truncates instead. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
 		height: 100%;
 		padding: var(--s-4) var(--s-3);
@@ -331,6 +322,7 @@
 	/* Workspaces: a tile and name per workspace; the current one is marked and has Rename. */
 	.workspaces {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-1);
 		padding-block: var(--s-2);
 		border-block: 1px solid var(--grid);
@@ -343,6 +335,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 	}
 	.ws-row {
@@ -434,30 +427,6 @@
 	}
 	.tile.plus {
 		border-style: dashed;
-	}
-	.ws-icon {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: var(--target-main);
-		height: var(--target-main);
-		color: var(--text-2);
-		background: transparent;
-		border: 0;
-		border-radius: var(--r-control);
-		cursor: pointer;
-	}
-	.ws-icon:hover:not(:disabled) {
-		color: var(--text);
-		background: var(--surface-2);
-	}
-	.ws-icon[aria-disabled='true'] {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.ws-icon:disabled {
-		cursor: not-allowed;
-		opacity: 0.6;
 	}
 	.foot {
 		align-self: end;

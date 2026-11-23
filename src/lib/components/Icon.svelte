@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -30,6 +30,8 @@
 		<path d="M10 4v12M4 10h12" />
 	{:else if name === 'folder'}
 		<path d="M2.5 6V15a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V7.5a1 1 0 0 0-1-1H10L8.3 4.5H3.5a1 1 0 0 0-1 1.5z" />
+	{:else if name === 'gear'}
+		<path d="M7.79 4.53 L8.55 2.54 L11.45 2.54 L12.21 4.53 L12.31 4.57 L14.25 3.70 L16.30 5.75 L15.43 7.69 L15.47 7.79 L17.46 8.55 L17.46 11.45 L15.47 12.21 L15.43 12.31 L16.30 14.25 L14.25 16.30 L12.31 15.43 L12.21 15.47 L11.45 17.46 L8.55 17.46 L7.79 15.47 L7.69 15.43 L5.75 16.30 L3.70 14.25 L4.57 12.31 L4.53 12.21 L2.54 11.45 L2.54 8.55 L4.53 7.79 L4.57 7.69 L3.70 5.75 L5.75 3.70 L7.69 4.57Z" /><circle cx="10" cy="10" r="2.5" />
 	{:else if name === 'left'}
 		<path d="M12 5l-5 5 5 5" />
 	{:else if name === 'right'}

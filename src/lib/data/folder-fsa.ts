@@ -1,3 +1,4 @@
+import { SETTINGS_LABEL } from '../labels';
 import { segments, type Folder, type FolderEntry } from './folder';
 
 /** How many times a write is tried when close() reports that the file changed underneath it. */
@@ -14,8 +15,8 @@ function isMissing(e: unknown): boolean {
 /** A Folder over a directory the user picked (File System Access API, Chrome and Edge). */
 export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 	const gone = () =>
-		new FolderUnavailableError(`The library folder "${root.name}" can't be found. It may have been moved, renamed or deleted. Use Folder and key to choose it again.`);
-	const denied = () => new FolderUnavailableError(`This page no longer has access to the library folder "${root.name}". Use Folder and key to allow it again.`);
+		new FolderUnavailableError(`The library folder "${root.name}" can't be found. It may have been moved, renamed or deleted. Use ${SETTINGS_LABEL} to choose it again.`);
+	const denied = () => new FolderUnavailableError(`This page no longer has access to the library folder "${root.name}". Use ${SETTINGS_LABEL} to allow it again.`);
 
 	/** Whether the picked folder itself has disappeared, as opposed to something inside it. */
 	async function rootGone(): Promise<boolean> {
