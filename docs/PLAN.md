@@ -126,12 +126,12 @@ Everything is in the folder you picked. An existing `library/` folder from the s
   - Results are linked by their uid (`resultKey` in `src/lib/series.ts`): `parentId` and the usage log's `resultId` hold it. Records saved before uids existed have none and are linked by their path; a link that names a path still finds that result.
   - Images are checked as their tiles load: a missing or empty file, or one that doesn't match its checksum, shows "This image is damaged or incomplete" instead of a broken image. Reuse and Refine are disabled for it; Delete still works.
 - `source/`: your own artwork. The app lists it, so you can add references without dragging from Explorer.
-- `trash/`: results deleted in the Library move here, keeping their `outputs/…` paths; the record gets a `trashedAt` time. The **Trash** view lists them newest deletion first:
-  - **Restore** moves a result back to `outputs/` and drops `trashedAt`; it refuses if a file already sits at the old path.
-  - **Delete forever** removes one result's record and images; **Empty trash** removes everything. Both confirm first, opening on Cancel. Usage totals are unaffected.
+- **Trash:** deleting a result in the Library writes a `trashedAt` time into its record; its images stay in `outputs/`. The Library lists records without `trashedAt`. The **Trash** view lists records with it, plus anything in the old `trash/` folder (results deleted before trashing was a flag, kept at their `outputs/…` paths), newest deletion first:
+  - **Restore** removes `trashedAt`. A result in the old `trash/` folder is copied back to `outputs/` once; that refuses if a file already sits at the old path.
+  - **Delete forever** removes one result's images, then its record, wherever they are; an image already missing is fine. **Empty trash** does that for every trashed result and removes the old `trash/` folder. Both confirm first, opening on Cancel. Usage totals are unaffected.
 - `usage/usage.jsonl`: one line per OpenRouter call (images and cleanups) with time, model, cost and tokens. It is separate from the results so spending stays on record after deletes. On first use it is filled in from every existing result, including the trash.
 - `cache/`: saved cleanup drafts.
-- **Safe writes:** a file changes only once its write has finished, and a failed write is retried. Results are written images first and record last; trash and restore copy, write the new record, then delete the old files; a failed save removes what it created. All changes go through one queue, and only one tab uses the folder at a time.
+- **Safe writes:** a file changes only once its write has finished, and a failed write is retried. Results are written images first and record last; trash and restore write only the record; restoring from the old `trash/` folder copies, writes the new record, then deletes the old files; a failed save removes what it created. All changes go through one queue, and only one tab uses the folder at a time.
 - The gallery reads the records:
   - **Reuse** loads a past result's idea, references and settings back into the form.
   - **Refine** loads the result itself as the image to edit (copied into `refs/`), keeps its prompt with the old "Image N is…" lines stripped, and opens "What should change?". New results record it as their parent.

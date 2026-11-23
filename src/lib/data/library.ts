@@ -136,7 +136,8 @@ async function readRecord(path: string): Promise<OutputSidecar | null> {
 	}
 }
 
-export async function listLibrary(): Promise<OutputSidecar[]> {
+/** Every record directly under outputs/<month>/, with its id set to its path. */
+async function listOutputs(): Promise<OutputSidecar[]> {
 	const f = folder();
 	const out: OutputSidecar[] = [];
 	for (const month of await f.list('outputs')) {
@@ -149,10 +150,17 @@ export async function listLibrary(): Promise<OutputSidecar[]> {
 			if (sidecar) out.push({ ...sidecar, id, parentId: sidecar.parentId ?? null });
 		}
 	}
-	return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	return out;
+}
+
+/** Results in the Library (not trashed), newest first. */
+export async function listLibrary(): Promise<OutputSidecar[]> {
+	return (await listOutputs()).filter((s) => !s.trashedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 const RESULT_ID = /^outputs\/\d{4}-\d{2}\/[\w.-]+\.json$/;
+/** A result in the old trash/ folder, from before trashing was a flag in the record. */
+const OLD_TRASH_ID = /^trash\/outputs\/\d{4}-\d{2}\/[\w.-]+\.json$/;
 
 /** True for a library-relative image path under refs/, outputs/, source/ or trash/. */
 export function isServable(rel: string): boolean {
@@ -170,90 +178,116 @@ function outputFiles(sidecar: OutputSidecar): string[] {
 	return sidecar.files.filter((f) => f.startsWith('outputs/') && isServable(f));
 }
 
-/** Moves a result's images and its record to trash/, keeping the same relative paths. */
+/** Moves a result to the trash by stamping trashedAt in its record. Its images stay where they are. */
 export function trashResult(id: string): Promise<void> {
 	return queued(async () => {
 		if (!RESULT_ID.test(id)) throw new Error('Not a result id.');
-		const f = folder();
 		const sidecar = await readRecord(id);
 		if (!sidecar) throw new Error('That result no longer exists.');
-		const files = outputFiles(sidecar);
-		// Copy everything first and delete last, so a closed tab never leaves a result with no images.
-		for (const rel of files) await copy(f, rel, `trash/${rel}`);
-		await f.write(`trash/${id}`, JSON.stringify({ ...sidecar, trashedAt: new Date().toISOString() }, null, 2));
-		await f.remove(id);
-		for (const rel of files) await f.remove(rel);
+		if (sidecar.trashedAt) return;
+		await folder().write(id, JSON.stringify({ ...sidecar, trashedAt: new Date().toISOString() }, null, 2));
 	});
 }
 
-/** Results in the trash, most recently deleted first. Ids keep their original outputs/… paths. */
-export async function listTrash(): Promise<OutputSidecar[]> {
+/** Results in the old trash/ folder. Their ids and image paths point into trash/, where the files are. */
+async function listOldTrash(): Promise<OutputSidecar[]> {
 	const out: OutputSidecar[] = [];
 	for (const path of (await walk(folder(), 'trash/outputs')).filter((x) => x.endsWith('.json'))) {
 		const s = await readRecord(path);
-		if (s) out.push({ ...s, id: path.slice('trash/'.length), parentId: s.parentId ?? null });
-	}
-	return out.sort((a, b) => (b.trashedAt ?? b.createdAt).localeCompare(a.trashedAt ?? a.createdAt));
-}
-
-async function trashedRecord(id: string): Promise<OutputSidecar> {
-	if (!RESULT_ID.test(id)) throw new Error('Not a result id.');
-	const sidecar = await readRecord(`trash/${id}`);
-	if (!sidecar) throw new Error('That result is no longer in the trash.');
-	return sidecar;
-}
-
-/** Moves a trashed result back to outputs/, refusing if something already sits at its old path. */
-export function restoreResult(id: string): Promise<void> {
-	return queued(async () => {
-		const f = folder();
-		const sidecar = await trashedRecord(id);
-		const files = outputFiles(sidecar);
-		for (const rel of [id, ...files]) {
-			if (await exists(f, rel)) throw new Error(`Can't restore: ${rel} already exists in the Library.`);
-		}
-		for (const rel of files) await copy(f, `trash/${rel}`, rel);
-		const { trashedAt: _trashedAt, ...rest } = sidecar;
-		await f.write(id, JSON.stringify(rest, null, 2));
-		await f.remove(`trash/${id}`);
-		for (const rel of files) await f.remove(`trash/${rel}`);
-	});
-}
-
-/** Permanently deletes one trashed result: its record and its images. */
-export function deleteForever(id: string): Promise<void> {
-	return queued(async () => {
-		const f = folder();
-		const sidecar = await trashedRecord(id);
-		await f.remove(`trash/${id}`);
-		for (const rel of outputFiles(sidecar)) await f.remove(`trash/${rel}`);
-	});
-}
-
-/** Every saved result record, in outputs/ and in the trash. Used once to fill the usage log. */
-export async function allResultRecords(): Promise<OutputSidecar[]> {
-	const out: OutputSidecar[] = [];
-	for (const path of [...(await walk(folder(), 'outputs')), ...(await walk(folder(), 'trash/outputs'))]) {
-		if (!path.endsWith('.json')) continue;
-		const s = await readRecord(path);
-		const id = path.startsWith('trash/') ? path.slice('trash/'.length) : path;
-		if (s) out.push({ ...s, id, parentId: s.parentId ?? null });
+		if (s) out.push({ ...s, id: path, parentId: s.parentId ?? null, files: outputFiles(s).map((f) => `trash/${f}`) });
 	}
 	return out;
 }
 
-/** How many results and bytes are in trash/. */
-export async function trashSummary(): Promise<{ results: number; files: number; bytes: number }> {
-	const files = await walk(folder(), 'trash');
-	let bytes = 0;
-	for (const path of files) bytes += (await folder().size(path)) ?? 0;
-	return { results: files.filter((p) => p.endsWith('.json')).length, files: files.length, bytes };
+/**
+ * Results in the trash, most recently deleted first: records in outputs/ with trashedAt, and anything
+ * still in the old trash/ folder. `files` are the images' current paths.
+ */
+export async function listTrash(): Promise<OutputSidecar[]> {
+	const out = [...(await listOutputs()).filter((s) => s.trashedAt), ...(await listOldTrash())];
+	return out.sort((a, b) => (b.trashedAt ?? b.createdAt).localeCompare(a.trashedAt ?? a.createdAt));
 }
 
-/** Permanently deletes everything in trash/. */
+/** The trashed record for a Trash id, and where its record and images are. */
+async function trashedRecord(id: string): Promise<{ sidecar: OutputSidecar; record: string; images: string[]; old: boolean }> {
+	const old = OLD_TRASH_ID.test(id);
+	if (!old && !RESULT_ID.test(id)) throw new Error('Not a result id.');
+	const sidecar = await readRecord(id);
+	if (!sidecar || (!old && !sidecar.trashedAt)) throw new Error('That result is no longer in the trash.');
+	const files = outputFiles(sidecar);
+	return { sidecar, record: id, images: old ? files.map((f) => `trash/${f}`) : files, old };
+}
+
+/** Takes a result out of the trash. One in the old trash/ folder is copied back to outputs/ first. */
+export function restoreResult(id: string): Promise<void> {
+	return queued(async () => {
+		const f = folder();
+		const { sidecar, old } = await trashedRecord(id);
+		const { trashedAt: _trashedAt, ...rest } = sidecar;
+		if (!old) {
+			await f.write(id, JSON.stringify(rest, null, 2));
+			return;
+		}
+		const home = id.slice('trash/'.length);
+		const files = outputFiles(sidecar);
+		for (const rel of [home, ...files]) {
+			if (await exists(f, rel)) throw new Error(`Can't restore: ${rel} already exists in the Library.`);
+		}
+		// Copy everything first and delete last, so a closed tab never leaves a result with no images.
+		for (const rel of files) await copy(f, `trash/${rel}`, rel);
+		await f.write(home, JSON.stringify(rest, null, 2));
+		await f.remove(id);
+		for (const rel of files) await f.remove(`trash/${rel}`);
+	});
+}
+
+/** Images first and the record last, so an interrupted delete leaves a record that can be deleted again. */
+async function removeResult(record: string, images: string[]): Promise<void> {
+	for (const rel of images) await folder().remove(rel);
+	await folder().remove(record);
+}
+
+/** Permanently deletes one trashed result: its images, then its record. */
+export function deleteForever(id: string): Promise<void> {
+	return queued(async () => {
+		const { record, images } = await trashedRecord(id);
+		await removeResult(record, images);
+	});
+}
+
+/** Every saved result record, in outputs/ and in the old trash/ folder. Used once to fill the usage log. */
+export async function allResultRecords(): Promise<OutputSidecar[]> {
+	const old = (await listOldTrash()).map((s) => ({ ...s, id: s.id.slice('trash/'.length) }));
+	return [...(await listOutputs()), ...old];
+}
+
+/** How many results, files and bytes are in the trash, both kinds. */
+export async function trashSummary(): Promise<{ results: number; files: number; bytes: number }> {
+	const f = folder();
+	let results = 0;
+	let files = 0;
+	let bytes = 0;
+	for (const s of (await listOutputs()).filter((x) => x.trashedAt)) {
+		results += 1;
+		for (const path of [s.id, ...outputFiles(s)]) {
+			const size = await f.size(path);
+			if (size === null) continue;
+			files += 1;
+			bytes += size;
+		}
+	}
+	const old = await walk(f, 'trash');
+	results += old.filter((p) => p.endsWith('.json')).length;
+	files += old.length;
+	for (const path of old) bytes += (await f.size(path)) ?? 0;
+	return { results, files, bytes };
+}
+
+/** Permanently deletes every trashed result, and everything in the old trash/ folder. */
 export function emptyTrash(): Promise<{ results: number; files: number }> {
 	return queued(async () => {
 		const summary = await trashSummary();
+		for (const s of (await listOutputs()).filter((x) => x.trashedAt)) await removeResult(s.id, outputFiles(s));
 		await folder().remove('trash', { recursive: true });
 		return { results: summary.results, files: summary.files };
 	});

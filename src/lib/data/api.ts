@@ -49,7 +49,7 @@ export async function library(): Promise<{ items: LibraryItem[] }> {
 	return { items: out };
 }
 
-/** Moves one result to trash/. */
+/** Moves one result to the trash. */
 export const trashResult = lib.trashResult;
 
 export async function trash(): Promise<{ results: number; files: number; bytes: number; items: OutputSidecar[] }> {
