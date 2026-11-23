@@ -1,0 +1,34 @@
+<script lang="ts">
+	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
+	interface Props {
+		name: 'studio' | 'library' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close';
+		size?: number;
+	}
+	let { name, size = 18 }: Props = $props();
+</script>
+
+<svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+	{#if name === 'studio'}
+		<rect x="3" y="3" width="14" height="14" rx="2" /><path d="M3 13l4-4 3 3 2-2 5 5" /><circle cx="13" cy="7" r="1.3" />
+	{:else if name === 'library'}
+		<rect x="3" y="3" width="6" height="6" rx="1" /><rect x="11" y="3" width="6" height="6" rx="1" /><rect x="3" y="11" width="6" height="6" rx="1" /><rect x="11" y="11" width="6" height="6" rx="1" />
+	{:else if name === 'system'}
+		<rect x="2.5" y="4" width="15" height="10" rx="1.5" /><path d="M7 17h6M10 14v3" />
+	{:else if name === 'light'}
+		<circle cx="10" cy="10" r="3.2" /><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" />
+	{:else if name === 'dark'}
+		<path d="M16 12.5A6.5 6.5 0 0 1 7.5 4a6.5 6.5 0 1 0 8.5 8.5z" />
+	{:else if name === 'stop'}
+		<circle cx="10" cy="10" r="7" /><rect x="7.5" y="7.5" width="5" height="5" rx="0.5" />
+	{:else if name === 'plus'}
+		<path d="M10 4v12M4 10h12" />
+	{:else if name === 'folder'}
+		<path d="M2.5 6V15a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V7.5a1 1 0 0 0-1-1H10L8.3 4.5H3.5a1 1 0 0 0-1 1.5z" />
+	{:else if name === 'left'}
+		<path d="M12 5l-5 5 5 5" />
+	{:else if name === 'right'}
+		<path d="M8 5l5 5-5 5" />
+	{:else if name === 'close'}
+		<path d="M5 5l10 10M15 5L5 15" />
+	{/if}
+</svg>

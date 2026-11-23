@@ -1,0 +1,295 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import Icon from './Icon.svelte';
+
+	type View = 'studio' | 'library';
+	type Theme = 'system' | 'light' | 'dark';
+
+	interface Props {
+		view: View;
+		libraryCount: number;
+		canStop: boolean;
+		stopping: boolean;
+		stopButton?: HTMLButtonElement;
+		onstop: () => void;
+	}
+
+	let { view, libraryCount, canStop, stopping, stopButton = $bindable(), onstop }: Props = $props();
+
+	let theme = $state<Theme>('system');
+
+	const THEMES: { value: Theme; label: string }[] = [
+		{ value: 'system', label: 'System' },
+		{ value: 'light', label: 'Light' },
+		{ value: 'dark', label: 'Dark' }
+	];
+
+	onMount(() => {
+		const pinned = document.documentElement.dataset.theme;
+		theme = pinned === 'light' || pinned === 'dark' ? pinned : 'system';
+	});
+
+	function setTheme(next: Theme) {
+		theme = next;
+		const root = document.documentElement;
+		if (next === 'system') delete root.dataset.theme;
+		else root.dataset.theme = next;
+		try {
+			if (next === 'system') localStorage.removeItem('theme');
+			else localStorage.setItem('theme', next);
+		} catch {
+			// Storage can be unavailable; the theme still applies for this visit.
+		}
+	}
+</script>
+
+<nav class="sidebar" aria-label="Main">
+	<a class="brand" href="#studio">
+		<span class="mark" aria-hidden="true"></span>
+		<span class="label">Image Studio</span>
+	</a>
+
+	<ul class="nav">
+		<li>
+			<a href="#studio" aria-current={view === 'studio' ? 'page' : undefined} title="Studio">
+				<Icon name="studio" /><span class="label">Studio</span>
+			</a>
+		</li>
+		<li>
+			<a href="#library" aria-current={view === 'library' ? 'page' : undefined} title="Library">
+				<Icon name="library" /><span class="label">Library</span>
+				<span class="count mono" aria-label={`${libraryCount} saved`}>{libraryCount}</span>
+			</a>
+		</li>
+	</ul>
+
+	<div class="foot">
+		<fieldset class="theme">
+			<legend class="label-sm">Theme</legend>
+			<div class="seg">
+				{#each THEMES as t (t.value)}
+					<label class="seg-item" title={t.label}>
+						<input type="radio" name="theme" value={t.value} checked={theme === t.value} onchange={() => setTheme(t.value)} />
+						<Icon name={t.value} size={16} /><span class="label">{t.label}</span>
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+		{#if canStop}
+			<button class="stop" type="button" bind:this={stopButton} disabled={stopping} onclick={onstop} title="Stop server">
+				<Icon name="stop" /><span class="label">{stopping ? 'Stopping…' : 'Stop server'}</span>
+			</button>
+		{/if}
+	</div>
+</nav>
+
+<style>
+	.sidebar {
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		gap: var(--s-4);
+		height: 100%;
+		padding: var(--s-4) var(--s-3);
+		background: var(--bg);
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		min-height: var(--target-main);
+		padding: 0 var(--s-2);
+		color: var(--text);
+		font-weight: 600;
+		font-size: var(--step-1);
+		text-decoration: none;
+		letter-spacing: -0.01em;
+		border-radius: var(--r-control);
+	}
+	.mark {
+		width: 22px;
+		height: 22px;
+		flex: none;
+		border-radius: 5px;
+		background:
+			linear-gradient(var(--accent), var(--accent)) 0 0 / 10px 10px no-repeat,
+			linear-gradient(var(--accent), var(--accent)) 12px 12px / 10px 10px no-repeat,
+			linear-gradient(var(--control), var(--control)) 12px 0 / 10px 10px no-repeat,
+			linear-gradient(var(--control), var(--control)) 0 12px / 10px 10px no-repeat;
+	}
+	.nav {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 2px;
+		align-content: start;
+	}
+	.nav a {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		min-height: var(--target-main);
+		padding: 0 var(--s-3);
+		color: var(--text-2);
+		font-weight: 500;
+		text-decoration: none;
+		border-radius: var(--r-control);
+	}
+	.nav a:hover {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.nav a[aria-current='page'] {
+		color: var(--text);
+		background: var(--accent-soft);
+	}
+	.nav a[aria-current='page'] :global(svg) {
+		color: var(--accent);
+	}
+	.count {
+		margin-left: auto;
+		font-size: var(--step--2);
+		color: var(--text-2);
+	}
+	.foot {
+		display: grid;
+		gap: var(--s-3);
+	}
+	.theme {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		min-width: 0;
+	}
+	.label-sm {
+		padding: 0 var(--s-2);
+		margin-bottom: var(--s-1);
+		font-size: var(--step--2);
+		font-weight: 500;
+		color: var(--text-2);
+	}
+	.seg {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 2px;
+		padding: 2px;
+		border: 1px solid var(--control);
+		border-radius: var(--r-control);
+	}
+	.seg-item {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--s-1);
+		min-height: 32px;
+		font-size: var(--step--2);
+		font-weight: 500;
+		color: var(--text-2);
+		border-radius: 4px;
+		cursor: pointer;
+	}
+	.seg-item input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		margin: 0;
+		cursor: pointer;
+	}
+	.seg-item:has(input:checked) {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.seg-item:has(input:focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: 1px;
+	}
+	.stop {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		min-height: var(--target-main);
+		padding: 0 var(--s-3);
+		font: 500 var(--step-0) / 1 var(--font-ui);
+		color: var(--text-2);
+		background: transparent;
+		border: 1px solid var(--grid);
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.stop:hover:not(:disabled) {
+		color: var(--danger);
+		border-color: var(--danger);
+	}
+	.stop:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	/* Icon rail between phone and wide desktop */
+	@media (min-width: 50.01rem) and (max-width: 75rem) {
+		.label,
+		.count {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
+		.sidebar {
+			padding-inline: var(--s-2);
+		}
+		.brand,
+		.nav a,
+		.stop {
+			justify-content: center;
+			padding: 0;
+		}
+		.seg {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.label-sm {
+			text-align: center;
+			padding: 0;
+		}
+	}
+
+	/* Phone: a compact top bar */
+	@media (max-width: 50rem) {
+		.sidebar {
+			grid-template-rows: none;
+			grid-template-columns: auto 1fr auto;
+			align-items: center;
+			padding: var(--s-2) max(var(--s-3), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-3), env(safe-area-inset-left, 0px));
+			border-bottom: 1px solid var(--grid);
+		}
+		.brand .label {
+			display: none;
+		}
+		.nav {
+			grid-auto-flow: column;
+			justify-content: start;
+		}
+		.foot {
+			grid-auto-flow: column;
+			align-items: center;
+		}
+		.label-sm,
+		.seg-item .label,
+		.stop .label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
+		.seg-item {
+			width: 32px;
+		}
+		.stop {
+			padding: 0 var(--s-2);
+		}
+	}
+</style>

@@ -1,52 +1,41 @@
 /*
- * Light table tokens.
- * Light mode is the lit table: cool opal glass, slate ink, white slide mounts,
- * a canary carbon-copy work ticket, and a film-black contact sheet.
- * Dark mode is the darkroom: warm dim surfaces under an amber safelight.
+ * Cool, technical app-shell tokens with one electric-blue accent.
+ * Light: pale blue-white chrome, white panels. Dark: deep blue-black.
+ * Theme: follows the system unless <html data-theme="light|dark"> pins it.
  * Contrast pairs are measured by scripts/contrast.mjs.
  */
 
 :root {
-	color-scheme: light dark;
+	color-scheme: light;
 
-	/* Surfaces */
-	--table: #e6ecef; /* the lit glass, page background */
-	--table-glow: #f4f8f9; /* brighter centre where slides sit */
-	--mount: #ffffff; /* slide mounts, inputs */
-	--ink: #1c2428; /* body text */
-	--ink-soft: #4a565d; /* secondary text */
-	--line: #727f87; /* borders and control outlines */
-
-	/* The work ticket: the one bold element */
-	--ticket: #f3e48f;
-	--ticket-ink: #2a2410;
-	--ticket-rule: #8a7a2a;
-
-	/* Marks */
-	--pencil: #b42318; /* china-marker red: errors, the Send stamp */
-	--pencil-ink: #ffffff; /* text on pencil */
-	--focus: #1a56c4; /* non-photo-blue pencil, focus rings */
-
-	/* Contact sheet */
-	--film: #24201d;
-	--film-ink: #ede6dc;
-	--film-edge: #e0a04a; /* edge-print numbers */
-	--focus-film: #e0a04a; /* focus rings on the contact sheet, where blue is too dark */
+	--bg: #f3f6fa; /* app chrome: sidebar, rail ground */
+	--surface: #ffffff; /* main panels */
+	--surface-2: #eaeff6; /* hover, wells, image backdrops */
+	--grid: #d9e0ea; /* 1px grid lines between panels (decorative) */
+	--control: #7a879b; /* control outlines: inputs, buttons */
+	--text: #0e1523;
+	--text-2: #4a566b;
+	--accent: #1d5bf0; /* electric blue: primary action, selection, focus */
+	--accent-text: #ffffff;
+	--accent-soft: #e3ebfe; /* selected nav item */
+	--ticket: #e9effc; /* work ticket panel */
+	--danger: #c22a3e;
+	--ok: #17804f;
+	--focus: #1d5bf0;
 
 	/* Type */
-	--font-ui: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-	--font-ticket: 'Courier Prime', 'Courier New', monospace;
-	--step--1: 0.875rem; /* 14 */
-	--step-0: 1rem; /* 16 */
-	--step-1: 1.125rem; /* 18 */
-	--step-2: 1.3125rem; /* 21 */
-	--step-3: 1.5rem; /* 24 */
-	--step-4: 2.25rem; /* 36 */
-	--leading-ui: 1.5;
-	--leading-ticket: 1.65;
-	--measure: 68ch;
+	--font-ui: 'Geist Variable', system-ui, sans-serif;
+	--font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+	--step--2: 0.75rem; /* 12 */
+	--step--1: 0.8125rem; /* 13 */
+	--step-0: 0.9375rem; /* 15 */
+	--step-1: 1.0625rem; /* 17 */
+	--step-2: 1.375rem; /* 22 */
+	--step-3: 1.75rem; /* 28 */
+	--leading: 1.5;
+	--measure: 70ch;
 
-	/* Space (4px base) */
+	/* Space (4px grid) */
 	--s-1: 0.25rem;
 	--s-2: 0.5rem;
 	--s-3: 0.75rem;
@@ -55,39 +44,54 @@
 	--s-6: 2rem;
 	--s-7: 3rem;
 
-	/* Shape: each radius belongs to one kind of object */
-	--r-mount: 3px;
-	--r-control: 4px;
-	--r-frame: 1px;
-	--focus-ring: 3px solid var(--focus);
+	/* Shell */
+	--sidebar-w: 15rem;
+	--sidebar-icons-w: 4rem;
+	--rail-w: clamp(20rem, 26vw, 28rem);
+
+	/* Shape */
+	--r-control: 6px;
+	--r-thumb: 4px;
+	--focus-ring: 2px solid var(--focus);
 	--focus-offset: 2px;
 	--target-min: 24px;
-	--target-main: 44px;
-	--shadow-mount: 0 1px 0 rgb(28 36 40 / 0.18), 0 2px 6px rgb(28 36 40 / 0.12);
+	--target-main: 40px;
 }
 
 @media (prefers-color-scheme: dark) {
-	:root {
-		--table: #1f1c1a;
-		--table-glow: #292522;
-		--mount: #35302c;
-		--ink: #ece5dc;
-		--ink-soft: #b9b0a6;
-		--line: #8c8278;
-
-		--ticket: #433b1c;
-		--ticket-ink: #f4e9b4;
-		--ticket-rule: #b3a35a;
-
-		--pencil: #ff8f78;
-		--pencil-ink: #2a0d08;
-		--focus: #e8b25c; /* safelight amber */
-
-		--film: #141211;
-		--film-ink: #e6ded3;
-		--film-edge: #d9a050;
-		--focus-film: #e8b25c;
-
-		--shadow-mount: 0 1px 0 rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.4);
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--bg: #0b0f17;
+		--surface: #111723;
+		--surface-2: #182031;
+		--grid: #222c3d;
+		--control: #66748c;
+		--text: #e5eaf3;
+		--text-2: #9aa5ba;
+		--accent: #4f86ff;
+		--accent-text: #050b1a;
+		--accent-soft: #16244a;
+		--ticket: #121d36;
+		--danger: #ff7a8a;
+		--ok: #4fd08f;
+		--focus: #6e9bff;
 	}
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #0b0f17;
+	--surface: #111723;
+	--surface-2: #182031;
+	--grid: #222c3d;
+	--control: #66748c;
+	--text: #e5eaf3;
+	--text-2: #9aa5ba;
+	--accent: #4f86ff;
+	--accent-text: #050b1a;
+	--accent-soft: #16244a;
+	--ticket: #121d36;
+	--danger: #ff7a8a;
+	--ok: #4fd08f;
+	--focus: #6e9bff;
 }

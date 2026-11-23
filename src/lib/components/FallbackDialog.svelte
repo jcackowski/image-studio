@@ -97,9 +97,9 @@
 		width: min(40rem, calc(100vw - 2rem));
 		max-height: calc(100vh - 2rem);
 		padding: var(--s-5);
-		color: var(--ink);
-		background: var(--table-glow);
-		border: 1px solid var(--line);
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--control);
 		border-radius: var(--r-control);
 	}
 	dialog::backdrop {
@@ -112,18 +112,8 @@
 	h2 {
 		font-size: var(--step-2);
 	}
-	input[type='search'] {
-		min-height: var(--target-main);
-		padding: 0 var(--s-3);
-		font: inherit;
-		font-weight: 400;
-		color: var(--ink);
-		background: var(--mount);
-		border: 1px solid var(--line);
-		border-radius: var(--r-control);
-	}
 	fieldset {
-		border: 1px solid var(--line);
+		border: 1px solid var(--control);
 		border-radius: var(--r-control);
 		padding: var(--s-3);
 		margin: 0;
@@ -161,7 +151,7 @@
 	}
 	.meta {
 		font-size: var(--step--1);
-		color: var(--ink-soft);
+		color: var(--text-2);
 	}
 	.failures {
 		font-size: var(--step--1);
@@ -171,10 +161,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--s-2);
-	}
-	.primary {
-		color: var(--pencil-ink);
-		background: var(--pencil);
-		border-color: var(--pencil);
 	}
 </style>

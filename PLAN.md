@@ -148,13 +148,17 @@ All under `library/`, which is gitignored. The path can be overridden with an en
 
 ## Design
 
-- **Concept: a light table.**
-  - References sit like slides on a lit surface.
-  - The cleaned prompt appears as a work ticket you sign off.
-  - Results land in a contact sheet below.
-- The visual boldness goes into the review ticket; everything else stays quiet.
-- The token system (palette, type scale, layout) gets drafted and reviewed before components are written.
-- Fonts are self-hosted, since the app runs offline. Light and dark modes are both supported.
+- **Style:** a modern app shell in the vein of Zed and Untitled UI. Cool blue-grey neutrals, one electric-blue accent, panels separated by 1px grid lines.
+- **Layout (CSS grid, full window at every width):**
+  - Desktop: left sidebar (Studio / Library navigation; theme switch and Stop server at its foot), main column, right rail holding the work ticket. Each column scrolls on its own.
+  - Up to 1200px: the sidebar shrinks to an icon rail.
+  - Up to 800px: the sidebar becomes a top bar; composer, ticket and recent results stack in one column.
+  - Library view: past results full width, no rail.
+- **Work ticket:** a plain panel on a blue-tinted background with a full-width Send button.
+- **Theme:** System / Light / Dark switch. A pinned choice is saved in the browser and applied before first paint.
+- **Type:** Geist for the interface, Geist Mono for technical values (model ids, settings, costs). Both self-hosted, since the app runs offline.
+- **Components:** native elements, plus a bits-ui Combobox for the searchable model picker.
+- Tokens live in `src/lib/styles/tokens.css`; `scripts/contrast.mjs` measures every colour pair the UI uses.
 
 ## Accessibility (WCAG 2.2 AA via A11Y.md "Standard (AA)")
 

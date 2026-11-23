@@ -2,9 +2,11 @@
 	import { onMount, tick } from 'svelte';
 	import { getJson, postJson, formatUsd } from '#lib/client/api.ts';
 	import { isImageFile, makePreview } from '#lib/client/images.ts';
-	import LightTable from '#lib/components/LightTable.svelte';
+	import Sidebar from '#lib/components/Sidebar.svelte';
+	import ModelPicker from '#lib/components/ModelPicker.svelte';
+	import References from '#lib/components/References.svelte';
 	import Ticket from '#lib/components/Ticket.svelte';
-	import ContactSheet from '#lib/components/ContactSheet.svelte';
+	import ResultGrid from '#lib/components/ResultGrid.svelte';
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import type {
 		Attempt,
@@ -67,7 +69,25 @@
 		status = '';
 	}
 
+	// ---------- Views (Studio / Library), kept in the URL hash ----------
+
+	let view = $state<'studio' | 'library'>('studio');
+	let mainEl = $state<HTMLElement>();
+
+	function readHash() {
+		view = location.hash === '#library' ? 'library' : 'studio';
+	}
+
+	async function onHashChange() {
+		readHash();
+		status = '';
+		error = '';
+		await tick();
+		mainEl?.focus();
+	}
+
 	onMount(async () => {
+		readHash();
 		try {
 			const [m, lib] = await Promise.all([
 				getJson<{ models: ModelInfo[]; chain: string[] }>('/api/models'),
@@ -329,6 +349,8 @@
 			preview = null;
 			override = null;
 			status = 'Loaded the idea, references and settings. Clean up to make a new work ticket.';
+			if (view !== 'studio') history.pushState(null, '', '#studio');
+			view = 'studio';
 			await tick();
 			ideaArea?.focus();
 		} catch (e) {
@@ -364,27 +386,91 @@
 	}
 </script>
 
-<svelte:window onpaste={onPaste} />
+<svelte:window onpaste={onPaste} onhashchange={onHashChange} />
 
-<div class="page">
-	<header class="top">
-		<h1>Image Studio</h1>
-		{#if data.shutdownToken}
-			<button class="btn" type="button" bind:this={stopButton} disabled={stopped || busy === 'stopping'} onclick={requestStop}>Stop server</button>
-		{/if}
-	</header>
-
-	<div class="messages">
-		<p role="status" class="status">{status}</p>
-		<div role="alert" class="alert">
-			{#if error}<p class="error">{error}</p>{/if}
-		</div>
+<div class="shell" class:library={view === 'library'}>
+	<div class="side">
+		<Sidebar
+			{view}
+			libraryCount={items.length}
+			canStop={!!data.shutdownToken && !stopped}
+			stopping={busy === 'stopping'}
+			bind:stopButton
+			onstop={requestStop}
+		/>
 	</div>
 
-	{#if !stopped}
-		<main class="work">
-			<div class="left">
-				<LightTable
+	<div class="center">
+		<main class="main" bind:this={mainEl} tabindex="-1" aria-labelledby="view-h">
+			<header class="view-head">
+				<h1 id="view-h">{view === 'library' ? 'Library' : 'Studio'}</h1>
+				<div class="messages">
+					<p role="status" class="status">{status}</p>
+					<div role="alert" class="alert">
+						{#if error}<p class="error">{error}</p>{/if}
+					</div>
+				</div>
+			</header>
+
+			{#if stopped}
+				<section class="panel">
+					<p>The server has stopped. Use the Start shortcut to run Image Studio again, then reload this page.</p>
+				</section>
+			{:else if view === 'studio'}
+				<section class="panel settings" aria-label="Image model settings">
+					<div class="field model">
+						<label for="model">Image model</label>
+						<ModelPicker {models} {chain} bind:value={target} disabled={isBusy || models.length === 0} onchange={onTargetChange} />
+					</div>
+					<label class="field" for="aspect">
+						Aspect
+						<select id="aspect" bind:value={aspect} disabled={isBusy || aspectValues.length === 0} onchange={onSettingChange}>
+							<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
+							{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
+						</select>
+					</label>
+					<label class="field" for="resolution">
+						Resolution
+						<select id="resolution" bind:value={resolution} disabled={isBusy || resolutionValues.length === 0} onchange={onSettingChange}>
+							<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
+							{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
+						</select>
+					</label>
+					{#if target && !chain.includes(target)}
+						<p class="hint wide">This model is outside the Nano Banana chain, so it is tried on its own with no automatic fallback.</p>
+					{/if}
+				</section>
+
+				<section class="panel" aria-labelledby="idea-h">
+					<div class="panel-head">
+						<h2 id="idea-h" class="panel-title">Your idea</h2>
+						<span class="hint">Rough is fine; a free model writes the full prompt.</span>
+					</div>
+					<label class="visually-hidden" for="idea">Your idea</label>
+					<textarea id="idea" bind:this={ideaArea} bind:value={idea} rows="4" placeholder="e.g. a red fox curled up in snow at dusk, woodblock print style"></textarea>
+					<div class="row">
+						<button class="btn primary" type="button" disabled={isBusy} onclick={() => runCleanup()}>Clean up prompt</button>
+						{#if busy === 'cleanup'}<span class="hint">Usually takes 5 to 30 seconds.</span>{/if}
+					</div>
+
+					{#if cleanupFailure}
+						<div class="failure">
+							<p>The free cleanup models could not write a prompt. You can send your own text instead.</p>
+							<details>
+								<summary>What went wrong</summary>
+								<ul>
+									{#each cleanupFailure.attempts as a (a.model)}<li><span class="mono">{a.model}</span>: {a.error}</li>{/each}
+								</ul>
+							</details>
+							<div class="row">
+								<button class="btn" type="button" disabled={!idea.trim()} onclick={useAsIs}>Use my text as-is</button>
+								<button class="btn" type="button" onclick={() => runCleanup()}>Try again</button>
+							</div>
+						</div>
+					{/if}
+				</section>
+
+				<References
 					{refs}
 					{roles}
 					{maxRefs}
@@ -396,96 +482,57 @@
 					onremove={removeRef}
 					onopensource={loadSource}
 				/>
-
-				<section class="compose" aria-labelledby="idea-h">
-					<h2 id="idea-h" class="visually-hidden">Your idea</h2>
-					<label class="field" for="idea">
-						Your idea <span class="hint">Rough is fine. Describe what you want; the free model writes the full prompt.</span>
-						<textarea id="idea" bind:this={ideaArea} bind:value={idea} rows="4"></textarea>
-					</label>
-
-					<div class="settings">
-						<label class="field" for="model">
-							Image model
-							<select id="model" bind:value={target} disabled={isBusy || models.length === 0} onchange={onTargetChange}>
-								{#each chain as id (id)}
-									{@const m = models.find((x) => x.id === id)}
-									{#if m}<option value={id}>{m.name}</option>{/if}
-								{/each}
-								<optgroup label="Other models">
-									{#each models.filter((m) => !chain.includes(m.id)) as m (m.id)}
-										<option value={m.id}>{m.name}</option>
-									{/each}
-								</optgroup>
-							</select>
-						</label>
-						<label class="field" for="aspect">
-							Aspect
-							<select id="aspect" bind:value={aspect} disabled={isBusy || aspectValues.length === 0} onchange={onSettingChange}>
-								<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
-								{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
-							</select>
-						</label>
-						<label class="field" for="resolution">
-							Resolution
-							<select id="resolution" bind:value={resolution} disabled={isBusy || resolutionValues.length === 0} onchange={onSettingChange}>
-								<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
-								{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
-							</select>
-						</label>
-					</div>
-					{#if target && !chain.includes(target)}
-						<p class="hint">This model is outside the Nano Banana chain, so it is tried on its own with no automatic fallback.</p>
-					{/if}
-
-					<div class="actions">
-						<button class="btn" type="button" disabled={isBusy} onclick={() => runCleanup()}>Clean up prompt</button>
-					</div>
-
-					{#if cleanupFailure}
-						<div class="failure">
-							<p>The free cleanup models could not write a prompt. You can send your own text instead.</p>
-							<details>
-								<summary>What went wrong</summary>
-								<ul>
-									{#each cleanupFailure.attempts as a (a.model)}<li><strong>{a.model}</strong>: {a.error}</li>{/each}
-								</ul>
-							</details>
-							<div class="actions">
-								<button class="btn" type="button" disabled={!idea.trim()} onclick={useAsIs}>Use my text as-is</button>
-								<button class="btn" type="button" onclick={() => runCleanup()}>Try again</button>
-							</div>
-						</div>
+			{:else}
+				<section class="panel" aria-label="All results">
+					{#if items.length === 0}
+						<p class="hint">Nothing saved yet. Images you make in Studio appear here with their settings and cost.</p>
+					{:else}
+						<p class="hint">{items.length} result{items.length === 1 ? '' : 's'}, newest first. Select an image to open it full size.</p>
+						<ResultGrid {items} busy={isBusy} onreuse={reuse} large />
 					{/if}
 				</section>
-			</div>
-
-			<div class="right">
-				{#if draft}
-					<Ticket
-						{draft}
-						{preview}
-						ticketNo={items.length + 1}
-						{cleanupModel}
-						busy={isBusy}
-						{maxRefs}
-						refCount={refs.length}
-						{override}
-						bind:sendButton
-						onsend={() => send()}
-						onsaveedit={saveEdit}
-						onrevise={revise}
-					/>
-				{:else}
-					<div class="ticket-empty">
-						<h2>Work ticket</h2>
-						<p>Clean up your idea to fill in a ticket. You'll see the exact prompt, settings and cost before anything is sent.</p>
-					</div>
-				{/if}
-			</div>
+			{/if}
 		</main>
 
-		<ContactSheet {items} busy={isBusy} onreuse={reuse} />
+		{#if view === 'studio' && !stopped}
+			<section class="panel recent" aria-labelledby="recent-h">
+				<div class="panel-head">
+					<h2 id="recent-h" class="panel-title">Recent results</h2>
+					{#if items.length > 6}<a class="more" href="#library">View all {items.length} in Library</a>{/if}
+				</div>
+				{#if items.length === 0}
+					<p class="hint">Images you make appear here, newest first.</p>
+				{:else}
+					<ResultGrid items={items.slice(0, 6)} busy={isBusy} onreuse={reuse} />
+				{/if}
+			</section>
+		{/if}
+	</div>
+
+	{#if view === 'studio' && !stopped}
+		<aside class="rail" aria-label="Work ticket">
+			{#if draft}
+				<Ticket
+					{draft}
+					{preview}
+					ticketNo={items.length + 1}
+					{cleanupModel}
+					busy={isBusy}
+					{maxRefs}
+					refCount={refs.length}
+					{override}
+					bind:sendButton
+					onsend={() => send()}
+					onsaveedit={saveEdit}
+					onrevise={revise}
+				/>
+			{:else}
+				<div class="ticket-empty">
+					<h2>Work ticket</h2>
+					<p>Clean up your idea to fill in a ticket. You'll see the exact prompt, settings and cost here before anything is sent.</p>
+				</div>
+			{/if}
+		</aside>
 	{/if}
 </div>
 
@@ -505,7 +552,7 @@
 	>
 		<h2 id="stop-h">Stop the server now?</h2>
 		<p>Something is still running. Stopping now may lose that result.</p>
-		<div class="actions">
+		<div class="row">
 			<button class="btn danger" type="button" onclick={stopServer}>Stop server</button>
 			<button class="btn" type="button" onclick={() => stopDialog?.close()}>Keep running</button>
 		</div>
@@ -513,134 +560,186 @@
 {/if}
 
 <style>
-	.page {
-		max-width: 80rem;
-		margin: 0 auto;
-		padding-block: var(--s-5) var(--s-7);
-		padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+	/* App shell: sidebar | main | rail, each column scrolling on its own */
+	.shell {
 		display: grid;
-		gap: var(--s-5);
+		grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--rail-w);
+		height: 100vh;
+		height: 100dvh;
+		background: var(--bg);
 	}
-	.top {
+	.shell.library {
+		grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+	}
+	.side,
+	.center,
+	.rail {
+		min-width: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.side {
+		border-right: 1px solid var(--grid);
+	}
+	.center {
+		background: var(--surface);
+	}
+	.rail {
+		border-left: 1px solid var(--grid);
+		padding: var(--s-4);
+	}
+	.main:focus {
+		outline: none;
+	}
+	.main:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: -2px;
+	}
+
+	@media (max-width: 75rem) {
+		.shell {
+			grid-template-columns: var(--sidebar-icons-w) minmax(0, 1fr) var(--rail-w);
+		}
+		.shell.library {
+			grid-template-columns: var(--sidebar-icons-w) minmax(0, 1fr);
+		}
+	}
+
+	/* Phone: top bar, then compose, ticket, recent results in one scrolling column */
+	@media (max-width: 50rem) {
+		.shell,
+		.shell.library {
+			display: flex;
+			flex-direction: column;
+			height: auto;
+			min-height: 100dvh;
+		}
+		.side,
+		.rail {
+			overflow: visible;
+		}
+		.side {
+			position: sticky;
+			top: 0;
+			z-index: 5;
+			border-right: 0;
+		}
+		.center {
+			display: contents;
+		}
+		.main {
+			order: 1;
+			background: var(--surface);
+		}
+		.rail {
+			order: 2;
+			border-left: 0;
+			border-bottom: 1px solid var(--grid);
+		}
+		.recent {
+			order: 3;
+			background: var(--surface);
+		}
+	}
+
+	.view-head {
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
-		gap: var(--s-3);
+		gap: var(--s-4);
 		flex-wrap: wrap;
+		min-height: 3.5rem;
+		padding: var(--s-3) var(--s-5);
+		border-bottom: 1px solid var(--grid);
 	}
 	h1 {
-		font-size: var(--step-3);
-		font-weight: 700;
+		font-size: var(--step-1);
+		font-weight: 600;
+		letter-spacing: -0.01em;
 	}
 	.messages {
-		display: grid;
-		gap: var(--s-2);
-		margin-block: calc(-1 * var(--s-3));
-	}
-	.messages:has(.status:empty):has(.alert:empty) {
-		margin-block: calc(-1 * var(--s-5)) 0;
+		flex: 1;
+		min-width: 12rem;
+		font-size: var(--step--1);
 	}
 	.status {
-		color: var(--ink-soft);
+		color: var(--text-2);
+	}
+	.status:empty,
+	.alert:empty {
+		display: none;
 	}
 	.alert :global(.error) {
-		max-width: var(--measure);
 		overflow-wrap: anywhere;
 	}
-	.work {
-		display: grid;
-		gap: var(--s-6);
-		grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
-		align-items: start;
-	}
-	.left {
-		display: grid;
-		gap: var(--s-5);
-		min-width: 0;
-	}
-	.right {
-		position: sticky;
-		top: var(--s-4);
-		max-height: calc(100vh - 2 * var(--s-4));
-		overflow-y: auto;
-		min-width: 0;
-		/* Room so the ticket's shadow and the tilted Send button aren't clipped. */
-		padding: var(--s-1);
-		margin: calc(-1 * var(--s-1));
-	}
-	@media (max-width: 56rem) {
-		.work {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.right {
-			position: static;
-		}
-	}
-	.compose {
-		display: grid;
-		gap: var(--s-4);
-	}
+
 	.settings {
-		display: grid;
 		grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
 		gap: var(--s-3);
 	}
+	.settings .wide {
+		grid-column: 1 / -1;
+	}
 	@media (max-width: 36rem) {
 		.settings {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+		.settings .model {
+			grid-column: 1 / -1;
 		}
 	}
-	.actions {
+
+	.row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--s-2);
+		align-items: center;
+		gap: var(--s-3);
 	}
 	.failure {
 		display: grid;
 		gap: var(--s-3);
 		padding: var(--s-4);
-		border: 2px solid var(--pencil);
+		border: 1px solid var(--danger);
 		border-radius: var(--r-control);
-		background: var(--mount);
 	}
 	.failure ul {
 		font-size: var(--step--1);
 		overflow-wrap: anywhere;
 	}
+	.more {
+		font-size: var(--step--1);
+		color: var(--accent);
+	}
 	.ticket-empty {
 		display: grid;
-		gap: var(--s-3);
-		padding: var(--s-5);
-		border: 2px dashed var(--line);
-		border-radius: var(--r-control);
-		color: var(--ink-soft);
+		gap: var(--s-2);
+		padding: var(--s-4);
+		border: 1px dashed var(--control);
+		border-radius: 8px;
+		color: var(--text-2);
+		font-size: var(--step--1);
 	}
 	.ticket-empty h2 {
-		font-family: var(--font-ticket);
-		font-size: var(--step-2);
-		color: var(--ink);
+		font-size: var(--step-0);
+		font-weight: 600;
+		color: var(--text);
 	}
+
 	.confirm {
 		width: min(28rem, calc(100vw - 2rem));
 		padding: var(--s-5);
-		color: var(--ink);
-		background: var(--table-glow);
-		border: 1px solid var(--line);
-		border-radius: var(--r-control);
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--grid);
+		border-radius: 8px;
 	}
 	.confirm h2 {
-		font-size: var(--step-2);
+		font-size: var(--step-1);
 		margin-bottom: var(--s-2);
 	}
 	.confirm p {
 		margin-bottom: var(--s-4);
 	}
 	.confirm::backdrop {
-		background: rgb(0 0 0 / 0.45);
-	}
-	.danger {
-		color: var(--pencil-ink);
-		background: var(--pencil);
-		border-color: var(--pencil);
+		background: rgb(5 10 20 / 0.55);
 	}
 </style>
