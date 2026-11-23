@@ -53,6 +53,8 @@ It's a proof of concept to replace the `openrouter-image` skill from a Hermes Ag
 - **Signals on Windows:** Node's docs say "Windows does not support signals". Sending `SIGTERM` with `process.kill` causes "unconditional termination". ([process](https://nodejs.org/api/process.html))
   - Tested here (Node 26.13.1): `process.kill(process.pid, 'SIGTERM')` exited with code 1 without running the handler. `process.emit('SIGTERM')` ran the handler and exited cleanly.
 - **Built-in CSRF check:** it only covers form submissions (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`), and only in production. JSON endpoints need their own check. SvelteKit has no allowed-hosts setting. ([configuration](https://svelte.dev/docs/kit/configuration))
+  - Observed in production: a POST with no body and no `Origin` (as curl and PowerShell send it) is refused with "Cross-site POST form submissions are forbidden" before reaching the route. Scripts therefore send `Content-Type: application/json`.
+- **nvm's `node`:** on this machine `node` is an nvm launcher that starts the real `node.exe` as a separate process, so the PID from `Start-Process` is not the server's. The server writes its own PID to `.run/server.pid` instead.
 - **Chat completions request fields** ([API reference](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.md)):
   - Image part: `{ "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,…", "detail": "auto" } }`. Only `url` is required. `url` takes "data: URLs supported". `detail` sits inside `image_url` and can be `auto`, `low`, `high` or `original`.
   - Text part: `{ "type": "text", "text": "…" }`.
@@ -211,11 +213,11 @@ Runtime files live in `.run/` (gitignored): `server.pid`, `shutdown-token`, `ser
   1. If `GET /api/health` on `127.0.0.1:5199` answers as this app, just open the browser. Clicking Start twice never starts a second copy.
   2. If the port is taken by something else, stop and say so.
   3. If `build/` is missing or older than `src/`, run `npm run build` first.
-  4. Start `node --env-file=.env build` directly (not through npm, so the saved PID is the server itself) with `Start-Process -WindowStyle Hidden -PassThru`, sending output to the `.run/` logs.
+  4. Start `node --env-file=.env build` directly (not through npm) with `Start-Process -WindowStyle Hidden`, sending output to the `.run/` logs. The server records its own PID in `.run/server.pid` on its first request.
   5. Wait up to 15 s for `/api/health`, then open `http://127.0.0.1:5199`. On timeout, show a message with the error log path.
 - **Stop shortcut** (`scripts/stop.ps1`):
   1. If nothing answers, say it isn't running and clear stale `.run/` files.
-  2. Send `POST /api/shutdown` with the token from `.run/shutdown-token`.
+  2. Send `POST /api/shutdown` as JSON with the token from `.run/shutdown-token`.
   3. If the port is still open after the shutdown timeout, `Stop-Process` the saved PID.
   4. Delete `server.pid` and `shutdown-token`.
 - **Stop server button** (at the foot of the sidebar, in dev and production):
