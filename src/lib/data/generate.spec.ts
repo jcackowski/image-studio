@@ -34,7 +34,8 @@ vi.mock('./library', async (importOriginal) => ({
 	refDataUrl: async () => 'data:image/png;base64,AA',
 	saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)
 }));
-vi.mock('./usage', () => ({ recordUsage: async () => {} }));
+const recordUsage = vi.fn(async (_entry: unknown) => {});
+vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
 
 const { generate } = await import('./generate');
 const { OpenRouterError } = await import('./openrouter');
@@ -61,6 +62,21 @@ const transient = () => new OpenRouterError(503, 'transient', 'Unavailable.');
 beforeEach(() => {
 	request.mockReset();
 	saveOutputs.mockClear();
+	recordUsage.mockClear();
+});
+
+describe('generate: a billed image that cannot be saved', () => {
+	it('logs the spend, says it was billed, and tries no other model', async () => {
+		failFor([], transient);
+		saveOutputs.mockRejectedValueOnce(new Error('disk full'));
+		const res = await generate(input(GENERATION_CHAIN[0]));
+		expect(res.kind).toBe('error');
+		if (res.kind !== 'error') return;
+		expect(res.message).toMatch(/billed \$0\.0400.*could not be saved.*disk full/);
+		expect(tried()).toEqual([GENERATION_CHAIN[0]]);
+		expect(recordUsage).toHaveBeenCalledTimes(1);
+		expect(recordUsage.mock.calls[0][0]).toMatchObject({ kind: 'image', model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox' });
+	});
 });
 
 describe('generate: fallback down the chain', () => {

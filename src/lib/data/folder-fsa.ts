@@ -1,5 +1,8 @@
 import { segments, type Folder, type FolderEntry } from './folder';
 
+/** How many times a write is tried when close() reports that the file changed underneath it. */
+const WRITE_ATTEMPTS = 3;
+
 /** Errors that mean "nothing there" rather than a real failure. */
 function isMissing(e: unknown): boolean {
 	return e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError');
@@ -34,15 +37,22 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 		}
 	}
 
-	/** Writes through a stream; the browser applies the changes to the file only on close(). */
+	/**
+	 * Writes through a stream; the browser applies the changes to the file only on close().
+	 * On Windows, close() sometimes fails with InvalidStateError on a file that was just created,
+	 * leaving it empty; the write is then simply done again.
+	 */
 	async function writeStream(handle: FileSystemFileHandle, keepExistingData: boolean, fill: (w: FileSystemWritableFileStream) => Promise<void>) {
-		const w = await handle.createWritable({ keepExistingData });
-		try {
-			await fill(w);
-			await w.close();
-		} catch (e) {
-			await w.abort().catch(() => {});
-			throw e;
+		for (let attempt = 1; ; attempt++) {
+			const w = await handle.createWritable({ keepExistingData });
+			try {
+				await fill(w);
+				await w.close();
+				return;
+			} catch (e) {
+				await w.abort().catch(() => {});
+				if (!(e instanceof DOMException && e.name === 'InvalidStateError') || attempt >= WRITE_ATTEMPTS) throw e;
+			}
 		}
 	}
 
@@ -58,9 +68,8 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 		},
 		async append(path, text) {
 			const h = (await file(path, true))!;
-			const end = (await h.getFile()).size;
 			await writeStream(h, true, async (w) => {
-				await w.seek(end);
+				await w.seek((await h.getFile()).size);
 				await w.write(text);
 			});
 		},

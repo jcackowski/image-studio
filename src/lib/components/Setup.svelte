@@ -50,8 +50,9 @@
 			chosen = handle;
 			await describe(handle);
 		} catch (e) {
-			// Closing the picker without choosing is not an error.
-			if ((e as DOMException).name !== 'AbortError') error = `Could not open that folder: ${(e as Error).message}`;
+			// The browser reports a closed picker and a blocked picker the same way, so neither is shown as an error.
+			if ((e as DOMException).name === 'AbortError') error = 'No folder was chosen. If no folder window opened, this browser window is blocking it; open the app in a normal Chrome or Edge window.';
+			else error = `Could not open that folder: ${(e as Error).message}`;
 		}
 	}
 
