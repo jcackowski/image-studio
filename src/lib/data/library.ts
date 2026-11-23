@@ -404,19 +404,8 @@ function trashedFiles(s: OutputSidecar): string[] {
 
 /** How many results, files and bytes are in a workspace's Trash. */
 export async function trashSummary(workspace: string): Promise<{ results: number; files: number; bytes: number }> {
-	const f = folder();
 	const items = await listTrash(workspace);
-	let files = 0;
-	let bytes = 0;
-	for (const s of items) {
-		for (const path of trashedFiles(s)) {
-			const size = await f.size(path);
-			if (size === null) continue;
-			files += 1;
-			bytes += size;
-		}
-	}
-	return { results: items.length, files, bytes };
+	return { results: items.length, ...(await measureTrashed(items)) };
 }
 
 /** Permanently deletes every result in a workspace's Trash. Other workspaces' trash is untouched. */
@@ -430,6 +419,55 @@ export function emptyTrash(workspace: string): Promise<{ results: number; files:
 		// The old trash/ folder goes once nothing is left in it.
 		if ((await walk(folder(), 'trash')).length === 0) await folder().remove('trash', { recursive: true });
 		return { results: summary.results, files: summary.files };
+	});
+}
+
+/** Counts the files and bytes on disk for a list of trashed results. */
+async function measureTrashed(items: OutputSidecar[]): Promise<{ files: number; bytes: number }> {
+	const f = folder();
+	let files = 0;
+	let bytes = 0;
+	for (const s of items) {
+		for (const path of trashedFiles(s)) {
+			const size = await f.size(path);
+			if (size === null) continue;
+			files += 1;
+			bytes += size;
+		}
+	}
+	return { files, bytes };
+}
+
+/** What emptying All trash would delete: every trashed result, and every deleted workspace by name. */
+export async function allTrashSummary(): Promise<{ results: number; files: number; bytes: number; workspaces: string[] }> {
+	const items = await allTrashed(await knownWorkspaceIds());
+	const workspaces = (await listTrashedWorkspaces()).map((t) => t.workspace.name);
+	return { results: items.length, ...(await measureTrashed(items)), workspaces };
+}
+
+/**
+ * Permanently deletes everything in All trash: every trashed result in every workspace, then every
+ * deleted workspace (with any result still filed under it), which frees their names. Source folders stay on disk.
+ */
+export function emptyAllTrash(): Promise<{ results: number; files: number; workspaces: string[] }> {
+	return queued(async () => {
+		const items = await allTrashed(await knownWorkspaceIds());
+		const { files } = await measureTrashed(items);
+		for (const s of items) {
+			const [record, ...images] = trashedFiles(s);
+			await removeResult(record, images);
+		}
+		let results = items.length;
+		const gone = (await listWorkspaces()).workspaces.filter((w) => w.trashedAt);
+		for (const w of gone) {
+			for (const { path, record } of await workspaceRecords(w.id)) {
+				await removeResult(path, outputFiles(record));
+				results += 1;
+			}
+			await removeWorkspaceFile(w.id);
+		}
+		if ((await walk(folder(), 'trash')).length === 0) await folder().remove('trash', { recursive: true });
+		return { results, files, workspaces: gone.map((w) => w.name) };
 	});
 }
 

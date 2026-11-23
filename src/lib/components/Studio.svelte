@@ -453,6 +453,35 @@
 		}
 	}
 
+	/** What emptying All trash will delete, while its warning is open. */
+	let emptyAll = $state<{ results: number; files: number; bytes: number; workspaces: string[] } | null>(null);
+
+	async function askEmptyAllTrash() {
+		try {
+			emptyAll = await api.allTrashSummary();
+		} catch (e) {
+			cur.fail(`Could not read the trash: ${(e as Error).message}`);
+		}
+	}
+
+	/** Empties All trash; a thrown error stays in the warning. */
+	async function emptyAllTrashNow() {
+		const c = cur;
+		const gone = allTrash.flatMap((t) => t.files);
+		libBusy = true;
+		try {
+			const body = await api.emptyAllTrash();
+			forgetImages(gone);
+			const n = body.workspaces.length;
+			c.status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'}${n ? ` and ${n} deleted workspace${n === 1 ? '' : 's'}` : ''} from the trash.`;
+			c.error = '';
+			await loadWorkspaces();
+			await loadTrash();
+		} finally {
+			libBusy = false;
+		}
+	}
+
 	// Seconds elapsed while the current workspace's cleanup or generation runs, for the progress indicators.
 	let now = $state(Date.now());
 	$effect(() => {
@@ -1032,7 +1061,7 @@
 					<h1 id="view-h">
 						{#if view === 'studio' || view === 'library' || view === 'trash'}<span class="ws-crumb">{currentWorkspace.name}<span aria-hidden="true">&nbsp;/</span><span class="visually-hidden"> workspace, </span></span>{/if}{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage', alltrash: 'All trash' })[view]}
 					</h1>
-					{#if view === 'studio' || view === 'library' || view === 'trash'}
+					{#if view === 'studio' || view === 'library'}
 						<div class="head-actions">
 							<WorkspaceActions
 								name={currentWorkspace.name}
@@ -1156,6 +1185,12 @@
 			{:else if view === 'usage'}
 				<UsageView />
 			{:else if view === 'alltrash'}
+				{#if allTrash.length || trashedWorkspaces.length}
+					<div class="panel empty-bar">
+						<p class="hint">Emptying all trash permanently deletes every result below and every deleted workspace. Source folders stay in your library folder.</p>
+						<button class="btn small danger" type="button" disabled={isBusy} onclick={askEmptyAllTrash}>Empty trash</button>
+					</div>
+				{/if}
 				{#if trashedWorkspaces.length}
 					<section class="panel" aria-labelledby="gone-ws-h">
 						<h2 id="gone-ws-h" class="panel-title">Deleted workspaces</h2>
@@ -1189,17 +1224,20 @@
 					{/if}
 				</section>
 			{:else if view === 'trash'}
+				{#if trash.files > 0}
+					<div class="panel empty-bar">
+						<p class="hint">Emptying the trash permanently deletes these results and their images from your library folder. Other workspaces' trash is left alone.</p>
+						<button class="btn small danger" type="button" bind:this={emptyButton} disabled={isBusy} onclick={askEmptyTrash}>Empty trash</button>
+					</div>
+				{/if}
 				<section class="panel" aria-label="Deleted results">
 					<div class="panel-head">
 						<p class="hint">
 							{#if trash.results === 0}The trash is empty. Results you delete from the Library land here until you restore them or empty the trash.{:else}{trash.results} deleted result{trash.results === 1 ? '' : 's'}, {formatBytes(trash.bytes)}, most recently deleted first.{/if}
 						</p>
-						<div class="head-actions">
-							{#if trash.results > 0}
-								<LayoutToggle name="trash-layout" value={trashLayout} onchange={(v) => { trashLayout = v; saveLayout('layout:trash', v); }} />
-							{/if}
-							<button class="btn small danger" type="button" bind:this={emptyButton} disabled={isBusy || trash.files === 0} onclick={askEmptyTrash}>Empty trash</button>
-						</div>
+						{#if trash.results > 0}
+							<LayoutToggle name="trash-layout" value={trashLayout} onchange={(v) => { trashLayout = v; saveLayout('layout:trash', v); }} />
+						{/if}
 					</div>
 					{#if trashItems.length}
 						<ResultCollection items={trashItems} busy={isBusy} layout={trashLayout} large onrestore={restore} ondeleteforever={askDeleteForever} />
@@ -1287,6 +1325,22 @@
 		confirmLabel={wsConfirm.kind === 'trash' ? 'Delete workspace' : 'Delete forever'}
 		onconfirm={() => (wsConfirm!.kind === 'trash' ? trashWorkspaceNow(w) : deleteWorkspaceForeverNow(w))}
 		onclose={() => (wsConfirm = null)}
+	/>
+{/if}
+
+{#if emptyAll}
+	{@const a = emptyAll}
+	{@const n = a.workspaces.length}
+	<ConfirmDialog
+		title="Permanently delete all trash?"
+		details={[
+			...(a.results ? [`${a.results} deleted result${a.results === 1 ? '' : 's'} across every workspace (${a.files} file${a.files === 1 ? '' : 's'}, ${formatBytes(a.bytes)})`] : []),
+			...(n ? [`${n} deleted workspace${n === 1 ? '' : 's'}: ${a.workspaces.join(', ')}`] : [])
+		]}
+		message={`These are deleted from disk. This can't be undone.${n ? ' Source folders of deleted workspaces stay in your library folder.' : ''} What they cost stays in the Usage view.`}
+		confirmLabel="Delete permanently"
+		onconfirm={emptyAllTrashNow}
+		onclose={() => (emptyAll = null)}
 	/>
 {/if}
 
@@ -1656,6 +1710,18 @@
 	.refining p {
 		display: grid;
 		gap: 2px;
+	}
+	/* Helper text on the left, the button on the right; when the row is narrow they stack, both left-aligned. */
+	.empty-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2) var(--s-4);
+		padding-block: var(--s-3);
+	}
+	.empty-bar p {
+		flex: 1 1 20rem;
+		min-width: 0;
 	}
 	.gone-ws {
 		list-style: none;

@@ -6,13 +6,15 @@
 		title: string;
 		/** What will happen, in a sentence or two. */
 		message: string;
+		/** What will be deleted or changed, shown as a list above the message. */
+		details?: string[];
 		confirmLabel: string;
 		/** Does the work; a thrown error is shown and the dialog stays open. */
 		onconfirm: () => Promise<void>;
 		onclose: () => void;
 	}
 
-	let { title, message, confirmLabel, onconfirm, onclose }: Props = $props();
+	let { title, message, details = [], confirmLabel, onconfirm, onclose }: Props = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let cancelButton = $state<HTMLButtonElement>();
@@ -60,7 +62,14 @@
 	}}
 >
 	<h2 id="confirm-h">{title}</h2>
-	<p id="confirm-msg">{message}</p>
+	<div id="confirm-msg">
+		{#if details.length}
+			<ul>
+				{#each details as d (d)}<li>{d}</li>{/each}
+			</ul>
+		{/if}
+		<p>{message}</p>
+	</div>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<div class="row">
 		<button class="btn danger" type="button" aria-disabled={working ? 'true' : undefined} onclick={confirm}>{confirmLabel}</button>
@@ -87,6 +96,13 @@
 	}
 	p {
 		margin: 0;
+	}
+	ul {
+		margin: 0 0 var(--s-3);
+		padding-left: 1.25em;
+		display: grid;
+		gap: var(--s-1);
+		overflow-wrap: anywhere;
 	}
 	.error {
 		margin-top: var(--s-3);

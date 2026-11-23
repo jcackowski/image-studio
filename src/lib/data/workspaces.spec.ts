@@ -295,6 +295,27 @@ describe('deleting a workspace', () => {
 		expect((await createWorkspace('RPG story')).sourceDir).toBe('source/RPG story 2');
 	});
 
+	it('empties All trash: trashed results everywhere and deleted workspaces, leaving live results and source folders', async () => {
+		const { w, keep } = await setUp();
+		const other = await createWorkspace('Logos');
+		const logo = await lib.saveOutputs([{ bytes: PNG }], meta('Logo', other.id));
+		const kept = await lib.saveOutputs([{ bytes: PNG }], meta('Kept', other.id));
+		await lib.trashResult(other.id, logo.id);
+		const fox2 = await lib.saveOutputs([{ bytes: PNG }], meta('Fox 2'));
+		await lib.trashResult('default', fox2.id);
+		await folder.write('source/RPG story/art.png', PNG);
+		await lib.trashWorkspace(w.id);
+
+		expect(await lib.allTrashSummary()).toEqual({ results: 5, files: 10, bytes: expect.any(Number), workspaces: ['RPG story'] });
+		expect(await lib.emptyAllTrash()).toEqual({ results: 5, files: 10, workspaces: ['RPG story'] });
+		expect(await lib.listAllTrash()).toEqual([]);
+		expect(await lib.listTrashedWorkspaces()).toEqual([]);
+		expect((await listWorkspaces()).workspaces.map((x) => x.id)).toEqual(['default', other.id]);
+		expect((await walk(folder, 'outputs')).sort()).toEqual([keep.files[0], keep.id, kept.files[0], kept.id].sort());
+		expect(await folder.read('source/RPG story/art.png')).toEqual(PNG);
+		expect(await lib.allTrashSummary()).toEqual({ results: 0, files: 0, bytes: 0, workspaces: [] });
+	});
+
 	it('leaves every result findable when a delete or restore stops partway', async () => {
 		const { w, a, b } = await setUp();
 		// A delete interrupted before the workspace file: the workspace is live, some results in its Trash.
