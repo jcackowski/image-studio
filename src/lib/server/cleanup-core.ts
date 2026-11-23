@@ -32,6 +32,7 @@ export function systemPrompt(target: CatalogModel): string {
 		`- The model accepts at most ${maxReferences(target)} reference images.`,
 		ar ? `- If the idea implies a shape, suggest aspect_ratio from: ${ar.join(', ')}. Otherwise use null.` : '- This model has no aspect_ratio option; use null.',
 		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
+		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
 		'- When revising a previous draft, apply the new instructions to it and keep everything else unchanged.',
 		'- Reply with JSON only, matching the schema.'
@@ -44,8 +45,9 @@ export function responseSchema(target: CatalogModel, refCount: number) {
 	return {
 		type: 'object',
 		additionalProperties: false,
-		required: ['prompt', 'references', 'suggested', 'questions'],
+		required: ['title', 'prompt', 'references', 'suggested', 'questions'],
 		properties: {
+			title: { type: 'string' },
 			prompt: { type: 'string' },
 			references: {
 				type: 'array',
@@ -176,5 +178,7 @@ export function parseDraft(content: string, input: CleanupInput): Draft {
 		(q): q is string => typeof q === 'string' && q.trim() !== ''
 	);
 
-	return { prompt: raw.prompt.trim(), references, suggested, questions };
+	const title = typeof raw.title === 'string' ? raw.title.trim().replace(/^["']+|["'.!]+$/g, '').slice(0, 80) : '';
+
+	return { ...(title ? { title } : {}), prompt: raw.prompt.trim(), references, suggested, questions };
 }

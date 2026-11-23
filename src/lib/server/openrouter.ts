@@ -37,7 +37,7 @@ export async function openrouter<T>(
 ): Promise<T> {
 	const headers: Record<string, string> = {
 		'Content-Type': 'application/json',
-		'X-Title': 'Image Studio'
+		'X-Title': 'AI Image Studio'
 	};
 	if (opts.key) headers.Authorization = `Bearer ${opts.key}`;
 

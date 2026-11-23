@@ -21,7 +21,7 @@ export const CLEANUP_CHAIN = [
 export const CLEANUP_SEED = 7;
 
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 2;
+export const CLEANUP_PROMPT_VERSION = 3;
 
 /** Used when neither you nor the cleanup model chose a value. */
 export const DEFAULTS = { aspect_ratio: '1:1', resolution: '1K' };

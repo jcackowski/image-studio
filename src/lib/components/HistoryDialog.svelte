@@ -31,7 +31,10 @@
 		<h2 id="hist-h">Version history</h2>
 		<button class="btn small" type="button" onclick={() => dialog.close()}>Close</button>
 	</div>
-	<p class="hint">{ordered.length} versions, oldest first. Refine any of them to branch from that point.</p>
+	<p class="hint">
+		{ordered.length} versions, oldest first, <span class="mono">{formatUsd(ordered[0]?.seriesCost ?? 0)}</span> in total{#if ordered[0]?.seriesTokens}
+			(<span class="mono">{ordered[0].seriesTokens.toLocaleString()}</span> tokens){/if}. Refine any of them to branch from that point.
+	</p>
 	<ol class="list">
 		{#each ordered as item (item.id)}
 			<li class="row" class:current={item.id === current} aria-current={item.id === current ? 'true' : undefined}>
@@ -44,6 +47,7 @@
 						<span class="mono">#{item.seq}</span>
 						{#if item.parentSeq}<span class="hint">refined from #{item.parentSeq}</span>{:else}<span class="hint">first version</span>{/if}
 					</p>
+					{#if item.title}<p class="item-title">{item.title}</p>{/if}
 					<p class="prompt">{item.prompt}</p>
 					<p class="hint mono">
 						{item.model.split('/').pop()}, {[item.settings.aspect_ratio, item.settings.resolution].filter(Boolean).join(', ')}, {item.costUsd === null ? 'n/a' : formatUsd(item.costUsd)}, {when(item.createdAt)}
@@ -116,6 +120,9 @@
 		display: flex;
 		gap: var(--s-2);
 		align-items: baseline;
+		font-weight: 600;
+	}
+	.item-title {
 		font-weight: 600;
 	}
 	.prompt {

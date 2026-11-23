@@ -33,6 +33,8 @@ export interface DraftReference {
 }
 
 export interface Draft {
+	/** Short title written by the cleanup model; names the ticket and the saved files. */
+	title?: string;
 	prompt: string;
 	references: DraftReference[];
 	suggested: { aspect_ratio?: string; resolution?: string };
@@ -110,6 +112,50 @@ export interface LibraryItem extends OutputSidecar {
 	/** Position of the result this was refined from, or null. */
 	parentSeq: number | null;
 	seriesSize: number;
+	/** Sum over the series' saved results; null parts are left out. */
+	seriesCost: number;
+	seriesTokens: number;
+}
+
+/** One line of library/usage/usage.jsonl: a billable or free OpenRouter call. */
+export interface UsageEntry {
+	at: string;
+	kind: 'image' | 'cleanup';
+	model: string;
+	costUsd: number | null;
+	tokens: number | null;
+	/** Image entries only. */
+	resultId?: string;
+	parentId?: string | null;
+	title?: string;
+}
+
+export interface UsageBucket {
+	cost: number;
+	tokens: number;
+	images: number;
+	cleanups: number;
+}
+
+export interface UsageSummary {
+	periods: { today: UsageBucket; week: UsageBucket; month: UsageBucket; all: UsageBucket };
+	/** Oldest first, one entry per local calendar day. */
+	daily: ({ date: string } & UsageBucket)[];
+	/** Spend by local hour of day, 0 to 23. */
+	byHour: { hour: number; cost: number; images: number }[];
+	byModel: { model: string; kind: 'image' | 'cleanup'; count: number; tokens: number; cost: number }[];
+	bySeries: { rootId: string; title: string; images: number; tokens: number; cost: number; lastAt: string }[];
+	/** Entries with no reported cost or tokens. */
+	unreported: { cost: number; tokens: number };
+}
+
+export interface AccountUsage {
+	usageDaily: number | null;
+	usageWeekly: number | null;
+	usageMonthly: number | null;
+	usage: number | null;
+	limit: number | null;
+	limitRemaining: number | null;
 }
 
 export interface ModelInfo {
@@ -123,6 +169,8 @@ export interface OutputSidecar {
 	id: string;
 	/** The result this one was refined from, if any. */
 	parentId: string | null;
+	/** Missing on results saved before titles existed. */
+	title?: string;
 	idea: string;
 	prompt: string;
 	model: string;
@@ -130,6 +178,8 @@ export interface OutputSidecar {
 	refIds: string[];
 	cleanupModel: string | null;
 	costUsd: number | null;
+	/** usage.total_tokens from OpenRouter; missing on older results or when not reported. */
+	tokens?: number | null;
 	createdAt: string;
 	files: string[];
 }

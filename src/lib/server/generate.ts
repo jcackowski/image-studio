@@ -4,6 +4,8 @@ import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Prev
 import { buildRequest, type BuildResult } from './build-request';
 import { getCatalog, getPrices } from './catalog';
 import { listLibrary, refDataUrl, saveOutputs } from './library';
+import { fallbackTitle } from '../slug';
+import { recordUsage } from './usage';
 import { OpenRouterError, openrouter } from './openrouter';
 
 export interface GenerateInput {
@@ -22,7 +24,7 @@ export interface GenerateInput {
 
 interface ImagesResponse {
 	data?: { b64_json?: string; url?: string; media_type?: string }[];
-	usage?: { cost?: number };
+	usage?: { cost?: number; total_tokens?: number };
 }
 
 function chainFrom(model: string): string[] {
@@ -137,6 +139,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
 			const images = await Promise.all(res.data.map(decodeImage));
 			const sidecar = await saveOutputs(images, {
+				title: input.draft.title || fallbackTitle(input.idea || r.prompt),
 				idea: input.idea,
 				prompt: r.prompt,
 				model: id,
@@ -144,7 +147,18 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				refIds: r.usedRefIds,
 				cleanupModel: input.cleanupModel,
 				parentId: input.parentId ?? null,
-				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null
+				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
+				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
+			});
+			await recordUsage({
+				at: sidecar.createdAt,
+				kind: 'image',
+				model: id,
+				costUsd: sidecar.costUsd,
+				tokens: sidecar.tokens ?? null,
+				resultId: sidecar.id,
+				parentId: sidecar.parentId,
+				title: sidecar.title ?? ''
 			});
 			return { kind: 'done', sidecar, attempts };
 		} catch (e) {

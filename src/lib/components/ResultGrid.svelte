@@ -23,7 +23,8 @@
 
 <ul class="grid" class:large>
 	{#each items as item (item.id)}
-		{@const name = item.seriesSize > 1 ? `version ${item.seq} of ${item.seriesSize}, ${when(item.createdAt)}` : `the result from ${when(item.createdAt)}`}
+		{@const label = item.title ? `"${item.title}"` : `the result from ${when(item.createdAt)}`}
+		{@const name = item.seriesSize > 1 ? `${label}, version ${item.seq} of ${item.seriesSize}` : label}
 		<li class="tile">
 			<a class="img-link" href={`/library/${item.files[0]}`} target="_blank" rel="noopener">
 				<img src={`/library/${item.files[0]}`} alt={item.prompt} loading="lazy" />
@@ -33,6 +34,10 @@
 				{/if}
 			</a>
 			<dl class="meta">
+				{#if item.title}
+					<dt class="visually-hidden">Title</dt>
+					<dd class="title">{item.title}</dd>
+				{/if}
 				<dt class="visually-hidden">Model</dt>
 				<dd class="model mono">{item.model.split('/').pop()}</dd>
 				<dt class="visually-hidden">Settings and cost</dt>
@@ -123,6 +128,15 @@
 	.meta dd {
 		margin: 0;
 		min-width: 0;
+	}
+	.title {
+		font-size: var(--step--1);
+		font-weight: 600;
+		line-height: 1.35;
+	}
+	.title + dt + .model {
+		font-weight: 400;
+		color: var(--text-2);
 	}
 	.model {
 		font-size: var(--step--1);

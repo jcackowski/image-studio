@@ -1,4 +1,4 @@
-# Image Studio: plan
+# AI Image Studio: plan
 
 A localhost-only web app for making images with OpenRouter.
 
@@ -138,19 +138,27 @@ The steps run in this order.
 All under `library/`, which is gitignored. The path can be overridden with an env var.
 
 - `library/refs/<sha256>.<ext>`: reference images.
-- `library/outputs/<YYYY-MM>/<stamp>-<model>-<n>.<ext>`: generated images, each with a `.json` sidecar holding:
-  - the idea and final prompt
-  - model and settings
-  - reference ids and cleanup model
-  - cost and timestamp
-  - `id` (the record's own path) and `parentId` (the result it was refined from, or null)
+- `library/outputs/<YYYY-MM>/<title>-<yyyymmdd-hhmmss>.<ext>`: generated images, each with a `.json` sidecar of the same name.
+  - `<title>` is the ticket title in lowercase kebab case (`src/lib/slug.ts`). The free cleanup model writes the title in the same call as the prompt; "Use my text as-is" falls back to the idea's first six words. Several images from one request get `-1`, `-2`; a clash in the same second gets `-2`.
+  - The sidecar holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens (`usage.total_tokens`) and timestamp; `id` (the record's own path) and `parentId` (the result it was refined from, or null).
+  - Results saved before titles existed keep their old `<stamp>-<model>` names.
 - `library/source/`: put source artwork here. The app lists it, so you can add references without dragging from Explorer.
-- `library/trash/`: results deleted in the Library move here, keeping their `outputs/…` paths. Move them back to restore; empty it by hand.
+- `library/trash/`: results deleted in the Library move here, keeping their `outputs/…` paths. Move them back to restore. **Empty trash** in the Library deletes it permanently after a confirmation that opens on Cancel.
+- `library/usage/usage.jsonl`: one line per OpenRouter call (images and cleanups) with time, model, cost and tokens. It is separate from the results so spending stays on record after deletes. On first use it is filled in from every existing result, including the trash.
 - The gallery reads the sidecars:
   - **Reuse** loads a past result's idea, references and settings back into the form.
   - **Refine** loads the result itself as the image to edit (copied into `refs/`), keeps its prompt with the old "Image N is…" lines stripped, and opens "What should change?". New results record it as their parent.
   - **Version history:** results linked by `parentId` form a series, numbered oldest first (`src/lib/series.ts`). Tiles show "#2 of 3"; History lists every version with "refined from #N" and a Refine button to branch from any of them. A result whose parent is in the trash starts its own series.
   - **Delete** (Library only) asks first, then moves the result to `library/trash/`. Reference images are kept.
+  - **Series totals:** each series' summed cost and tokens show in the Refining banner, in History, and on the ticket as "Series total after this".
+
+## Usage view
+
+Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-tested):
+- Totals for today, this week (from Monday), this month and all time: spend, images, tokens, free cleanups.
+- OpenRouter's own figures for this key from `GET /api/v1/key` (daily, weekly, monthly and all-time usage, limit left). These include use outside the app and run on UTC.
+- Bar charts: daily spend over the last 30 days, and spend by local hour of day. Each has a hover tooltip and a "Show as table" view.
+- Tables: spend by model (calls, tokens, per call) and the ten most expensive series.
 
 ## Design
 
@@ -222,7 +230,7 @@ Runtime files live in `.run/` (gitignored): `server.pid`, `shutdown-token`, `ser
   - the `x-shutdown-token` header, matching the token made at startup (compared with `crypto.timingSafeEqual`)
   - `Origin`, when present, equal to `http://127.0.0.1:5199`
   - Other sites can't read the token, because the browser's same-origin policy keeps them from reading the page.
-- **Shortcuts** (`scripts/install-shortcuts.ps1`): creates an "Image Studio" folder in the Start menu (`[Environment]::GetFolderPath('Programs')`, i.e. `%APPDATA%\Microsoft\Windows\Start Menu\Programs`) holding "Image Studio - Start" and "Image Studio - Stop". They run the scripts hidden. Running the script again replaces them.
+- **Shortcuts** (`scripts/install-shortcuts.ps1`): creates an "AI Image Studio" folder in the Start menu (`[Environment]::GetFolderPath('Programs')`, i.e. `%APPDATA%\Microsoft\Windows\Start Menu\Programs`) holding "AI Image Studio - Start" and "AI Image Studio - Stop". They run the scripts hidden. Running the script again replaces them.
 
 ## Host check (all routes)
 

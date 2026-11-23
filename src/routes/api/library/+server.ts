@@ -8,10 +8,20 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async () => {
 	const items = await listLibrary();
 	const series = computeSeries(items);
+	const totals = new Map<string, { cost: number; tokens: number }>();
+	for (const item of items) {
+		const root = series.get(item.id)!.rootId;
+		const t = totals.get(root) ?? { cost: 0, tokens: 0 };
+		t.cost += item.costUsd ?? 0;
+		t.tokens += item.tokens ?? 0;
+		totals.set(root, t);
+	}
 	const out: LibraryItem[] = await Promise.all(
 		items.map(async (item) => ({
 			...item,
 			...series.get(item.id)!,
+			seriesCost: totals.get(series.get(item.id)!.rootId)!.cost,
+			seriesTokens: totals.get(series.get(item.id)!.rootId)!.tokens,
 			refs: (await Promise.all(item.refIds.map((id) => refInfo(id)))).filter((r) => r !== null)
 		}))
 	);

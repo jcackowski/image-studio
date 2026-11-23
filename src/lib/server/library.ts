@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { LIBRARY_DIR, SOURCE_DIR } from '$app/env/private';
 import type { OutputSidecar, RefInfo } from '../types';
+import { outputBaseName } from '../slug';
 
 export const LIBRARY_ROOT = path.resolve(LIBRARY_DIR ?? 'library');
 export const SOURCE_ROOT = path.resolve(SOURCE_DIR ?? path.join(LIBRARY_ROOT, 'source'));
@@ -84,11 +85,6 @@ export async function importSource(name: string): Promise<RefInfo> {
 	return saveRef(await readFile(path.join(SOURCE_ROOT, name)));
 }
 
-function stamp(d: Date): string {
-	const p = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
 export async function saveOutputs(
 	images: { bytes: Uint8Array; mediaType?: string }[],
 	meta: Omit<OutputSidecar, 'id' | 'files' | 'createdAt'>
@@ -97,12 +93,14 @@ export async function saveOutputs(
 	const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 	const dir = path.join(OUTPUTS, month);
 	await mkdir(dir, { recursive: true });
-	const base = `${stamp(now)}-${meta.model.split('/').pop()!.replace(/[^\w.-]/g, '_')}`;
+	const first = outputBaseName(meta.title, meta.model, now);
+	let base = first;
+	for (let n = 2; existsSync(path.join(dir, `${base}.json`)); n++) base = `${first}-${n}`;
 	const files: string[] = [];
 	for (let i = 0; i < images.length; i++) {
 		const img = images[i];
 		const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
-		const name = `${base}-${i + 1}.${ext}`;
+		const name = images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}`;
 		await writeFile(path.join(dir, name), img.bytes);
 		files.push(`outputs/${month}/${name}`);
 	}
@@ -147,6 +145,49 @@ export async function trashResult(id: string): Promise<void> {
 		await mkdir(path.dirname(to), { recursive: true });
 		await rename(from, to);
 	}
+}
+
+async function walk(dir: string): Promise<string[]> {
+	if (!existsSync(dir)) return [];
+	const out: string[] = [];
+	for (const e of await readdir(dir, { withFileTypes: true })) {
+		const full = path.join(dir, e.name);
+		if (e.isDirectory()) out.push(...(await walk(full)));
+		else out.push(full);
+	}
+	return out;
+}
+
+/** Every saved result record, in outputs/ and in the trash. Used once to fill the usage log. */
+export async function allResultRecords(): Promise<OutputSidecar[]> {
+	const files = [...(await walk(OUTPUTS)), ...(await walk(path.join(TRASH, 'outputs')))].filter((f) => f.endsWith('.json'));
+	const out: OutputSidecar[] = [];
+	for (const f of files) {
+		try {
+			const s = JSON.parse(await readFile(f, 'utf8')) as OutputSidecar;
+			const id = path.relative(f.startsWith(TRASH) ? TRASH : LIBRARY_ROOT, f).split(path.sep).join('/');
+			out.push({ ...s, id, parentId: s.parentId ?? null });
+		} catch {
+			// Skip damaged records.
+		}
+	}
+	return out;
+}
+
+/** How many results and bytes are in library/trash/. */
+export async function trashSummary(): Promise<{ results: number; files: number; bytes: number }> {
+	const files = await walk(TRASH);
+	let bytes = 0;
+	for (const f of files) bytes += (await stat(f)).size;
+	return { results: files.filter((f) => f.endsWith('.json')).length, files: files.length, bytes };
+}
+
+/** Permanently deletes everything in library/trash/. */
+export async function emptyTrash(): Promise<{ results: number; files: number }> {
+	const summary = await trashSummary();
+	if (!TRASH.startsWith(LIBRARY_ROOT + path.sep)) throw new Error('Refusing to delete outside the library.');
+	await rm(TRASH, { recursive: true, force: true });
+	return { results: summary.results, files: summary.files };
 }
 
 /** Stores a generated image as a reference, so it can be refined. */

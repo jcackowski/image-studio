@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close';
+		name: 'studio' | 'library' | 'usage' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -12,6 +12,8 @@
 		<rect x="3" y="3" width="14" height="14" rx="2" /><path d="M3 13l4-4 3 3 2-2 5 5" /><circle cx="13" cy="7" r="1.3" />
 	{:else if name === 'library'}
 		<rect x="3" y="3" width="6" height="6" rx="1" /><rect x="11" y="3" width="6" height="6" rx="1" /><rect x="3" y="11" width="6" height="6" rx="1" /><rect x="11" y="11" width="6" height="6" rx="1" />
+	{:else if name === 'usage'}
+		<path d="M3 17h14" /><rect x="4.5" y="10" width="2.5" height="5" rx="0.5" /><rect x="8.75" y="6" width="2.5" height="9" rx="0.5" /><rect x="13" y="3" width="2.5" height="12" rx="0.5" />
 	{:else if name === 'system'}
 		<rect x="2.5" y="4" width="15" height="10" rx="1.5" /><path d="M7 17h6M10 14v3" />
 	{:else if name === 'light'}
