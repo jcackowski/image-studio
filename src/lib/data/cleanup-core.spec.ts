@@ -93,9 +93,10 @@ describe('buildCleanupBody', () => {
 });
 
 describe('cacheKey', () => {
-	it('is stable and changes with the inputs that matter', () => {
-		expect(cacheKey(input, 'm')).toBe(cacheKey(input, 'm'));
-		expect(cacheKey(input, 'm')).not.toBe(cacheKey(input, 'other'));
-		expect(cacheKey(input, 'm')).not.toBe(cacheKey({ ...input, instructions: 'brighter' }, 'm'));
+	it('is stable and changes with the inputs that matter', async () => {
+		expect(await cacheKey(input, 'm')).toBe(await cacheKey(input, 'm'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey(input, 'other'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, instructions: 'brighter' }, 'm'));
+		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
 	});
 });

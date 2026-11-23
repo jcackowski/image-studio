@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatUsd, getJson } from '../client/api';
+	import { formatUsd } from '../client/api';
+	import { usage } from '../data/api';
 	import BarChart from './BarChart.svelte';
 	import type { AccountUsage, UsageBucket, UsageSummary } from '../types';
 
@@ -14,7 +15,7 @@
 		loading = true;
 		loadError = '';
 		try {
-			const res = await getJson<{ summary: UsageSummary; account: AccountUsage | null; accountError: string | null }>('/api/usage');
+			const res = await usage();
 			summary = res.summary;
 			account = res.account;
 			accountError = res.accountError;
@@ -77,7 +78,7 @@
 			{/each}
 		</ul>
 		<p class="hint">
-			Counted from this app's own log of OpenRouter calls (<code class="mono">library/usage/usage.jsonl</code>), so deleted images still count.
+			Counted from this app's own log of OpenRouter calls (<code class="mono">usage/usage.jsonl</code> in your library folder), so deleted images still count.
 			{#if summary.unreported.tokens}Token counts are missing for {plural(summary.unreported.tokens, 'call')} made before tokens were recorded.{/if}
 		</p>
 	{:else}

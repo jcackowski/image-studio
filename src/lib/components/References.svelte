@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { libUrl } from '../client/library-image';
 	import Icon from './Icon.svelte';
 	import type { ClientRef, DraftReference, RefRole } from '../types';
 
@@ -104,13 +105,13 @@
 		<div id="source-panel" class="source">
 			<h3 class="panel-title">Source folder</h3>
 			{#if sourceFiles.length === 0}
-				<p class="hint">Nothing here yet. Put artwork in <code class="mono">library/source/</code> and it will be listed.</p>
+				<p class="hint">Nothing here yet. Put artwork in the <code class="mono">source</code> folder inside your library folder and it will be listed.</p>
 			{:else}
 				<ul class="grid">
 					{#each sourceFiles as name (name)}
 						<li>
 							<button class="pick" type="button" disabled={busy} onclick={() => onsource(name)}>
-								<img src={`/library/source/${encodeURIComponent(name)}`} alt="" loading="lazy" />
+								<img src={libUrl(`source/${name}`)} alt="" loading="lazy" />
 								<span>Add {name}</span>
 							</button>
 						</li>

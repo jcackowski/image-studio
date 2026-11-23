@@ -1,7 +1,7 @@
-import { OPENROUTER_API_KEY } from '$app/env/private';
 import { CLEANUP_CHAIN } from '../config';
 import type { Attempt, CleanupResult, Draft } from '../types';
 import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from './cleanup-core';
+import { apiKey } from './context';
 import { readCache, writeCache } from './library';
 import { OpenRouterError, openrouter } from './openrouter';
 import { recordUsage } from './usage';
@@ -14,13 +14,13 @@ interface ChatResponse {
 export async function cleanup(input: CleanupInput): Promise<CleanupResult> {
 	const attempts: Attempt[] = [];
 	for (const model of CLEANUP_CHAIN) {
-		const key = cacheKey(input, model);
+		const key = await cacheKey(input, model);
 		const hit = await readCache<Draft>('cleanup', key);
 		if (hit) return { ok: true, draft: hit, model, cached: true, attempts };
 
 		try {
 			const res = await openrouter<ChatResponse>('/chat/completions', {
-				key: OPENROUTER_API_KEY,
+				key: apiKey(),
 				body: buildCleanupBody(input, model),
 				timeoutMs: 120_000
 			});

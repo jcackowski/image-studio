@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
+	import { libUrl } from '../client/library-image';
 	import type { LibraryItem } from '../types';
 
 	/**
 	 * Results as a grid of tiles or a list of rows. Shared by Recent results, the Library and the Trash:
-	 * each passes only the actions it offers, and the Trash serves images from library/trash/.
+	 * each passes only the actions it offers, and the Trash shows images from trash/.
 	 */
 	interface Props {
 		items: LibraryItem[];
@@ -40,7 +41,7 @@
 		return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 
-	const src = (file: string) => (source === 'trash' ? `/library/trash/${file}` : `/library/${file}`);
+	const src = (file: string) => (source === 'trash' ? `trash/${file}` : file);
 	const settings = (item: LibraryItem) => [item.settings.aspect_ratio, item.settings.resolution].filter(Boolean).join(', ') || 'defaults';
 </script>
 
@@ -68,8 +69,8 @@
 {/snippet}
 
 {#snippet thumb(item: LibraryItem)}
-	<a class="img-link" href={src(item.files[0])} target="_blank" rel="noopener">
-		<img src={src(item.files[0])} alt={item.prompt} loading="lazy" />
+	<a class="img-link" href={libUrl(src(item.files[0]))} target="_blank" rel="noopener">
+		<img src={libUrl(src(item.files[0]))} alt={item.prompt} loading="lazy" />
 		<span class="visually-hidden">(opens full size in a new tab)</span>
 		{#if item.seriesSize > 1 && layout === 'grid'}
 			<span class="badge mono" aria-hidden="true">#{item.seq} of {item.seriesSize}</span>

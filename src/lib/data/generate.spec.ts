@@ -3,7 +3,7 @@ import { GENERATION_CHAIN } from '../config';
 import type { CatalogModel, OutputSidecar } from '../types';
 
 // Everything that would touch the network or disk is replaced, so no test can spend money.
-vi.mock('$app/env/private', () => ({ OPENROUTER_API_KEY: 'test-key', LIBRARY_DIR: undefined, SOURCE_DIR: undefined }));
+vi.mock('./context', () => ({ apiKey: () => 'test-key' }));
 
 const request = vi.fn();
 vi.mock('./openrouter', async (importOriginal) => {
@@ -28,7 +28,8 @@ const saveOutputs = vi.fn(async (_images: unknown[], meta: Partial<OutputSidecar
 	files: ['outputs/2026-11/test.png'],
 	createdAt: '2026-11-23T00:00:00.000Z'
 }));
-vi.mock('./library', () => ({
+vi.mock('./library', async (importOriginal) => ({
+	base64ToBytes: (await importOriginal<typeof import('./library')>()).base64ToBytes,
 	listLibrary: async () => [],
 	refDataUrl: async () => 'data:image/png;base64,AA',
 	saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)

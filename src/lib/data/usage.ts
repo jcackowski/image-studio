@@ -1,50 +1,52 @@
-import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-import { OPENROUTER_API_KEY } from '$app/env/private';
 import type { AccountUsage, UsageEntry } from '../types';
 import { fallbackTitle } from '../slug';
-import { LIBRARY_ROOT, allResultRecords } from './library';
+import { apiKey, folder, queued } from './context';
+import { exists, readText, type Folder } from './folder';
+import { allResultRecords } from './library';
 import { openrouter } from './openrouter';
 
 /**
  * Append-only log of OpenRouter calls, one JSON object per line. It is kept apart from the
  * result records so spending stays on record after results are deleted or the trash is emptied.
  */
-const DIR = path.join(LIBRARY_ROOT, 'usage');
-const FILE = path.join(DIR, 'usage.jsonl');
+const FILE = 'usage/usage.jsonl';
 
-let ready: Promise<void> | null = null;
+const ready = new WeakMap<Folder, Promise<void>>();
 
 /** Creates the log on first use, filled in from every existing result (including the trash). */
 function ensureLog(): Promise<void> {
-	ready ??= (async () => {
-		if (existsSync(FILE)) return;
-		await mkdir(DIR, { recursive: true });
-		const records = await allResultRecords();
-		const lines = records
-			.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-			.map((r) =>
-				JSON.stringify({
-					at: r.createdAt,
-					kind: 'image',
-					model: r.model,
-					costUsd: r.costUsd ?? null,
-					tokens: r.tokens ?? null,
-					resultId: r.id,
-					parentId: r.parentId ?? null,
-					title: r.title || fallbackTitle(r.idea || r.prompt)
-				} satisfies UsageEntry)
-			);
-		await writeFile(FILE, lines.length ? `${lines.join('\n')}\n` : '');
-	})();
-	return ready;
+	const f = folder();
+	let p = ready.get(f);
+	if (!p) {
+		p = queued(async () => {
+			if (await exists(f, FILE)) return;
+			const records = await allResultRecords();
+			const lines = records
+				.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+				.map((r) =>
+					JSON.stringify({
+						at: r.createdAt,
+						kind: 'image',
+						model: r.model,
+						costUsd: r.costUsd ?? null,
+						tokens: r.tokens ?? null,
+						resultId: r.id,
+						parentId: r.parentId ?? null,
+						title: r.title || fallbackTitle(r.idea || r.prompt)
+					} satisfies UsageEntry)
+				);
+			await f.write(FILE, lines.length ? `${lines.join('\n')}\n` : '');
+		});
+		p.catch(() => ready.delete(f));
+		ready.set(f, p);
+	}
+	return p;
 }
 
 export async function recordUsage(entry: UsageEntry): Promise<void> {
 	try {
 		await ensureLog();
-		await appendFile(FILE, `${JSON.stringify(entry)}\n`);
+		await queued(() => folder().append(FILE, `${JSON.stringify(entry)}\n`));
 	} catch {
 		// Usage tracking must never break a generation or cleanup.
 	}
@@ -52,7 +54,7 @@ export async function recordUsage(entry: UsageEntry): Promise<void> {
 
 export async function readUsage(): Promise<UsageEntry[]> {
 	await ensureLog();
-	const text = await readFile(FILE, 'utf8');
+	const text = (await readText(folder(), FILE)) ?? '';
 	const out: UsageEntry[] = [];
 	for (const line of text.split('\n')) {
 		if (!line.trim()) continue;
@@ -76,12 +78,13 @@ interface KeyResponse {
 	};
 }
 
-let accountCache: { at: number; value: AccountUsage } | null = null;
+let accountCache: { at: number; key: string; value: AccountUsage } | null = null;
 
 /** Spend on this OpenRouter key, from GET /api/v1/key. Includes use outside this app. */
 export async function accountUsage(): Promise<AccountUsage> {
-	if (accountCache && Date.now() - accountCache.at < 60_000) return accountCache.value;
-	const res = await openrouter<KeyResponse>('/key', { key: OPENROUTER_API_KEY, timeoutMs: 15_000 });
+	const key = apiKey();
+	if (accountCache && accountCache.key === key && Date.now() - accountCache.at < 60_000) return accountCache.value;
+	const res = await openrouter<KeyResponse>('/key', { key, timeoutMs: 15_000 });
 	const d = res.data ?? {};
 	const num = (v: unknown) => (typeof v === 'number' ? v : null);
 	const value: AccountUsage = {
@@ -92,6 +95,6 @@ export async function accountUsage(): Promise<AccountUsage> {
 		limit: num(d.limit),
 		limitRemaining: num(d.limit_remaining)
 	};
-	accountCache = { at: Date.now(), value };
+	accountCache = { at: Date.now(), key, value };
 	return value;
 }

@@ -1,9 +1,9 @@
-import { OPENROUTER_API_KEY } from '$app/env/private';
 import { DEFAULTS, GENERATION_CHAIN } from '../config';
 import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Preview, UiChoices } from '../types';
 import { buildRequest, type BuildResult } from './build-request';
 import { getCatalog, getPrices } from './catalog';
-import { listLibrary, refDataUrl, saveOutputs } from './library';
+import { apiKey } from './context';
+import { base64ToBytes, listLibrary, refDataUrl, saveOutputs } from './library';
 import { fallbackTitle } from '../slug';
 import { recordUsage } from './usage';
 import { OpenRouterError, openrouter } from './openrouter';
@@ -83,10 +83,10 @@ async function pastAverage(model: string, resolution?: string): Promise<Preview[
 }
 
 async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
-	if (img.b64_json) return { bytes: Buffer.from(img.b64_json, 'base64'), mediaType: img.media_type };
+	if (img.b64_json) return { bytes: base64ToBytes(img.b64_json), mediaType: img.media_type };
 	if (img.url?.startsWith('data:')) {
 		const [, b64] = img.url.split(',', 2);
-		return { bytes: Buffer.from(b64, 'base64'), mediaType: img.media_type };
+		return { bytes: base64ToBytes(b64), mediaType: img.media_type };
 	}
 	if (img.url) {
 		const res = await fetch(img.url, { signal: AbortSignal.timeout(120_000) });
@@ -132,7 +132,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 		const r = build(model, input, refs);
 		try {
 			const res = await openrouter<ImagesResponse>('/images', {
-				key: OPENROUTER_API_KEY,
+				key: apiKey(),
 				body: r.body,
 				timeoutMs: 300_000
 			});

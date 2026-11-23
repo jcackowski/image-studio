@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from './hash';
 import { CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '../config';
 import { REF_ROLES } from '../types';
 import type { CatalogModel, Draft, RefRole } from '../types';
@@ -124,7 +124,7 @@ export function buildCleanupBody(input: CleanupInput, model: string) {
 	};
 }
 
-export function cacheKey(input: CleanupInput, model: string): string {
+export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 	const material = JSON.stringify([
 		CLEANUP_PROMPT_VERSION,
 		model,
@@ -134,7 +134,7 @@ export function cacheKey(input: CleanupInput, model: string): string {
 		input.instructions ?? '',
 		input.previous ?? null
 	]);
-	return createHash('sha256').update(material).digest('hex');
+	return sha256Hex(material);
 }
 
 /** Strips a ```json fence if a model adds one despite the schema. */

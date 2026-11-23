@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
+	import { libUrl } from '../client/library-image';
 	import type { LibraryItem } from '../types';
 
 	interface Props {
@@ -38,8 +39,8 @@
 	<ol class="list">
 		{#each ordered as item (item.id)}
 			<li class="row" class:current={item.id === current} aria-current={item.id === current ? 'true' : undefined}>
-				<a class="thumb" href={`/library/${item.files[0]}`} target="_blank" rel="noopener">
-					<img src={`/library/${item.files[0]}`} alt={item.prompt} loading="lazy" />
+				<a class="thumb" href={libUrl(item.files[0])} target="_blank" rel="noopener">
+					<img src={libUrl(item.files[0])} alt={item.prompt} loading="lazy" />
 					<span class="visually-hidden">(opens full size in a new tab)</span>
 				</a>
 				<div class="info">

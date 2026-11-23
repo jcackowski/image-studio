@@ -9,13 +9,14 @@
 		view: View;
 		libraryCount: number;
 		trashCount: number;
-		canStop: boolean;
-		stopping: boolean;
-		stopButton?: HTMLButtonElement;
-		onstop: () => void;
+		/** Name of the connected library folder. */
+		folderName: string;
+		settingsDisabled: boolean;
+		/** Opens the folder and key settings. */
+		onsettings: () => void;
 	}
 
-	let { view, libraryCount, trashCount, canStop, stopping, stopButton = $bindable(), onstop }: Props = $props();
+	let { view, libraryCount, trashCount, folderName, settingsDisabled, onsettings }: Props = $props();
 
 	let theme = $state<Theme>('system');
 
@@ -96,11 +97,9 @@
 				{/each}
 			</div>
 		</fieldset>
-		{#if canStop}
-			<button class="stop" type="button" bind:this={stopButton} disabled={stopping} onclick={onstop} title="Stop server">
-				<Icon name="stop" /><span class="label">{stopping ? 'Stopping…' : 'Stop server'}</span>
-			</button>
-		{/if}
+		<button class="folder" type="button" disabled={settingsDisabled} onclick={onsettings} title={`Library folder: ${folderName}`}>
+			<Icon name="folder" /><span class="label">Folder and key</span>
+		</button>
 	</div>
 </nav>
 
@@ -228,7 +227,7 @@
 		outline: var(--focus-ring);
 		outline-offset: 1px;
 	}
-	.stop {
+	.folder {
 		display: flex;
 		align-items: center;
 		gap: var(--s-3);
@@ -241,11 +240,11 @@
 		border-radius: var(--r-control);
 		cursor: pointer;
 	}
-	.stop:hover:not(:disabled) {
-		color: var(--danger);
-		border-color: var(--danger);
+	.folder:hover:not(:disabled) {
+		color: var(--text);
+		background: var(--surface-2);
 	}
-	.stop:disabled {
+	.folder:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
@@ -266,7 +265,7 @@
 		}
 		.brand,
 		.nav a,
-		.stop {
+		.folder {
 			justify-content: center;
 			padding: 0;
 		}
@@ -309,7 +308,7 @@
 			clip: rect(0 0 0 0);
 			white-space: nowrap;
 		}
-		/* Icons only in the top bar, so four views, the theme switch and Stop fit at 320px. */
+		/* Icons only in the top bar, so four views, the theme switch and the folder button fit at 320px. */
 		.nav a {
 			gap: var(--s-1);
 			padding: 0 var(--s-2);
@@ -340,7 +339,7 @@
 		.theme-cycle:hover {
 			color: var(--text);
 		}
-		.stop {
+		.folder {
 			width: var(--target-main);
 			padding: 0;
 			justify-content: center;
