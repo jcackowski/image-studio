@@ -71,6 +71,8 @@ export function allTrash(): Promise<TrashedResult[]> {
 }
 
 export const emptyTrash = lib.emptyTrash;
+export const allTrashSummary = lib.allTrashSummary;
+export const emptyAllTrash = lib.emptyAllTrash;
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
 export const trashWorkspace = lib.trashWorkspace;
