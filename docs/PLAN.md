@@ -170,7 +170,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 
 - **Style:** a modern app shell in the vein of Zed and Untitled UI. Cool blue-grey neutrals, one electric-blue accent, panels separated by 1px grid lines.
 - **Layout (CSS grid, full window at every width):**
-  - Desktop: left sidebar (Studio / Library navigation; theme switch and Stop server at its foot), main column, right rail holding the work ticket. Each column scrolls on its own.
+  - Desktop: left sidebar (Studio / Library navigation; theme switch and Stop server at its foot), main column, right rail holding the work ticket. Each column scrolls on its own. In the DOM the rail sits inside the centre column, between the composer and Recent results, so Tab reaches the ticket before the results at every width; on wide screens it is pinned (`position: fixed`) over the grid's empty third column.
   - Up to 1200px: the sidebar shrinks to an icon rail.
   - Up to 800px: the sidebar becomes a top bar of icons only (Studio, Library, Trash, Usage, a single theme button that cycles System/Light/Dark, and Stop), which fits at 320px; composer, ticket and recent results stack in one column.
   - Library view: past results full width, no rail.
@@ -195,7 +195,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Alt text:**
   - Generated images take their alt text from the final prompt.
   - References take theirs from the cleanup model's note.
-- **Report:** `A11Y-REPORT.md` (repo root), marked CONDITIONAL (self-verified), with the measured results, known failures and gaps. Screen-reader testing is listed as not done.
+- **Report:** `docs/A11Y-REPORT.md`, marked CONDITIONAL (self-verified), with the measured results, known failures and gaps. Screen-reader testing is listed as not done.
 
 ## Setup
 
@@ -275,4 +275,4 @@ A web page can point its own domain at `127.0.0.1` (DNS rebinding). The browser 
   - 320px reflow
   - light and dark screenshots
   - focus visibility
-- **Contrast:** pairs are computed by a script and recorded in `A11Y-REPORT.md`.
+- **Contrast:** pairs are computed by a script and recorded in `docs/A11Y-REPORT.md`.

@@ -14,7 +14,7 @@
 |---|---|
 | Colour contrast (tokens) | Pass: 40 of 40 pairs |
 | Keyboard operation of the main flow | Pass |
-| Focus order | **Fail at 800px and narrower** (see Known failures) |
+| Focus order | Pass |
 | Focus visible | Pass on every focusable control checked |
 | Fallback dialog | Pass |
 | Reflow at 320px | Pass |
@@ -69,8 +69,7 @@ The script covers token pairs only. Colours inside generated images, reference t
 
 ## Focus order
 
-- **1440px: pass.** Tab goes through the sidebar, the Studio settings, Your idea, References, Recent results, then the work ticket. That matches the left-to-right columns on screen.
-- **800px and narrower: fail.** See Known failures.
+**Pass at 1440px, 390px and 320px, in light and dark.** At every width, Tab goes through the sidebar (top bar on narrow screens), the Studio settings, Your idea, References, the work ticket (Send, Edit, Revise), then Recent results. On narrow screens that matches the stacked order on screen. On wide screens the ticket is the right-hand panel and comes straight after the composer. When the ticket is taller than the window, the panel scrolls by itself to keep the focused control visible (checked at 1440×380 in Edit mode).
 
 ## Focus visible
 
@@ -79,7 +78,7 @@ A script tabbed through every focusable control. For each one it recorded the ou
 | View | Widths | Themes | Tab stops | Result |
 |---|---|---|---|---|
 | Studio, empty ticket | 1440 | light | 22 | Pass |
-| Studio, filled ticket | 1440, 320 | light, dark | 26 at 1440; 25 at 320 | Pass |
+| Studio, filled ticket, 3 recent results | 1440, 320 | light, dark | 29 at 1440; 28 at 320 | Pass |
 | Library | 1440 | light, dark | 16 | Pass |
 | Trash, with two items (list mocked) | 1440, 320 | light, dark | 15 at 1440; 14 at 320 | Pass |
 | Trash, empty | 1440 | light, dark | 7 | Pass |
@@ -135,10 +134,7 @@ Every visible focusable control in Studio, Library, Trash and Usage was measured
 
 ## Known failures
 
-1. **Focus order differs from the visual order at 800px and narrower (WCAG 2.4.3).**
-   - On screen, the work ticket comes before Recent results. At 390px the ticket starts at y=1097 and Recent results at y=1705.
-   - The DOM puts Recent results first, so after Clean up prompt, Tab goes through every Recent result and then jumps back up to Send.
-   - Fixing it needs the shell grid in `src/routes/+page.svelte` restructured.
+None.
 
 ## Known gaps
 
