@@ -1,0 +1,25 @@
+# Netlify builds and serves the static app from build/. These settings override the Netlify UI.
+[build]
+command = "npm test && npm run build"
+publish = "build"
+
+# The app is one page; its views live in the URL hash. Any other path gets the app rather than a 404.
+# Existing files (scripts, icons, the manifest) are served as themselves.
+[[redirects]]
+from = "/*"
+to = "/index.html"
+status = 200
+
+[[headers]]
+for = "/*"
+[headers.values]
+# The full policy, with the hash of SvelteKit's start-up script, is a <meta> tag in index.html.
+# This header adds what a <meta> policy can't: no other site may show the app in a frame.
+Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+X-Content-Type-Options = "nosniff"
+
+[[headers]]
+for = "/_app/immutable/*"
+[headers.values]
+# File names change whenever their content does.
+Cache-Control = "public, max-age=31536000, immutable"

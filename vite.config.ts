@@ -12,8 +12,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// A single-page app: every path serves 200.html, and the page does all the work in the browser.
-			adapter: adapter({ fallback: '200.html' }),
+			// A single-page app whose shell is index.html, so a static host serves it at /. Nothing is prerendered,
+			// so the Kit docs' advice against an index.html fallback (a clash with prerendered pages) doesn't apply.
+			adapter: adapter({ fallback: 'index.html' }),
 			// The OpenRouter key lives in this page, so scripts may only come from this site and data may only go to it or openrouter.ai.
 			csp: {
 				mode: 'hash',

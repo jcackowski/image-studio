@@ -39,7 +39,7 @@ npm run build    # static site into build/
 npm run start    # serve build/ on http://127.0.0.1:5200
 ```
 
-The build is plain static files: any static host can serve `build/`, as long as it serves `200.html` for paths it doesn't know.
+The build is plain static files in `build/`, with the app in `index.html`. It's hosted on Netlify at https://imagestudio.jaycackowski.com, which deploys the `browser-pwa` branch on every push. `netlify.toml` holds the build command (tests, then build), the Node version comes from `.nvmrc`, and it also sets the security headers that a `<meta>` tag can't.
 
 ## Using it
 
