@@ -1,9 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { emptyTrash, trashSummary } from '#lib/server/library.ts';
+import { emptyTrash, listTrash, trashSummary } from '#lib/server/library.ts';
 import type { RequestHandler } from './$types';
 
-/** What is in library/trash/. */
-export const GET: RequestHandler = async () => json(await trashSummary());
+/** What is in library/trash/: a summary and the deleted results, newest deletion first. */
+export const GET: RequestHandler = async () => json({ ...(await trashSummary()), items: await listTrash() });
 
 /** Permanently deletes everything in library/trash/. The page confirms first. */
 export const DELETE: RequestHandler = async () => {

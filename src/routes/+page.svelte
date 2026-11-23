@@ -6,7 +6,8 @@
 	import ModelPicker from '#lib/components/ModelPicker.svelte';
 	import References from '#lib/components/References.svelte';
 	import Ticket from '#lib/components/Ticket.svelte';
-	import ResultGrid from '#lib/components/ResultGrid.svelte';
+	import ResultCollection from '#lib/components/ResultCollection.svelte';
+	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import HistoryDialog from '#lib/components/HistoryDialog.svelte';
 	import Progress from '#lib/components/Progress.svelte';
@@ -23,6 +24,7 @@
 		LibraryItem,
 		ModelInfo,
 		Preview,
+		OutputSidecar,
 		RefInfo
 	} from '#lib/types.ts';
 	import type { PageProps } from './$types';
@@ -63,16 +65,96 @@
 	let deleteTarget = $state<LibraryItem | null>(null);
 	let deleteDialog = $state<HTMLDialogElement>();
 	let deleteReturnFocus: HTMLElement | null = null;
-	let trash = $state<{ results: number; files: number; bytes: number }>({ results: 0, files: 0, bytes: 0 });
+	let trash = $state<{ results: number; files: number; bytes: number; items: OutputSidecar[] }>({ results: 0, files: 0, bytes: 0, items: [] });
 	let emptyDialog = $state<HTMLDialogElement>();
 	let emptyButton = $state<HTMLButtonElement>();
 	let confirmEmpty = $state(false);
+	let forgetTarget = $state<LibraryItem | null>(null);
+	let forgetDialog = $state<HTMLDialogElement>();
+
+	/** Trashed results shaped like Library items (no series: their links may point at missing results). */
+	const trashItems = $derived<LibraryItem[]>(
+		trash.items.map((s) => ({ ...s, refs: [], rootId: s.id, seq: 1, parentSeq: null, seriesSize: 1, seriesCost: s.costUsd ?? 0, seriesTokens: s.tokens ?? 0 }))
+	);
 
 	async function loadTrash() {
 		try {
 			trash = await getJson('/api/trash');
 		} catch {
-			// The trash summary is informational; the Library still works without it.
+			// The Trash view shows what it last loaded; the rest of the app is unaffected.
+		}
+	}
+
+	// Grid or list, remembered per view in this browser.
+	let libraryLayout = $state<'grid' | 'list'>('grid');
+	let trashLayout = $state<'grid' | 'list'>('grid');
+
+	function readLayout(key: string): 'grid' | 'list' {
+		try {
+			return localStorage.getItem(key) === 'list' ? 'list' : 'grid';
+		} catch {
+			return 'grid';
+		}
+	}
+
+	function saveLayout(key: string, value: 'grid' | 'list') {
+		try {
+			localStorage.setItem(key, value);
+		} catch {
+			// Storage can be unavailable; the choice still applies for this visit.
+		}
+	}
+
+	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem) {
+		const res = await fetch(`/api/trash/${action}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ id: item.id })
+		});
+		const body = (await res.json()) as { error?: string };
+		if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+	}
+
+	async function restore(item: LibraryItem) {
+		busy = 'loading';
+		error = '';
+		try {
+			await postTrashAction('restore', item);
+			await Promise.all([reloadLibrary(), loadTrash()]);
+			status = `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library.`;
+			await tick();
+			mainEl?.focus();
+		} catch (e) {
+			fail(`Could not restore: ${(e as Error).message}`);
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function askDeleteForever(item: LibraryItem) {
+		deleteReturnFocus = document.activeElement as HTMLElement | null;
+		forgetTarget = item;
+		await tick();
+		forgetDialog?.showModal();
+		forgetDialog?.querySelector<HTMLButtonElement>('[data-cancel]')?.focus();
+	}
+
+	async function deleteForeverNow() {
+		const item = forgetTarget;
+		forgetDialog?.close();
+		if (!item) return;
+		busy = 'loading';
+		error = '';
+		try {
+			await postTrashAction('delete', item);
+			await loadTrash();
+			status = `Permanently deleted ${item.title ? `"${item.title}"` : 'the result'}.`;
+			await tick();
+			mainEl?.focus();
+		} catch (e) {
+			fail(`Could not delete: ${(e as Error).message}`);
+		} finally {
+			busy = '';
 		}
 	}
 
@@ -138,11 +220,12 @@
 
 	// ---------- Views (Studio / Library), kept in the URL hash ----------
 
-	let view = $state<'studio' | 'library' | 'usage'>('studio');
+	let view = $state<'studio' | 'library' | 'trash' | 'usage'>('studio');
 	let mainEl = $state<HTMLElement>();
 
 	function readHash() {
-		view = location.hash === '#library' ? 'library' : location.hash === '#usage' ? 'usage' : 'studio';
+		const views = { '#library': 'library', '#trash': 'trash', '#usage': 'usage' } as const;
+		view = views[location.hash as keyof typeof views] ?? 'studio';
 	}
 
 	async function onHashChange() {
@@ -155,6 +238,8 @@
 
 	onMount(async () => {
 		readHash();
+		libraryLayout = readLayout('layout:library');
+		trashLayout = readLayout('layout:trash');
 		try {
 			const [m, lib] = await Promise.all([
 				getJson<{ models: ModelInfo[]; chain: string[] }>('/api/models'),
@@ -545,6 +630,7 @@
 		<Sidebar
 			{view}
 			libraryCount={items.length}
+			trashCount={trash.results}
 			canStop={!!data.shutdownToken && !stopped}
 			stopping={busy === 'stopping'}
 			bind:stopButton
@@ -555,7 +641,7 @@
 	<div class="center">
 		<main class="main" bind:this={mainEl} tabindex="-1" aria-labelledby="view-h">
 			<header class="view-head">
-				<h1 id="view-h">{view === 'library' ? 'Library' : view === 'usage' ? 'Usage' : 'Studio'}</h1>
+				<h1 id="view-h">{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage' })[view]}</h1>
 				<div class="messages">
 					<p role="status" class="status">{status}</p>
 					<div role="alert" class="alert">
@@ -650,20 +736,35 @@
 				/>
 			{:else if view === 'usage'}
 				<UsageView />
-			{:else}
-				<section class="panel trash" aria-labelledby="trash-h">
-					<h2 id="trash-h" class="panel-title">Trash</h2>
-					<p class="hint">
-						{#if trash.results === 0}Empty.{:else}{trash.results} deleted result{trash.results === 1 ? '' : 's'}, {formatBytes(trash.bytes)}, in <code class="mono">library/trash/</code>.{/if}
-					</p>
-					<button class="btn small danger" type="button" bind:this={emptyButton} disabled={isBusy || trash.files === 0} onclick={askEmptyTrash}>Empty trash</button>
+			{:else if view === 'trash'}
+				<section class="panel" aria-label="Deleted results">
+					<div class="panel-head">
+						<p class="hint">
+							{#if trash.results === 0}The trash is empty. Results you delete from the Library land here until you restore them or empty the trash.{:else}{trash.results} deleted result{trash.results === 1 ? '' : 's'}, {formatBytes(trash.bytes)}, most recently deleted first.{/if}
+						</p>
+						<div class="head-actions">
+							{#if trash.results > 0}
+								<LayoutToggle name="trash-layout" value={trashLayout} onchange={(v) => { trashLayout = v; saveLayout('layout:trash', v); }} />
+							{/if}
+							<button class="btn small danger" type="button" bind:this={emptyButton} disabled={isBusy || trash.files === 0} onclick={askEmptyTrash}>Empty trash</button>
+						</div>
+					</div>
+					{#if trashItems.length}
+						<ResultCollection items={trashItems} busy={isBusy} layout={trashLayout} source="trash" large onrestore={restore} ondeleteforever={askDeleteForever} />
+					{/if}
 				</section>
+			{:else}
 				<section class="panel" aria-label="All results">
-					{#if items.length === 0}
-						<p class="hint">Nothing saved yet. Images you make in Studio appear here with their settings and cost.</p>
-					{:else}
-						<p class="hint">{items.length} result{items.length === 1 ? '' : 's'}, newest first. Select an image to open it full size.</p>
-						<ResultGrid {items} busy={isBusy} onrefine={refine} onreuse={reuse} onhistory={(i) => (historyFor = i)} ondelete={askDelete} large />
+					<div class="panel-head">
+						<p class="hint">
+							{#if items.length === 0}Nothing saved yet. Images you make in Studio appear here with their settings and cost.{:else}{items.length} result{items.length === 1 ? '' : 's'}, newest first. Select an image to open it full size.{/if}
+						</p>
+						{#if items.length}
+							<LayoutToggle name="library-layout" value={libraryLayout} onchange={(v) => { libraryLayout = v; saveLayout('layout:library', v); }} />
+						{/if}
+					</div>
+					{#if items.length}
+						<ResultCollection {items} busy={isBusy} layout={libraryLayout} large onrefine={refine} onreuse={reuse} onhistory={(i) => (historyFor = i)} ondelete={askDelete} />
 					{/if}
 				</section>
 			{/if}
@@ -678,7 +779,7 @@
 				{#if items.length === 0}
 					<p class="hint">Images you make appear here, newest first.</p>
 				{:else}
-					<ResultGrid items={items.slice(0, 6)} busy={isBusy} onrefine={refine} onreuse={reuse} onhistory={(i) => (historyFor = i)} />
+					<ResultCollection items={items.slice(0, 6)} busy={isBusy} onrefine={refine} onreuse={reuse} onhistory={(i) => (historyFor = i)} />
 				{/if}
 			</section>
 		{/if}
@@ -749,6 +850,28 @@
 		<div class="row">
 			<button class="btn danger" type="button" onclick={confirmDelete}>Move to trash</button>
 			<button class="btn" type="button" onclick={() => deleteDialog?.close()}>Cancel</button>
+		</div>
+	</dialog>
+{/if}
+
+{#if forgetTarget}
+	<dialog
+		class="confirm"
+		bind:this={forgetDialog}
+		aria-labelledby="forget-h"
+		onclose={() => {
+			forgetTarget = null;
+			deleteReturnFocus?.focus();
+		}}
+	>
+		<h2 id="forget-h">Delete this result forever?</h2>
+		<div class="del-body">
+			<img src={`/library/trash/${forgetTarget.files[0]}`} alt={forgetTarget.prompt} />
+			<p>Its image and record are deleted from disk. This can't be undone. What it cost stays in the Usage view.</p>
+		</div>
+		<div class="row">
+			<button class="btn danger" type="button" onclick={deleteForeverNow}>Delete forever</button>
+			<button class="btn" type="button" data-cancel onclick={() => forgetDialog?.close()}>Cancel</button>
 		</div>
 	</dialog>
 {/if}
@@ -975,19 +1098,11 @@
 	.confirm p {
 		margin-bottom: var(--s-4);
 	}
-	.trash {
-		grid-template-columns: auto minmax(0, 1fr) auto;
+	.head-actions {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		padding-block: var(--s-3);
-	}
-	@media (max-width: 36rem) {
-		.trash {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.trash .hint {
-			grid-column: 1 / -1;
-			grid-row: 2;
-		}
+		gap: var(--s-2);
 	}
 	.del-body {
 		display: grid;

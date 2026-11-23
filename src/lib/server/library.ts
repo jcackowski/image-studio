@@ -137,14 +137,74 @@ export async function trashResult(id: string): Promise<void> {
 	const record = path.resolve(LIBRARY_ROOT, id);
 	if (!record.startsWith(OUTPUTS + path.sep) || !existsSync(record)) throw new Error('That result no longer exists.');
 	const sidecar = JSON.parse(await readFile(record, 'utf8')) as OutputSidecar;
-	const moves = [id, ...sidecar.files.filter((f) => resolveServable(f)?.startsWith(OUTPUTS + path.sep))];
-	for (const rel of moves) {
+	for (const rel of sidecar.files.filter((f) => resolveServable(f)?.startsWith(OUTPUTS + path.sep))) {
 		const from = path.resolve(LIBRARY_ROOT, rel);
 		if (!existsSync(from)) continue;
 		const to = path.join(TRASH, rel);
 		await mkdir(path.dirname(to), { recursive: true });
 		await rename(from, to);
 	}
+	// The record moves last, stamped with when it was deleted, so the Trash can sort by it.
+	const toRecord = path.join(TRASH, id);
+	await mkdir(path.dirname(toRecord), { recursive: true });
+	await writeFile(toRecord, JSON.stringify({ ...sidecar, trashedAt: new Date().toISOString() }, null, 2));
+	await rm(record);
+}
+
+/** Results in the trash, most recently deleted first. Ids keep their original outputs/… paths. */
+export async function listTrash(): Promise<OutputSidecar[]> {
+	const out: OutputSidecar[] = [];
+	for (const f of (await walk(path.join(TRASH, 'outputs'))).filter((x) => x.endsWith('.json'))) {
+		try {
+			const s = JSON.parse(await readFile(f, 'utf8')) as OutputSidecar;
+			const id = path.relative(TRASH, f).split(path.sep).join('/');
+			out.push({ ...s, id, parentId: s.parentId ?? null });
+		} catch {
+			// Skip damaged records.
+		}
+	}
+	return out.sort((a, b) => (b.trashedAt ?? b.createdAt).localeCompare(a.trashedAt ?? a.createdAt));
+}
+
+function trashRecordPath(id: string): { record: string; sidecarPromise: Promise<OutputSidecar> } {
+	if (!RESULT_ID.test(id)) throw new Error('Not a result id.');
+	const record = path.resolve(TRASH, id);
+	if (!record.startsWith(TRASH + path.sep) || !existsSync(record)) throw new Error('That result is no longer in the trash.');
+	return { record, sidecarPromise: readFile(record, 'utf8').then((t) => JSON.parse(t) as OutputSidecar) };
+}
+
+/** Moves a trashed result back to outputs/, refusing if something already sits at its old path. */
+export async function restoreResult(id: string): Promise<void> {
+	const { record, sidecarPromise } = trashRecordPath(id);
+	const sidecar = await sidecarPromise;
+	const targets = [id, ...sidecar.files];
+	for (const rel of targets) {
+		if (existsSync(path.resolve(LIBRARY_ROOT, rel))) throw new Error(`Can't restore: ${rel} already exists in the Library.`);
+	}
+	for (const rel of sidecar.files) {
+		const from = path.resolve(TRASH, rel);
+		if (!from.startsWith(TRASH + path.sep) || !existsSync(from)) continue;
+		const to = path.resolve(LIBRARY_ROOT, rel);
+		if (!to.startsWith(OUTPUTS + path.sep)) continue;
+		await mkdir(path.dirname(to), { recursive: true });
+		await rename(from, to);
+	}
+	const { trashedAt: _trashedAt, ...rest } = sidecar;
+	const to = path.resolve(LIBRARY_ROOT, id);
+	await mkdir(path.dirname(to), { recursive: true });
+	await writeFile(to, JSON.stringify(rest, null, 2));
+	await rm(record);
+}
+
+/** Permanently deletes one trashed result: its record and its images. */
+export async function deleteForever(id: string): Promise<void> {
+	const { record, sidecarPromise } = trashRecordPath(id);
+	const sidecar = await sidecarPromise;
+	for (const rel of sidecar.files) {
+		const file = path.resolve(TRASH, rel);
+		if (file.startsWith(TRASH + path.sep)) await rm(file, { force: true });
+	}
+	await rm(record);
 }
 
 async function walk(dir: string): Promise<string[]> {
@@ -200,7 +260,7 @@ export async function importOutput(file: string): Promise<RefInfo> {
 /** Resolves a library-relative path, refusing anything outside refs/, outputs/ or the source folder. */
 export function resolveServable(rel: string): string | null {
 	const [top, ...rest] = rel.split('/');
-	const roots: Record<string, string> = { refs: REFS, outputs: OUTPUTS, source: SOURCE_ROOT };
+	const roots: Record<string, string> = { refs: REFS, outputs: OUTPUTS, source: SOURCE_ROOT, trash: TRASH };
 	const root = roots[top];
 	if (!root || rest.length === 0) return null;
 	const file = path.resolve(root, ...rest);

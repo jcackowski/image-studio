@@ -2,19 +2,20 @@
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 
-	type View = 'studio' | 'library' | 'usage';
+	type View = 'studio' | 'library' | 'trash' | 'usage';
 	type Theme = 'system' | 'light' | 'dark';
 
 	interface Props {
 		view: View;
 		libraryCount: number;
+		trashCount: number;
 		canStop: boolean;
 		stopping: boolean;
 		stopButton?: HTMLButtonElement;
 		onstop: () => void;
 	}
 
-	let { view, libraryCount, canStop, stopping, stopButton = $bindable(), onstop }: Props = $props();
+	let { view, libraryCount, trashCount, canStop, stopping, stopButton = $bindable(), onstop }: Props = $props();
 
 	let theme = $state<Theme>('system');
 
@@ -62,6 +63,12 @@
 			</a>
 		</li>
 		<li>
+			<a href="#trash" aria-current={view === 'trash' ? 'page' : undefined} title="Trash">
+				<Icon name="trash" /><span class="label">Trash</span>
+				{#if trashCount}<span class="count mono" aria-label={`${trashCount} deleted`}>{trashCount}</span>{/if}
+			</a>
+		</li>
+		<li>
 			<a href="#usage" aria-current={view === 'usage' ? 'page' : undefined} title="Usage">
 				<Icon name="usage" /><span class="label">Usage</span>
 			</a>
@@ -69,6 +76,15 @@
 	</ul>
 
 	<div class="foot">
+		<button
+			class="theme-cycle"
+			type="button"
+			onclick={() => setTheme(THEMES[(THEMES.findIndex((t) => t.value === theme) + 1) % THEMES.length].value)}
+			aria-label={`Theme: ${THEMES.find((t) => t.value === theme)?.label}. Change theme`}
+			title="Change theme"
+		>
+			<Icon name={theme} />
+		</button>
 		<fieldset class="theme">
 			<legend class="label-sm">Theme</legend>
 			<div class="seg">
@@ -159,6 +175,9 @@
 	.foot {
 		display: grid;
 		gap: var(--s-3);
+	}
+	.theme-cycle {
+		display: none;
 	}
 	.theme {
 		border: 0;
@@ -264,12 +283,13 @@
 	@media (max-width: 50rem) {
 		.sidebar {
 			grid-template-rows: none;
-			grid-template-columns: auto 1fr auto;
+			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: center;
 			padding: var(--s-2) max(var(--s-3), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-3), env(safe-area-inset-left, 0px));
 			border-bottom: 1px solid var(--grid);
 		}
-		.brand .label {
+		/* The Studio icon already leads home; dropping the logo leaves room at 320px. */
+		.brand {
 			display: none;
 		}
 		.nav {
@@ -281,8 +301,7 @@
 			align-items: center;
 		}
 		.label-sm,
-		.seg-item .label,
-		.stop .label {
+		.label {
 			position: absolute;
 			width: 1px;
 			height: 1px;
@@ -290,11 +309,41 @@
 			clip: rect(0 0 0 0);
 			white-space: nowrap;
 		}
-		.seg-item {
-			width: 32px;
+		/* Icons only in the top bar, so four views, the theme switch and Stop fit at 320px. */
+		.nav a {
+			gap: var(--s-1);
+			padding: 0 var(--s-2);
+			min-width: var(--target-main);
+			justify-content: center;
+		}
+		.count {
+			margin-left: 0;
+		}
+		.sidebar {
+			gap: var(--s-2);
+		}
+		/* One button that cycles System, Light, Dark replaces the three-part switch. */
+		.theme {
+			display: none;
+		}
+		.theme-cycle {
+			display: grid;
+			place-items: center;
+			width: var(--target-main);
+			height: var(--target-main);
+			color: var(--text-2);
+			background: transparent;
+			border: 1px solid var(--grid);
+			border-radius: var(--r-control);
+			cursor: pointer;
+		}
+		.theme-cycle:hover {
+			color: var(--text);
 		}
 		.stop {
-			padding: 0 var(--s-2);
+			width: var(--target-main);
+			padding: 0;
+			justify-content: center;
 		}
 	}
 </style>
