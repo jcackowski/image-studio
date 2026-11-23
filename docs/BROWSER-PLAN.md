@@ -25,7 +25,7 @@ Taken from the issue's recommendations; each can be revisited after the PoC.
 - **Step 1 results** (2026-11-23, Chrome 158.0.8127.36, a fresh profile with no automation, the static build on `http://127.0.0.1:5200`, a test folder on a local NTFS drive):
   - **Real `/images` call from the browser:** works. Nano Banana 2.1 at 1K, about $0.041 per image. The image came back in the response; DevTools showed no request to any host other than `openrouter.ai` and `127.0.0.1`. The usage log matched OpenRouter's `GET /key` figure to the cent ($0.081582 for two images).
   - **Folder prompt:** Chrome asks "Allow this site to edit files? … will be able to edit files in <folder>" with only **Allow** and **Don't Allow**. No "every visit" option was offered.
-  - **Permission:** kept across a reload (the app opens straight away). Lost after a full browser restart: the setup screen shows, and **Open library** brings the prompt back. So in a plain tab it's one Allow per browser session. The installed app is untested until step 10.
+  - **Permission:** kept across a reload (the app opens straight away). Lost after a full browser restart: the setup screen shows, and **Open library** brings the prompt back. So in a plain tab it's one Allow per browser session. The installed app (step 10) behaves the same: after closing every window and launching it from its Start menu shortcut, it shows setup, and **Open library** brings back the same Allow / Don't Allow prompt.
   - **Restore:** after "Clear site data", pasting the key and picking the same folder brought back the Library, Trash and Usage unchanged.
   - **Write failures:** on a brand-new file, `close()` intermittently fails with `InvalidStateError` ("…the state had changed since it was read from disk"), leaving the file empty and no `.crswap` behind. Measured at 4 of 40 and 1 of 120 writes, at any size from 100 KB and any extension. Retrying with a new stream on the same handle recovered every failure (1 of 120, 0 lost). The cause outside Chrome is unknown; Defender real-time scanning and Windows Search were running.
   - **Playwright can't test the picker:** Playwright-driven Chrome intercepts file dialogs (`Page.setInterceptFileChooserDialog`), and `showDirectoryPicker` then rejects at once with `AbortError`. Real-folder checks need a plain Chrome.
@@ -63,7 +63,19 @@ src/routes/+layout.ts   ssr = false
 src/routes/+page.svelte unsupported message, setup, or the studio
 ```
 
-Still to add (step 10): `src/service-worker.ts`, `static/manifest.webmanifest`, icons.
+```
+src/service-worker/     caches the build and static/ per version; the shell when offline (own tsconfig, WebWorker types)
+static/manifest.webmanifest, icon.svg, icon-maskable.svg, icons/*.png
+static/theme-init.js    the pre-paint theme script, a file so the CSP can forbid inline scripts
+```
+
+### Installable app, offline start and CSP
+
+- **Install criteria** ([web.dev](https://web.dev/articles/install-criteria)): a manifest with `name` or `short_name`, 192px and 512px icons, `start_url`, and `display` of `standalone` (or `fullscreen`, `minimal-ui`, `window-controls-overlay`); served over HTTPS (`127.0.0.1` also worked); no `prefer_related_applications`. The page doesn't mention a service worker. Chrome's `Page.getInstallabilityErrors` reported no manifest errors, and the app installed in Chrome 158 with its own window and icon.
+- **Icon:** the app's "studio" glyph in white on the accent blue; `icon.svg` is also the favicon, linked from `app.html` so Chrome no longer requests `/favicon.ico`. The maskable icon keeps the glyph inside the central safe zone.
+- **Service worker:** precaches `immutable` and `assets` from `$app/manifest`, plus the shell fetched as `/`. It doesn't fetch `200.html`, because `vite preview` returns 404 for that name, and one failed precache throws away the whole registration. Navigations try the network first and fall back to the cached shell. Precached files are matched with `ignoreVary: true`: the host sends `Vary: Origin`, and module scripts are requested with an `Origin` header while the precache fetch wasn't, so they would never match. There's no `skipWaiting`, so a new version takes over only after every tab of the old one is closed. Offline (checked in Playwright Chrome) the app opens, the Library shows from the folder, and only the model catalog reports an error.
+- **CSP** (`csp` in `vite.config.ts`, mode `hash`): SvelteKit puts it in a `<meta http-equiv>` tag in `200.html` with the hash of its own inline start-up script. Policy: `default-src 'self'`; `script-src 'self'` plus that hash; `style-src 'self' 'unsafe-inline'` (components use inline style attributes); `img-src 'self' data: blob:`; `connect-src 'self' https://openrouter.ai`; `object-src 'none'`; `base-uri 'self'`; `form-action 'none'`. Checked in Chrome: a `fetch` to another host and an injected inline script were both blocked, and the normal flow raised no violations. Per the Kit docs, a meta-tag CSP ignores `frame-ancestors`, `report-uri` and `sandbox`; those need real headers from the host (step 12).
+- **Images stay inline:** `/images` requests send `response_format: 'b64_json'`. Per the [OpenRouter guide](https://openrouter.ai/docs/guides/overview/multimodal/image-generation), that is the default, and `url` would return a signed link on another host, which the CSP would block after the image was paid for.
 
 Removed on this branch: `src/routes/api/`, `src/routes/library/`, `src/hooks.server.ts`, `src/env.ts`, `.env.example`, `src/routes/+page.server.ts`, the host and shutdown checks, the Stop server button, and the Start/Stop scripts.
 
@@ -91,9 +103,9 @@ Status as of 2026-11-23.
 7. **Setup screen and settings.** *Done.* With a saved folder whose permission is `prompt`, **Open library** asks for it again (it needs the click). **Folder and key** in the sidebar reopens it; Cancel returns to the app as it was.
 8. **Switch the page over.** *Done.*
 9. **Remove the server.** *Done.* `adapter-static` 4.0.1 with `fallback: '200.html'`; `npm run start` previews the build on 5200.
-10. **Installable app and CSP.** Manifest, icons (including `/favicon.ico`, which Chrome requests and currently gets a 404), service worker (app shell cache keyed by `version`), CSP `connect-src 'self' https://openrouter.ai` (step 1 saw no other host). Then retest whether an installed app keeps folder access across a browser restart.
+10. **Installable app and CSP.** *Done.* Manifest, icons, service worker, offline start and CSP are described under Architecture. Installing doesn't keep folder access across a restart (see Facts). Fixed along the way: Studio loaded the model list and the library together, so with no network the Library looked empty; they now load separately.
 11. **Hardening.** Web Locks or a lock file for two tabs; clearer errors when the folder is moved or permission is revoked; revoke object URLs no longer shown; keep a billed image that couldn't be saved (e.g. offer it as a download) instead of only logging its cost; ignore or tidy empty images left without a record.
-12. **Hosting and deploy.** Pick a static host, deploy, retest over real `https://`.
+12. **Hosting and deploy.** Pick a static host, deploy, retest over real `https://`. The host must serve `200.html` for unknown paths and should send the CSP as a header too, adding `frame-ancestors 'none'`. Recheck there whether Chrome's folder prompt offers to remember access.
 13. **Docs.** README is updated for the browser app; PLAN.md still describes the server app and needs the same pass.
 
 ## Verification
@@ -101,5 +113,5 @@ Status as of 2026-11-23.
 - Each step: `npm run check`, `npm test`, `npm run build`.
 - UI steps: `playwright-cli` in Chrome, light and dark, desktop, 390px and 320px, no horizontal scroll.
 - Full run, clean Chrome profile: paste key, pick folder, clean up, generate, delete, restore, clear site data, reconnect, everything is back, install as an app.
-- Paid tests needed: one image after step 10, to check the installed app end to end (about $0.041). Each needs your go-ahead.
+- Paid tests needed: one image from the installed app, or after deploying (step 12), about $0.041. Each needs your go-ahead.
 - Done so far (2026-11-23), Chrome via `playwright-cli`, static build on 5200: setup, cleanup, generate, delete, restore, reload, Usage, Folder and key, and the unsupported-browser message all work. The folder was an origin-private stand-in for the native picker (which can't be automated), and `/key`, `/chat/completions` and `/images` were mocked, so nothing was spent. The model catalog and prices came live from OpenRouter. No horizontal scroll at 1440, 390 and 320px, light and dark.

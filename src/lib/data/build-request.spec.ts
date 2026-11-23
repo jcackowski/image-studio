@@ -113,6 +113,6 @@ describe('buildRequest', () => {
 		const a = JSON.stringify(buildRequest(input({ refs })).body);
 		const b = JSON.stringify(buildRequest(input({ refs })).body);
 		expect(a).toBe(b);
-		expect(Object.keys(JSON.parse(a))).toEqual(['model', 'prompt', 'aspect_ratio', 'resolution', 'input_references']);
+		expect(Object.keys(JSON.parse(a))).toEqual(['model', 'prompt', 'response_format', 'aspect_ratio', 'resolution', 'input_references']);
 	});
 });
