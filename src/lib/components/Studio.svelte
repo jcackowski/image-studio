@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { formatUsd } from '#lib/client/api.ts';
-	import { libUrl } from '#lib/client/library-image.ts';
+	import { forgetImages, libUrl } from '#lib/client/library-image.ts';
+	import { MIME, sniffImage } from '#lib/data/library.ts';
+	import { outputBaseName } from '#lib/slug.ts';
 	import * as api from '#lib/data/api.ts';
 	import { isImageFile, makePreview } from '#lib/client/images.ts';
 	import Sidebar from '#lib/components/Sidebar.svelte';
@@ -27,7 +29,8 @@
 		ModelInfo,
 		Preview,
 		OutputSidecar,
-		RefInfo
+		RefInfo,
+		UnsavedResult
 	} from '#lib/types.ts';
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
@@ -111,6 +114,8 @@
 	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem) {
 		if (action === 'restore') await api.restoreResult(item.id);
 		else await api.deleteForever(item.id);
+		// The images left trash/ (and a restored one may now sit where an old one was), so their shown copies go.
+		forgetImages([...item.files.map((f) => `trash/${f}`), ...item.files]);
 	}
 
 	async function restore(item: LibraryItem) {
@@ -174,7 +179,9 @@
 		busy = 'loading';
 		error = '';
 		try {
+			const gone = trash.items.flatMap((t) => t.files.map((f) => `trash/${f}`));
 			const body = await api.emptyTrash();
+			forgetImages(gone);
 			status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`;
 			await loadTrash();
 		} catch (e) {
@@ -466,6 +473,8 @@
 			} else if (res.kind === 'fallback') {
 				status = '';
 				fallback = { options: res.options, failures };
+			} else if (res.kind === 'unsaved') {
+				showUnsaved(res.unsaved, res.message);
 			} else {
 				fail(`${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`);
 			}
@@ -474,6 +483,50 @@
 		} finally {
 			busy = '';
 		}
+	}
+
+	// ---------- A paid image that couldn't be saved ----------
+
+	/** Kept in the page until it is saved or discarded; $state.raw so the image bytes aren't wrapped. */
+	let unsaved = $state.raw<{ result: UnsavedResult; message: string; images: { url: string; name: string }[] } | null>(null);
+
+	function showUnsaved(result: UnsavedResult, message: string) {
+		discardUnsaved();
+		const base = outputBaseName(result.meta.title, result.meta.model, new Date());
+		const images = result.images.map((img, i) => {
+			const ext = sniffImage(img.bytes) ?? 'png';
+			const blob = new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: MIME[ext] });
+			return { url: URL.createObjectURL(blob), name: result.images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}` };
+		});
+		unsaved = { result, message, images };
+		fail(message);
+	}
+
+	async function retrySave() {
+		if (!unsaved) return;
+		busy = 'generate';
+		error = '';
+		status = 'Saving the image again…';
+		try {
+			const sidecar = await api.saveUnsaved(unsaved.result);
+			discardUnsaved();
+			await reloadLibrary();
+			status = `Saved ${sidecar.files.length} image${sidecar.files.length === 1 ? '' : 's'} to the library folder.`;
+		} catch (e) {
+			fail(`Still couldn't save it: ${(e as Error).message} You can download it instead.`);
+		} finally {
+			busy = '';
+		}
+	}
+
+	function discardUnsaved() {
+		for (const img of unsaved?.images ?? []) URL.revokeObjectURL(img.url);
+		unsaved = null;
+	}
+
+	function warnBeforeLeaving(e: BeforeUnloadEvent) {
+		// The browser shows its own "Leave site?" prompt; the unsaved image would be lost.
+		if (unsaved) e.preventDefault();
 	}
 
 	async function closeFallback() {
@@ -587,6 +640,7 @@
 		error = '';
 		try {
 			await api.trashResult(item.id);
+			forgetImages(item.files);
 			if (refining?.id === item.id) refining = null;
 			await Promise.all([reloadLibrary(), loadTrash()]);
 			status = 'Moved to the Trash. Restore it from the Trash view.';
@@ -600,7 +654,7 @@
 	}
 </script>
 
-<svelte:window onpaste={onPaste} onhashchange={onHashChange} />
+<svelte:window onpaste={onPaste} onhashchange={onHashChange} onbeforeunload={warnBeforeLeaving} />
 
 <div class="shell" class:library={view !== 'studio'}>
 	<div class="side">
@@ -627,6 +681,26 @@
 			</header>
 
 			{#if view === 'studio'}
+				{#if unsaved}
+					<section class="panel unsaved" aria-labelledby="unsaved-h">
+						<h2 id="unsaved-h" class="panel-title">Not saved yet</h2>
+						<div class="unsaved-body">
+							{#each unsaved.images as img (img.url)}
+								<img src={img.url} alt={unsaved.result.meta.prompt} />
+							{/each}
+							<p class="hint">
+								This image was paid for{unsaved.result.meta.costUsd !== null ? ` (${formatUsd(unsaved.result.meta.costUsd)})` : ''} but isn't in your library folder. It stays here until you save or download it, or leave this page.
+							</p>
+						</div>
+						<div class="row">
+							<button class="btn primary" type="button" disabled={isBusy} onclick={retrySave}>Try saving again</button>
+							{#each unsaved.images as img, i (img.url)}
+								<a class="btn" href={img.url} download={img.name}>Download{unsaved.images.length > 1 ? ` image ${i + 1}` : ''}</a>
+							{/each}
+							<button class="btn" type="button" disabled={isBusy} onclick={discardUnsaved}>Discard</button>
+						</div>
+					</section>
+				{/if}
 				{#if refining}
 					<section class="panel refining" aria-label="Refining">
 						<img src={libUrl(refining.files[0])} alt="" />
@@ -1094,5 +1168,32 @@
 	}
 	.confirm::backdrop {
 		background: rgb(5 10 20 / 0.55);
+	}
+	.unsaved {
+		background: var(--ticket);
+	}
+	.unsaved-body {
+		display: grid;
+		grid-template-columns: 6rem minmax(0, 1fr);
+		gap: var(--s-3);
+		align-items: start;
+	}
+	.unsaved-body img {
+		width: 6rem;
+		aspect-ratio: 1;
+		object-fit: cover;
+		border-radius: var(--r-thumb);
+	}
+	.unsaved-body .hint {
+		margin: 0;
+		line-height: var(--leading);
+	}
+	.unsaved .row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-2);
+	}
+	.unsaved a.btn {
+		text-decoration: none;
 	}
 </style>

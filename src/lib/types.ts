@@ -97,7 +97,14 @@ export interface FallbackOption {
 export type GenerateResult =
 	| { kind: 'done'; sidecar: OutputSidecar; attempts: Attempt[] }
 	| { kind: 'error'; message: string; attempts: Attempt[] }
-	| { kind: 'fallback'; options: FallbackOption[]; attempts: Attempt[] };
+	| { kind: 'fallback'; options: FallbackOption[]; attempts: Attempt[] }
+	| { kind: 'unsaved'; message: string; unsaved: UnsavedResult; attempts: Attempt[] };
+
+/** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
+export interface UnsavedResult {
+	images: { bytes: Uint8Array; mediaType?: string }[];
+	meta: Omit<OutputSidecar, 'id' | 'files' | 'createdAt'>;
+}
 
 export type CleanupResult =
 	| { ok: true; draft: Draft; model: string; cached: boolean; attempts: Attempt[] }

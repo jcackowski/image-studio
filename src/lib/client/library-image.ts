@@ -21,6 +21,15 @@ export function libUrl(path: string): string | undefined {
 	return url;
 }
 
+/** Frees the URLs of images that moved or were deleted, so they aren't kept in memory or shown stale. */
+export function forgetImages(paths: string[]): void {
+	for (const path of paths) {
+		const url = urls.get(path);
+		if (url !== undefined) URL.revokeObjectURL(url);
+		urls.delete(path);
+	}
+}
+
 /** Forgets every URL, e.g. after switching to another folder. */
 export function clearImageUrls(): void {
 	for (const url of urls.values()) URL.revokeObjectURL(url);

@@ -98,18 +98,24 @@ export function saveOutputs(
 		let base = first;
 		for (let n = 2; await exists(f, `${dir}/${base}.json`); n++) base = `${first}-${n}`;
 		const files: string[] = [];
-		for (let i = 0; i < images.length; i++) {
-			const img = images[i];
-			const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
-			const name = images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}`;
-			await f.write(`${dir}/${name}`, img.bytes);
-			files.push(`${dir}/${name}`);
-		}
-		// The record is written last, so a result only appears once its images are on disk.
 		const id = `${dir}/${base}.json`;
-		const sidecar: OutputSidecar = { ...meta, id, createdAt: now.toISOString(), files };
-		await f.write(id, JSON.stringify(sidecar, null, 2));
-		return sidecar;
+		try {
+			for (let i = 0; i < images.length; i++) {
+				const img = images[i];
+				const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
+				const name = images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}`;
+				files.push(`${dir}/${name}`);
+				await f.write(`${dir}/${name}`, img.bytes);
+			}
+			// The record is written last, so a result only appears once its images are on disk.
+			const sidecar: OutputSidecar = { ...meta, id, createdAt: now.toISOString(), files };
+			await f.write(id, JSON.stringify(sidecar, null, 2));
+			return sidecar;
+		} catch (e) {
+			// Remove what this save created (a failed write can leave an empty file), so nothing half-saved stays behind.
+			for (const path of [...files, id]) await f.remove(path).catch(() => {});
+			throw e;
+		}
 	});
 }
 
