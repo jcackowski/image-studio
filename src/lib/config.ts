@@ -1,6 +1,6 @@
 import type { RefRole } from './types';
 
-/** Dev server port. The production port comes from PORT in .env. */
+/** Dev server port. `npm run start` previews the static build on 5200. */
 export const DEV_PORT = 5198;
 
 /** Paid image models tried in order when a generation fails transiently. */

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from './cleanup-core';
+import type { CatalogModel } from '../types';
+
+const target: CatalogModel = {
+	id: 'google/gemini-nano-banana-2.1',
+	name: 'Nano Banana 2.1',
+	supported_parameters: {
+		resolution: { type: 'enum', values: ['1K', '2K', '4K'] },
+		aspect_ratio: { type: 'enum', values: ['1:1', '16:9'] },
+		input_references: { type: 'range', min: 0, max: 14 }
+	}
+};
+
+const input: CleanupInput = {
+	idea: 'fox in snow',
+	refs: [
+		{ id: 'aaa', url: 'data:image/jpeg;base64,AA' },
+		{ id: 'bbb', url: 'data:image/jpeg;base64,BB' }
+	],
+	target
+};
+
+describe('parseDraft', () => {
+	it('maps image numbers back to ids, fills missing refs, and drops illegal suggestions', () => {
+		const content = JSON.stringify({
+			prompt: ' A fox. ',
+			references: [{ image: 2, role: 'style', note: 'colors' }, { image: 9, role: 'subject', note: 'x' }],
+			suggested: { aspect_ratio: '4:3', resolution: '2K' },
+			questions: ['', 'Day or night?']
+		});
+		expect(parseDraft(content, input)).toEqual({
+			prompt: 'A fox.',
+			references: [
+				{ id: 'bbb', role: 'style', note: 'colors' },
+				{ id: 'aaa', role: 'other', note: '' }
+			],
+			suggested: { resolution: '2K' },
+			questions: ['Day or night?']
+		});
+	});
+
+	it('keeps a tidied title and omits an empty one', () => {
+		const withTitle = JSON.stringify({ title: ' "Red fox asleep in snow." ', prompt: 'p', references: [], suggested: {}, questions: [] });
+		expect(parseDraft(withTitle, { ...input, refs: [] }).title).toBe('Red fox asleep in snow');
+		const noTitle = JSON.stringify({ title: '', prompt: 'p', references: [], suggested: {}, questions: [] });
+		expect('title' in parseDraft(noTitle, { ...input, refs: [] })).toBe(false);
+	});
+
+	it('accepts a fenced JSON reply', () => {
+		const content = '```json\n{"prompt":"p","references":[],"suggested":{},"questions":[]}\n```';
+		expect(parseDraft(content, { ...input, refs: [] }).prompt).toBe('p');
+	});
+
+	it('throws when there is no prompt', () => {
+		expect(() => parseDraft('{"prompt":""}', input)).toThrow();
+		expect(() => parseDraft('not json', input)).toThrow();
+	});
+});
+
+describe('buildCleanupBody', () => {
+	it('sends text first, then images, with deterministic settings', () => {
+		const body = buildCleanupBody(input, 'm');
+		expect(body.temperature).toBe(0);
+		expect(body.provider).toEqual({ require_parameters: true });
+		const content = body.messages[1].content as { type: string }[];
+		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
+	});
+
+	it('includes the previous draft and its questions when revising', () => {
+		const previous = {
+			prompt: 'A fox.',
+			references: [{ id: 'bbb', role: 'style' as const, note: 'colors' }],
+			suggested: {},
+			questions: ['Day or night?']
+		};
+		const body = buildCleanupBody({ ...input, previous, instructions: 'Night.' }, 'm');
+		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
+		expect(text).toContain('Previous draft:\n{"prompt":"A fox.","references":[{"image":2,"role":"style","note":"colors"}],"suggested":{},"questions":["Day or night?"]}');
+		expect(text).toContain('Revision instructions:\nNight.');
+
+		const noQuestions = buildCleanupBody({ ...input, previous: { ...previous, questions: [] } }, 'm');
+		expect((noQuestions.messages[1].content as { text?: string }[])[0].text).not.toContain('questions');
+	});
+
+	it('limits suggestions to the target model values', () => {
+		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema;
+		expect(schema.properties.suggested.properties.aspect_ratio).toEqual({
+			type: ['string', 'null'],
+			enum: ['1:1', '16:9', null]
+		});
+	});
+});
+
+describe('cacheKey', () => {
+	it('is stable and changes with the inputs that matter', async () => {
+		expect(await cacheKey(input, 'm')).toBe(await cacheKey(input, 'm'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey(input, 'other'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, instructions: 'brighter' }, 'm'));
+		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
+	});
+});

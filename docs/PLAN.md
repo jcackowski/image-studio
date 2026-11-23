@@ -1,5 +1,7 @@
 # AI Image Studio: plan
 
+> On the `browser-pwa` branch the app runs in the browser with no server; `docs/BROWSER-PLAN.md` describes it. The server, host check and Start/Stop sections below describe `main`.
+
 A localhost-only web app for making images with OpenRouter.
 
 Flow:

@@ -117,7 +117,7 @@ export interface LibraryItem extends OutputSidecar {
 	seriesTokens: number;
 }
 
-/** One line of library/usage/usage.jsonl: a billable or free OpenRouter call. */
+/** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {
 	at: string;
 	kind: 'image' | 'cleanup';

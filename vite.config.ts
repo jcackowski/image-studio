@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import adapter from '@sveltejs/adapter-node';
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { DEV_PORT } from './src/lib/config.ts';
 
@@ -12,7 +12,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// A single-page app: every path serves 200.html, and the page does all the work in the browser.
+			adapter: adapter({ fallback: '200.html' })
 		})
 	],
 	test: {
