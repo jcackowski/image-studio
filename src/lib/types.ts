@@ -103,7 +103,7 @@ export type GenerateResult =
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {
 	images: { bytes: Uint8Array; mediaType?: string }[];
-	meta: Omit<OutputSidecar, 'id' | 'files' | 'createdAt'>;
+	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt'>;
 }
 
 export type CleanupResult =
@@ -174,7 +174,9 @@ export interface ModelInfo {
 export interface OutputSidecar {
 	/** The record's library path, e.g. outputs/2026-11/<stamp>-<model>.json */
 	id: string;
-	/** The result this one was refined from, if any. */
+	/** Random id that never changes, e.g. r_0123456789abcdef. Missing on older records, whose path is their id. */
+	uid?: string;
+	/** The result this one was refined from (its uid, or its path for an older parent), if any. */
 	parentId: string | null;
 	/** Missing on results saved before titles existed. */
 	title?: string;
@@ -191,4 +193,6 @@ export interface OutputSidecar {
 	tokens?: number | null;
 	createdAt: string;
 	files: string[];
+	/** SHA-256 of each image file, in the same order as files. Missing on older records. */
+	sha256?: string[];
 }

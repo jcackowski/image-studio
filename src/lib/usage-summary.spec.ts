@@ -59,6 +59,19 @@ describe('summarizeUsage', () => {
 		expect(fox?.cost).toBeCloseTo(0.09);
 	});
 
+	it('totals a series that mixes older path ids and newer uids', () => {
+		const mixed = summarizeUsage(
+			[
+				img(at(2026, 10, 20), 0.04, 100, 'outputs/2026-11/old.json', null, 'Old fox'),
+				img(at(2026, 10, 21), 0.04, 100, 'r_0000000000000001', 'outputs/2026-11/old.json'),
+				img(at(2026, 10, 22), 0.04, 100, 'r_0000000000000002', 'r_0000000000000001')
+			],
+			now
+		);
+		expect(mixed.bySeries).toHaveLength(1);
+		expect(mixed.bySeries[0]).toMatchObject({ rootId: 'outputs/2026-11/old.json', title: 'Old fox', images: 3 });
+	});
+
 	it('counts entries with no reported cost or tokens', () => {
 		expect(s.unreported).toEqual({ cost: 1, tokens: 1 });
 	});

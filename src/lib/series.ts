@@ -3,6 +3,28 @@
  * and numbers each series oldest first. A missing parent (for example, moved to trash)
  * makes that result the start of its own series.
  */
+/** The id other results and usage lines link a result by: its uid, or its path for an older record. */
+export function resultKey(r: { id: string; uid?: string }): string {
+	return r.uid ?? r.id;
+}
+
+/**
+ * Results keyed by resultKey, with each parent link pointing at a key. A link that names a
+ * result's path (written before that result had a uid) still finds it.
+ */
+export function seriesInput(items: { id: string; uid?: string; parentId: string | null; createdAt: string }[]) {
+	const keyOf = new Map<string, string>();
+	for (const i of items) {
+		keyOf.set(i.id, resultKey(i));
+		keyOf.set(resultKey(i), resultKey(i));
+	}
+	return items.map((i) => ({
+		id: resultKey(i),
+		parentId: i.parentId === null ? null : (keyOf.get(i.parentId) ?? i.parentId),
+		createdAt: i.createdAt
+	}));
+}
+
 export interface SeriesInfo {
 	rootId: string;
 	seq: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSeries } from './series';
+import { computeSeries, resultKey, seriesInput } from './series';
 
 const item = (id: string, parentId: string | null, minute: number) => ({
 	id,
@@ -34,5 +34,26 @@ describe('computeSeries', () => {
 	it('puts a chain that runs into a loop in the same series as the loop', () => {
 		const s = computeSeries([item('0tail', 'b', 1), item('b', 'c', 2), item('c', 'b', 3)]);
 		expect(new Set(['0tail', 'b', 'c'].map((id) => s.get(id)?.rootId))).toEqual(new Set(['b']));
+	});
+});
+
+describe('resultKey and seriesInput', () => {
+	it('uses the uid, or the path for an older record', () => {
+		expect(resultKey({ id: 'outputs/2026-11/a.json', uid: 'r_1' })).toBe('r_1');
+		expect(resultKey({ id: 'outputs/2026-11/a.json' })).toBe('outputs/2026-11/a.json');
+	});
+
+	it('resolves a link to a path even when that result has a uid', () => {
+		const input = seriesInput([
+			{ id: 'outputs/a.json', uid: 'r_a', parentId: null, createdAt: '2026-11-23T10:01:00.000Z' },
+			{ id: 'outputs/b.json', uid: 'r_b', parentId: 'outputs/a.json', createdAt: '2026-11-23T10:02:00.000Z' },
+			{ id: 'outputs/c.json', parentId: 'r_b', createdAt: '2026-11-23T10:03:00.000Z' }
+		]);
+		expect(input.map((i) => [i.id, i.parentId])).toEqual([
+			['r_a', null],
+			['r_b', 'r_a'],
+			['outputs/c.json', 'r_b']
+		]);
+		expect(computeSeries(input).get('outputs/c.json')).toEqual({ rootId: 'r_a', seq: 3, parentSeq: 2, seriesSize: 3 });
 	});
 });

@@ -3,6 +3,8 @@ import type { OutputSidecar } from '../types';
 import { useFolder } from './context';
 import { segments, serial, walk } from './folder';
 import { memoryFolder } from './folder-memory';
+import * as api from './api';
+import { sha256Hex } from './hash';
 import * as lib from './library';
 import { readUsage, recordUsage } from './usage';
 
@@ -89,6 +91,45 @@ describe('results, trash and restore', () => {
 		expect(s.id).toMatch(/^outputs\/\d{4}-\d{2}\/red-fox-\d{8}-\d{6}\.json$/);
 		expect(s.files).toEqual([s.id.replace('.json', '.png')]);
 		expect((await lib.listLibrary()).map((x) => x.id)).toEqual([s.id]);
+	});
+
+	it('gives a new record a uid and one sha256 per image', async () => {
+		const a = await lib.saveOutputs([{ bytes: PNG }, { bytes: JPG }], meta('Fox'));
+		const b = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		expect(a.uid).toMatch(/^r_[a-f0-9]{16}$/);
+		expect(b.uid).not.toBe(a.uid);
+		expect(a.sha256).toEqual([await sha256Hex(PNG), await sha256Hex(JPG)]);
+		const saved = JSON.parse(new TextDecoder().decode((await folder.read(a.id))!));
+		expect(saved).toMatchObject({ uid: a.uid, sha256: a.sha256 });
+	});
+
+	it('reports a missing, empty or altered image as damaged', async () => {
+		const s = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		const [file, sha] = [s.files[0], s.sha256![0]];
+		expect((await lib.readImage(file, sha)).size).toBe(PNG.length);
+		await folder.write(file, JPG);
+		await expect(lib.readImage(file, sha)).rejects.toBeInstanceOf(lib.DamagedImageError);
+		// Without a checksum (an older record) only the bytes being there is checked.
+		expect((await lib.readImage(file)).size).toBe(JPG.length);
+		await folder.write(file, new Uint8Array());
+		await expect(lib.readImage(file)).rejects.toBeInstanceOf(lib.DamagedImageError);
+		await folder.remove(file);
+		await expect(lib.readImage(file, sha)).rejects.toBeInstanceOf(lib.DamagedImageError);
+		await expect(lib.readImage('cache/x.png')).rejects.not.toBeInstanceOf(lib.DamagedImageError);
+	});
+
+	it('links series across older (path) and newer (uid) records', async () => {
+		// An older record: no uid, linked by its path.
+		const old: Partial<OutputSidecar> = { ...meta('Old'), createdAt: '2026-11-01T10:00:00.000Z', files: [] };
+		await folder.write('outputs/2026-11/old.json', JSON.stringify(old));
+		const child = await lib.saveOutputs([{ bytes: PNG }], { ...meta('Child'), parentId: 'outputs/2026-11/old.json' });
+		const grandchild = await lib.saveOutputs([{ bytes: PNG }], { ...meta('Grandchild'), parentId: child.uid! });
+		const { items } = await api.library();
+		const byTitle = Object.fromEntries(items.map((i) => [i.title, i]));
+		expect(byTitle.Old).toMatchObject({ rootId: 'outputs/2026-11/old.json', seq: 1, seriesSize: 3 });
+		expect(byTitle.Child).toMatchObject({ rootId: 'outputs/2026-11/old.json', seq: 2, parentSeq: 1 });
+		expect(byTitle.Grandchild).toMatchObject({ rootId: 'outputs/2026-11/old.json', seq: 3, parentSeq: 2, seriesCost: 0.12 });
+		expect(grandchild.parentId).toBe(child.uid);
 	});
 
 	it('gives a clash in the same second a -2 suffix', async () => {
@@ -178,6 +219,6 @@ describe('usage log', () => {
 		await recordUsage({ at: '2026-11-23T00:00:00.000Z', kind: 'cleanup', model: 'free', costUsd: 0, tokens: 10 });
 		const entries = await readUsage();
 		expect(entries.map((e) => e.kind)).toEqual(['image', 'cleanup']);
-		expect(entries[0]).toMatchObject({ resultId: s.id, costUsd: 0.04, title: 'Fox' });
+		expect(entries[0]).toMatchObject({ resultId: s.uid, costUsd: 0.04, title: 'Fox' });
 	});
 });

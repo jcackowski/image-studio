@@ -5,6 +5,7 @@ import { getCatalog, getPrices } from './catalog';
 import { apiKey } from './context';
 import { base64ToBytes, listLibrary, refDataUrl, saveOutputs } from './library';
 import { fallbackTitle } from '../slug';
+import { resultKey } from '../series';
 import { recordUsage } from './usage';
 import { OpenRouterError, openrouter } from './openrouter';
 
@@ -167,7 +168,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				model: id,
 				costUsd: sidecar.costUsd,
 				tokens: sidecar.tokens ?? null,
-				resultId: sidecar.id,
+				resultId: resultKey(sidecar),
 				parentId: sidecar.parentId,
 				title: sidecar.title ?? ''
 			});

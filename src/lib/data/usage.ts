@@ -1,5 +1,6 @@
 import type { AccountUsage, UsageEntry } from '../types';
 import { fallbackTitle } from '../slug';
+import { resultKey } from '../series';
 import { apiKey, folder, queued } from './context';
 import { exists, readText, type Folder } from './folder';
 import { allResultRecords } from './library';
@@ -30,7 +31,7 @@ function ensureLog(): Promise<void> {
 						model: r.model,
 						costUsd: r.costUsd ?? null,
 						tokens: r.tokens ?? null,
-						resultId: r.id,
+						resultId: resultKey(r),
 						parentId: r.parentId ?? null,
 						title: r.title || fallbackTitle(r.idea || r.prompt)
 					} satisfies UsageEntry)
