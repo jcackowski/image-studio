@@ -1,0 +1,159 @@
+import { OPENROUTER_API_KEY } from '$app/env/private';
+import { DEFAULTS, GENERATION_CHAIN } from '../config';
+import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Preview, UiChoices } from '../types';
+import { buildRequest, type BuildResult } from './build-request';
+import { getCatalog, getPrices } from './catalog';
+import { listLibrary, refDataUrl, saveOutputs } from './library';
+import { OpenRouterError, openrouter } from './openrouter';
+
+export interface GenerateInput {
+	idea: string;
+	draft: Draft;
+	ui: UiChoices;
+	promptOverride?: string;
+	refIds: string[];
+	cleanupModel: string | null;
+	/** First model to try. A model outside the chain is tried on its own. */
+	model: string;
+}
+
+
+interface ImagesResponse {
+	data?: { b64_json?: string; url?: string; media_type?: string }[];
+	usage?: { cost?: number };
+}
+
+function chainFrom(model: string): string[] {
+	const i = GENERATION_CHAIN.indexOf(model);
+	return i === -1 ? [model] : GENERATION_CHAIN.slice(i);
+}
+
+async function findModel(id: string): Promise<CatalogModel> {
+	const m = (await getCatalog()).find((x) => x.id === id);
+	if (!m) throw new Error(`Model ${id} is not in the OpenRouter image catalog.`);
+	return m;
+}
+
+async function loadRefs(ids: string[]) {
+	return Promise.all(ids.map(async (id) => ({ id, url: await refDataUrl(id) })));
+}
+
+function build(model: CatalogModel, input: GenerateInput, refs: { id: string; url: string }[]): BuildResult {
+	return buildRequest({
+		model,
+		draft: input.draft,
+		refs,
+		ui: input.ui,
+		defaults: DEFAULTS,
+		promptOverride: input.promptOverride
+	});
+}
+
+export async function preview(input: GenerateInput): Promise<Preview> {
+	const model = await findModel(input.model);
+	// Placeholder URLs: the preview only needs the ordering, not the image bytes.
+	const refs = input.refIds.map((id) => ({ id, url: '' }));
+	const r = build(model, input, refs);
+	const price = (await getPrices([model.id], r.settings.resolution))[model.id];
+	return {
+		model: model.id,
+		modelName: model.name,
+		prompt: r.prompt,
+		settings: r.settings,
+		adjustments: r.adjustments,
+		usedRefIds: r.usedRefIds,
+		droppedRefIds: r.droppedRefIds,
+		price,
+		estimate: price.kind === 'per-image' ? { usd: price.usd, basis: 'listed per-image price' } : await pastAverage(model.id, r.settings.resolution)
+	};
+}
+
+/** Per-token models: the average actual cost of past images from the same model and resolution. */
+async function pastAverage(model: string, resolution?: string): Promise<Preview['estimate']> {
+	const costs = (await listLibrary())
+		.filter((s) => s.model === model && s.settings.resolution === resolution && typeof s.costUsd === 'number')
+		.map((s) => s.costUsd! / Math.max(1, s.files.length));
+	if (costs.length === 0) return null;
+	const avg = costs.reduce((a, b) => a + b, 0) / costs.length;
+	return { usd: avg, basis: `average of ${costs.length} past image${costs.length === 1 ? '' : 's'}` };
+}
+
+async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
+	if (img.b64_json) return { bytes: Buffer.from(img.b64_json, 'base64'), mediaType: img.media_type };
+	if (img.url?.startsWith('data:')) {
+		const [, b64] = img.url.split(',', 2);
+		return { bytes: Buffer.from(b64, 'base64'), mediaType: img.media_type };
+	}
+	if (img.url) {
+		const res = await fetch(img.url, { signal: AbortSignal.timeout(120_000) });
+		if (!res.ok) throw new Error(`Could not download the generated image (HTTP ${res.status}).`);
+		return { bytes: new Uint8Array(await res.arrayBuffer()), mediaType: img.media_type };
+	}
+	throw new Error('OpenRouter returned an image with no data.');
+}
+
+async function fallbackOptions(input: GenerateInput, exclude: string[]): Promise<FallbackOption[]> {
+	const catalog = await getCatalog();
+	const candidates = catalog.filter(
+		(m) => !exclude.includes(m.id) && (m.architecture?.output_modalities ?? ['image']).includes('image')
+	);
+	const refs = input.refIds.map((id) => ({ id, url: '' }));
+	const built = candidates.map((m) => ({ m, r: build(m, input, refs) }));
+	const prices = await getPrices(candidates.map((m) => m.id), input.ui.resolution);
+	return built
+		.map(({ m, r }) => ({
+			id: m.id,
+			name: m.name,
+			price: prices[m.id],
+			adjustments: r.adjustments,
+			droppedRefIds: r.droppedRefIds
+		}))
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function generate(input: GenerateInput): Promise<GenerateResult> {
+	const attempts: Attempt[] = [];
+	const refs = await loadRefs(input.refIds);
+	const tried: string[] = [];
+
+	for (const id of chainFrom(input.model)) {
+		tried.push(id);
+		let model: CatalogModel;
+		try {
+			model = await findModel(id);
+		} catch (e) {
+			attempts.push({ model: id, error: (e as Error).message });
+			continue;
+		}
+		const r = build(model, input, refs);
+		try {
+			const res = await openrouter<ImagesResponse>('/images', {
+				key: OPENROUTER_API_KEY,
+				body: r.body,
+				timeoutMs: 300_000
+			});
+			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
+			const images = await Promise.all(res.data.map(decodeImage));
+			const sidecar = await saveOutputs(images, {
+				idea: input.idea,
+				prompt: r.prompt,
+				model: id,
+				settings: r.settings,
+				refIds: r.usedRefIds,
+				cleanupModel: input.cleanupModel,
+				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null
+			});
+			return { kind: 'done', sidecar, attempts };
+		} catch (e) {
+			const err = e instanceof OpenRouterError ? e : new OpenRouterError(0, 'terminal', (e as Error).message);
+			attempts.push({ model: id, error: `${err.message} ${err.detail}`.trim() });
+			if (err.kind === 'terminal') return { kind: 'error', message: err.message, attempts };
+		}
+	}
+
+	// Only offer other models when the configured chain itself ran out.
+	if (!GENERATION_CHAIN.includes(input.model)) {
+		return { kind: 'error', message: 'That model failed too.', attempts };
+	}
+	return { kind: 'fallback', options: await fallbackOptions(input, tried), attempts };
+}

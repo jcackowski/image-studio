@@ -1,0 +1,65 @@
+// Measures WCAG contrast for the token pairs the UI uses, in light and dark mode.
+// Usage: node scripts/contrast.mjs [--json]
+import { readFileSync } from 'node:fs';
+
+const css = readFileSync(new URL('../src/lib/styles/tokens.css', import.meta.url), 'utf8');
+
+function tokens(block) {
+	const out = {};
+	for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) out[m[1]] = m[2].toLowerCase();
+	return out;
+}
+const darkStart = css.indexOf('@media (prefers-color-scheme: dark)');
+const light = tokens(css.slice(0, darkStart));
+const dark = { ...light, ...tokens(css.slice(darkStart)) };
+
+function lum(hex) {
+	const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+	const f = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+	return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+function ratio(a, b) {
+	const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+	return (x + 0.05) / (y + 0.05);
+}
+
+// [foreground, background, minimum, what it is]
+const PAIRS = [
+	['ink', 'table', 4.5, 'body text on the table'],
+	['ink', 'mount', 4.5, 'text on mounts and inputs'],
+	['ink-soft', 'table', 4.5, 'secondary text on the table'],
+	['ink-soft', 'mount', 4.5, 'secondary text on mounts'],
+	['ticket-ink', 'ticket', 4.5, 'ticket text'],
+	['ticket-rule', 'ticket', 3, 'ticket rules and field outlines'],
+	['pencil', 'table', 4.5, 'error text on the table'],
+	['pencil', 'ticket', 4.5, 'error text on the ticket'],
+	['pencil-ink', 'pencil', 4.5, 'Send button label'],
+	['pencil', 'ticket', 3, 'Send button edge against the ticket'],
+	['line', 'table', 3, 'control outlines on the table'],
+	['line', 'mount', 3, 'control outlines on mounts'],
+	['focus', 'table', 3, 'focus ring on the table'],
+	['focus', 'mount', 3, 'focus ring on mounts'],
+	['focus', 'ticket', 3, 'focus ring on the ticket'],
+	['focus-film', 'film', 3, 'focus ring on the contact sheet'],
+	['film-ink', 'film', 4.5, 'captions on the contact sheet'],
+	['film-edge', 'film', 4.5, 'edge-print numbers']
+];
+
+const rows = [];
+for (const [mode, t] of [['light', light], ['dark', dark]]) {
+	for (const [fg, bg, min, what] of PAIRS) {
+		const r = ratio(t[fg], t[bg]);
+		rows.push({ mode, fg, bg, fgHex: t[fg], bgHex: t[bg], ratio: Math.round(r * 100) / 100, min, pass: r >= min, what });
+	}
+}
+
+if (process.argv.includes('--json')) {
+	console.log(JSON.stringify(rows, null, 2));
+} else {
+	for (const r of rows) {
+		console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.mode.padEnd(5)}  ${r.ratio.toFixed(2).padStart(5)}:1 (min ${r.min})  ${r.fg} on ${r.bg}  ${r.what}`);
+	}
+	const failed = rows.filter((r) => !r.pass).length;
+	console.log(failed ? `\n${failed} pair(s) fail` : '\nAll pairs pass');
+	process.exitCode = failed ? 1 : 0;
+}

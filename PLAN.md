@@ -20,6 +20,8 @@ It's a proof of concept to replace the `openrouter-image` skill from a Hermes Ag
 | References | The cleanup model sees dropped images; file names don't matter |
 | Review | Cleaned prompt is always shown first: **Send**, **Edit**, or **Revise** with more instructions |
 | Access | This PC only (`127.0.0.1`). No login, since nothing else can reach it |
+| Start / stop | Start menu **Start** and **Stop** shortcuts run the server hidden, plus a **Stop server** button in the app |
+| Host check | Every request must have `Host` set to this app's own `127.0.0.1:<port>`, which blocks DNS-rebinding pages from reaching any route |
 | Accessibility | WCAG 2.2 AA, following A11Y.md 2.5.0 "Standard (AA)" |
 | Repo | `jcackowski/image-studio` (private) |
 
@@ -46,9 +48,23 @@ It's a proof of concept to replace the `openrouter-image` skill from a Hermes Ag
   - `inclusionai/ling-3.2-flash:free`
   - `particle-ai/particle-1:free`
 - **Free model limits:** 20 requests/min. 50/day if under 10 credits were ever purchased, 1000/day otherwise. ([limits](https://openrouter.ai/docs/api/reference/limits))
-- **Still to confirm before coding:**
-  - the exact nesting of `provider.require_parameters`
-  - the chat-completions `image_url` content-part shape
+- **adapter-node shutdown:** `node build` shuts down gracefully on `SIGTERM` or `SIGINT`. It stops taking requests, waits for in-flight ones, and force-closes after `SHUTDOWN_TIMEOUT` (default 30 s). ([adapter-node](https://svelte.dev/docs/kit/adapter-node))
+  - Source (6.0.5 `src/index.js`): it registers with `process.on('SIGTERM', graceful_shutdown)` and `process.on('SIGINT', …)`. After the server closes, it calls `process.emit('sveltekit:shutdown', reason)`. It never exits the process itself. ([unpkg](https://unpkg.com/@sveltejs/adapter-node@6.0.5/src/index.js))
+- **Signals on Windows:** Node's docs say "Windows does not support signals". Sending `SIGTERM` with `process.kill` causes "unconditional termination". ([process](https://nodejs.org/api/process.html))
+  - Tested here (Node 26.13.1): `process.kill(process.pid, 'SIGTERM')` exited with code 1 without running the handler. `process.emit('SIGTERM')` ran the handler and exited cleanly.
+- **Built-in CSRF check:** it only covers form submissions (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`), and only in production. JSON endpoints need their own check. SvelteKit has no allowed-hosts setting. ([configuration](https://svelte.dev/docs/kit/configuration))
+- **Chat completions request fields** ([API reference](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.md)):
+  - Image part: `{ "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,…", "detail": "auto" } }`. Only `url` is required. `url` takes "data: URLs supported". `detail` sits inside `image_url` and can be `auto`, `low`, `high` or `original`.
+  - Text part: `{ "type": "text", "text": "…" }`.
+  - `provider: { "require_parameters": true }` at the top level of the body. Its description: "Whether to filter providers to only those that support the parameters you've provided." Without it, providers ignore parameters they don't support. ([provider selection](https://openrouter.ai/docs/guides/routing/provider-selection))
+  - `response_format: { "type": "json_schema", "json_schema": { "name", "strict", "schema" } }`. Only `name` is required (at most 64 characters).
+  - `seed`: an integer.
+  - Part order: text first, then images. This advice is documented for the Responses API; the chat-completions page gives none, so we follow it there too. ([image understanding](https://openrouter.ai/docs/guides/overview/multimodal/image-understanding))
+  - Accepted image types: png, jpeg, webp, gif.
+- **Vite dev server** (8.3.7 docs; [server options](https://vite.dev/config/server-options)):
+  - `server.port` defaults to 5173. If the port is taken, Vite tries the next one, unless `server.strictPort: true`, which makes it exit instead.
+  - `server.allowedHosts` defaults to allowing `localhost`, `*.localhost` and all IP addresses. Other hostnames are refused, which blocks DNS rebinding in dev. The app's own host check (below) is stricter and runs in both dev and production.
+- **Hidden PowerShell:** `powershell.exe -WindowStyle Hidden` is documented ("Valid values are `Normal`, `Minimized`, `Maximized`, and `Hidden`"). The docs don't say whether a window briefly flashes before hiding, so that gets checked by eye. ([about_PowerShell_exe](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe))
 
 ## Architecture
 
@@ -62,13 +78,20 @@ src/lib/server/catalog.ts               image-model catalog + per-model pricing,
 src/lib/server/cleanup.ts               free-model chain, structured-output call, result cache
 src/lib/server/build-request.ts         pure, deterministic request builder (unit-tested)
 src/lib/server/library.ts               refs and outputs on disk, sidecar JSON, listing
+src/lib/server/host-check.ts            pure Host-header check (unit-tested)
 src/routes/api/models/+server.ts        GET image models with prices
 src/routes/api/refs/+server.ts          POST one image -> stored by sha256; GET source-folder images
 src/routes/api/cleanup/+server.ts       POST idea + refs + target model (+ instructions, previous draft) -> draft
 src/routes/api/generate/+server.ts      POST draft + model + overrides -> images + cost, or a fallback offer
 src/routes/api/library/+server.ts       GET past results
 src/routes/library/[...path]/+server.ts serve saved images
+src/routes/api/health/+server.ts        GET -> { app: "image-studio" }, so the Start script knows it's this app on the port
+src/routes/api/shutdown/+server.ts      POST with the shutdown token -> graceful exit (production only; 404 in dev)
+src/hooks.server.ts                     host check on every request (handle); at startup: make the shutdown token, write .run/ files
 src/routes/+page.svelte                 the app (components in src/lib/components/)
+scripts/start.ps1                       start hidden if not running, then open the browser
+scripts/stop.ps1                        graceful stop, force-kill fallback
+scripts/install-shortcuts.ps1           create the Start menu shortcuts
 ```
 
 Ported from the Hermes `gen.py` script:
@@ -154,12 +177,51 @@ All under `library/`, which is gitignored. The path can be overridden with an en
 
 1. Scaffold: `npx sv create --template minimal --types ts --no-add-ons --no-dir-check --install npm .`, then add `@sveltejs/adapter-node` and `vitest`.
 2. Bind to localhost only:
-   - `vite.config.ts` dev server: `host: '127.0.0.1'`.
+   - `vite.config.ts` dev server: `host: '127.0.0.1'`, fixed port `5198` with `strictPort`, so the host check knows the dev address.
    - `package.json` script `start`: `node --env-file=.env build`.
    - `.env`: `HOST=127.0.0.1`, `PORT=5199`, `BODY_SIZE_LIMIT=25M`.
 3. API key: `.env` (gitignored) holds `OPENROUTER_API_KEY`. `.env.example` is committed.
-4. `.gitignore`: `.env`, `library/`, `build/`, `node_modules/`, `.svelte-kit/`, `.playwright-cli/`.
-5. `README.md`: what it is, how to run dev and production, where files go, and how to change the model chains.
+4. `.gitignore`: `.env`, `library/`, `build/`, `node_modules/`, `.svelte-kit/`, `.playwright-cli/`, `.run/`.
+5. Shortcuts: run `scripts/install-shortcuts.ps1` once.
+6. `README.md`: what it is, how to run dev and production, how to start and stop it, where files go, and how to change the model chains.
+
+## Starting and stopping
+
+Runtime files live in `.run/` (gitignored): `server.pid`, `shutdown-token`, `server.log`, `server.err.log`.
+
+- **Start shortcut** (`scripts/start.ps1`):
+  1. If `GET /api/health` on `127.0.0.1:5199` answers as this app, just open the browser. Clicking Start twice never starts a second copy.
+  2. If the port is taken by something else, stop and say so.
+  3. If `build/` is missing or older than `src/`, run `npm run build` first.
+  4. Start `node --env-file=.env build` directly (not through npm, so the saved PID is the server itself) with `Start-Process -WindowStyle Hidden -PassThru`, sending output to the `.run/` logs.
+  5. Wait up to 15 s for `/api/health`, then open `http://127.0.0.1:5199`. On timeout, show a message with the error log path.
+- **Stop shortcut** (`scripts/stop.ps1`):
+  1. If nothing answers, say it isn't running and clear stale `.run/` files.
+  2. Send `POST /api/shutdown` with the token from `.run/shutdown-token`.
+  3. If the port is still open after the shutdown timeout, `Stop-Process` the saved PID.
+  4. Delete `server.pid` and `shutdown-token`.
+- **Stop server button** (in the app header):
+  - A native button that sends the same `POST /api/shutdown`. The page gets the token from its server load.
+  - If a cleanup or generation is in progress, a native `<dialog>` asks first.
+  - Afterwards the page says "Server stopped. Use the Start shortcut to run it again." in a `role="status"` region.
+- **How the shutdown endpoint exits:**
+  - It answers `202`, then calls `process.emit('SIGTERM')`. That runs adapter-node's graceful shutdown, which lets the in-flight shutdown request finish. A real signal can't be used, because on Windows it kills the process without running the handler (see Facts).
+  - `hooks.server.ts` listens for `sveltekit:shutdown`, deletes `server.pid` and `shutdown-token`, and calls `process.exit(0)`. adapter-node doesn't exit the process itself.
+  - In dev the endpoint returns 404; stop the dev server with Ctrl+C.
+- **Shutdown endpoint protection.** Other websites in your browser can send requests to `127.0.0.1`, and the built-in CSRF check doesn't cover JSON. So on top of the app-wide host check (below), `/api/shutdown` requires:
+  - the `x-shutdown-token` header, matching the token made at startup (compared with `crypto.timingSafeEqual`)
+  - `Origin`, when present, equal to `http://127.0.0.1:5199`
+  - Other sites can't read the token, because the browser's same-origin policy keeps them from reading the page.
+- **Shortcuts** (`scripts/install-shortcuts.ps1`): creates an "Image Studio" folder in the Start menu (`[Environment]::GetFolderPath('Programs')`, i.e. `%APPDATA%\Microsoft\Windows\Start Menu\Programs`) holding "Image Studio - Start" and "Image Studio - Stop". They run the scripts hidden. Running the script again replaces them.
+
+## Host check (all routes)
+
+A web page can point its own domain at `127.0.0.1` (DNS rebinding). The browser then treats it as same-origin with this app, and it could call `/api/generate` and spend credits. The request still carries the attacker's domain in `Host`, so checking `Host` stops it.
+
+- The `handle` hook in `src/hooks.server.ts` runs before every route, pages and API alike.
+- Allowed `Host`: exactly `127.0.0.1:<port>`, where the port is the one this process listens on (`PORT`, 5199 in production; 5198 in dev). Nothing else, including `localhost`, because the server only binds `127.0.0.1` and the Start shortcut opens that address.
+- Anything else gets a plain `403` with no body details, and the request goes no further.
+- The check is a pure function (`src/lib/server/host-check.ts`), so it's unit-tested apart from the hook.
 
 ## Verification
 
@@ -171,11 +233,21 @@ All under `library/`, which is gitignored. The path can be overridden with an en
   - override precedence
   - identical input gives a byte-identical request body
 - **vitest on error classification:** which status codes count as transient and which as terminal.
+- **vitest on the host check:** accepts `127.0.0.1:<port>`; rejects a missing `Host`, `localhost:<port>`, the wrong port and a foreign domain.
+- **vitest on the shutdown check:** rejects a missing or wrong token and a foreign `Origin`; accepts a correct request.
+- **Host check, live:** `curl -H "Host: evil.example" http://127.0.0.1:5199/api/models` returns 403; the same request without the override succeeds.
+- **Start/stop, by hand:**
+  - Start twice: one server process.
+  - Stop shortcut: the server exits gracefully, without the force-kill fallback.
+  - Stop when it isn't running: a clear message.
+  - Port 5199 taken by another app: Start refuses.
+  - Start and Stop from the Start menu: no window flashes. If one does, wrap the launch so no console appears, and re-check.
 - **Live, free:** one cleanup call with a sample image, then a repeat to confirm the cache returns the same draft.
 - **Live, paid (only after asking):** one Nano Banana 2.1 generation at 1K. It confirms that the image saves, the sidecar is written and the gallery shows it. The cost comes from the response.
 - **playwright-cli** (output under `.playwright-cli/`):
   - a keyboard-only pass: add a reference with the button, then clean up, review and send
   - the fallback dialog, with a mocked failure
+  - the Stop server button: keyboard-reachable, confirmation while busy, status message afterwards
   - 320px reflow
   - light and dark screenshots
   - focus visibility

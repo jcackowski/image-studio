@@ -1,0 +1,154 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { LIBRARY_DIR, SOURCE_DIR } from '$app/env/private';
+import type { OutputSidecar, RefInfo } from '../types';
+
+export const LIBRARY_ROOT = path.resolve(LIBRARY_DIR ?? 'library');
+export const SOURCE_ROOT = path.resolve(SOURCE_DIR ?? path.join(LIBRARY_ROOT, 'source'));
+const REFS = path.join(LIBRARY_ROOT, 'refs');
+const OUTPUTS = path.join(LIBRARY_ROOT, 'outputs');
+const CACHE = path.join(LIBRARY_ROOT, 'cache');
+
+export const MIME: Record<string, string> = {
+	png: 'image/png',
+	jpg: 'image/jpeg',
+	webp: 'image/webp',
+	gif: 'image/gif'
+};
+const EXT_FOR_MIME: Record<string, string> = {
+	'image/png': 'png',
+	'image/jpeg': 'jpg',
+	'image/webp': 'webp',
+	'image/gif': 'gif'
+};
+
+/** Detects the image type from its first bytes; file names and claimed types are ignored. */
+export function sniffImage(bytes: Uint8Array): string | null {
+	const b = bytes;
+	if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png';
+	if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+	if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'gif';
+	if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50)
+		return 'webp';
+	return null;
+}
+
+const SHA = /^[a-f0-9]{64}$/;
+
+export async function saveRef(bytes: Uint8Array): Promise<RefInfo> {
+	const ext = sniffImage(bytes);
+	if (!ext) throw new Error('Not a PNG, JPEG, WebP or GIF image.');
+	const id = createHash('sha256').update(bytes).digest('hex');
+	await mkdir(REFS, { recursive: true });
+	const file = path.join(REFS, `${id}.${ext}`);
+	if (!existsSync(file)) await writeFile(file, bytes);
+	return { id, ext, path: `refs/${id}.${ext}` };
+}
+
+async function findRef(id: string): Promise<{ file: string; ext: string } | null> {
+	if (!SHA.test(id)) return null;
+	for (const ext of Object.keys(MIME)) {
+		const file = path.join(REFS, `${id}.${ext}`);
+		if (existsSync(file)) return { file, ext };
+	}
+	return null;
+}
+
+export async function refInfo(id: string): Promise<RefInfo | null> {
+	const f = await findRef(id);
+	return f ? { id, ext: f.ext, path: `refs/${id}.${f.ext}` } : null;
+}
+
+export async function refDataUrl(id: string): Promise<string> {
+	const f = await findRef(id);
+	if (!f) throw new Error(`Reference ${id.slice(0, 8)} not found.`);
+	return `data:${MIME[f.ext]};base64,${(await readFile(f.file)).toString('base64')}`;
+}
+
+export async function listSource(): Promise<string[]> {
+	if (!existsSync(SOURCE_ROOT)) return [];
+	const entries = await readdir(SOURCE_ROOT, { withFileTypes: true });
+	return entries
+		.filter((e) => e.isFile() && /\.(png|jpe?g|webp|gif)$/i.test(e.name))
+		.map((e) => e.name)
+		.sort((a, b) => a.localeCompare(b));
+}
+
+export async function importSource(name: string): Promise<RefInfo> {
+	if (name !== path.basename(name) || !(await listSource()).includes(name)) {
+		throw new Error('No such file in the source folder.');
+	}
+	return saveRef(await readFile(path.join(SOURCE_ROOT, name)));
+}
+
+function stamp(d: Date): string {
+	const p = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+export async function saveOutputs(
+	images: { bytes: Uint8Array; mediaType?: string }[],
+	meta: Omit<OutputSidecar, 'files' | 'createdAt'>
+): Promise<OutputSidecar> {
+	const now = new Date();
+	const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+	const dir = path.join(OUTPUTS, month);
+	await mkdir(dir, { recursive: true });
+	const base = `${stamp(now)}-${meta.model.split('/').pop()!.replace(/[^\w.-]/g, '_')}`;
+	const files: string[] = [];
+	for (let i = 0; i < images.length; i++) {
+		const img = images[i];
+		const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
+		const name = `${base}-${i + 1}.${ext}`;
+		await writeFile(path.join(dir, name), img.bytes);
+		files.push(`outputs/${month}/${name}`);
+	}
+	const sidecar: OutputSidecar = { ...meta, createdAt: now.toISOString(), files };
+	await writeFile(path.join(dir, `${base}.json`), JSON.stringify(sidecar, null, 2));
+	return sidecar;
+}
+
+export async function listLibrary(): Promise<OutputSidecar[]> {
+	if (!existsSync(OUTPUTS)) return [];
+	const out: OutputSidecar[] = [];
+	for (const month of await readdir(OUTPUTS)) {
+		const dir = path.join(OUTPUTS, month);
+		for (const name of await readdir(dir)) {
+			if (!name.endsWith('.json')) continue;
+			try {
+				out.push(JSON.parse(await readFile(path.join(dir, name), 'utf8')));
+			} catch {
+				// A damaged sidecar is skipped rather than breaking the gallery.
+			}
+		}
+	}
+	return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Resolves a library-relative path, refusing anything outside refs/, outputs/ or the source folder. */
+export function resolveServable(rel: string): string | null {
+	const [top, ...rest] = rel.split('/');
+	const roots: Record<string, string> = { refs: REFS, outputs: OUTPUTS, source: SOURCE_ROOT };
+	const root = roots[top];
+	if (!root || rest.length === 0) return null;
+	const file = path.resolve(root, ...rest);
+	if (!file.startsWith(root + path.sep)) return null;
+	if (!/\.(png|jpe?g|webp|gif)$/i.test(file)) return null;
+	return file;
+}
+
+export async function readCache<T>(kind: string, key: string): Promise<T | null> {
+	try {
+		return JSON.parse(await readFile(path.join(CACHE, kind, `${key}.json`), 'utf8')) as T;
+	} catch {
+		return null;
+	}
+}
+
+export async function writeCache(kind: string, key: string, value: unknown): Promise<void> {
+	const dir = path.join(CACHE, kind);
+	await mkdir(dir, { recursive: true });
+	await writeFile(path.join(dir, `${key}.json`), JSON.stringify(value, null, 2));
+}
