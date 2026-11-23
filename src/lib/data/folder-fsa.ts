@@ -125,6 +125,9 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 		async size(path) {
 			const h = await file(path, false);
 			return h ? (await h.getFile()).size : null;
+		},
+		async makeDir(path) {
+			await dir(segments(path), true);
 		}
 	};
 

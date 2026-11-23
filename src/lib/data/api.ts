@@ -5,12 +5,13 @@
 import { GENERATION_CHAIN } from '../config';
 import { computeSeries, resultKey, seriesInput } from '../series';
 import { summarizeUsage } from '../usage-summary';
-import type { AccountUsage, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, UnsavedResult, UsageSummary } from '../types';
+import type { AccountUsage, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, UnsavedResult, UsageSummary, Workspace } from '../types';
 import { getCatalog, getModel } from './catalog';
 import { cleanup as runCleanup } from './cleanup';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from './generate';
 import * as lib from './library';
 import { accountUsage, readUsage } from './usage';
+import { createWorkspace, listWorkspaces } from './workspaces';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
 	let catalog;
@@ -25,9 +26,16 @@ export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }
 	};
 }
 
-/** Past results, newest first, with references resolved for Reuse and series numbers for history. */
-export async function library(): Promise<{ items: LibraryItem[] }> {
-	const items = await lib.listLibrary();
+/** Every workspace, Default first, and any workspace files that couldn't be read. */
+export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string[] }> {
+	return listWorkspaces();
+}
+
+export { createWorkspace };
+
+/** A workspace's results, newest first, with references resolved for Reuse and series numbers for history. */
+export async function library(workspace: string): Promise<{ items: LibraryItem[] }> {
+	const items = await lib.listLibrary(workspace);
 	const series = computeSeries(seriesInput(items));
 	const totals = new Map<string, { cost: number; tokens: number }>();
 	for (const item of items) {
@@ -52,17 +60,23 @@ export async function library(): Promise<{ items: LibraryItem[] }> {
 /** Moves one result to the trash. */
 export const trashResult = lib.trashResult;
 
-export async function trash(): Promise<{ results: number; files: number; bytes: number; items: OutputSidecar[] }> {
-	return { ...(await lib.trashSummary()), items: await lib.listTrash() };
+/** A workspace's Trash and its size. */
+export async function trash(workspace: string): Promise<{ results: number; files: number; bytes: number; items: OutputSidecar[] }> {
+	return { ...(await lib.trashSummary(workspace)), items: await lib.listTrash(workspace) };
+}
+
+/** Trashed results in every workspace, each with its workspace's name. */
+export function allTrash(): Promise<TrashedResult[]> {
+	return lib.listAllTrash();
 }
 
 export const emptyTrash = lib.emptyTrash;
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
 
-/** Images in the source/ folder, to add without dragging from Explorer. */
-export async function sourceFiles(): Promise<string[]> {
-	return lib.listSource();
+/** Images in a workspace's source folder, to add without dragging from Explorer. */
+export function sourceFiles(workspace: string): Promise<{ dir: string; files: { name: string; path: string }[] }> {
+	return lib.listSource(workspace);
 }
 
 export async function addRefFile(file: Blob): Promise<RefInfo> {

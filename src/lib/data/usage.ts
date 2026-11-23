@@ -32,6 +32,7 @@ function ensureLog(): Promise<void> {
 						costUsd: r.costUsd ?? null,
 						tokens: r.tokens ?? null,
 						resultId: resultKey(r),
+						workspace: r.workspace,
 						parentId: r.parentId ?? null,
 						title: r.title || fallbackTitle(r.idea || r.prompt)
 					} satisfies UsageEntry)

@@ -7,7 +7,9 @@
 		refs: ClientRef[];
 		roles: Map<string, DraftReference>;
 		maxRefs: number;
-		sourceFiles: string[];
+		sourceFiles: { name: string; path: string }[];
+		/** The workspace's source folder, library-relative. */
+		sourceDir: string;
 		busy: boolean;
 		onfiles: (files: File[]) => void;
 		onsource: (name: string) => void;
@@ -16,7 +18,7 @@
 		onopensource: () => void;
 	}
 
-	let { refs, roles, maxRefs, sourceFiles, busy, onfiles, onsource, onmove, onremove, onopensource }: Props = $props();
+	let { refs, roles, maxRefs, sourceFiles, sourceDir, busy, onfiles, onsource, onmove, onremove, onopensource }: Props = $props();
 
 	const ROLE_NAME: Record<RefRole, string> = {
 		'edit-target': 'Image to edit',
@@ -105,14 +107,14 @@
 		<div id="source-panel" class="source">
 			<h3 class="panel-title">Source folder</h3>
 			{#if sourceFiles.length === 0}
-				<p class="hint">Nothing here yet. Put artwork in the <code class="mono">source</code> folder inside your library folder and it will be listed.</p>
+				<p class="hint">Nothing here yet. Put artwork in the <code class="mono">{sourceDir}</code> folder inside your library folder and it will be listed.</p>
 			{:else}
 				<ul class="grid">
-					{#each sourceFiles as name (name)}
+					{#each sourceFiles as file (file.path)}
 						<li>
-							<button class="pick" type="button" disabled={busy} onclick={() => onsource(name)}>
-								<img src={libUrl(`source/${name}`)} alt="" loading="lazy" />
-								<span>Add {name}</span>
+							<button class="pick" type="button" disabled={busy} onclick={() => onsource(file.name)}>
+								<img src={libUrl(file.path)} alt="" loading="lazy" />
+								<span>Add {file.name}</span>
 							</button>
 						</li>
 					{/each}

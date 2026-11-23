@@ -28,11 +28,20 @@ const saveOutputs = vi.fn(async (_images: unknown[], meta: Partial<OutputSidecar
 	files: ['outputs/2026-11/test.png'],
 	createdAt: '2026-11-23T00:00:00.000Z'
 }));
+/** The workspace of each existing result, by uid; a refine looks its parent up here. */
+const resultWorkspaces = new Map<string, string>();
 vi.mock('./library', async (importOriginal) => ({
 	base64ToBytes: (await importOriginal<typeof import('./library')>()).base64ToBytes,
-	listLibrary: async () => [],
+	listAllResults: async () => [],
+	workspaceOfResult: async (key: string) => resultWorkspaces.get(key) ?? null,
 	refDataUrl: async () => 'data:image/png;base64,AA',
 	saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)
+}));
+vi.mock('./workspaces', () => ({
+	requireWorkspace: async (id: string) => {
+		if (!['default', 'ws_aaaaaa'].includes(id)) throw new Error(`There is no workspace with the id "${id}".`);
+		return { id, name: id, sourceDir: 'source' };
+	}
 }));
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
@@ -47,7 +56,8 @@ const input = (first: string) => ({
 	ui: {},
 	refIds: [],
 	cleanupModel: null,
-	model: first
+	model: first,
+	workspace: 'default'
 });
 /** Fails the listed models with the given error and succeeds for the rest. */
 function failFor(models: string[], err: () => Error) {
@@ -63,6 +73,30 @@ beforeEach(() => {
 	request.mockReset();
 	saveOutputs.mockClear();
 	recordUsage.mockClear();
+	resultWorkspaces.clear();
+});
+
+describe('generate: workspaces', () => {
+	it('saves the result and its usage line in the chosen workspace', async () => {
+		failFor([], transient);
+		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'ws_aaaaaa' });
+		expect(saveOutputs.mock.calls[0][1].workspace).toBe('ws_aaaaaa');
+		expect(recordUsage.mock.calls[0][0]).toMatchObject({ workspace: 'ws_aaaaaa' });
+	});
+
+	it("puts a refined result in its parent's workspace", async () => {
+		failFor([], transient);
+		resultWorkspaces.set('r_parent', 'ws_aaaaaa');
+		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'default', parentId: 'r_parent' });
+		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ workspace: 'ws_aaaaaa', parentId: 'r_parent' });
+	});
+
+	it('refuses an unknown workspace before anything is sent', async () => {
+		failFor([], transient);
+		await expect(generate({ ...input(GENERATION_CHAIN[0]), workspace: 'ws_ffffff' })).rejects.toThrow(/no workspace/);
+		expect(request).not.toHaveBeenCalled();
+		expect(saveOutputs).not.toHaveBeenCalled();
+	});
 });
 
 describe('generate: a billed image that cannot be saved', () => {

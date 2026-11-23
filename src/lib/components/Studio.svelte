@@ -56,7 +56,10 @@
 	let override = $state<string | null>(null);
 	let preview = $state<Preview | null>(null);
 	let items = $state<LibraryItem[]>([]);
-	let sourceFiles = $state<string[]>([]);
+	/** The workspace that Studio, Library and Trash act on. */
+	let workspace = $state('default');
+	let sourceFiles = $state<{ name: string; path: string }[]>([]);
+	let sourceDir = $state('source');
 	let busy = $state<Busy>('loading');
 	let status = $state('');
 	let error = $state('');
@@ -86,7 +89,7 @@
 
 	async function loadTrash() {
 		try {
-			trash = await api.trash();
+			trash = await api.trash(workspace);
 		} catch {
 			// The Trash view shows what it last loaded; the rest of the app is unaffected.
 		}
@@ -113,8 +116,8 @@
 	}
 
 	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem) {
-		if (action === 'restore') await api.restoreResult(item.id);
-		else await api.deleteForever(item.id);
+		if (action === 'restore') await api.restoreResult(workspace, item.id);
+		else await api.deleteForever(workspace, item.id);
 		// A result restored from the old trash/ folder moved, and a deleted one is gone, so their shown copies go.
 		forgetImages([...item.files, ...item.files.map((f) => f.replace(/^trash\//, ''))]);
 	}
@@ -181,7 +184,7 @@
 		error = '';
 		try {
 			const gone = trash.items.flatMap((t) => t.files);
-			const body = await api.emptyTrash();
+			const body = await api.emptyTrash(workspace);
 			forgetImages(gone);
 			status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`;
 			await loadTrash();
@@ -263,7 +266,7 @@
 		libraryLayout = readLayout('layout:library');
 		trashLayout = readLayout('layout:trash');
 		// The library comes from the folder and the models from OpenRouter; offline, the library still shows.
-		const [m, lib] = await Promise.allSettled([api.models(), api.library()]);
+		const [m, lib] = await Promise.allSettled([api.models(), api.library(workspace)]);
 		if (lib.status === 'fulfilled') items = lib.value.items;
 		if (m.status === 'fulfilled') {
 			models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
@@ -277,7 +280,7 @@
 	});
 
 	async function reloadLibrary() {
-		items = (await api.library()).items;
+		items = (await api.library(workspace)).items;
 	}
 
 	// ---------- References ----------
@@ -313,7 +316,7 @@
 
 	async function loadSource() {
 		try {
-			sourceFiles = await api.sourceFiles();
+			({ dir: sourceDir, files: sourceFiles } = await api.sourceFiles(workspace));
 		} catch (e) {
 			fail((e as Error).message);
 		}
@@ -323,7 +326,7 @@
 		busy = 'upload';
 		error = '';
 		try {
-			const info = await api.addSourceRef(name);
+			const info = await api.addSourceRef(workspace, name);
 			const blob = await api.readImage(info.path);
 			addRef(info, await makePreview(blob), name);
 			status = `Added ${name}.`;
@@ -419,7 +422,8 @@
 			refIds: refs.map((r) => r.id),
 			cleanupModel,
 			model: target,
-			parentId: refining ? resultKey(refining) : null
+			parentId: refining ? resultKey(refining) : null,
+			workspace
 		};
 	}
 
@@ -582,7 +586,7 @@
 		busy = 'loading';
 		error = '';
 		try {
-			const out = await api.addOutputRef(item.files[0]);
+			const out = await api.addOutputRef(workspace, item.files[0]);
 			const outBlob = await api.readImage(item.files[0], item.sha256?.[0]);
 			const loaded: ClientRef[] = [{ id: out.id, path: out.path, preview: await makePreview(outBlob), label: `Result #${item.seq}` }];
 			for (const r of item.refs) {
@@ -640,7 +644,7 @@
 		busy = 'loading';
 		error = '';
 		try {
-			await api.trashResult(item.id);
+			await api.trashResult(workspace, item.id);
 			forgetImages(item.files);
 			if (refining?.id === item.id) refining = null;
 			await Promise.all([reloadLibrary(), loadTrash()]);
@@ -774,6 +778,7 @@
 					{roles}
 					{maxRefs}
 					{sourceFiles}
+					{sourceDir}
 					busy={isBusy}
 					onfiles={addFiles}
 					onsource={addSource}

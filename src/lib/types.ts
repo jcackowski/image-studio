@@ -103,7 +103,7 @@ export type GenerateResult =
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {
 	images: { bytes: Uint8Array; mediaType?: string }[];
-	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt'>;
+	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt' | 'workspace'> & { workspace: string };
 }
 
 export type CleanupResult =
@@ -133,6 +133,8 @@ export interface UsageEntry {
 	tokens: number | null;
 	/** Image entries only. */
 	resultId?: string;
+	/** The workspace the image was made in. Missing on lines written before workspaces existed. */
+	workspace?: string;
 	parentId?: string | null;
 	title?: string;
 }
@@ -195,4 +197,24 @@ export interface OutputSidecar {
 	files: string[];
 	/** SHA-256 of each image file, in the same order as files. Missing on older records. */
 	sha256?: string[];
+	/** The workspace the result belongs to. Missing on older records, which belong to Default. */
+	workspace?: string;
+}
+
+/** A trashed result in All trash, with the name of its workspace. */
+export interface TrashedResult extends OutputSidecar {
+	workspaceName: string;
+}
+
+/** A workspace: its own Library, Trash and source folder. Stored in workspaces/<id>/workspace.json. */
+export interface Workspace {
+	/** Short, random and never changes, e.g. ws_7f3a2c. Default's is "default". */
+	id: string;
+	name: string;
+	/** Missing on Default until it has a file. */
+	createdAt?: string;
+	/** Set while the workspace is in the trash. */
+	trashedAt?: string;
+	/** Its source artwork folder, library-relative: source for Default, source/<name at creation> otherwise. */
+	sourceDir: string;
 }

@@ -1,16 +1,19 @@
 import { segments, type Folder, type FolderEntry } from './folder';
 
-/** A Folder held in memory, for tests. Folders exist while they hold at least one file. */
-export function memoryFolder(initial: Record<string, Uint8Array | string> = {}): Folder & { files: Map<string, Uint8Array> } {
+/** A Folder held in memory, for tests. Folders exist while they hold a file, or once made with makeDir. */
+export function memoryFolder(initial: Record<string, Uint8Array | string> = {}): Folder & { files: Map<string, Uint8Array>; dirs: Set<string> } {
 	const files = new Map<string, Uint8Array>();
+	/** Folders made with makeDir, which exist even when empty. */
+	const dirs = new Set<string>();
 	const encode = (data: Uint8Array | string) => (typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data));
 	const key = (path: string) => segments(path).join('/');
 	for (const [path, data] of Object.entries(initial)) files.set(key(path), encode(data));
 
-	const isDir = (path: string) => [...files.keys()].some((f) => f.startsWith(`${path}/`));
+	const isDir = (path: string) => dirs.has(path) || [...files.keys(), ...dirs].some((f) => f.startsWith(`${path}/`));
 
 	return {
 		files,
+		dirs,
 		async read(path) {
 			const bytes = files.get(key(path));
 			return bytes ? new Uint8Array(bytes) : null;
@@ -37,17 +40,29 @@ export function memoryFolder(initial: Record<string, Uint8Array | string> = {}):
 				const [name, ...rest] = f.slice(prefix.length).split('/');
 				if (!seen.has(name)) seen.set(name, { name, kind: rest.length ? 'directory' : 'file' });
 			}
+			for (const d of dirs) {
+				if (!d.startsWith(prefix)) continue;
+				const [name] = d.slice(prefix.length).split('/');
+				if (!seen.has(name)) seen.set(name, { name, kind: 'directory' });
+			}
 			return [...seen.values()];
 		},
 		async remove(path, opts = {}) {
 			const k = key(path);
 			if (files.delete(k)) return;
 			if (!isDir(k)) return;
-			if (!opts.recursive) throw new Error(`${path} is not empty.`);
-			for (const f of [...files.keys()]) if (f.startsWith(`${k}/`)) files.delete(f);
+			const inside = (x: string) => x === k || x.startsWith(`${k}/`);
+			if (!opts.recursive && [...files.keys(), ...dirs].some((x) => x !== k && inside(x))) throw new Error(`${path} is not empty.`);
+			for (const f of [...files.keys()]) if (inside(f)) files.delete(f);
+			for (const d of [...dirs]) if (inside(d)) dirs.delete(d);
 		},
 		async size(path) {
 			return files.get(key(path))?.length ?? null;
+		},
+		async makeDir(path) {
+			const k = key(path);
+			if (files.has(k)) throw new Error(`${path} is a file.`);
+			dirs.add(k);
 		}
 	};
 }
