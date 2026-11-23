@@ -129,7 +129,7 @@ The steps run in this order.
    - Shows the final prompt, the exact settings, the reference order and the estimated cost from endpoint pricing.
    - **Send** generates.
    - **Edit** makes the prompt editable, and Send then uses your text word for word.
-   - **Revise** takes more instructions and re-runs cleanup on the previous draft.
+   - **Revise** takes more instructions and re-runs cleanup on the previous draft, including any questions the model asked, so the instructions can answer them.
 5. **Generate**
    - A transient failure retries automatically down the Nano Banana chain: 2.1, then 3.1-flash, then 3-pro, then 2.5-flash. The chain is configurable.
    - Terminal errors (bad request, out of credits, budget limit) stop with a plain explanation.
@@ -185,7 +185,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Contrast:**
   - 4.5:1 for text and 3:1 for UI elements.
   - Ratios are computed rather than estimated, and the measured pairs are recorded.
-- **Focus:** a visible ring at least 2px thick with at least 3:1 contrast. Native buttons only.
+- **Focus:** a visible ring at least 2px thick with at least 3:1 contrast. Native buttons only. Buttons are disabled while busy; when the work ends, focus returns to the control that started it.
 - **Drag-and-drop is never the only way.** There's also an **Add images** button, paste from the clipboard, and the source-folder picker. References are reordered and removed with buttons.
 - **Targets:** at least 24px, and 44px for the main actions.
 - **Announcements:**
@@ -195,7 +195,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Alt text:**
   - Generated images take their alt text from the final prompt.
   - References take theirs from the cleanup model's note.
-- **Report:** `A11Y-REPORT.md` is delivered marked CONDITIONAL (self-verified). Screen-reader testing is listed as not done.
+- **Report:** `A11Y-REPORT.md` (repo root), marked CONDITIONAL (self-verified), with the measured results, known failures and gaps. Screen-reader testing is listed as not done.
 
 ## Setup
 

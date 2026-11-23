@@ -67,6 +67,22 @@ describe('buildCleanupBody', () => {
 		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
 	});
 
+	it('includes the previous draft and its questions when revising', () => {
+		const previous = {
+			prompt: 'A fox.',
+			references: [{ id: 'bbb', role: 'style' as const, note: 'colors' }],
+			suggested: {},
+			questions: ['Day or night?']
+		};
+		const body = buildCleanupBody({ ...input, previous, instructions: 'Night.' }, 'm');
+		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
+		expect(text).toContain('Previous draft:\n{"prompt":"A fox.","references":[{"image":2,"role":"style","note":"colors"}],"suggested":{},"questions":["Day or night?"]}');
+		expect(text).toContain('Revision instructions:\nNight.');
+
+		const noQuestions = buildCleanupBody({ ...input, previous: { ...previous, questions: [] } }, 'm');
+		expect((noQuestions.messages[1].content as { text?: string }[])[0].text).not.toContain('questions');
+	});
+
 	it('limits suggestions to the target model values', () => {
 		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema;
 		expect(schema.properties.suggested.properties.aspect_ratio).toEqual({
