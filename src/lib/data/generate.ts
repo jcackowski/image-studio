@@ -7,7 +7,7 @@ import { base64ToBytes, listAllResults, refDataUrl, saveOutputs, workspaceOfResu
 import { requireWorkspace } from './workspaces';
 import { fallbackTitle } from '../slug';
 import { resultKey } from '../series';
-import { recordUsage } from './usage';
+import { prepareUsageLog, recordUsage } from './usage';
 import { OpenRouterError, openrouter } from './openrouter';
 
 export interface GenerateInput {
@@ -130,6 +130,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 	// Checked before anything is paid for, so an unknown workspace costs nothing.
 	const workspace = await targetWorkspace(input);
 	const refs = await loadRefs(input.refIds);
+	await prepareUsageLog();
 	const tried: string[] = [];
 
 	for (const id of chainFrom(input.model)) {

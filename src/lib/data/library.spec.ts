@@ -299,3 +299,34 @@ describe('usage log', () => {
 		expect(entries[0]).toMatchObject({ resultId: s.uid, costUsd: 0.04, title: 'Fox' });
 	});
 });
+
+describe('thumbnails', () => {
+	it('are keyed by checksum, or by path for an older image without one', () => {
+		expect(lib.thumbPath('outputs/2026-11/a.png', 'abc123')).toBe('cache/thumbs/abc123.webp');
+		expect(lib.thumbPath('outputs/2026-11/a.png')).toBe('cache/thumbs/by-path/outputs~2026-11~a.png.webp');
+		expect(lib.thumbPath('trash/outputs/2026-11/a.png')).toBe('cache/thumbs/by-path/trash~outputs~2026-11~a.png.webp');
+	});
+
+	it('are stored and read back, and a missing one reads as null', async () => {
+		const s = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		expect(await lib.readThumb(s.files[0], s.sha256![0])).toBeNull();
+		await lib.writeThumb(s.files[0], s.sha256![0], JPG);
+		expect((await lib.readThumb(s.files[0], s.sha256![0]))?.size).toBe(JPG.length);
+		await expect(lib.readThumb('cache/x.png')).rejects.toThrow();
+	});
+
+	it('are removed when a result is deleted forever, with or without a checksum', async () => {
+		const s = await lib.saveOutputs([{ bytes: PNG }], meta('New'));
+		await lib.writeThumb(s.files[0], s.sha256![0], JPG);
+		await lib.trashResult('default', s.id);
+		const id = 'outputs/2026-11/old.json';
+		await folder.write(`trash/${id}`, JSON.stringify({ ...meta('old'), id, createdAt: '2026-10-31T00:00:00.000Z', files: ['outputs/2026-11/old.png'], trashedAt: '2026-11-01T00:00:00.000Z' }));
+		await folder.write('trash/outputs/2026-11/old.png', PNG);
+		await lib.writeThumb('trash/outputs/2026-11/old.png', undefined, JPG);
+		expect(await walk(folder, 'cache/thumbs')).toHaveLength(2);
+		await lib.deleteForever('default', s.id);
+		expect(await walk(folder, 'cache/thumbs')).toEqual(['cache/thumbs/by-path/trash~outputs~2026-11~old.png.webp']);
+		await lib.emptyTrash('default');
+		expect(await walk(folder, 'cache/thumbs')).toEqual([]);
+	});
+});

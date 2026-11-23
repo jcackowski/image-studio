@@ -370,27 +370,31 @@ export function deleteWorkspaceForever(id: string): Promise<{ results: number; s
 		const w = await requireWorkspace(id);
 		if (!w.trashedAt) throw new Error(`Move "${w.name}" to the trash before deleting it forever.`);
 		const records = await workspaceRecords(id);
-		for (const { path, record } of records) await removeResult(path, outputFiles(record));
+		for (const { path, record } of records) await removeResult(path, outputFiles(record), record.sha256);
 		await removeWorkspaceFile(id);
 		return { results: records.length, sourceDir: w.sourceDir };
 	});
 }
 
-/** Images first and the record last, so an interrupted delete leaves a record that can be deleted again. */
-async function removeResult(record: string, images: string[]): Promise<void> {
+/**
+ * Images and their thumbnails first and the record last, so an interrupted delete leaves a record
+ * that can be deleted again. `sha256` is the record's checksums, which key the thumbnails.
+ */
+async function removeResult(record: string, images: string[], sha256: string[] = []): Promise<void> {
 	for (const rel of images) await folder().remove(rel);
+	for (const path of new Set([...sha256.map((s) => thumbPath('', s)), ...images.map((rel) => thumbPath(rel))])) await folder().remove(path);
 	await folder().remove(record);
 }
 
 /** Permanently deletes one trashed result: its images, then its record. */
 export function deleteForever(workspace: string, id: string): Promise<void> {
 	return queued(async () => {
-		const { images } = await trashedRecord(workspace, id);
-		await removeResult(id, images);
+		const { sidecar, images } = await trashedRecord(workspace, id);
+		await removeResult(id, images, sidecar.sha256);
 	});
 }
 
-/** Every saved result record, in outputs/ and in the old trash/ folder. Used once to fill the usage log. */
+/** Every saved result record, in outputs/ and in the old trash/ folder. Used to fill the usage log and to place spend by workspace. */
 export async function allResultRecords(): Promise<OutputSidecar[]> {
 	const known = await knownWorkspaceIds();
 	const old = (await listOldTrash(known)).map((s) => ({ ...s, id: s.id.slice('trash/'.length) }));
@@ -414,7 +418,7 @@ export function emptyTrash(workspace: string): Promise<{ results: number; files:
 		const summary = await trashSummary(workspace);
 		for (const s of await listTrash(workspace)) {
 			const [record, ...images] = trashedFiles(s);
-			await removeResult(record, images);
+			await removeResult(record, images, s.sha256);
 		}
 		// The old trash/ folder goes once nothing is left in it.
 		if ((await walk(folder(), 'trash')).length === 0) await folder().remove('trash', { recursive: true });
@@ -455,13 +459,13 @@ export function emptyAllTrash(): Promise<{ results: number; files: number; works
 		const { files } = await measureTrashed(items);
 		for (const s of items) {
 			const [record, ...images] = trashedFiles(s);
-			await removeResult(record, images);
+			await removeResult(record, images, s.sha256);
 		}
 		let results = items.length;
 		const gone = (await listWorkspaces()).workspaces.filter((w) => w.trashedAt);
 		for (const w of gone) {
 			for (const { path, record } of await workspaceRecords(w.id)) {
-				await removeResult(path, outputFiles(record));
+				await removeResult(path, outputFiles(record), record.sha256);
 				results += 1;
 			}
 			await removeWorkspaceFile(w.id);
@@ -495,6 +499,26 @@ export async function readImage(rel: string, sha256?: string): Promise<Blob> {
 	if (sha256 && (await sha256Hex(bytes)) !== sha256) throw new DamagedImageError(`${rel} doesn't match its checksum.`);
 	const ext = rel.split('.').pop()!.toLowerCase().replace('jpeg', 'jpg');
 	return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[ext] ?? 'application/octet-stream' });
+}
+
+/**
+ * Where an image's thumbnail is kept. Keyed by the image's checksum, so it can never be stale;
+ * an older image with no stored checksum is keyed by its path. The cache folder can be deleted safely.
+ */
+export function thumbPath(image: string, sha256?: string): string {
+	return sha256 ? `cache/thumbs/${sha256}.webp` : `cache/thumbs/by-path/${image.replaceAll('/', '~')}.webp`;
+}
+
+/** A stored thumbnail, or null when there is none yet. */
+export async function readThumb(image: string, sha256?: string): Promise<Blob | null> {
+	if (!isServable(image)) throw new Error(`${image} is not an image in the library folder.`);
+	const bytes = await folder().read(thumbPath(image, sha256));
+	return bytes?.length ? new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/webp' }) : null;
+}
+
+export function writeThumb(image: string, sha256: string | undefined, bytes: Uint8Array): Promise<void> {
+	if (!isServable(image)) throw new Error(`${image} is not an image in the library folder.`);
+	return queued(() => folder().write(thumbPath(image, sha256), bytes));
 }
 
 export async function readCache<T>(kind: string, key: string): Promise<T | null> {

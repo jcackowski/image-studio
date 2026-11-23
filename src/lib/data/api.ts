@@ -4,7 +4,7 @@
  */
 import { GENERATION_CHAIN } from '../config';
 import { computeSeries, resultKey, seriesInput } from '../series';
-import { summarizeUsage } from '../usage-summary';
+import { entriesForWorkspace, summarizeUsage } from '../usage-summary';
 import type { AccountUsage, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, UnsavedResult, UsageSummary, Workspace } from '../types';
 import { getCatalog, getModel } from './catalog';
 import { cleanup as runCleanup } from './cleanup';
@@ -92,6 +92,8 @@ export async function addRefFile(file: Blob): Promise<RefInfo> {
 export const addSourceRef = lib.importSource;
 export const addOutputRef = lib.importOutput;
 export const readImage = lib.readImage;
+export const readThumb = lib.readThumb;
+export const writeThumb = lib.writeThumb;
 
 /** Saves an image again after its first save failed. Its cost was logged when it was made, so nothing is added to the usage log. */
 export async function saveUnsaved(unsaved: UnsavedResult): Promise<OutputSidecar> {
@@ -147,9 +149,14 @@ export async function generate(body: GenerateInput): Promise<GenerateResult> {
 	}
 }
 
-/** Local usage summary, plus this key's OpenRouter usage when it can be fetched. */
-export async function usage(): Promise<{ summary: UsageSummary; account: AccountUsage | null; accountError: string | null }> {
-	const summary = summarizeUsage(await readUsage(), new Date());
+/**
+ * Local usage summary, for one workspace or (null) all of them, plus this key's OpenRouter usage
+ * when it can be fetched. OpenRouter's figures always cover the whole key.
+ */
+export async function usage(workspace: string | null = null): Promise<{ summary: UsageSummary; account: AccountUsage | null; accountError: string | null }> {
+	let entries = await readUsage();
+	if (workspace) entries = entriesForWorkspace(entries, await lib.allResultRecords(), workspace);
+	const summary = summarizeUsage(entries, new Date());
 	let account = null;
 	let accountError: string | null = null;
 	try {

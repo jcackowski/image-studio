@@ -45,6 +45,18 @@ function ensureLog(): Promise<void> {
 	return p;
 }
 
+/**
+ * Creates the log if it is missing. Called before a generation request, so the fill-in from
+ * existing results can't include the result that request is about to save.
+ */
+export async function prepareUsageLog(): Promise<void> {
+	try {
+		await ensureLog();
+	} catch {
+		// recordUsage tries again; usage tracking must never block a generation.
+	}
+}
+
 export async function recordUsage(entry: UsageEntry): Promise<void> {
 	try {
 		await ensureLog();

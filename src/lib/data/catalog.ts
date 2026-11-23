@@ -1,4 +1,3 @@
-import { IMAGE_ALIASES } from '../config';
 import type { CatalogModel, PriceLine, PriceSummary } from '../types';
 import { openrouter } from './openrouter';
 
@@ -16,16 +15,6 @@ export async function getCatalog(): Promise<CatalogModel[]> {
 
 export async function getModel(id: string): Promise<CatalogModel | undefined> {
 	return (await getCatalog()).find((m) => m.id === id);
-}
-
-/** Alias, exact id, or a unique substring of an id. */
-export async function resolveModel(name: string): Promise<{ id?: string; matches: string[] }> {
-	if (IMAGE_ALIASES[name]) return { id: IMAGE_ALIASES[name], matches: [] };
-	const ids = (await getCatalog()).map((m) => m.id);
-	if (ids.includes(name)) return { id: name, matches: [] };
-	const q = name.toLowerCase();
-	const hits = ids.filter((i) => i.toLowerCase().includes(q));
-	return hits.length === 1 ? { id: hits[0], matches: [] } : { matches: hits };
 }
 
 /** Pricing from the first listed provider endpoint. */

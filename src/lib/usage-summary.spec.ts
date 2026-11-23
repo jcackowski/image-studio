@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeUsage } from './usage-summary';
+import { entriesForWorkspace, summarizeUsage } from './usage-summary';
 import type { UsageEntry } from './types';
 
 // Wednesday 2026-11-25, 15:00 local.
@@ -74,5 +74,49 @@ describe('summarizeUsage', () => {
 
 	it('counts entries with no reported cost or tokens', () => {
 		expect(s.unreported).toEqual({ cost: 1, tokens: 1 });
+	});
+});
+
+describe('entriesForWorkspace', () => {
+	const line = (resultId: string | undefined, workspace?: string, kind: 'image' | 'cleanup' = 'image'): UsageEntry => ({
+		at: at(2026, 10, 25),
+		kind,
+		model: 'm',
+		costUsd: 0.04,
+		tokens: 10,
+		...(resultId ? { resultId } : {}),
+		...(workspace ? { workspace } : {})
+	});
+	const lines = [
+		line('r_moved', 'default'), // made in Default, its result since moved to ws_a
+		line('r_stays', 'ws_a'),
+		line('r_gone', 'ws_b'), // result deleted forever
+		line('outputs/2026-10/old.json'), // older record keyed by path, no workspace on the line
+		line('r_gone_old'), // deleted, no workspace on the line
+		line(undefined, 'ws_a'), // unsaved image
+		line(undefined, undefined, 'cleanup'),
+		line(undefined, 'ws_b', 'cleanup')
+	];
+	const records = [
+		{ id: 'outputs/2026-11/moved.json', uid: 'r_moved', workspace: 'ws_a' },
+		{ id: 'outputs/2026-11/stays.json', uid: 'r_stays', workspace: 'ws_a' },
+		{ id: 'outputs/2026-10/old.json', workspace: 'ws_b' }
+	];
+	const pick = (ws: string) => entriesForWorkspace(lines, records, ws).map((e) => lines.indexOf(e));
+
+	it('counts an image under the workspace its result is in now, by uid or path', () => {
+		expect(pick('ws_a')).toEqual([0, 1, 5]);
+		expect(pick('ws_b')).toEqual([2, 3, 7]);
+	});
+
+	it('counts deleted results and cleanups under their recorded workspace, or Default', () => {
+		expect(pick('default')).toEqual([4, 6]);
+	});
+
+	it('puts every line in exactly one workspace, so the parts add up to the total', () => {
+		const parts = ['default', 'ws_a', 'ws_b'].map((ws) => summarizeUsage(entriesForWorkspace(lines, records, ws), now).periods.all.cost);
+		const total = summarizeUsage(lines, now).periods.all.cost;
+		expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(total);
+		expect(parts.flatMap((_, i) => pick(['default', 'ws_a', 'ws_b'][i])).sort()).toEqual(lines.map((_, i) => i));
 	});
 });

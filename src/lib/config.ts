@@ -34,26 +34,3 @@ export const ROLE_ORDER: readonly RefRole[] = [
 	'composition',
 	'other'
 ];
-
-/** Short names you can type instead of a full model id. */
-export const IMAGE_ALIASES: Record<string, string> = {
-	'nano-banana': 'google/gemini-nano-banana-2.1',
-	'nano-banana-2': 'google/gemini-3.1-flash-image',
-	'nano-banana-lite': 'google/gemini-3.1-flash-lite-image',
-	'nano-banana-pro': 'google/gemini-3-pro-image',
-	'nano-banana-1': 'google/gemini-2.5-flash-image',
-	seedream: 'bytedance-seed/seedream-5-5',
-	'seedream-flash': 'bytedance-seed/seedream-5-0-flash',
-	'gpt-image': 'openai/gpt-image-2.6-sunburst',
-	'gpt-image-flare': 'openai/gpt-image-2.6-flare',
-	flux: 'black-forest-labs/flux-3-image',
-	'flux-klein': 'black-forest-labs/flux-3-image-klein',
-	recraft: 'recraft/recraft-v4.1',
-	'recraft-vector': 'recraft/recraft-v4.1-vector',
-	grok: 'x-ai/grok-imagine-image-2.0',
-	krea: 'krea/krea-2-large',
-	riverflow: 'sourceful/riverflow-v2.6-pro',
-	qwen: 'qwen/qwen-image-3-pro',
-	mai: 'microsoft/mai-image-2.6',
-	muse: 'meta/muse-image'
-};
