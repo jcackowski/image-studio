@@ -115,8 +115,8 @@
 	async function postTrashAction(action: 'restore' | 'delete', item: LibraryItem) {
 		if (action === 'restore') await api.restoreResult(item.id);
 		else await api.deleteForever(item.id);
-		// The images left trash/ (and a restored one may now sit where an old one was), so their shown copies go.
-		forgetImages([...item.files.map((f) => `trash/${f}`), ...item.files]);
+		// A result restored from the old trash/ folder moved, and a deleted one is gone, so their shown copies go.
+		forgetImages([...item.files, ...item.files.map((f) => f.replace(/^trash\//, ''))]);
 	}
 
 	async function restore(item: LibraryItem) {
@@ -180,7 +180,7 @@
 		busy = 'loading';
 		error = '';
 		try {
-			const gone = trash.items.flatMap((t) => t.files.map((f) => `trash/${f}`));
+			const gone = trash.items.flatMap((t) => t.files);
 			const body = await api.emptyTrash();
 			forgetImages(gone);
 			status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`;
@@ -797,7 +797,7 @@
 						</div>
 					</div>
 					{#if trashItems.length}
-						<ResultCollection items={trashItems} busy={isBusy} layout={trashLayout} source="trash" large onrestore={restore} ondeleteforever={askDeleteForever} />
+						<ResultCollection items={trashItems} busy={isBusy} layout={trashLayout} large onrestore={restore} ondeleteforever={askDeleteForever} />
 					{/if}
 				</section>
 			{:else}
@@ -911,7 +911,7 @@
 	>
 		<h2 id="forget-h">Delete this result forever?</h2>
 		<div class="del-body">
-			<img src={libUrl(`trash/${forgetTarget.files[0]}`, forgetTarget.sha256?.[0])} alt={forgetTarget.prompt} />
+			<img src={libUrl(forgetTarget.files[0], forgetTarget.sha256?.[0])} alt={forgetTarget.prompt} />
 			<p>Its image and record are deleted from disk. This can't be undone. What it cost stays in the Usage view.</p>
 		</div>
 		<div class="row">

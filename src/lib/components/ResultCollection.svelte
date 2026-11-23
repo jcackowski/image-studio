@@ -5,7 +5,7 @@
 
 	/**
 	 * Results as a grid of tiles or a list of rows. Shared by Recent results, the Library and the Trash:
-	 * each passes only the actions it offers, and the Trash shows images from trash/.
+	 * each passes only the actions it offers.
 	 */
 	interface Props {
 		items: LibraryItem[];
@@ -13,8 +13,6 @@
 		layout?: 'grid' | 'list';
 		/** Wider tiles (Library and Trash). */
 		large?: boolean;
-		/** Where the image files are served from. */
-		source?: 'library' | 'trash';
 		onrefine?: (item: LibraryItem) => void;
 		onreuse?: (item: LibraryItem) => void;
 		onhistory?: (item: LibraryItem) => void;
@@ -28,7 +26,6 @@
 		busy,
 		layout = 'grid',
 		large = false,
-		source = 'library',
 		onrefine,
 		onreuse,
 		onhistory,
@@ -41,12 +38,11 @@
 		return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 
-	const src = (file: string) => (source === 'trash' ? `trash/${file}` : file);
 	const settings = (item: LibraryItem) => [item.settings.aspect_ratio, item.settings.resolution].filter(Boolean).join(', ') || 'defaults';
 </script>
 
 {#snippet actions(item: LibraryItem, name: string)}
-	{@const damaged = isDamaged(src(item.files[0]))}
+	{@const damaged = isDamaged(item.files[0])}
 	<div class="actions">
 		{#if onrefine}
 			<button class="btn small accent" type="button" disabled={busy || damaged} onclick={() => onrefine(item)} aria-label={`Refine ${name}`}>Refine</button>
@@ -70,8 +66,8 @@
 {/snippet}
 
 {#snippet thumb(item: LibraryItem)}
-	{@const url = libUrl(src(item.files[0]), item.sha256?.[0])}
-	{#if isDamaged(src(item.files[0]))}
+	{@const url = libUrl(item.files[0], item.sha256?.[0])}
+	{#if isDamaged(item.files[0])}
 		<div class="img-link damaged" role="img" aria-label={`${item.title ? `"${item.title}"` : 'This result'}: image damaged or incomplete`}>
 			<p aria-hidden="true">{layout === 'list' ? 'Damaged' : 'This image is damaged or incomplete'}</p>
 		</div>

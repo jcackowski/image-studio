@@ -60,7 +60,7 @@ Everything is in the folder you picked.
 | `outputs/<yyyy-mm>/` | Generated images as `<title>-<yyyymmdd-hhmmss>.<ext>`, each with a `.json` record of the same name (prompt, model, settings, references, cost, tokens, parent version) |
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder" |
-| `trash/` | Deleted results, keeping their `outputs/…` paths; restore them from the Trash view |
+| `trash/` | Only in libraries with results deleted before trashing became a flag in the record: those results, at their `outputs/…` paths. Restore or delete them from the Trash view |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice |
 
