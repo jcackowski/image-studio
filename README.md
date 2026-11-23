@@ -4,7 +4,7 @@ A local web app for making images with [OpenRouter](https://openrouter.ai). You 
 
 It runs entirely in your browser. Calls go straight from the browser to OpenRouter with your own key, and everything you make is saved as files in a folder you pick on your PC. There is no server and no account.
 
-This is the `browser-pwa` branch, a proof of concept for issue #15. `main` is the local server version. See `docs/BROWSER-PLAN.md` for decisions and progress.
+Live at https://imagestudio.jaycackowski.com. `docs/PLAN.md` describes how it works; `docs/BROWSER-PLAN.md` records the move from the earlier local-server version (issue #15).
 
 ## Requirements
 
@@ -15,7 +15,7 @@ This is the `browser-pwa` branch, a proof of concept for issue #15. `main` is th
 
 1. Open the app.
 2. Paste your OpenRouter key.
-3. **Choose folder**: an empty folder, or the `library` folder you already use with the server version, which keeps your past results.
+3. **Choose folder**: an empty folder, or a `library` folder from the earlier local-server version, which keeps your past results.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
 The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. **Folder and key** in the sidebar changes either one.
@@ -39,7 +39,7 @@ npm run build    # static site into build/
 npm run start    # serve build/ on http://127.0.0.1:5200
 ```
 
-The build is plain static files in `build/`, with the app in `index.html`. It's hosted on Netlify at https://imagestudio.jaycackowski.com, which deploys the `browser-pwa` branch on every push. `netlify.toml` holds the build command (tests, then build), the Node version comes from `.nvmrc`, and it also sets the security headers that a `<meta>` tag can't.
+The build is plain static files in `build/`, with the app in `index.html`. It's hosted on Netlify at https://imagestudio.jaycackowski.com, which deploys `main` on every push. `netlify.toml` holds the build command (tests, then build), the Node version comes from `.nvmrc`, and it also sets the security headers that a `<meta>` tag can't.
 
 ## Using it
 
