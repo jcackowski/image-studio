@@ -15,6 +15,8 @@ export interface Folder {
 	remove(path: string, opts?: { recursive?: boolean }): Promise<void>;
 	/** The file's size, or null when it doesn't exist. */
 	size(path: string): Promise<number | null>;
+	/** Creates a folder (and its parents) if it doesn't exist yet. */
+	makeDir(path: string): Promise<void>;
 }
 
 export interface FolderEntry {

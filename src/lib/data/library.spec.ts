@@ -17,7 +17,8 @@ beforeEach(() => {
 	useFolder(folder);
 });
 
-const meta = (title: string): Omit<OutputSidecar, 'id' | 'files' | 'createdAt'> => ({
+const meta = (title: string, workspace = 'default'): lib.ResultMeta => ({
+	workspace,
 	parentId: null,
 	title,
 	idea: 'idea',
@@ -72,9 +73,9 @@ describe('references', () => {
 	it('imports from source/ only by a listed name', async () => {
 		await folder.write('source/b.jpg', JPG);
 		await folder.write('source/notes.txt', 'x');
-		expect(await lib.listSource()).toEqual(['b.jpg']);
-		expect((await lib.importSource('b.jpg')).ext).toBe('jpg');
-		await expect(lib.importSource('../refs/x.png')).rejects.toThrow();
+		expect(await lib.listSource('default')).toEqual({ dir: 'source', files: [{ name: 'b.jpg', path: 'source/b.jpg' }] });
+		expect((await lib.importSource('default', 'b.jpg')).ext).toBe('jpg');
+		await expect(lib.importSource('default', '../refs/x.png')).rejects.toThrow();
 	});
 });
 
@@ -90,7 +91,7 @@ describe('results, trash and restore', () => {
 		const s = await lib.saveOutputs([{ bytes: PNG }], meta('Red fox'));
 		expect(s.id).toMatch(/^outputs\/\d{4}-\d{2}\/red-fox-\d{8}-\d{6}\.json$/);
 		expect(s.files).toEqual([s.id.replace('.json', '.png')]);
-		expect((await lib.listLibrary()).map((x) => x.id)).toEqual([s.id]);
+		expect((await lib.listLibrary('default')).map((x) => x.id)).toEqual([s.id]);
 	});
 
 	it('gives a new record a uid and one sha256 per image', async () => {
@@ -124,7 +125,7 @@ describe('results, trash and restore', () => {
 		await folder.write('outputs/2026-11/old.json', JSON.stringify(old));
 		const child = await lib.saveOutputs([{ bytes: PNG }], { ...meta('Child'), parentId: 'outputs/2026-11/old.json' });
 		const grandchild = await lib.saveOutputs([{ bytes: PNG }], { ...meta('Grandchild'), parentId: child.uid! });
-		const { items } = await api.library();
+		const { items } = await api.library('default');
 		const byTitle = Object.fromEntries(items.map((i) => [i.title, i]));
 		expect(byTitle.Old).toMatchObject({ rootId: 'outputs/2026-11/old.json', seq: 1, seriesSize: 3 });
 		expect(byTitle.Child).toMatchObject({ rootId: 'outputs/2026-11/old.json', seq: 2, parentSeq: 1 });
@@ -153,50 +154,50 @@ describe('results, trash and restore', () => {
 			writes.push(path);
 			return realWrite(path, data);
 		};
-		await lib.trashResult(s.id);
+		await lib.trashResult('default', s.id);
 		expect(writes).toEqual([s.id]);
-		expect(await lib.listLibrary()).toEqual([]);
-		const trashed = await lib.listTrash();
+		expect(await lib.listLibrary('default')).toEqual([]);
+		const trashed = await lib.listTrash('default');
 		expect(trashed.map((t) => [t.id, t.files])).toEqual([[s.id, s.files]]);
 		expect(trashed[0].trashedAt).toBeTruthy();
 		expect(await walk(folder, '')).toEqual(before);
-		expect(await lib.trashSummary()).toEqual({ results: 1, files: 2, bytes: PNG.length + (await folder.size(s.id))! });
+		expect(await lib.trashSummary('default')).toEqual({ results: 1, files: 2, bytes: PNG.length + (await folder.size(s.id))! });
 
-		await lib.restoreResult(s.id);
+		await lib.restoreResult('default', s.id);
 		folder.write = realWrite;
 		expect(writes).toEqual([s.id, s.id]);
-		const back = await lib.listLibrary();
+		const back = await lib.listLibrary('default');
 		expect(back).toEqual([{ ...s, parentId: null }]);
 		expect(back[0].trashedAt).toBeUndefined();
-		expect(await lib.listTrash()).toEqual([]);
+		expect(await lib.listTrash('default')).toEqual([]);
 	});
 
 	it('refuses to restore or delete forever a result that is not in the trash', async () => {
 		const s = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
-		await expect(lib.restoreResult(s.id)).rejects.toThrow(/no longer in the trash/);
-		await expect(lib.deleteForever(s.id)).rejects.toThrow(/no longer in the trash/);
-		expect(await lib.listLibrary()).toHaveLength(1);
+		await expect(lib.restoreResult('default', s.id)).rejects.toThrow(/no longer in the trash/);
+		await expect(lib.deleteForever('default', s.id)).rejects.toThrow(/no longer in the trash/);
+		expect(await lib.listLibrary('default')).toHaveLength(1);
 	});
 
 	it('deletes one trashed result forever, or empties the trash', async () => {
 		const a = await lib.saveOutputs([{ bytes: PNG }], meta('A'));
 		const b = await lib.saveOutputs([{ bytes: PNG }], meta('B'));
 		const keep = await lib.saveOutputs([{ bytes: PNG }], meta('Keep'));
-		await lib.trashResult(a.id);
-		await lib.trashResult(b.id);
-		await lib.deleteForever(a.id);
+		await lib.trashResult('default', a.id);
+		await lib.trashResult('default', b.id);
+		await lib.deleteForever('default', a.id);
 		expect(await folder.read(a.files[0])).toBeNull();
 		expect(await folder.read(a.id)).toBeNull();
-		expect((await lib.listTrash()).map((t) => t.id)).toEqual([b.id]);
-		expect(await lib.emptyTrash()).toEqual({ results: 1, files: 2 });
+		expect((await lib.listTrash('default')).map((t) => t.id)).toEqual([b.id]);
+		expect(await lib.emptyTrash('default')).toEqual({ results: 1, files: 2 });
 		expect((await walk(folder, 'outputs')).sort()).toEqual([keep.files[0], keep.id].sort());
 	});
 
 	it('deletes forever even when an image is already missing', async () => {
 		const s = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
-		await lib.trashResult(s.id);
+		await lib.trashResult('default', s.id);
 		await folder.remove(s.files[0]);
-		await lib.deleteForever(s.id);
+		await lib.deleteForever('default', s.id);
 		expect(await walk(folder, 'outputs')).toEqual([]);
 	});
 
@@ -212,21 +213,21 @@ describe('results, trash and restore', () => {
 		it('lists them alongside flagged results, with their trash/ image paths', async () => {
 			await oldTrash('old');
 			const s = await lib.saveOutputs([{ bytes: PNG }], meta('New'));
-			await lib.trashResult(s.id);
-			const trash = await lib.listTrash();
+			await lib.trashResult('default', s.id);
+			const trash = await lib.listTrash('default');
 			expect(trash.map((t) => [t.id, t.files])).toEqual([
 				[s.id, s.files],
 				['trash/outputs/2026-11/old.json', ['trash/outputs/2026-11/old.png']]
 			]);
-			expect(await lib.trashSummary()).toMatchObject({ results: 2, files: 4 });
-			expect(await lib.listLibrary()).toEqual([]);
+			expect(await lib.trashSummary('default')).toMatchObject({ results: 2, files: 4 });
+			expect(await lib.listLibrary('default')).toEqual([]);
 		});
 
 		it('restores one by copying it back to outputs/ once', async () => {
 			await oldTrash('old');
-			await lib.restoreResult('trash/outputs/2026-11/old.json');
+			await lib.restoreResult('default', 'trash/outputs/2026-11/old.json');
 			expect(await walk(folder, 'trash')).toEqual([]);
-			const back = await lib.listLibrary();
+			const back = await lib.listLibrary('default');
 			expect(back.map((x) => [x.id, x.files, x.trashedAt])).toEqual([['outputs/2026-11/old.json', ['outputs/2026-11/old.png'], undefined]]);
 			expect(await folder.read('outputs/2026-11/old.png')).toEqual(PNG);
 		});
@@ -234,32 +235,32 @@ describe('results, trash and restore', () => {
 		it('refuses to restore over a file already in the Library', async () => {
 			await oldTrash('old');
 			await folder.write('outputs/2026-11/old.png', JPG);
-			await expect(lib.restoreResult('trash/outputs/2026-11/old.json')).rejects.toThrow(/already exists/);
-			expect(await lib.listTrash()).toHaveLength(1);
+			await expect(lib.restoreResult('default', 'trash/outputs/2026-11/old.json')).rejects.toThrow(/already exists/);
+			expect(await lib.listTrash('default')).toHaveLength(1);
 		});
 
 		it('deletes one forever, and empty trash removes them all', async () => {
 			await oldTrash('a');
 			await oldTrash('b');
-			await lib.deleteForever('trash/outputs/2026-11/a.json');
+			await lib.deleteForever('default', 'trash/outputs/2026-11/a.json');
 			expect((await walk(folder, 'trash')).sort()).toEqual(['trash/outputs/2026-11/b.json', 'trash/outputs/2026-11/b.png']);
 			const s = await lib.saveOutputs([{ bytes: PNG }], meta('New'));
-			await lib.trashResult(s.id);
-			expect(await lib.emptyTrash()).toEqual({ results: 2, files: 4 });
+			await lib.trashResult('default', s.id);
+			expect(await lib.emptyTrash('default')).toEqual({ results: 2, files: 4 });
 			expect(await walk(folder, '')).toEqual([]);
 		});
 
 		it('are counted once each in the usage log when it is first made', async () => {
 			await oldTrash('old');
 			const s = await lib.saveOutputs([{ bytes: PNG }], meta('New'));
-			await lib.trashResult(s.id);
+			await lib.trashResult('default', s.id);
 			expect((await readUsage()).map((e) => e.resultId).sort()).toEqual(['outputs/2026-11/old.json', s.uid].sort());
 		});
 	});
 
 	it('rejects ids and paths outside the library areas', async () => {
-		await expect(lib.trashResult('refs/x.json')).rejects.toThrow(/Not a result id/);
-		await expect(lib.importOutput('refs/x.png')).rejects.toThrow();
+		await expect(lib.trashResult('default', 'refs/x.json')).rejects.toThrow(/Not a result id/);
+		await expect(lib.importOutput('default', 'refs/x.png')).rejects.toThrow();
 		expect(lib.isServable('outputs/2026-11/a.png')).toBe(true);
 		expect(lib.isServable('usage/usage.jsonl')).toBe(false);
 		expect(lib.isServable('outputs/../usage/a.png')).toBe(false);
@@ -285,7 +286,7 @@ describe('results, trash and restore', () => {
 
 	it('skips a damaged record', async () => {
 		await folder.write('outputs/2026-11/bad.json', '{not json');
-		expect(await lib.listLibrary()).toEqual([]);
+		expect(await lib.listLibrary('default')).toEqual([]);
 	});
 });
 

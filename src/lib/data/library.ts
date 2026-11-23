@@ -1,8 +1,10 @@
-import type { OutputSidecar, RefInfo } from '../types';
+import type { OutputSidecar, RefInfo, TrashedResult } from '../types';
+import { resultKey } from '../series';
 import { outputBaseName } from '../slug';
 import { folder, queued } from './context';
 import { copy, exists, readText, segments, walk } from './folder';
 import { sha256Hex } from './hash';
+import { DEFAULT_WORKSPACE, knownWorkspaceIds, listWorkspaces, requireWorkspace } from './workspaces';
 
 export const MIME: Record<string, string> = {
 	png: 'image/png',
@@ -71,16 +73,19 @@ export async function refDataUrl(id: string): Promise<string> {
 	return `data:${MIME[info.ext]};base64,${bytesToBase64(bytes)}`;
 }
 
-export async function listSource(): Promise<string[]> {
-	return (await folder().list('source'))
+/** Images directly in a workspace's source folder (not in its subfolders), by name, with their library paths. */
+export async function listSource(workspace: string): Promise<{ dir: string; files: { name: string; path: string }[] }> {
+	const { sourceDir } = await requireWorkspace(workspace);
+	const files = (await folder().list(sourceDir))
 		.filter((e) => e.kind === 'file' && IMAGE_FILE.test(e.name))
-		.map((e) => e.name)
-		.sort((a, b) => a.localeCompare(b));
+		.map((e) => ({ name: e.name, path: `${sourceDir}/${e.name}` }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	return { dir: sourceDir, files };
 }
 
-export async function importSource(name: string): Promise<RefInfo> {
-	if (!(await listSource()).includes(name)) throw new Error('No such file in the source folder.');
-	const bytes = await folder().read(`source/${name}`);
+export async function importSource(workspace: string, name: string): Promise<RefInfo> {
+	const file = (await listSource(workspace)).files.find((x) => x.name === name);
+	const bytes = file && (await folder().read(file.path));
 	if (!bytes) throw new Error('No such file in the source folder.');
 	return saveRef(bytes);
 }
@@ -91,11 +96,12 @@ export function newUid(): string {
 	return `r_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-export function saveOutputs(
-	images: { bytes: Uint8Array; mediaType?: string }[],
-	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt'>
-): Promise<OutputSidecar> {
+/** What a caller supplies to save a result; the workspace is required. */
+export type ResultMeta = Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt' | 'workspace'> & { workspace: string };
+
+export function saveOutputs(images: { bytes: Uint8Array; mediaType?: string }[], meta: ResultMeta): Promise<OutputSidecar> {
 	return queued(async () => {
+		await requireWorkspace(meta.workspace);
 		const f = folder();
 		const now = new Date();
 		const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -136,9 +142,13 @@ async function readRecord(path: string): Promise<OutputSidecar | null> {
 	}
 }
 
-/** Every record directly under outputs/<month>/, with its id set to its path. */
-async function listOutputs(): Promise<OutputSidecar[]> {
+/**
+ * Every record directly under outputs/<month>/, with its id set to its path and `workspace` set to
+ * the workspace it shows in: its own when that workspace's file can be read, otherwise Default.
+ */
+async function listOutputs(known?: Set<string>): Promise<OutputSidecar[]> {
 	const f = folder();
+	const ids = known ?? (await knownWorkspaceIds());
 	const out: OutputSidecar[] = [];
 	for (const month of await f.list('outputs')) {
 		if (month.kind !== 'directory') continue;
@@ -147,15 +157,34 @@ async function listOutputs(): Promise<OutputSidecar[]> {
 			const id = `outputs/${month.name}/${entry.name}`;
 			const sidecar = await readRecord(id);
 			// A damaged record is skipped rather than breaking the gallery. The id is the record's own path.
-			if (sidecar) out.push({ ...sidecar, id, parentId: sidecar.parentId ?? null });
+			if (sidecar) out.push({ ...sidecar, id, parentId: sidecar.parentId ?? null, workspace: shownIn(sidecar, ids) });
 		}
 	}
 	return out;
 }
 
-/** Results in the Library (not trashed), newest first. */
-export async function listLibrary(): Promise<OutputSidecar[]> {
-	return (await listOutputs()).filter((s) => !s.trashedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/** The workspace a record shows in: its own when that workspace is known, otherwise Default. */
+function shownIn(record: OutputSidecar, known: Set<string>): string {
+	return record.workspace && known.has(record.workspace) ? record.workspace : DEFAULT_WORKSPACE;
+}
+
+/** A workspace's results in its Library (not trashed), newest first. */
+export async function listLibrary(workspace: string): Promise<OutputSidecar[]> {
+	await requireWorkspace(workspace);
+	return (await listOutputs())
+		.filter((s) => s.workspace === workspace && !s.trashedAt)
+		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Every saved result in every workspace, trashed or not. */
+export function listAllResults(): Promise<OutputSidecar[]> {
+	return listOutputs();
+}
+
+/** The workspace a result shows in, found by its uid or path; null when there is no such result. */
+export async function workspaceOfResult(key: string): Promise<string | null> {
+	const r = (await listOutputs()).find((x) => resultKey(x) === key || x.id === key);
+	return r?.workspace ?? null;
 }
 
 const RESULT_ID = /^outputs\/\d{4}-\d{2}\/[\w.-]+\.json$/;
@@ -178,51 +207,68 @@ function outputFiles(sidecar: OutputSidecar): string[] {
 	return sidecar.files.filter((f) => f.startsWith('outputs/') && isServable(f));
 }
 
+const NOT_HERE = "That result isn't in this workspace.";
+
 /** Moves a result to the trash by stamping trashedAt in its record. Its images stay where they are. */
-export function trashResult(id: string): Promise<void> {
+export function trashResult(workspace: string, id: string): Promise<void> {
 	return queued(async () => {
+		await requireWorkspace(workspace);
 		if (!RESULT_ID.test(id)) throw new Error('Not a result id.');
 		const sidecar = await readRecord(id);
 		if (!sidecar) throw new Error('That result no longer exists.');
+		if (shownIn(sidecar, await knownWorkspaceIds()) !== workspace) throw new Error(NOT_HERE);
 		if (sidecar.trashedAt) return;
 		await folder().write(id, JSON.stringify({ ...sidecar, trashedAt: new Date().toISOString() }, null, 2));
 	});
 }
 
 /** Results in the old trash/ folder. Their ids and image paths point into trash/, where the files are. */
-async function listOldTrash(): Promise<OutputSidecar[]> {
+async function listOldTrash(known: Set<string>): Promise<OutputSidecar[]> {
 	const out: OutputSidecar[] = [];
 	for (const path of (await walk(folder(), 'trash/outputs')).filter((x) => x.endsWith('.json'))) {
 		const s = await readRecord(path);
-		if (s) out.push({ ...s, id: path, parentId: s.parentId ?? null, files: outputFiles(s).map((f) => `trash/${f}`) });
+		if (s) out.push({ ...s, id: path, parentId: s.parentId ?? null, files: outputFiles(s).map((f) => `trash/${f}`), workspace: shownIn(s, known) });
 	}
 	return out;
 }
 
-/**
- * Results in the trash, most recently deleted first: records in outputs/ with trashedAt, and anything
- * still in the old trash/ folder. `files` are the images' current paths.
- */
-export async function listTrash(): Promise<OutputSidecar[]> {
-	const out = [...(await listOutputs()).filter((s) => s.trashedAt), ...(await listOldTrash())];
-	return out.sort((a, b) => (b.trashedAt ?? b.createdAt).localeCompare(a.trashedAt ?? a.createdAt));
+const newestDeletedFirst = (a: OutputSidecar, b: OutputSidecar) => (b.trashedAt ?? b.createdAt).localeCompare(a.trashedAt ?? a.createdAt);
+
+/** Trashed results in every workspace: flagged records in outputs/, and anything in the old trash/ folder. */
+async function allTrashed(known: Set<string>): Promise<OutputSidecar[]> {
+	return [...(await listOutputs(known)).filter((s) => s.trashedAt), ...(await listOldTrash(known))];
 }
 
-/** The trashed record for a Trash id, and where its record and images are. */
-async function trashedRecord(id: string): Promise<{ sidecar: OutputSidecar; record: string; images: string[]; old: boolean }> {
+/** A workspace's Trash, most recently deleted first. `files` are the images' current paths. */
+export async function listTrash(workspace: string): Promise<OutputSidecar[]> {
+	await requireWorkspace(workspace);
+	return (await allTrashed(await knownWorkspaceIds())).filter((s) => s.workspace === workspace).sort(newestDeletedFirst);
+}
+
+/** All trash: trashed results in every workspace, most recently deleted first, each with its workspace's name. */
+export async function listAllTrash(): Promise<TrashedResult[]> {
+	const { workspaces } = await listWorkspaces();
+	const names = new Map(workspaces.map((w) => [w.id, w.name]));
+	return (await allTrashed(new Set(names.keys()))).sort(newestDeletedFirst).map((s) => ({ ...s, workspaceName: names.get(s.workspace!)! }));
+}
+
+/** The trashed record for a Trash id in this workspace, and where its images are. */
+async function trashedRecord(workspace: string, id: string): Promise<{ sidecar: OutputSidecar; images: string[]; old: boolean }> {
+	await requireWorkspace(workspace);
 	const old = OLD_TRASH_ID.test(id);
 	if (!old && !RESULT_ID.test(id)) throw new Error('Not a result id.');
 	const sidecar = await readRecord(id);
 	if (!sidecar || (!old && !sidecar.trashedAt)) throw new Error('That result is no longer in the trash.');
+	if (shownIn(sidecar, await knownWorkspaceIds()) !== workspace) throw new Error(NOT_HERE);
 	const files = outputFiles(sidecar);
-	return { sidecar, record: id, images: old ? files.map((f) => `trash/${f}`) : files, old };
+	return { sidecar, images: old ? files.map((f) => `trash/${f}`) : files, old };
 }
 
 /** Takes a result out of the trash. One in the old trash/ folder is copied back to outputs/ first. */
-export function restoreResult(id: string): Promise<void> {
+export function restoreResult(workspace: string, id: string): Promise<void> {
 	return queued(async () => {
 		const f = folder();
-		const { sidecar, old } = await trashedRecord(id);
+		const { sidecar, old } = await trashedRecord(workspace, id);
 		const { trashedAt: _trashedAt, ...rest } = sidecar;
 		if (!old) {
 			await f.write(id, JSON.stringify(rest, null, 2));
@@ -248,53 +294,60 @@ async function removeResult(record: string, images: string[]): Promise<void> {
 }
 
 /** Permanently deletes one trashed result: its images, then its record. */
-export function deleteForever(id: string): Promise<void> {
+export function deleteForever(workspace: string, id: string): Promise<void> {
 	return queued(async () => {
-		const { record, images } = await trashedRecord(id);
-		await removeResult(record, images);
+		const { images } = await trashedRecord(workspace, id);
+		await removeResult(id, images);
 	});
 }
 
 /** Every saved result record, in outputs/ and in the old trash/ folder. Used once to fill the usage log. */
 export async function allResultRecords(): Promise<OutputSidecar[]> {
-	const old = (await listOldTrash()).map((s) => ({ ...s, id: s.id.slice('trash/'.length) }));
-	return [...(await listOutputs()), ...old];
+	const known = await knownWorkspaceIds();
+	const old = (await listOldTrash(known)).map((s) => ({ ...s, id: s.id.slice('trash/'.length) }));
+	return [...(await listOutputs(known)), ...old];
 }
 
-/** How many results, files and bytes are in the trash, both kinds. */
-export async function trashSummary(): Promise<{ results: number; files: number; bytes: number }> {
+/** A listed trashed result's record and images, at their paths on disk. */
+function trashedFiles(s: OutputSidecar): string[] {
+	return [s.id, ...s.files.filter((x) => isServable(x))];
+}
+
+/** How many results, files and bytes are in a workspace's Trash. */
+export async function trashSummary(workspace: string): Promise<{ results: number; files: number; bytes: number }> {
 	const f = folder();
-	let results = 0;
+	const items = await listTrash(workspace);
 	let files = 0;
 	let bytes = 0;
-	for (const s of (await listOutputs()).filter((x) => x.trashedAt)) {
-		results += 1;
-		for (const path of [s.id, ...outputFiles(s)]) {
+	for (const s of items) {
+		for (const path of trashedFiles(s)) {
 			const size = await f.size(path);
 			if (size === null) continue;
 			files += 1;
 			bytes += size;
 		}
 	}
-	const old = await walk(f, 'trash');
-	results += old.filter((p) => p.endsWith('.json')).length;
-	files += old.length;
-	for (const path of old) bytes += (await f.size(path)) ?? 0;
-	return { results, files, bytes };
+	return { results: items.length, files, bytes };
 }
 
-/** Permanently deletes every trashed result, and everything in the old trash/ folder. */
-export function emptyTrash(): Promise<{ results: number; files: number }> {
+/** Permanently deletes every result in a workspace's Trash. Other workspaces' trash is untouched. */
+export function emptyTrash(workspace: string): Promise<{ results: number; files: number }> {
 	return queued(async () => {
-		const summary = await trashSummary();
-		for (const s of (await listOutputs()).filter((x) => x.trashedAt)) await removeResult(s.id, outputFiles(s));
-		await folder().remove('trash', { recursive: true });
+		const summary = await trashSummary(workspace);
+		for (const s of await listTrash(workspace)) {
+			const [record, ...images] = trashedFiles(s);
+			await removeResult(record, images);
+		}
+		// The old trash/ folder goes once nothing is left in it.
+		if ((await walk(folder(), 'trash')).length === 0) await folder().remove('trash', { recursive: true });
 		return { results: summary.results, files: summary.files };
 	});
 }
 
-/** Stores a generated image as a reference, so it can be refined. */
-export async function importOutput(file: string): Promise<RefInfo> {
+/** Stores an image of a result in this workspace's Library as a reference, so it can be refined. */
+export async function importOutput(workspace: string, file: string): Promise<RefInfo> {
+	const inLibrary = (await listLibrary(workspace)).some((s) => s.files.includes(file));
+	if (!inLibrary) throw new Error("That image isn't in this workspace's Library.");
 	const bytes = file.startsWith('outputs/') && isServable(file) ? await folder().read(file) : null;
 	if (!bytes) throw new Error('That image no longer exists.');
 	return saveRef(bytes);

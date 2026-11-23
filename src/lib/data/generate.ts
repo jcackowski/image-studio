@@ -3,7 +3,8 @@ import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Prev
 import { buildRequest, type BuildResult } from './build-request';
 import { getCatalog, getPrices } from './catalog';
 import { apiKey } from './context';
-import { base64ToBytes, listLibrary, refDataUrl, saveOutputs } from './library';
+import { base64ToBytes, listAllResults, refDataUrl, saveOutputs, workspaceOfResult } from './library';
+import { requireWorkspace } from './workspaces';
 import { fallbackTitle } from '../slug';
 import { resultKey } from '../series';
 import { recordUsage } from './usage';
@@ -20,6 +21,8 @@ export interface GenerateInput {
 	model: string;
 	/** The result being refined, recorded so the new one joins its series. */
 	parentId?: string | null;
+	/** The workspace the new result is saved in. A refined result always goes in its parent's workspace. */
+	workspace: string;
 }
 
 
@@ -75,7 +78,7 @@ export async function preview(input: GenerateInput): Promise<Preview> {
 
 /** Per-token models: the average actual cost of past images from the same model and resolution. */
 async function pastAverage(model: string, resolution?: string): Promise<Preview['estimate']> {
-	const costs = (await listLibrary())
+	const costs = (await listAllResults())
 		.filter((s) => s.model === model && s.settings.resolution === resolution && typeof s.costUsd === 'number')
 		.map((s) => s.costUsd! / Math.max(1, s.files.length));
 	if (costs.length === 0) return null;
@@ -116,8 +119,16 @@ async function fallbackOptions(input: GenerateInput, exclude: string[]): Promise
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The workspace a new result is saved in: its parent's, when it has one that still exists. */
+async function targetWorkspace(input: GenerateInput): Promise<string> {
+	const parent = input.parentId ? await workspaceOfResult(input.parentId) : null;
+	return (await requireWorkspace(parent ?? input.workspace)).id;
+}
+
 export async function generate(input: GenerateInput): Promise<GenerateResult> {
 	const attempts: Attempt[] = [];
+	// Checked before anything is paid for, so an unknown workspace costs nothing.
+	const workspace = await targetWorkspace(input);
 	const refs = await loadRefs(input.refIds);
 	const tried: string[] = [];
 
@@ -148,6 +159,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				refIds: r.usedRefIds,
 				cleanupModel: input.cleanupModel,
 				parentId: input.parentId ?? null,
+				workspace,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
 				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
 			};
@@ -156,7 +168,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				sidecar = await saveOutputs(images, meta);
 			} catch (e) {
 				// The image was made and paid for, so the spend is logged even though there is no result to link it to.
-				await recordUsage({ at: new Date().toISOString(), kind: 'image', model: id, costUsd: meta.costUsd, tokens: meta.tokens, parentId: meta.parentId, title: meta.title });
+				await recordUsage({ at: new Date().toISOString(), kind: 'image', model: id, costUsd: meta.costUsd, tokens: meta.tokens, parentId: meta.parentId, title: meta.title, workspace });
 				const billed = meta.costUsd === null ? 'and billed' : `and billed $${meta.costUsd.toFixed(4)}`;
 				const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
 				attempts.push({ model: id, error: message });
@@ -169,6 +181,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				costUsd: sidecar.costUsd,
 				tokens: sidecar.tokens ?? null,
 				resultId: resultKey(sidecar),
+				workspace,
 				parentId: sidecar.parentId,
 				title: sidecar.title ?? ''
 			});
