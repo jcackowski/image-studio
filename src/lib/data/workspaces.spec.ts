@@ -230,6 +230,14 @@ describe('usage by workspace', () => {
 		]);
 		expect((await api.usage()).summary.periods.all).toMatchObject({ images: 2 });
 	});
+
+	it('filters by workspace, and the parts add up to all', async () => {
+		const w = await createWorkspace('Logo');
+		await oldRecord('fox');
+		await lib.saveOutputs([{ bytes: PNG }], meta('In logo', w.id));
+		const images = async (ws: string | null) => (await api.usage(ws)).summary.periods.all.images;
+		expect([await images(null), await images('default'), await images(w.id)]).toEqual([2, 1, 1]);
+	});
 });
 
 describe('deleting a workspace', () => {

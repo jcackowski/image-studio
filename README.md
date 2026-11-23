@@ -26,7 +26,7 @@ It works in one tab or window at a time. Opening it a second time offers **Use i
 
 If an image is paid for but can't be saved to the folder, it stays on screen with **Try saving again** and **Download** until you save, download or discard it.
 
-The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and paste the key again.
+The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. **Settings** → **Remove key** deletes it from this browser (the folder stays chosen; the app reopens once a key is entered again). Clearing the site's data forgets the key and the folder, not your files: pick the same folder and paste the key again.
 
 ## Development
 
@@ -51,7 +51,7 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 - **Trash:** the current workspace's deleted results, most recently deleted first, as a grid or a list. **Restore** puts one back in the Library; **Delete forever** removes its files from the folder; **Empty trash**, in a row above the list, removes them all. Both ask first.
 - **All trash:** deleted results from every workspace, each labelled with its workspace. **Restore** puts a result back in its own workspace. **Empty trash** permanently deletes every trashed result and every deleted workspace, after a warning that lists what will go; source folders stay on disk.
 - **Deleting a workspace:** the trash button beside the current workspace's name, or at the right of the Studio or Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
-- **Usage:** what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key.
+- **Usage:** what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key. The **Workspace** filter shows one workspace's spend.
 
 Free cleanup models don't cost anything. Paid generations show an estimate on the ticket before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.
 
@@ -67,7 +67,7 @@ Everything is in the folder you picked.
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, and its source folder |
 | `trash/` | Only in libraries with results deleted before trashing became a flag in the record: those results, at their `outputs/…` paths. Restore or delete them from the Trash view |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
-| `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice |
+| `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |
 
 ## Changing the models
 

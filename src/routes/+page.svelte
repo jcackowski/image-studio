@@ -74,6 +74,12 @@
 		returnFocus?.focus();
 	}
 
+	/** The key was deleted from this browser; nothing can call OpenRouter until a new one is entered. */
+	function keyRemoved() {
+		setApiKey('');
+		savedKey = '';
+	}
+
 	async function connect(folder: FileSystemDirectoryHandle, key: string) {
 		// Work in progress belongs to one library: another folder's workspace ids could coincide, so its drafts go.
 		const same = savedFolder ? await folder.isSameEntry(savedFolder).catch(() => false) : false;
@@ -113,7 +119,7 @@
 {/if}
 
 {#if phase === 'setup'}
-	<Setup {savedFolder} {savedKey} canCancel={connection > 0} onready={connect} oncancel={cancelSettings} />
+	<Setup {savedFolder} {savedKey} canCancel={connection > 0} onready={connect} oncancel={cancelSettings} onkeyremoved={keyRemoved} />
 {/if}
 
 {#if connection > 0}

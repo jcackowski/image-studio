@@ -53,6 +53,8 @@
 	let wsDialog = $state<'create' | 'rename' | null>(null);
 	/** Trashed workspaces, for All trash. */
 	let trashedWorkspaces = $state<{ workspace: Workspace; results: number }[]>([]);
+	/** The Usage view's workspace filter (null: all); kept while switching views, reset on reload. */
+	let usageWorkspace = $state<string | null>(null);
 	/** The open warning: deleting the current workspace, or deleting a trashed one forever. */
 	let wsConfirm = $state<{ kind: 'trash' | 'forever'; workspace: Workspace; results: number } | null>(null);
 	let sourceFiles = $state<{ name: string; path: string }[]>([]);
@@ -1190,7 +1192,7 @@
 					onremove={removeRef}
 				/>
 			{:else if view === 'usage'}
-				<UsageView />
+				<UsageView bind:workspace={usageWorkspace} />
 			{:else if view === 'alltrash'}
 				{#if allTrash.length || trashedWorkspaces.length}
 					<div class="panel empty-bar">

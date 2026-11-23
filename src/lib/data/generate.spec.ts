@@ -44,7 +44,7 @@ vi.mock('./workspaces', () => ({
 	}
 }));
 const recordUsage = vi.fn(async (_entry: unknown) => {});
-vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
+vi.mock('./usage', () => ({ prepareUsageLog: async () => {}, recordUsage: (entry: unknown) => recordUsage(entry) }));
 
 const { generate } = await import('./generate');
 const { OpenRouterError } = await import('./openrouter');

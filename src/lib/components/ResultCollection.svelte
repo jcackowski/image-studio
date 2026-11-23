@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
-	import { isDamaged, libUrl } from '../client/library-image';
+	import type { Attachment } from 'svelte/attachments';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { isDamaged, knownUrl, openImage, thumbUrl } from '../client/library-image';
 	import type { LibraryItem } from '../types';
 
 	/**
@@ -41,6 +43,58 @@
 		return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 
+	/** Items whose tile has come near the visible area; nothing is read for the others. */
+	const near = new SvelteSet<string>();
+
+	/** The element this tile scrolls in, when that isn't the page; it lets loading start a screen ahead. */
+	function scroller(node: Element): Element | null {
+		for (let el = node.parentElement; el; el = el.parentElement) {
+			if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0) return el;
+		}
+		return null;
+	}
+
+	const observers = new Map<Element | null, IntersectionObserver>();
+
+	function observer(root: Element | null): IntersectionObserver {
+		let io = observers.get(root);
+		if (!io) {
+			io = new IntersectionObserver(
+				(entries) => {
+					for (const e of entries) {
+						if (!e.isIntersecting) continue;
+						near.add((e.target as HTMLElement).dataset.nearId!);
+						io!.unobserve(e.target);
+					}
+				},
+				{ root, rootMargin: '100% 0px' }
+			);
+			observers.set(root, io);
+		}
+		return io;
+	}
+
+	/**
+	 * Marks the tile as near once it comes within a screen of view. The page itself is always watched
+	 * as well, so tiles still load when the layout changes (for example, narrowing to phone width).
+	 */
+	function whenNear(id: string): Attachment<HTMLElement> {
+		return (node) => {
+			if (near.has(id)) return;
+			node.dataset.nearId = id;
+			const watching = [...new Set([observer(null), observer(scroller(node))])];
+			for (const io of watching) io.observe(node);
+			return () => watching.forEach((io) => io.unobserve(node));
+		};
+	}
+
+	/** Left, middle and modified clicks all open the full image, read only now. */
+	function open(e: MouseEvent, item: LibraryItem) {
+		if (e.type === 'auxclick' && e.button !== 1) return;
+		e.preventDefault();
+		openImage(item.files[0], item.sha256?.[0]).catch(() => {});
+	}
+
 	const settings = (item: LibraryItem) => [item.settings.aspect_ratio, item.settings.resolution].filter(Boolean).join(', ') || 'defaults';
 </script>
 
@@ -69,14 +123,26 @@
 {/snippet}
 
 {#snippet thumb(item: LibraryItem)}
-	{@const url = libUrl(item.files[0], item.sha256?.[0])}
+	{@const url = near.has(item.id) ? thumbUrl(item.files[0], item.sha256?.[0]) : undefined}
 	{#if isDamaged(item.files[0])}
 		<div class="img-link damaged" role="img" aria-label={`${item.title ? `"${item.title}"` : 'This result'}: image damaged or incomplete`}>
 			<p aria-hidden="true">{layout === 'list' ? 'Damaged' : 'This image is damaged or incomplete'}</p>
 		</div>
 	{:else}
-		<a class="img-link" href={url} target="_blank" rel="noopener">
-			<img src={url} alt={item.prompt} loading="lazy" />
+		<a
+			class="img-link"
+			href={knownUrl(item.files[0]) ?? url ?? '#'}
+			target="_blank"
+			rel="noopener"
+			onclick={(e) => open(e, item)}
+			onauxclick={(e) => open(e, item)}
+			{@attach whenNear(item.id)}
+		>
+			{#if url}
+				<img src={url} alt={item.prompt} />
+			{:else}
+				<span class="placeholder" role="img" aria-label={item.prompt}></span>
+			{/if}
 			<span class="visually-hidden">(opens full size in a new tab)</span>
 			{#if item.seriesSize > 1 && layout === 'grid'}
 				<span class="badge mono" aria-hidden="true">#{item.seq} of {item.seriesSize}</span>
@@ -205,7 +271,9 @@
 		width: 100%;
 		border-radius: var(--r-thumb);
 	}
-	.img-link img {
+	.img-link img,
+	.placeholder {
+		display: block;
 		width: 100%;
 		aspect-ratio: 1;
 		object-fit: contain;

@@ -2,7 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { handleFolder } from '../data/folder-fsa';
 	import { openrouter, OpenRouterError } from '../data/openrouter';
-	import { hasAccess, pickFolder, requestAccess, saveFolder, saveKey } from '../client/settings';
+	import { forgetKey, hasAccess, pickFolder, requestAccess, saveFolder, saveKey } from '../client/settings';
 	import Icon from './Icon.svelte';
 	import { SETTINGS_LABEL } from '../labels';
 
@@ -14,11 +14,17 @@
 		canCancel: boolean;
 		onready: (folder: FileSystemDirectoryHandle, key: string) => void;
 		oncancel: () => void;
+		/** Called once the saved key has been deleted from this browser. */
+		onkeyremoved: () => void;
 	}
 
-	let { savedFolder, savedKey, canCancel, onready, oncancel }: Props = $props();
+	let { savedFolder, savedKey, canCancel, onready, oncancel, onkeyremoved }: Props = $props();
 
 	let key = $state('');
+	let notice = $state('');
+	/** Set once Remove key has run: the app can't be used again until a key is entered. */
+	let keyRemoved = $state(false);
+	let keyInput = $state<HTMLInputElement>();
 	let chosen = $state<FileSystemDirectoryHandle | null>(null);
 	let contents = $state<'library' | 'empty' | 'other' | null>(null);
 	let busy = $state(false);
@@ -57,9 +63,28 @@
 		}
 	}
 
+	async function removeKey() {
+		error = '';
+		notice = '';
+		busy = true;
+		try {
+			await forgetKey();
+		} catch (err) {
+			return fail(`Could not remove the key: ${(err as Error).message}`);
+		}
+		busy = false;
+		key = '';
+		keyRemoved = true;
+		onkeyremoved();
+		notice = 'Key removed from this browser.';
+		await tick();
+		keyInput?.focus();
+	}
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
+		notice = '';
 		const trimmed = key.trim();
 		if (!trimmed) return fail('Paste your OpenRouter API key.');
 		if (!chosen) return fail('Choose a folder for your library.');
@@ -99,10 +124,13 @@
 	<form onsubmit={submit} novalidate>
 		<ol class="steps">
 			<li class="step">
-				<label class="field" for="key">
-					<span class="step-title">OpenRouter API key</span>
-					<input id="key" type="password" autocomplete="off" spellcheck="false" bind:value={key} disabled={busy} aria-describedby="key-hint" />
-				</label>
+				<label class="step-title" for="key">OpenRouter API key</label>
+				<div class="key-row">
+					<input id="key" type="password" autocomplete="off" spellcheck="false" bind:value={key} bind:this={keyInput} disabled={busy} aria-describedby="key-hint" />
+					{#if canCancel && savedKey && !keyRemoved}
+						<button class="btn" type="button" disabled={busy} onclick={removeKey}>Remove key</button>
+					{/if}
+				</div>
 				<p class="hint" id="key-hint">
 					Kept in this browser and sent only to openrouter.ai. Set a credit limit on the key in your OpenRouter account, so a mistake can't overspend.
 				</p>
@@ -129,13 +157,18 @@
 			</li>
 		</ol>
 
-		<div role="alert" class="alert">
-			{#if error}<p class="error">{error}</p>{/if}
+		<div class="alert">
+			<div role="alert">
+				{#if error}<p class="error">{error}</p>{/if}
+			</div>
+			<div role="status">
+				{#if notice}<p class="notice">{notice}</p>{/if}
+			</div>
 		</div>
 
 		<div class="actions">
 			<button class="btn primary" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open library'}</button>
-			{#if canCancel}
+			{#if canCancel && !keyRemoved}
 				<button class="btn" type="button" disabled={busy} onclick={oncancel}>Cancel</button>
 			{/if}
 		</div>
@@ -257,8 +290,19 @@
 		padding: 0 var(--s-5);
 	}
 
-	.alert .error {
+	.alert .error,
+	.alert .notice {
 		margin: 0;
+	}
+
+	.key-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-2);
+	}
+
+	.key-row input {
+		flex: 1 1 12rem;
 	}
 
 	.actions {

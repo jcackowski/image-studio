@@ -1,10 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { formatUsd } from '../client/api';
-	import { usage } from '../data/api';
+	import { usage, workspaces as listWorkspaces } from '../data/api';
 	import BarChart from './BarChart.svelte';
-	import type { AccountUsage, UsageBucket, UsageSummary } from '../types';
+	import Icon from './Icon.svelte';
+	import type { AccountUsage, UsageBucket, UsageSummary, Workspace } from '../types';
 
+	interface Props {
+		/** The workspace whose spend is shown, or null for all. Kept by the studio until the page reloads. */
+		workspace?: string | null;
+	}
+
+	let { workspace = $bindable(null) }: Props = $props();
+
+	/** Every workspace, including deleted ones, for the filter. */
+	let workspaceList = $state<Workspace[]>([]);
 	let summary = $state<UsageSummary | null>(null);
 	let account = $state<AccountUsage | null>(null);
 	let accountError = $state<string | null>(null);
@@ -15,7 +25,13 @@
 		loading = true;
 		loadError = '';
 		try {
-			const res = await usage();
+			const [res, ws] = await Promise.all([usage(workspace), listWorkspaces()]);
+			workspaceList = ws.workspaces;
+			// A workspace deleted forever since it was chosen is no longer offered; fall back to all.
+			if (workspace && !ws.workspaces.some((w) => w.id === workspace)) {
+				workspace = null;
+				return load();
+			}
 			summary = res.summary;
 			account = res.account;
 			accountError = res.accountError;
@@ -27,6 +43,11 @@
 	}
 
 	onMount(load);
+
+	function chooseWorkspace(e: Event) {
+		workspace = (e.currentTarget as HTMLSelectElement).value || null;
+		load();
+	}
 
 	const money = (v: number) => (v === 0 ? '$0' : formatUsd(v));
 	const tokens = (n: number) => n.toLocaleString();
@@ -63,7 +84,21 @@
 <section class="panel" aria-labelledby="usage-totals-h">
 	<div class="panel-head">
 		<h2 id="usage-totals-h" class="panel-title">Spending</h2>
-		<button class="btn small" type="button" disabled={loading} onclick={load}>Refresh</button>
+		<div class="head-controls">
+			<label class="filter" for="usage-ws">
+				<span>Workspace</span>
+				<span class="select">
+					<select id="usage-ws" value={workspace ?? ''} onchange={chooseWorkspace}>
+						<option value="">All workspaces</option>
+						{#each workspaceList as w (w.id)}
+							<option value={w.id}>{w.trashedAt ? `${w.name} (deleted workspace)` : w.name}</option>
+						{/each}
+					</select>
+					<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
+				</span>
+			</label>
+			<button class="btn small" type="button" disabled={loading} onclick={load}>Refresh</button>
+		</div>
 	</div>
 	{#if loadError}
 		<p class="error">Could not load usage: {loadError}</p>
@@ -79,6 +114,7 @@
 		</ul>
 		<p class="hint">
 			Counted from this app's own log of OpenRouter calls (<code class="mono">usage/usage.jsonl</code> in your library folder), so deleted images still count.
+			{#if workspace}Images count under the workspace they're in now; deleted images under the one they were made in. Prompt cleanups count under Default.{/if}
 			{#if summary.unreported.tokens}Token counts are missing for {plural(summary.unreported.tokens, 'call')} made before tokens were recorded.{/if}
 		</p>
 	{:else}
@@ -99,7 +135,7 @@
 				<dd class:mono={account.limitRemaining !== null}>{account.limitRemaining === null ? 'No limit set' : money(account.limitRemaining)}</dd>
 			</div>
 		</dl>
-		<p class="hint">As reported by OpenRouter for this API key, including any use outside this app. OpenRouter's days and weeks run on UTC.</p>
+		<p class="hint">As reported by OpenRouter for this API key, including any use outside this app, across all workspaces. OpenRouter's days and weeks run on UTC.</p>
 	{:else if accountError}
 		<p class="hint">OpenRouter's figures are unavailable right now ({accountError}). The totals above still work.</p>
 	{:else}
@@ -185,6 +221,47 @@
 {/if}
 
 <style>
+	.head-controls {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--s-3);
+		min-width: 0;
+	}
+	.filter {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		font-size: var(--step--1);
+		color: var(--text-2);
+		min-width: 0;
+	}
+	/* The same chevron as the studio's selects. */
+	.select {
+		position: relative;
+		display: block;
+		min-width: 0;
+		max-width: 16rem;
+	}
+	.select select {
+		appearance: none;
+		padding-right: 2.5rem;
+		cursor: pointer;
+		text-overflow: ellipsis;
+	}
+	.chevron {
+		position: absolute;
+		top: 50%;
+		right: 4px;
+		translate: 0 -50%;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		color: var(--text-2);
+		rotate: 90deg;
+		pointer-events: none;
+	}
 	.tiles {
 		list-style: none;
 		margin: 0;
