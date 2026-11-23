@@ -1,10 +1,10 @@
-import type { OutputSidecar, RefInfo, TrashedResult } from '../types';
+import type { OutputSidecar, RefInfo, TrashedResult, Workspace } from '../types';
 import { resultKey } from '../series';
 import { outputBaseName } from '../slug';
 import { folder, queued } from './context';
 import { copy, exists, readText, segments, walk } from './folder';
 import { sha256Hex } from './hash';
-import { DEFAULT_WORKSPACE, knownWorkspaceIds, listWorkspaces, requireWorkspace } from './workspaces';
+import { DEFAULT_WORKSPACE, knownWorkspaceIds, listWorkspaces, removeWorkspaceFile, requireWorkspace, writeWorkspaceFile } from './workspaces';
 
 export const MIME: Record<string, string> = {
 	png: 'image/png',
@@ -264,15 +264,23 @@ async function trashedRecord(workspace: string, id: string): Promise<{ sidecar: 
 	return { sidecar, images: old ? files.map((f) => `trash/${f}`) : files, old };
 }
 
-/** Takes a result out of the trash. One in the old trash/ folder is copied back to outputs/ first. */
-export function restoreResult(workspace: string, id: string): Promise<void> {
+/**
+ * Takes a result out of the trash. One in the old trash/ folder is copied back to outputs/ first.
+ * If its workspace is in the trash, the workspace comes back too (its other results stay in its Trash);
+ * `restoredWorkspace` then names it.
+ */
+export function restoreResult(workspace: string, id: string): Promise<{ restoredWorkspace: string | null }> {
 	return queued(async () => {
 		const f = folder();
 		const { sidecar, old } = await trashedRecord(workspace, id);
-		const { trashedAt: _trashedAt, ...rest } = sidecar;
+		const { trashedAt: _trashedAt, trashedWithWorkspace: _with, ...rest } = sidecar;
+		const w = await requireWorkspace(workspace);
+		// The workspace first, so an interrupted restore leaves the result in a live workspace's Trash.
+		if (w.trashedAt) await writeWorkspaceFile({ ...w, trashedAt: undefined });
+		const restoredWorkspace = w.trashedAt ? w.name : null;
 		if (!old) {
 			await f.write(id, JSON.stringify(rest, null, 2));
-			return;
+			return { restoredWorkspace };
 		}
 		const home = id.slice('trash/'.length);
 		const files = outputFiles(sidecar);
@@ -284,6 +292,87 @@ export function restoreResult(workspace: string, id: string): Promise<void> {
 		await f.write(home, JSON.stringify(rest, null, 2));
 		await f.remove(id);
 		for (const rel of files) await f.remove(`trash/${rel}`);
+		return { restoredWorkspace };
+	});
+}
+
+// ---------- Deleting a whole workspace ----------
+
+/** A workspace's results in outputs/, read raw from disk, with their paths. */
+async function workspaceRecords(id: string): Promise<{ path: string; record: OutputSidecar }[]> {
+	const known = await knownWorkspaceIds();
+	const out: { path: string; record: OutputSidecar }[] = [];
+	for (const s of await listOutputs(known)) {
+		if (s.workspace !== id) continue;
+		const record = await readRecord(s.id);
+		if (record) out.push({ path: s.id, record });
+	}
+	return out;
+}
+
+/**
+ * Moves a workspace and its results to the trash, all with the same trashedAt and marked
+ * trashedWithWorkspace, so they can be restored together. Results already in its Trash are left as
+ * they are. Default can't be deleted.
+ */
+export function trashWorkspace(id: string): Promise<{ results: number }> {
+	return queued(async () => {
+		if (id === DEFAULT_WORKSPACE) throw new Error("Default can't be deleted: there must always be one workspace.");
+		const w = await requireWorkspace(id);
+		if (w.trashedAt) throw new Error(`"${w.name}" is already in the trash.`);
+		const trashedAt = new Date().toISOString();
+		let results = 0;
+		// Results first and the workspace last: an interrupted delete leaves a live workspace with some results in its Trash.
+		for (const { path, record } of await workspaceRecords(id)) {
+			if (record.trashedAt) continue;
+			await folder().write(path, JSON.stringify({ ...record, trashedAt, trashedWithWorkspace: true }, null, 2));
+			results += 1;
+		}
+		await writeWorkspaceFile({ ...w, trashedAt });
+		return { results };
+	});
+}
+
+/** Brings back a trashed workspace and exactly the results trashed with it. */
+export function restoreWorkspace(id: string): Promise<{ results: number }> {
+	return queued(async () => {
+		const w = await requireWorkspace(id);
+		if (!w.trashedAt) throw new Error(`"${w.name}" isn't in the trash.`);
+		// The workspace first: an interrupted restore leaves a live workspace with some results still in its Trash.
+		await writeWorkspaceFile({ ...w, trashedAt: undefined });
+		let results = 0;
+		for (const { path, record } of await workspaceRecords(id)) {
+			if (!record.trashedAt || !record.trashedWithWorkspace) continue;
+			const { trashedAt: _t, trashedWithWorkspace: _w, ...rest } = record;
+			await folder().write(path, JSON.stringify(rest, null, 2));
+			results += 1;
+		}
+		return { results };
+	});
+}
+
+/** Trashed workspaces, most recently deleted first, with how many results each holds. */
+export async function listTrashedWorkspaces(): Promise<{ workspace: Workspace; results: number }[]> {
+	const trashed = (await listWorkspaces()).workspaces.filter((w) => w.trashedAt);
+	if (trashed.length === 0) return [];
+	const all = await listOutputs();
+	return trashed
+		.map((w) => ({ workspace: w, results: all.filter((s) => s.workspace === w.id).length }))
+		.sort((a, b) => b.workspace.trashedAt!.localeCompare(a.workspace.trashedAt!));
+}
+
+/**
+ * Permanently deletes a trashed workspace: every result in it (images, then records), then its file,
+ * which frees its name. Its source folder is left on disk; `sourceDir` says where.
+ */
+export function deleteWorkspaceForever(id: string): Promise<{ results: number; sourceDir: string }> {
+	return queued(async () => {
+		const w = await requireWorkspace(id);
+		if (!w.trashedAt) throw new Error(`Move "${w.name}" to the trash before deleting it forever.`);
+		const records = await workspaceRecords(id);
+		for (const { path, record } of records) await removeResult(path, outputFiles(record));
+		await removeWorkspaceFile(id);
+		return { results: records.length, sourceDir: w.sourceDir };
 	});
 }
 

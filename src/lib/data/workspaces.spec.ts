@@ -5,7 +5,7 @@ import { walk } from './folder';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
 import { readUsage } from './usage';
-import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from './workspaces';
+import { confirmsName, createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -229,5 +229,108 @@ describe('usage by workspace', () => {
 			[l.uid, w.id]
 		]);
 		expect((await api.usage()).summary.periods.all).toMatchObject({ images: 2 });
+	});
+});
+
+describe('deleting a workspace', () => {
+	it('confirms only an exact match of the name', () => {
+		expect(confirmsName('RPG story', 'RPG story')).toBe(true);
+		expect(confirmsName('rpg story', 'RPG story')).toBe(false);
+		expect(confirmsName('RPG story ', 'RPG story')).toBe(false);
+		expect(confirmsName(' RPG story', 'RPG story')).toBe(false);
+		expect(confirmsName('', 'RPG story')).toBe(false);
+	});
+
+	async function setUp() {
+		const w = await createWorkspace('RPG story');
+		const a = await lib.saveOutputs([{ bytes: PNG }], meta('Hero', w.id));
+		const b = await lib.saveOutputs([{ bytes: PNG }], meta('Map', w.id));
+		const earlier = await lib.saveOutputs([{ bytes: PNG }], meta('Old sketch', w.id));
+		await lib.trashResult(w.id, earlier.id);
+		const keep = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		return { w, a, b, earlier, keep };
+	}
+
+	it('refuses Default', async () => {
+		await expect(lib.trashWorkspace('default')).rejects.toThrow(/must always be one workspace/);
+	});
+
+	it('moves the workspace and its live results to the trash, stamped together', async () => {
+		const { w, a, earlier, keep } = await setUp();
+		const earlierStamp = (await lib.listTrash(w.id))[0].trashedAt;
+		expect(await lib.trashWorkspace(w.id)).toEqual({ results: 2 });
+		const ws = (await listWorkspaces()).workspaces.find((x) => x.id === w.id)!;
+		expect(ws.trashedAt).toBeTruthy();
+		const trash = await lib.listAllTrash();
+		expect(trash.filter((t) => t.workspace === w.id)).toHaveLength(3);
+		expect(trash.find((t) => t.id === a.id)?.trashedAt).toBe(ws.trashedAt);
+		expect(trash.find((t) => t.id === earlier.id)?.trashedAt).toBe(earlierStamp);
+		expect((await lib.listLibrary('default')).map((x) => x.id)).toEqual([keep.id]);
+		expect(await lib.listTrashedWorkspaces()).toEqual([{ workspace: ws, results: 3 }]);
+		// The name stays reserved while it's in the trash.
+		await expect(createWorkspace('rpg story')).rejects.toThrow(/already exists/);
+	});
+
+	it('restores the workspace and exactly the results trashed with it', async () => {
+		const { w, a, b, earlier } = await setUp();
+		await lib.trashWorkspace(w.id);
+		expect(await lib.restoreWorkspace(w.id)).toEqual({ results: 2 });
+		expect((await requireWorkspace(w.id)).trashedAt).toBeUndefined();
+		expect((await lib.listLibrary(w.id)).map((x) => x.id).sort()).toEqual([a.id, b.id].sort());
+		expect((await lib.listTrash(w.id)).map((x) => x.id)).toEqual([earlier.id]);
+		const file = JSON.parse(new TextDecoder().decode((await folder.read(`workspaces/${w.id}/workspace.json`))!));
+		expect('trashedAt' in file).toBe(false);
+	});
+
+	it('restores the workspace when one of its results is restored, and only that result', async () => {
+		const { w, a } = await setUp();
+		await lib.trashWorkspace(w.id);
+		expect(await lib.restoreResult(w.id, a.id)).toEqual({ restoredWorkspace: 'RPG story' });
+		expect((await requireWorkspace(w.id)).trashedAt).toBeUndefined();
+		expect((await lib.listLibrary(w.id)).map((x) => x.id)).toEqual([a.id]);
+		expect(await lib.listTrash(w.id)).toHaveLength(2);
+	});
+
+	it('deletes a trashed workspace forever, freeing its name and leaving its source folder', async () => {
+		const { w, keep } = await setUp();
+		await folder.write('source/RPG story/art.png', PNG);
+		await expect(lib.deleteWorkspaceForever(w.id)).rejects.toThrow(/to the trash before/);
+		await lib.trashWorkspace(w.id);
+		expect(await lib.deleteWorkspaceForever(w.id)).toEqual({ results: 3, sourceDir: 'source/RPG story' });
+		expect((await listWorkspaces()).workspaces.map((x) => x.id)).toEqual(['default']);
+		expect((await walk(folder, 'outputs')).sort()).toEqual([keep.files[0], keep.id].sort());
+		expect(await folder.read('source/RPG story/art.png')).toEqual(PNG);
+		expect((await createWorkspace('RPG story')).sourceDir).toBe('source/RPG story 2');
+	});
+
+	it('leaves every result findable when a delete or restore stops partway', async () => {
+		const { w, a, b } = await setUp();
+		// A delete interrupted before the workspace file: the workspace is live, some results in its Trash.
+		const realWrite = folder.write;
+		let writes = 0;
+		folder.write = async (path, data) => {
+			if (++writes === 2) throw new Error('tab closed');
+			return realWrite(path, data);
+		};
+		await expect(lib.trashWorkspace(w.id)).rejects.toThrow(/tab closed/);
+		folder.write = realWrite;
+		expect((await requireWorkspace(w.id)).trashedAt).toBeUndefined();
+		const shown = [...(await lib.listLibrary(w.id)), ...(await lib.listTrash(w.id))].map((x) => x.id);
+		expect(shown).toEqual(expect.arrayContaining([a.id, b.id]));
+
+		// A restore interrupted after the workspace file: the workspace is live, the rest still in its Trash.
+		await lib.trashResult(w.id, a.id);
+		await lib.trashResult(w.id, b.id).catch(() => {});
+		await lib.trashWorkspace(w.id);
+		writes = 0;
+		folder.write = async (path, data) => {
+			if (++writes === 2) throw new Error('tab closed');
+			return realWrite(path, data);
+		};
+		await expect(lib.restoreWorkspace(w.id)).rejects.toThrow(/tab closed/);
+		folder.write = realWrite;
+		expect((await requireWorkspace(w.id)).trashedAt).toBeUndefined();
+		const after = [...(await lib.listLibrary(w.id)), ...(await lib.listTrash(w.id))].map((x) => x.id);
+		expect(after).toEqual(expect.arrayContaining([a.id, b.id]));
 	});
 });

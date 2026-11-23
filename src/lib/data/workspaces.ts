@@ -97,6 +97,25 @@ function newId(): string {
 	return `ws_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
+/**
+ * Writes a workspace's file. Not queued: callers already run inside the folder queue.
+ * `trashedAt` is left out when undefined, so a restored workspace's file has no trace of it.
+ */
+export async function writeWorkspaceFile(w: Workspace): Promise<void> {
+	const { trashedAt, ...rest } = w;
+	await folder().write(fileOf(w.id), JSON.stringify(trashedAt ? { ...rest, trashedAt } : rest, null, 2));
+}
+
+/** Removes a workspace's own folder under workspaces/ (its file). Its source artwork folder is left alone. */
+export async function removeWorkspaceFile(id: string): Promise<void> {
+	await folder().remove(`workspaces/${id}`, { recursive: true });
+}
+
+/** True when the typed text confirms the name exactly: same case, no extra spaces. */
+export function confirmsName(typed: string, name: string): boolean {
+	return typed === name;
+}
+
 /** Creates a workspace and its source folder, source/<name>, made unique if that's taken. */
 export function createWorkspace(name: string): Promise<Workspace> {
 	return queued(async () => {
