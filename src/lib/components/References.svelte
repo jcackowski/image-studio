@@ -83,7 +83,7 @@
 		{#each refs as ref, i (ref.id)}
 			{@const role = roles.get(ref.id)}
 			<li class="tile">
-				<img class="thumb" src={ref.preview} alt={role?.note || ref.label} />
+				<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={role?.note || ref.label} />
 				<div class="meta">
 					<span class="role">{role ? ROLE_NAME[role.role] : `Image ${i + 1}`}</span>
 					{#if role?.note}<span class="note">{role.note}</span>{/if}
