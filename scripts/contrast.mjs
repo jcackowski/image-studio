@@ -33,6 +33,7 @@ const PAIRS = [
 	['text-2', 'bg', 4.5, 'secondary text on the chrome'],
 	['text-2', 'surface', 4.5, 'secondary text on panels'],
 	['text-2', 'ticket', 4.5, 'secondary text on the ticket'],
+	['text-2', 'accent-soft', 3, 'Rename icon on the selected workspace'],
 	['accent-text', 'accent', 4.5, 'primary button label'],
 	['accent', 'surface', 4.5, 'links and accent text on panels'],
 	['accent', 'ticket', 3, 'primary button edge on the ticket'],

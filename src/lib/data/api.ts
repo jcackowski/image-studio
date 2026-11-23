@@ -11,7 +11,7 @@ import { cleanup as runCleanup } from './cleanup';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from './generate';
 import * as lib from './library';
 import { accountUsage, readUsage } from './usage';
-import { createWorkspace, listWorkspaces } from './workspaces';
+import { createWorkspace, listWorkspaces, renameWorkspace } from './workspaces';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
 	let catalog;
@@ -31,7 +31,7 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 	return listWorkspaces();
 }
 
-export { createWorkspace };
+export { createWorkspace, renameWorkspace };
 
 /** A workspace's results, newest first, with references resolved for Reuse and series numbers for history. */
 export async function library(workspace: string): Promise<{ items: LibraryItem[] }> {

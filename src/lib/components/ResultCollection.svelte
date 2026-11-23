@@ -19,6 +19,8 @@
 		ondelete?: (item: LibraryItem) => void;
 		onrestore?: (item: LibraryItem) => void;
 		ondeleteforever?: (item: LibraryItem) => void;
+		/** In All trash: workspace names by id, to show which workspace each result belongs to. */
+		workspaceNames?: Map<string, string>;
 	}
 
 	let {
@@ -31,7 +33,8 @@
 		onhistory,
 		ondelete,
 		onrestore,
-		ondeleteforever
+		ondeleteforever,
+		workspaceNames
 	}: Props = $props();
 
 	function when(iso: string): string {
@@ -91,6 +94,7 @@
 			{@render thumb(item)}
 			<div class="info">
 				{#if item.title}<p class="title">{item.title}</p>{/if}
+				{#if workspaceNames && item.workspace}<p class="ws-name">In {workspaceNames.get(item.workspace) ?? 'Default'}</p>{/if}
 				<p class="model mono">{item.model.split('/').pop()}</p>
 				<p class="row">
 					<span class="mono">{settings(item)}</span>
@@ -248,6 +252,10 @@
 		font-size: var(--step--1);
 		font-weight: 600;
 		line-height: 1.35;
+	}
+	.ws-name {
+		font-size: var(--step--2);
+		color: var(--text-2);
 	}
 	.model {
 		font-size: var(--step--1);

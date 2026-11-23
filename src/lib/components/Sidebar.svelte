@@ -1,14 +1,26 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
+	import type { Workspace } from '../types';
 
-	type View = 'studio' | 'library' | 'trash' | 'usage';
+	type View = 'studio' | 'library' | 'trash' | 'usage' | 'alltrash';
 	type Theme = 'system' | 'light' | 'dark';
 
 	interface Props {
 		view: View;
 		libraryCount: number;
 		trashCount: number;
+		/** Trashed results across every workspace. */
+		allTrashCount: number;
+		/** Workspaces to list (not trashed), Default first. */
+		workspaces: Workspace[];
+		/** The id of the workspace Studio, Library and Trash act on. */
+		current: string;
+		/** True while a task runs; switching, creating and renaming wait for it. */
+		switchDisabled: boolean;
+		onswitch: (id: string) => void;
+		oncreate: () => void;
+		onrename: () => void;
 		/** Name of the connected library folder. */
 		folderName: string;
 		settingsDisabled: boolean;
@@ -16,7 +28,31 @@
 		onsettings: () => void;
 	}
 
-	let { view, libraryCount, trashCount, folderName, settingsDisabled, onsettings }: Props = $props();
+	let {
+		view,
+		libraryCount,
+		trashCount,
+		allTrashCount,
+		workspaces,
+		current,
+		switchDisabled,
+		onswitch,
+		oncreate,
+		onrename,
+		folderName,
+		settingsDisabled,
+		onsettings
+	}: Props = $props();
+
+	/** One or two letters for a workspace's tile: the first letters of its first two words, or of its one word. */
+	function initials(name: string): string {
+		const words = name.trim().split(/\s+/);
+		if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+		const s = [...words[0]].slice(0, 2).join('');
+		return s.charAt(0).toUpperCase() + s.slice(1);
+	}
+
+	const busyNote = 'Wait for the current task to finish';
 
 	let theme = $state<Theme>('system');
 	let menu = $state<HTMLDialogElement>();
@@ -93,9 +129,51 @@
 				{#if trashCount}<span class="count mono" aria-label={`${trashCount} deleted`}>{trashCount}</span>{/if}
 			</a>
 		</li>
+	</ul>
+
+	<section class="workspaces" aria-labelledby={`ws-h-${where}`}>
+		<h2 class="label-sm ws-heading" id={`ws-h-${where}`}>Workspaces</h2>
+		<ul class="ws-list">
+			{#each workspaces as w (w.id)}
+				<li class="ws-row" class:current={w.id === current}>
+					<button
+						class="ws"
+						type="button"
+						aria-current={w.id === current ? 'true' : undefined}
+						disabled={switchDisabled && w.id !== current}
+						title={switchDisabled && w.id !== current ? busyNote : w.name}
+						onclick={() => {
+							chose();
+							if (w.id !== current) onswitch(w.id);
+						}}
+					>
+						<span class="tile" aria-hidden="true">{initials(w.name)}</span><span class="label ws-name">{w.name}</span>
+					</button>
+					{#if w.id === current}
+						<button class="ws-icon" type="button" disabled={switchDisabled} onclick={onrename} title={switchDisabled ? busyNote : `Rename ${w.name}`}>
+							<Icon name="edit" size={16} /><span class="visually-hidden">Rename {w.name}</span>
+						</button>
+					{/if}
+				</li>
+			{/each}
+			<li>
+				<button class="ws new" type="button" disabled={switchDisabled} onclick={oncreate} title={switchDisabled ? busyNote : 'New workspace'}>
+					<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="label">New workspace…</span>
+				</button>
+			</li>
+		</ul>
+	</section>
+
+	<ul class="nav">
 		<li>
 			<a href="#usage" aria-current={view === 'usage' ? 'page' : undefined} title="Usage" onclick={chose}>
 				<Icon name="usage" /><span class="label">Usage</span>
+			</a>
+		</li>
+		<li>
+			<a href="#all-trash" aria-current={view === 'alltrash' ? 'page' : undefined} title="All trash" onclick={chose}>
+				<Icon name="alltrash" /><span class="label">All trash</span>
+				{#if allTrashCount}<span class="count mono" aria-label={`${allTrashCount} deleted in all workspaces`}>{allTrashCount}</span>{/if}
 			</a>
 		</li>
 	</ul>
@@ -172,7 +250,7 @@
 <style>
 	.sidebar {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		grid-template-rows: auto auto auto auto 1fr;
 		gap: var(--s-4);
 		height: 100%;
 		padding: var(--s-4) var(--s-3);
@@ -231,6 +309,111 @@
 	}
 	.nav a[aria-current='page'] :global(svg) {
 		color: var(--accent);
+	}
+	/* Workspaces: a tile and name per workspace; the current one is marked and has Rename. */
+	.workspaces {
+		display: grid;
+		gap: var(--s-1);
+		padding-block: var(--s-2);
+		border-block: 1px solid var(--grid);
+	}
+	.ws-heading {
+		margin: 0;
+	}
+	.ws-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 2px;
+	}
+	.ws-row {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		border-radius: var(--r-control);
+	}
+	.ws-row.current {
+		background: var(--accent-soft);
+	}
+	.ws {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		min-width: 0;
+		min-height: var(--target-main);
+		padding: 0 var(--s-3);
+		font: 500 var(--step-0) / 1.2 var(--font-ui);
+		color: var(--text-2);
+		text-align: left;
+		background: transparent;
+		border: 0;
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.ws:hover:not(:disabled) {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.ws[aria-current='true'] {
+		color: var(--text);
+	}
+	.ws[aria-current='true']:hover {
+		background: transparent;
+	}
+	.ws:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.ws-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.tile {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 22px;
+		height: 22px;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		line-height: 1;
+		color: var(--text-2);
+		border: 1px solid var(--control);
+		border-radius: 5px;
+	}
+	.ws[aria-current='true'] .tile {
+		color: var(--accent-text);
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.tile.plus {
+		border-style: dashed;
+	}
+	.ws-icon {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: var(--target-main);
+		height: var(--target-main);
+		color: var(--text-2);
+		background: transparent;
+		border: 0;
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.ws-icon:hover:not(:disabled) {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.ws-icon:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.foot {
+		align-self: end;
 	}
 	.count {
 		margin-left: auto;
@@ -338,6 +521,28 @@
 		.label-sm {
 			text-align: center;
 			padding: 0;
+		}
+		/* "Workspaces" doesn't fit the rail; the divider lines mark the section and screen readers still get the heading. */
+		.ws-heading {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
+		.ws-row {
+			flex-direction: column;
+		}
+		.ws {
+			justify-content: center;
+			width: 100%;
+			padding: 0;
+		}
+		.tile {
+			width: 30px;
+			height: 30px;
+			font-size: var(--step--1);
 		}
 	}
 

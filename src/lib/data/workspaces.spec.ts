@@ -5,7 +5,7 @@ import { walk } from './folder';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
 import { readUsage } from './usage';
-import { createWorkspace, folderName, listWorkspaces, nameProblem, requireWorkspace } from './workspaces';
+import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -99,6 +99,36 @@ describe('workspaces', () => {
 		// The record itself is unchanged, so the result returns to its workspace once the file is fixed.
 		expect(JSON.parse(new TextDecoder().decode((await folder.read(r.id))!)).workspace).toBe(w.id);
 		warn.mockRestore();
+	});
+});
+
+describe('renaming', () => {
+	it('changes only the workspace file; results and the source folder stay put', async () => {
+		const w = await createWorkspace('RPG story');
+		const r = await lib.saveOutputs([{ bytes: PNG }], meta('Hero', w.id));
+		const before = new Map([...folder.files].filter(([k]) => !k.startsWith('workspaces/')));
+		const renamed = await renameWorkspace(w.id, '  Saga  ');
+		expect(renamed).toEqual({ ...w, name: 'Saga' });
+		expect(new Map([...folder.files].filter(([k]) => !k.startsWith('workspaces/')))).toEqual(before);
+		expect((await lib.listLibrary(w.id)).map((x) => x.id)).toEqual([r.id]);
+		expect((await lib.listSource(w.id)).dir).toBe('source/RPG story');
+	});
+
+	it('renames Default by giving it a file', async () => {
+		await renameWorkspace('default', 'One-offs');
+		expect((await listWorkspaces()).workspaces[0]).toEqual({ id: 'default', name: 'One-offs', sourceDir: 'source' });
+		expect(await folder.read('workspaces/default/workspace.json')).not.toBeNull();
+	});
+
+	it('allows a change of case to its own name, and refuses names in use, trashed ones included', async () => {
+		const w = await createWorkspace('Logo');
+		const t = await createWorkspace('Old');
+		await folder.write(`workspaces/${t.id}/workspace.json`, JSON.stringify({ ...t, trashedAt: '2026-11-01T00:00:00.000Z' }));
+		expect((await renameWorkspace(w.id, 'LOGO')).name).toBe('LOGO');
+		await expect(renameWorkspace(w.id, 'old')).rejects.toThrow(/already exists/);
+		await expect(renameWorkspace(w.id, 'Default')).rejects.toThrow(/already exists/);
+		await expect(renameWorkspace(w.id, ' ')).rejects.toThrow(/Enter a name/);
+		await expect(renameWorkspace('ws_ffffff', 'X')).rejects.toThrow(/no workspace/);
 	});
 });
 
