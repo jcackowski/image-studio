@@ -247,6 +247,7 @@
 		if (libBusy || id === workspace) return;
 		useWorkspace(id);
 		rememberWorkspace(id);
+		toTop();
 		historyFor = null;
 		sourceFiles = [];
 		sourceDir = currentWorkspace.sourceDir;
@@ -551,7 +552,13 @@
 		cur.status = '';
 		cur.error = '';
 		await tick();
-		mainEl?.focus();
+		toTop();
+		mainEl?.focus({ preventScroll: true });
+	}
+
+	/** A new page starts at its top. On phones the whole page scrolls; wider layouts scroll each column. */
+	function toTop() {
+		window.scrollTo(0, 0);
 	}
 
 	onMount(async () => {
