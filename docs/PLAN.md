@@ -122,7 +122,9 @@ Everything is in the folder you picked. An existing `library/` folder from the s
 - `refs/<sha256>.<ext>`: reference images.
 - `outputs/<YYYY-MM>/<title>-<yyyymmdd-hhmmss>.<ext>`: generated images, each with a `.json` record of the same name.
   - `<title>` is the ticket title in lowercase kebab case (`src/lib/slug.ts`). The free cleanup model writes the title in the same call as the prompt; "Use my text as-is" falls back to the idea's first six words. Several images from one request get `-1`, `-2`; a clash in the same second gets `-2`.
-  - The record holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens and timestamp; `id` (the record's own path) and `parentId` (the result it was refined from, or null).
+  - The record holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens and timestamp; `id` (the record's own path); `uid` (a random id such as `r_` and 16 hex characters, which never changes); `sha256` (one checksum per image file, in the order of `files`); and `parentId` (the result it was refined from, or null).
+  - Results are linked by their uid (`resultKey` in `src/lib/series.ts`): `parentId` and the usage log's `resultId` hold it. Records saved before uids existed have none and are linked by their path; a link that names a path still finds that result.
+  - Images are checked as their tiles load: a missing or empty file, or one that doesn't match its checksum, shows "This image is damaged or incomplete" instead of a broken image. Reuse and Refine are disabled for it; Delete still works.
 - `source/`: your own artwork. The app lists it, so you can add references without dragging from Explorer.
 - `trash/`: results deleted in the Library move here, keeping their `outputs/…` paths; the record gets a `trashedAt` time. The **Trash** view lists them newest deletion first:
   - **Restore** moves a result back to `outputs/` and drops `trashedAt`; it refuses if a file already sits at the old path.

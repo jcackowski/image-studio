@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
-	import { libUrl } from '../client/library-image';
+	import { isDamaged, libUrl } from '../client/library-image';
 	import type { LibraryItem } from '../types';
 
 	/**
@@ -46,12 +46,13 @@
 </script>
 
 {#snippet actions(item: LibraryItem, name: string)}
+	{@const damaged = isDamaged(src(item.files[0]))}
 	<div class="actions">
 		{#if onrefine}
-			<button class="btn small accent" type="button" disabled={busy} onclick={() => onrefine(item)} aria-label={`Refine ${name}`}>Refine</button>
+			<button class="btn small accent" type="button" disabled={busy || damaged} onclick={() => onrefine(item)} aria-label={`Refine ${name}`}>Refine</button>
 		{/if}
 		{#if onreuse}
-			<button class="btn small" type="button" disabled={busy} onclick={() => onreuse(item)} aria-label={`Reuse the idea, references and settings of ${name}`}>Reuse</button>
+			<button class="btn small" type="button" disabled={busy || damaged} onclick={() => onreuse(item)} aria-label={`Reuse the idea, references and settings of ${name}`}>Reuse</button>
 		{/if}
 		{#if onhistory && item.seriesSize > 1}
 			<button class="btn small" type="button" onclick={() => onhistory(item)} aria-label={`Version history of ${name}`}>History</button>
@@ -69,13 +70,20 @@
 {/snippet}
 
 {#snippet thumb(item: LibraryItem)}
-	<a class="img-link" href={libUrl(src(item.files[0]))} target="_blank" rel="noopener">
-		<img src={libUrl(src(item.files[0]))} alt={item.prompt} loading="lazy" />
-		<span class="visually-hidden">(opens full size in a new tab)</span>
-		{#if item.seriesSize > 1 && layout === 'grid'}
-			<span class="badge mono" aria-hidden="true">#{item.seq} of {item.seriesSize}</span>
-		{/if}
-	</a>
+	{@const url = libUrl(src(item.files[0]), item.sha256?.[0])}
+	{#if isDamaged(src(item.files[0]))}
+		<div class="img-link damaged" role="img" aria-label={`${item.title ? `"${item.title}"` : 'This result'}: image damaged or incomplete`}>
+			<p aria-hidden="true">{layout === 'list' ? 'Damaged' : 'This image is damaged or incomplete'}</p>
+		</div>
+	{:else}
+		<a class="img-link" href={url} target="_blank" rel="noopener">
+			<img src={url} alt={item.prompt} loading="lazy" />
+			<span class="visually-hidden">(opens full size in a new tab)</span>
+			{#if item.seriesSize > 1 && layout === 'grid'}
+				<span class="badge mono" aria-hidden="true">#{item.seq} of {item.seriesSize}</span>
+			{/if}
+		</a>
+	{/if}
 {/snippet}
 
 <ul class={layout} class:large>
@@ -203,6 +211,26 @@
 		object-fit: contain;
 		background: var(--surface-2);
 		border-radius: var(--r-thumb);
+	}
+	.damaged {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 1;
+		padding: var(--s-2);
+		background: var(--surface-2);
+		border: 1px dashed var(--danger);
+		text-align: center;
+	}
+	.damaged p {
+		font-size: var(--step--2);
+		color: var(--text);
+	}
+	.list .damaged {
+		padding: 0;
+	}
+	.list .damaged p {
+		font-size: 0.625rem;
+		overflow-wrap: anywhere;
 	}
 	.badge {
 		position: absolute;

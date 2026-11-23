@@ -1,4 +1,4 @@
-import { computeSeries } from './series';
+import { computeSeries, seriesInput } from './series';
 import type { UsageBucket, UsageEntry, UsageSummary } from './types';
 
 const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0 });
@@ -71,7 +71,7 @@ export function summarizeUsage(entries: UsageEntry[], now: Date, days = 30): Usa
 	}
 
 	const images = entries.filter((e) => e.kind === 'image' && e.resultId);
-	const series = computeSeries(images.map((e) => ({ id: e.resultId!, parentId: e.parentId ?? null, createdAt: e.at })));
+	const series = computeSeries(seriesInput(images.map((e) => ({ id: e.resultId!, parentId: e.parentId ?? null, createdAt: e.at }))));
 	const bySeries = new Map<string, UsageSummary['bySeries'][number]>();
 	for (const e of images) {
 		const rootId = series.get(e.resultId!)?.rootId ?? e.resultId!;

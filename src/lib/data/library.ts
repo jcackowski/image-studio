@@ -85,9 +85,15 @@ export async function importSource(name: string): Promise<RefInfo> {
 	return saveRef(bytes);
 }
 
+/** A new result's random uid: r_ and 16 hex characters. */
+export function newUid(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(8));
+	return `r_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function saveOutputs(
 	images: { bytes: Uint8Array; mediaType?: string }[],
-	meta: Omit<OutputSidecar, 'id' | 'files' | 'createdAt'>
+	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt'>
 ): Promise<OutputSidecar> {
 	return queued(async () => {
 		const f = folder();
@@ -98,6 +104,7 @@ export function saveOutputs(
 		let base = first;
 		for (let n = 2; await exists(f, `${dir}/${base}.json`); n++) base = `${first}-${n}`;
 		const files: string[] = [];
+		const sha256: string[] = [];
 		const id = `${dir}/${base}.json`;
 		try {
 			for (let i = 0; i < images.length; i++) {
@@ -105,10 +112,11 @@ export function saveOutputs(
 				const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
 				const name = images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}`;
 				files.push(`${dir}/${name}`);
+				sha256.push(await sha256Hex(img.bytes));
 				await f.write(`${dir}/${name}`, img.bytes);
 			}
 			// The record is written last, so a result only appears once its images are on disk.
-			const sidecar: OutputSidecar = { ...meta, id, createdAt: now.toISOString(), files };
+			const sidecar: OutputSidecar = { ...meta, id, uid: newUid(), createdAt: now.toISOString(), files, sha256 };
 			await f.write(id, JSON.stringify(sidecar, null, 2));
 			return sidecar;
 		} catch (e) {
@@ -258,10 +266,19 @@ export async function importOutput(file: string): Promise<RefInfo> {
 	return saveRef(bytes);
 }
 
-/** An image in the folder as a Blob, for display and previews. */
-export async function readImage(rel: string): Promise<Blob> {
-	const bytes = isServable(rel) ? await folder().read(rel) : null;
-	if (!bytes) throw new Error(`${rel} was not found in the library folder.`);
+/** Thrown when a result's image is missing, empty, or doesn't match the checksum in its record. */
+export class DamagedImageError extends Error {}
+
+/**
+ * An image in the folder as a Blob, for display and previews. With `sha256`, the bytes must match it;
+ * a missing, empty or altered file throws DamagedImageError.
+ */
+export async function readImage(rel: string, sha256?: string): Promise<Blob> {
+	if (!isServable(rel)) throw new Error(`${rel} is not an image in the library folder.`);
+	const bytes = await folder().read(rel);
+	if (!bytes) throw new DamagedImageError(`${rel} was not found in the library folder.`);
+	if (bytes.length === 0) throw new DamagedImageError(`${rel} is empty.`);
+	if (sha256 && (await sha256Hex(bytes)) !== sha256) throw new DamagedImageError(`${rel} doesn't match its checksum.`);
 	const ext = rel.split('.').pop()!.toLowerCase().replace('jpeg', 'jpg');
 	return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[ext] ?? 'application/octet-stream' });
 }

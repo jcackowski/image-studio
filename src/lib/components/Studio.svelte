@@ -17,6 +17,7 @@
 	import Progress from '#lib/components/Progress.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { resultKey } from '#lib/series.ts';
 	import type {
 		Attempt,
 		CleanupResult,
@@ -418,7 +419,7 @@
 			refIds: refs.map((r) => r.id),
 			cleanupModel,
 			model: target,
-			parentId: refining?.id ?? null
+			parentId: refining ? resultKey(refining) : null
 		};
 	}
 
@@ -582,7 +583,7 @@
 		error = '';
 		try {
 			const out = await api.addOutputRef(item.files[0]);
-			const outBlob = await api.readImage(item.files[0]);
+			const outBlob = await api.readImage(item.files[0], item.sha256?.[0]);
 			const loaded: ClientRef[] = [{ id: out.id, path: out.path, preview: await makePreview(outBlob), label: `Result #${item.seq}` }];
 			for (const r of item.refs) {
 				if (r.id === out.id) continue;
@@ -703,7 +704,7 @@
 				{/if}
 				{#if refining}
 					<section class="panel refining" aria-label="Refining">
-						<img src={libUrl(refining.files[0])} alt="" />
+						<img src={libUrl(refining.files[0], refining.sha256?.[0])} alt="" />
 						<p>
 							<strong>Refining result #{refining.seq}{refining.title ? `: ${refining.title}` : ''}</strong>
 							<span class="hint">
@@ -885,7 +886,7 @@
 	>
 		<h2 id="del-h">Delete this result?</h2>
 		<div class="del-body">
-			<img src={libUrl(deleteTarget.files[0])} alt={deleteTarget.prompt} />
+			<img src={libUrl(deleteTarget.files[0], deleteTarget.sha256?.[0])} alt={deleteTarget.prompt} />
 			<p>
 				The image and its record move to the Trash, where you can restore them.
 				{#if deleteTarget.seriesSize > 1}Other versions in its series are kept.{/if}
@@ -910,7 +911,7 @@
 	>
 		<h2 id="forget-h">Delete this result forever?</h2>
 		<div class="del-body">
-			<img src={libUrl(`trash/${forgetTarget.files[0]}`)} alt={forgetTarget.prompt} />
+			<img src={libUrl(`trash/${forgetTarget.files[0]}`, forgetTarget.sha256?.[0])} alt={forgetTarget.prompt} />
 			<p>Its image and record are deleted from disk. This can't be undone. What it cost stays in the Usage view.</p>
 		</div>
 		<div class="row">

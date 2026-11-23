@@ -3,7 +3,7 @@
  * Failures throw an Error with a readable message.
  */
 import { GENERATION_CHAIN } from '../config';
-import { computeSeries } from '../series';
+import { computeSeries, resultKey, seriesInput } from '../series';
 import { summarizeUsage } from '../usage-summary';
 import type { AccountUsage, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, UnsavedResult, UsageSummary } from '../types';
 import { getCatalog, getModel } from './catalog';
@@ -28,10 +28,10 @@ export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }
 /** Past results, newest first, with references resolved for Reuse and series numbers for history. */
 export async function library(): Promise<{ items: LibraryItem[] }> {
 	const items = await lib.listLibrary();
-	const series = computeSeries(items);
+	const series = computeSeries(seriesInput(items));
 	const totals = new Map<string, { cost: number; tokens: number }>();
 	for (const item of items) {
-		const root = series.get(item.id)!.rootId;
+		const root = series.get(resultKey(item))!.rootId;
 		const t = totals.get(root) ?? { cost: 0, tokens: 0 };
 		t.cost += item.costUsd ?? 0;
 		t.tokens += item.tokens ?? 0;
@@ -40,9 +40,9 @@ export async function library(): Promise<{ items: LibraryItem[] }> {
 	const out: LibraryItem[] = await Promise.all(
 		items.map(async (item) => ({
 			...item,
-			...series.get(item.id)!,
-			seriesCost: totals.get(series.get(item.id)!.rootId)!.cost,
-			seriesTokens: totals.get(series.get(item.id)!.rootId)!.tokens,
+			...series.get(resultKey(item))!,
+			seriesCost: totals.get(series.get(resultKey(item))!.rootId)!.cost,
+			seriesTokens: totals.get(series.get(resultKey(item))!.rootId)!.tokens,
 			refs: (await Promise.all(item.refIds.map((id) => lib.refInfo(id)))).filter((r) => r !== null)
 		}))
 	);
