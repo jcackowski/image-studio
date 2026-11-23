@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import Setup from '#lib/components/Setup.svelte';
 	import Studio from '#lib/components/Studio.svelte';
+	import { clearDrafts } from '#lib/client/drafts.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
 	import { claim } from '#lib/client/session.ts';
 	import { hasAccess, isSupported, loadSaved } from '#lib/client/settings.ts';
@@ -73,7 +74,16 @@
 		returnFocus?.focus();
 	}
 
-	function connect(folder: FileSystemDirectoryHandle, key: string) {
+	async function connect(folder: FileSystemDirectoryHandle, key: string) {
+		// Work in progress belongs to one library: another folder's workspace ids could coincide, so its drafts go.
+		const same = savedFolder ? await folder.isSameEntry(savedFolder).catch(() => false) : false;
+		if (!same) {
+			try {
+				clearDrafts(localStorage);
+			} catch {
+				// Storage can be unavailable; then there are no saved drafts either.
+			}
+		}
 		useFolder(handleFolder(folder));
 		setApiKey(key);
 		clearImageUrls();

@@ -1,7 +1,10 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { formatUsd } from '#lib/client/api.ts';
 	import { forgetImages, libUrl } from '#lib/client/library-image.ts';
+	import { Composer } from '#lib/client/composer.svelte.ts';
+	import { isEmptyDraft, loadDraft, saveDraft } from '#lib/client/drafts.ts';
 	import { MIME, sniffImage } from '#lib/data/library.ts';
 	import { outputBaseName } from '#lib/slug.ts';
 	import * as api from '#lib/data/api.ts';
@@ -19,23 +22,7 @@
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { stripReferenceLines } from '#lib/prompt.ts';
 	import { resultKey } from '#lib/series.ts';
-	import type {
-		Attempt,
-		CleanupResult,
-		ClientRef,
-		Draft,
-		DraftReference,
-		FallbackOption,
-		GenerateResult,
-		LibraryItem,
-		ModelInfo,
-		Preview,
-		OutputSidecar,
-		RefInfo,
-		TrashedResult,
-		UnsavedResult,
-		Workspace
-	} from '#lib/types.ts';
+	import type { CleanupResult, ClientRef, Draft, DraftReference, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
 		folderName: string;
@@ -45,19 +32,8 @@
 
 	let { folderName, onsettings }: Props = $props();
 
-	type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'preview' | 'generate';
-
 	let models = $state<ModelInfo[]>([]);
 	let chain = $state<string[]>([]);
-	let target = $state('');
-	let refs = $state<ClientRef[]>([]);
-	let idea = $state('');
-	let aspect = $state('');
-	let resolution = $state('');
-	let draft = $state<Draft | null>(null);
-	let cleanupModel = $state<string | null>(null);
-	let override = $state<string | null>(null);
-	let preview = $state<Preview | null>(null);
 	let items = $state<LibraryItem[]>([]);
 	/** The workspace that Studio, Library and Trash act on. */
 	let workspace = $state('default');
@@ -70,17 +46,99 @@
 	let wsDialog = $state<'create' | 'rename' | null>(null);
 	let sourceFiles = $state<{ name: string; path: string }[]>([]);
 	let sourceDir = $state('source');
-	let busy = $state<Busy>('loading');
-	let status = $state('');
-	let error = $state('');
-	let cleanupFailure = $state<{ message: string; attempts: Attempt[] } | null>(null);
-	let fallback = $state<{ options: FallbackOption[]; failures: string[] } | null>(null);
+	/** Set while the Library, Trash or a switch is loading or changing files; separate from each workspace's own task. */
+	let libBusy = $state(true);
 	let sendButton = $state<HTMLButtonElement>();
 	let ideaArea = $state<HTMLTextAreaElement>();
 
-	/** The result being refined; new results record it as their parent. */
-	let refining = $state<LibraryItem | null>(null);
-	let reviseSignal = $state(0);
+	// ---------- Each workspace's Studio ----------
+
+	/** One Composer per workspace opened in this visit, with its work in progress and its running task. */
+	const composers = new SvelteMap<string, Composer>();
+
+	function storage(): Storage | null {
+		try {
+			return localStorage;
+		} catch {
+			return null;
+		}
+	}
+
+	/** The Composer for a workspace, made on first use from its saved draft. */
+	function composerFor(id: string): Composer {
+		let c = composers.get(id);
+		if (c) return c;
+		c = new Composer(id);
+		const store = storage();
+		const saved = store && loadDraft(store, id);
+		if (saved) {
+			c.restore(saved);
+			rebuildPreviews(c);
+		}
+		if (!c.target && chain.length) c.target = chain[0];
+		composers.set(id, c);
+		return c;
+	}
+
+	/** The current workspace's Composer. Set together with `workspace` by useWorkspace. */
+	let cur = $state<Composer>(composerFor('default'));
+
+	function useWorkspace(id: string) {
+		workspace = id;
+		cur = composerFor(id);
+	}
+
+	/** Previews of restored references, made again from their files. References whose file is gone are dropped. */
+	async function rebuildPreviews(c: Composer) {
+		const missing: string[] = [];
+		for (const r of c.refs) {
+			if (r.preview) continue;
+			try {
+				const preview = await makePreview(await api.readImage(r.path));
+				c.refs = c.refs.map((x) => (x.id === r.id ? { ...x, preview } : x));
+			} catch {
+				missing.push(r.label);
+			}
+		}
+		if (missing.length) {
+			c.refs = c.refs.filter((r) => r.preview);
+			c.status = `Removed ${missing.join(', ')}: the reference file is no longer in the library folder.`;
+		}
+		if (c.draft) await refreshPreview(c, true);
+	}
+
+	// Drafts are saved to browser storage a moment after they change, per workspace.
+	const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	$effect(() => {
+		for (const c of composers.values()) {
+			const snap = c.snapshot();
+			untrack(() => {
+				clearTimeout(saveTimers.get(c.workspace));
+				saveTimers.set(
+					c.workspace,
+					setTimeout(() => {
+						const store = storage();
+						if (!store) return;
+						try {
+							if (isEmptyDraft(snap)) store.removeItem(`draft:${c.workspace}`);
+							else saveDraft(store, c.workspace, snap);
+						} catch {
+							// Storage can be full or unavailable; the draft still lives in this page.
+						}
+					}, 400)
+				);
+			});
+		}
+	});
+
+	/** Workspaces with a cleanup or generation running, and what it is, for the sidebar marker. */
+	const working = $derived(
+		new Map([...composers.values()].filter((c) => c.working).map((c) => [c.workspace, c.busy === 'generate' ? 'generating' : 'cleaning up']))
+	);
+	const anyTaskRunning = $derived([...composers.values()].some((c) => c.busy !== ''));
+
+	// ---------- Trash ----------
+
 	let historyFor = $state<LibraryItem | null>(null);
 	let deleteTarget = $state<LibraryItem | null>(null);
 	let deleteDialog = $state<HTMLDialogElement>();
@@ -105,8 +163,11 @@
 
 	/** This workspace's Trash and All trash. */
 	async function loadTrash() {
+		const ws = workspace;
 		try {
-			[trash, allTrash] = await Promise.all([api.trash(workspace), api.allTrash()]);
+			const [t, all] = await Promise.all([api.trash(ws), api.allTrash()]);
+			allTrash = all;
+			if (ws === workspace) trash = t;
 		} catch {
 			// The Trash views show what they last loaded; the rest of the app is unaffected.
 		}
@@ -120,8 +181,8 @@
 	async function loadWorkspaces() {
 		const { workspaces: all, skipped } = await api.workspaces();
 		workspaces = all.filter((w) => !w.trashedAt);
-		if (!workspaces.some((w) => w.id === workspace)) workspace = 'default';
-		if (skipped.length) fail(`Couldn't read ${skipped.join(', ')}. Results from that workspace show in Default until the file is fixed.`);
+		if (!workspaces.some((w) => w.id === workspace)) useWorkspace('default');
+		if (skipped.length) cur.fail(`Couldn't read ${skipped.join(', ')}. Results from that workspace show in Default until the file is fixed.`);
 	}
 
 	function rememberWorkspace(id: string) {
@@ -132,25 +193,23 @@
 		}
 	}
 
-	/** Makes another workspace current. The composer is kept; refining stops, since that result belongs to the old workspace. */
+	/** Makes another workspace current. A task running in the old one keeps going and finishes there. */
 	async function switchWorkspace(id: string) {
-		if (isBusy || id === workspace) return;
-		workspace = id;
+		if (libBusy || id === workspace) return;
+		useWorkspace(id);
 		rememberWorkspace(id);
-		refining = null;
 		historyFor = null;
-		status = '';
-		error = '';
 		sourceFiles = [];
 		sourceDir = currentWorkspace.sourceDir;
-		busy = 'loading';
+		libBusy = true;
 		try {
 			await Promise.all([reloadLibrary(), loadTrash()]);
-			status = `Switched to ${currentWorkspace.name}.`;
+			// A workspace keeps its last message (for example, a task that finished while you were away).
+			if (!cur.status && !cur.error) cur.status = `Switched to ${currentWorkspace.name}.`;
 		} catch (e) {
-			fail((e as Error).message);
+			cur.fail((e as Error).message);
 		} finally {
-			busy = '';
+			libBusy = false;
 		}
 	}
 
@@ -159,11 +218,11 @@
 			const w = await api.createWorkspace(name);
 			await loadWorkspaces();
 			await switchWorkspace(w.id);
-			status = `Created ${w.name}. Its source artwork folder is ${w.sourceDir}.`;
+			cur.status = `Created ${w.name}. Its source artwork folder is ${w.sourceDir}.`;
 		} else {
 			const w = await api.renameWorkspace(workspace, name);
 			await loadWorkspaces();
-			status = `Renamed to ${w.name}.`;
+			cur.status = `Renamed to ${w.name}.`;
 		}
 	}
 
@@ -197,19 +256,20 @@
 	}
 
 	async function restore(item: LibraryItem) {
-		busy = 'loading';
-		error = '';
+		const c = cur;
+		libBusy = true;
+		c.error = '';
 		const home = item.workspace && item.workspace !== workspace ? ` of ${workspaces.find((w) => w.id === item.workspace)?.name ?? 'its workspace'}` : '';
 		try {
 			await postTrashAction('restore', item);
 			await Promise.all([reloadLibrary(), loadTrash()]);
-			status = `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library${home}.`;
+			c.status = `Restored ${item.title ? `"${item.title}"` : 'the result'} to the Library${home}.`;
 			await tick();
 			mainEl?.focus();
 		} catch (e) {
-			fail(`Could not restore: ${(e as Error).message}`);
+			c.fail(`Could not restore: ${(e as Error).message}`);
 		} finally {
-			busy = '';
+			libBusy = false;
 		}
 	}
 
@@ -223,20 +283,21 @@
 
 	async function deleteForeverNow() {
 		const item = forgetTarget;
+		const c = cur;
 		forgetDialog?.close();
 		if (!item) return;
-		busy = 'loading';
-		error = '';
+		libBusy = true;
+		c.error = '';
 		try {
 			await postTrashAction('delete', item);
 			await loadTrash();
-			status = `Permanently deleted ${item.title ? `"${item.title}"` : 'the result'}.`;
+			c.status = `Permanently deleted ${item.title ? `"${item.title}"` : 'the result'}.`;
 			await tick();
 			mainEl?.focus();
 		} catch (e) {
-			fail(`Could not delete: ${(e as Error).message}`);
+			c.fail(`Could not delete: ${(e as Error).message}`);
 		} finally {
-			busy = '';
+			libBusy = false;
 		}
 	}
 
@@ -254,41 +315,64 @@
 	}
 
 	async function emptyTrashNow() {
+		const c = cur;
 		emptyDialog?.close();
-		busy = 'loading';
-		error = '';
+		libBusy = true;
+		c.error = '';
 		try {
 			const gone = trash.items.flatMap((t) => t.files);
-			const body = await api.emptyTrash(workspace);
+			const body = await api.emptyTrash(c.workspace);
 			forgetImages(gone);
-			status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`;
+			c.status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`;
 			await loadTrash();
 		} catch (e) {
-			fail(`Could not empty the trash: ${(e as Error).message}`);
+			c.fail(`Could not empty the trash: ${(e as Error).message}`);
 		} finally {
-			busy = '';
+			libBusy = false;
 		}
 	}
 
-	// Seconds elapsed while a cleanup or generation runs, for the progress indicators.
-	let elapsed = $state(0);
+	// Seconds elapsed while the current workspace's cleanup or generation runs, for the progress indicators.
+	let now = $state(Date.now());
 	$effect(() => {
-		if (busy !== 'cleanup' && busy !== 'generate') return;
-		elapsed = 0;
-		const started = Date.now();
-		const timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 1000);
+		if (!cur.working) return;
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(timer);
 	});
+	const elapsed = $derived(cur.startedAt === null ? 0 : Math.max(0, Math.floor((now - cur.startedAt) / 1000)));
+
+	const ticketProgress = $derived(
+		cur.busy === 'generate' ? { label: 'Generating', seconds: elapsed } : cur.busy === 'cleanup' && cur.draft ? { label: 'Revising prompt', seconds: elapsed } : null
+	);
+
+	const model = $derived(models.find((m) => m.id === cur.target));
+	const maxRefs = $derived(model?.supported_parameters.input_references?.type === 'range' ? model.supported_parameters.input_references.max : 0);
+	const aspectValues = $derived(enumValues('aspect_ratio'));
+	const resolutionValues = $derived(enumValues('resolution'));
+	const roles = $derived(new Map<string, DraftReference>((cur.draft?.references ?? []).map((r) => [r.id, r])));
+	/** The current workspace's Studio is busy, or the Library is changing. */
+	const isBusy = $derived(cur.busy !== '' || libBusy);
+
 	// Buttons are disabled while busy, which drops keyboard focus to <body>. When the work ends,
 	// put focus back on the control that started it, unless something else has taken focus since.
 	let focusBeforeBusy: HTMLElement | null = null;
+	let focusFor: Composer | null = null;
 	$effect.pre(() => {
-		if (busy !== '' && focusBeforeBusy === null) {
+		const c = cur;
+		const busyNow = isBusy;
+		// A switch to another workspace isn't the end of a task.
+		if (c !== focusFor) {
+			focusFor = c;
+			focusBeforeBusy = null;
+			return;
+		}
+		if (busyNow && focusBeforeBusy === null) {
 			const a = document.activeElement;
 			focusBeforeBusy = a instanceof HTMLElement && a !== document.body ? a : null;
 			return;
 		}
-		if (busy !== '') return;
+		if (busyNow) return;
 		const el = focusBeforeBusy;
 		focusBeforeBusy = null;
 		tick().then(() => {
@@ -297,25 +381,9 @@
 		});
 	});
 
-	const ticketProgress = $derived(
-		busy === 'generate' ? { label: 'Generating', seconds: elapsed } : busy === 'cleanup' && draft ? { label: 'Revising prompt', seconds: elapsed } : null
-	);
-
-	const model = $derived(models.find((m) => m.id === target));
-	const maxRefs = $derived(model?.supported_parameters.input_references?.type === 'range' ? model.supported_parameters.input_references.max : 0);
-	const aspectValues = $derived(enumValues('aspect_ratio'));
-	const resolutionValues = $derived(enumValues('resolution'));
-	const roles = $derived(new Map<string, DraftReference>((draft?.references ?? []).map((r) => [r.id, r])));
-	const isBusy = $derived(busy !== '');
-
-	function enumValues(name: string): string[] {
-		const spec = model?.supported_parameters[name];
+	function enumValues(name: string, modelId = cur.target): string[] {
+		const spec = models.find((m) => m.id === modelId)?.supported_parameters[name];
 		return spec?.type === 'enum' ? spec.values.map(String) : [];
-	}
-
-	function fail(message: string) {
-		error = message;
-		status = '';
 	}
 
 	// ---------- Views (Studio / Library), kept in the URL hash ----------
@@ -330,8 +398,8 @@
 
 	async function onHashChange() {
 		readHash();
-		status = '';
-		error = '';
+		cur.status = '';
+		cur.error = '';
 		await tick();
 		mainEl?.focus();
 	}
@@ -341,15 +409,16 @@
 		libraryLayout = readLayout('layout:library');
 		trashLayout = readLayout('layout:trash');
 		try {
-			workspace = localStorage.getItem(WORKSPACE_KEY) ?? 'default';
+			useWorkspace(localStorage.getItem(WORKSPACE_KEY) ?? 'default');
 		} catch {
 			// Storage can be unavailable; Default is used.
 		}
+		const failures: string[] = [];
 		try {
 			await loadWorkspaces();
 		} catch (e) {
-			workspace = 'default';
-			fail((e as Error).message);
+			useWorkspace('default');
+			failures.push((e as Error).message);
 		}
 		sourceDir = currentWorkspace.sourceDir;
 		// The library comes from the folder and the models from OpenRouter; offline, the library still shows.
@@ -358,86 +427,100 @@
 		if (m.status === 'fulfilled') {
 			models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
 			chain = m.value.chain;
-			target = m.value.chain[0];
+			for (const c of composers.values()) if (!c.target) c.target = chain[0];
 		}
-		const failures = [m, lib].filter((r) => r.status === 'rejected').map((r) => ((r as PromiseRejectedResult).reason as Error).message);
-		if (failures.length) fail(failures.join(' '));
+		failures.push(...[m, lib].filter((r) => r.status === 'rejected').map((r) => ((r as PromiseRejectedResult).reason as Error).message));
+		if (failures.length) cur.fail(failures.join(' '));
 		loadTrash();
-		busy = '';
+		libBusy = false;
 	});
 
+	/** Reloads the current workspace's Library, unless the workspace changed while it loaded. */
 	async function reloadLibrary() {
-		items = (await api.library(workspace)).items;
+		const ws = workspace;
+		const next = (await api.library(ws)).items;
+		if (ws === workspace) items = next;
+	}
+
+	/** After a task saves a result, the Library on screen is reloaded only if it's that task's workspace. */
+	async function reloadLibraryFor(c: Composer) {
+		if (c.workspace === workspace) await reloadLibrary();
 	}
 
 	// ---------- References ----------
 
-	function addRef(info: RefInfo, preview: string, label: string) {
-		if (refs.some((r) => r.id === info.id)) return;
-		refs = [...refs, { id: info.id, path: info.path, preview, label }];
+	function addRef(c: Composer, info: RefInfo, preview: string, label: string) {
+		if (c.refs.some((r) => r.id === info.id)) return;
+		c.refs = [...c.refs, { id: info.id, path: info.path, preview, label }];
 	}
 
 	async function addFiles(files: File[]) {
+		const c = cur;
 		const images = files.filter(isImageFile);
 		const skipped = files.length - images.length;
 		if (images.length === 0) {
-			fail('Those files are not PNG, JPEG, WebP or GIF images.');
+			c.fail('Those files are not PNG, JPEG, WebP or GIF images.');
 			return;
 		}
-		busy = 'upload';
-		error = '';
-		status = `Adding ${images.length} image${images.length === 1 ? '' : 's'}…`;
+		c.busy = 'upload';
+		c.error = '';
+		c.status = `Adding ${images.length} image${images.length === 1 ? '' : 's'}…`;
 		try {
 			for (const file of images) {
 				const info = await api.addRefFile(file);
-				addRef(info, await makePreview(file), file.name);
+				addRef(c, info, await makePreview(file), file.name);
 			}
-			status = `Added ${images.length} image${images.length === 1 ? '' : 's'}.${skipped ? ` Skipped ${skipped} file${skipped === 1 ? '' : 's'} that were not images.` : ''}`;
-			await refreshPreview();
+			c.status = `Added ${images.length} image${images.length === 1 ? '' : 's'}.${skipped ? ` Skipped ${skipped} file${skipped === 1 ? '' : 's'} that were not images.` : ''}`;
+			await refreshPreview(c);
 		} catch (e) {
-			fail((e as Error).message);
+			c.fail((e as Error).message);
 		} finally {
-			busy = '';
+			c.busy = '';
 		}
 	}
 
 	async function loadSource() {
+		const ws = workspace;
 		try {
-			({ dir: sourceDir, files: sourceFiles } = await api.sourceFiles(workspace));
+			const r = await api.sourceFiles(ws);
+			if (ws === workspace) ({ dir: sourceDir, files: sourceFiles } = r);
 		} catch (e) {
-			fail((e as Error).message);
+			cur.fail((e as Error).message);
 		}
 	}
 
 	async function addSource(name: string) {
-		busy = 'upload';
-		error = '';
+		const c = cur;
+		c.busy = 'upload';
+		c.error = '';
 		try {
-			const info = await api.addSourceRef(workspace, name);
+			const info = await api.addSourceRef(c.workspace, name);
 			const blob = await api.readImage(info.path);
-			addRef(info, await makePreview(blob), name);
-			status = `Added ${name}.`;
-			await refreshPreview();
+			addRef(c, info, await makePreview(blob), name);
+			c.status = `Added ${name}.`;
+			await refreshPreview(c);
 		} catch (e) {
-			fail((e as Error).message);
+			c.fail((e as Error).message);
 		} finally {
-			busy = '';
+			c.busy = '';
 		}
 	}
 
 	async function moveRef(i: number, by: -1 | 1) {
-		const next = [...refs];
+		const c = cur;
+		const next = [...c.refs];
 		[next[i], next[i + by]] = [next[i + by], next[i]];
-		refs = next;
-		status = `Moved image to position ${i + by + 1}.`;
-		await refreshPreview();
+		c.refs = next;
+		c.status = `Moved image to position ${i + by + 1}.`;
+		await refreshPreview(c);
 	}
 
 	async function removeRef(i: number) {
-		const label = refs[i].label;
-		refs = refs.filter((_, k) => k !== i);
-		status = `Removed ${label}.`;
-		await refreshPreview();
+		const c = cur;
+		const label = c.refs[i].label;
+		c.refs = c.refs.filter((_, k) => k !== i);
+		c.status = `Removed ${label}.`;
+		await refreshPreview(c);
 	}
 
 	function onPaste(e: ClipboardEvent) {
@@ -450,230 +533,246 @@
 	// ---------- Cleanup ----------
 
 	async function runCleanup(extra: { instructions?: string; previous?: Draft } = {}) {
-		if (!idea.trim() && refs.length === 0) {
-			fail('Type an idea or add at least one reference first.');
+		const c = cur;
+		if (!c.idea.trim() && c.refs.length === 0) {
+			c.fail('Type an idea or add at least one reference first.');
 			return;
 		}
-		busy = 'cleanup';
-		error = '';
-		cleanupFailure = null;
-		status = extra.instructions ? 'Revising the prompt with a free model…' : 'Cleaning up your idea with a free model…';
+		c.busy = 'cleanup';
+		c.startedAt = Date.now();
+		c.error = '';
+		c.cleanupFailure = null;
+		c.status = extra.instructions ? 'Revising the prompt with a free model…' : 'Cleaning up your idea with a free model…';
 		try {
+			// References restored from a saved draft may still be waiting for their previews.
+			for (const r of c.refs.filter((x) => !x.preview)) {
+				const preview = await makePreview(await api.readImage(r.path));
+				c.refs = c.refs.map((x) => (x.id === r.id ? { ...x, preview } : x));
+			}
 			const res: CleanupResult = await api.cleanup({
-				idea,
-				refs: refs.map((r) => ({ id: r.id, preview: r.preview })),
-				targetModel: target,
+				idea: c.idea,
+				refs: c.refs.map((r) => ({ id: r.id, preview: r.preview })),
+				targetModel: c.target,
 				...extra
 			});
 			if (!res.ok) {
-				cleanupFailure = { message: res.message, attempts: res.attempts };
-				status = '';
-				error = `${res.message} Nothing paid was used.`;
+				c.cleanupFailure = { message: res.message, attempts: res.attempts };
+				c.status = '';
+				c.error = `${res.message} Nothing paid was used.`;
 				return;
 			}
-			draft = res.draft;
-			cleanupModel = res.model;
-			override = null;
-			status = res.cached ? 'Prompt ready (same input as before, so the saved draft was reused).' : 'Prompt ready. Check the work ticket.';
-			await refreshPreview(true);
+			c.draft = res.draft;
+			c.cleanupModel = res.model;
+			c.override = null;
+			c.status = res.cached ? 'Prompt ready (same input as before, so the saved draft was reused).' : 'Prompt ready. Check the work ticket.';
+			await refreshPreview(c, true);
 		} catch (e) {
-			fail((e as Error).message);
+			c.fail((e as Error).message);
 		} finally {
-			busy = '';
+			c.busy = '';
+			c.startedAt = null;
 		}
 	}
 
 	function useAsIs() {
-		draft = { prompt: idea.trim(), references: refs.map((r) => ({ id: r.id, role: 'other', note: '' })), suggested: {}, questions: [] };
-		cleanupModel = null;
-		override = null;
-		cleanupFailure = null;
-		error = '';
-		status = 'Using your text as the prompt.';
-		refreshPreview(true);
+		const c = cur;
+		c.draft = { prompt: c.idea.trim(), references: c.refs.map((r) => ({ id: r.id, role: 'other', note: '' })), suggested: {}, questions: [] };
+		c.cleanupModel = null;
+		c.override = null;
+		c.cleanupFailure = null;
+		c.error = '';
+		c.status = 'Using your text as the prompt.';
+		refreshPreview(c, true);
 	}
 
 	function revise(instructions: string) {
-		if (!draft) return;
-		runCleanup({ instructions, previous: { ...draft, prompt: override ?? draft.prompt } });
+		const c = cur;
+		if (!c.draft) return;
+		runCleanup({ instructions, previous: { ...c.draft, prompt: c.override ?? c.draft.prompt } });
 	}
 
 	// ---------- Review ----------
 
-	function requestBody() {
+	function requestBody(c: Composer) {
 		return {
-			idea,
-			draft: draft!,
-			ui: { ...(aspect ? { aspect_ratio: aspect } : {}), ...(resolution ? { resolution } : {}) },
-			...(override !== null ? { promptOverride: override } : {}),
-			refIds: refs.map((r) => r.id),
-			cleanupModel,
-			model: target,
-			parentId: refining ? resultKey(refining) : null,
-			workspace
+			idea: c.idea,
+			draft: $state.snapshot(c.draft)!,
+			ui: { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) },
+			...(c.override !== null ? { promptOverride: c.override } : {}),
+			refIds: c.refs.map((r) => r.id),
+			cleanupModel: c.cleanupModel,
+			model: c.target,
+			parentId: c.refining ? resultKey(c.refining) : null,
+			workspace: c.workspace
 		};
 	}
 
-	async function refreshPreview(alreadyBusy = false) {
-		if (!draft) return;
-		const prev = busy;
-		if (!alreadyBusy) busy = 'preview';
+	async function refreshPreview(c: Composer, alreadyBusy = false) {
+		if (!c.draft) return;
+		const prev = c.busy;
+		if (!alreadyBusy) c.busy = 'preview';
 		try {
-			preview = await api.preview(requestBody());
+			c.preview = await api.preview(requestBody(c));
 		} catch (e) {
-			preview = null;
-			fail(`Could not prepare the request: ${(e as Error).message}`);
+			c.preview = null;
+			c.fail(`Could not prepare the request: ${(e as Error).message}`);
 		} finally {
-			if (!alreadyBusy) busy = prev === 'preview' ? '' : prev;
+			if (!alreadyBusy) c.busy = prev === 'preview' ? '' : prev;
 		}
 	}
 
 	async function onSettingChange() {
-		await refreshPreview();
+		await refreshPreview(cur);
 	}
 
 	async function onTargetChange() {
+		const c = cur;
 		const keep = (v: string, values: string[]) => (values.includes(v) ? v : '');
-		aspect = keep(aspect, enumValues('aspect_ratio'));
-		resolution = keep(resolution, enumValues('resolution'));
-		await refreshPreview();
+		c.aspect = keep(c.aspect, enumValues('aspect_ratio', c.target));
+		c.resolution = keep(c.resolution, enumValues('resolution', c.target));
+		await refreshPreview(c);
 	}
 
 	function saveEdit(text: string | null) {
-		override = text;
-		status = text === null ? 'Back to the cleaned-up prompt.' : 'Prompt edited. Send will use your text word for word.';
-		refreshPreview();
+		const c = cur;
+		c.override = text;
+		c.status = text === null ? 'Back to the cleaned-up prompt.' : 'Prompt edited. Send will use your text word for word.';
+		refreshPreview(c);
 	}
 
 	// ---------- Generate ----------
 
-	async function send(modelId = target) {
-		if (!draft) return;
-		busy = 'generate';
-		error = '';
+	/** Sends the current workspace's ticket. The task keeps its Composer, so it finishes in that workspace after a switch. */
+	async function send(modelId = cur.target, c = cur) {
+		if (!c.draft) return;
+		c.busy = 'generate';
+		c.startedAt = Date.now();
+		c.error = '';
 		const name = models.find((m) => m.id === modelId)?.name ?? modelId;
-		status = `Generating with ${name}. This can take a minute…`;
+		c.status = `Generating with ${name}. This can take a minute…`;
 		try {
-			const res: GenerateResult = await api.generate({ ...requestBody(), model: modelId });
+			const res: GenerateResult = await api.generate({ ...requestBody(c), model: modelId });
 			const failures = res.attempts.map((a) => `${a.model}: ${a.error}`);
 			if (res.kind === 'done') {
-				await reloadLibrary();
+				await reloadLibraryFor(c);
 				const used = res.sidecar.model.split('/').pop();
 				const cost = res.sidecar.costUsd === null ? 'Cost not reported' : `Cost ${formatUsd(res.sidecar.costUsd)}`;
-				status = `Saved ${res.sidecar.files.length} image${res.sidecar.files.length === 1 ? '' : 's'} from ${used}. ${cost}.${res.attempts.length ? ` ${res.attempts.length} model${res.attempts.length === 1 ? '' : 's'} failed first and were skipped.` : ''}`;
-				await refreshPreview();
+				c.status = `Saved ${res.sidecar.files.length} image${res.sidecar.files.length === 1 ? '' : 's'} from ${used}. ${cost}.${res.attempts.length ? ` ${res.attempts.length} model${res.attempts.length === 1 ? '' : 's'} failed first and were skipped.` : ''}`;
+				await refreshPreview(c);
 			} else if (res.kind === 'fallback') {
-				status = '';
-				fallback = { options: res.options, failures };
+				c.status = '';
+				c.fallback = { options: res.options, failures };
 			} else if (res.kind === 'unsaved') {
-				showUnsaved(res.unsaved, res.message);
+				showUnsaved(c, res.unsaved, res.message);
 			} else {
-				fail(`${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`);
+				c.fail(`${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`);
 			}
 		} catch (e) {
-			fail((e as Error).message);
+			c.fail((e as Error).message);
 		} finally {
-			busy = '';
+			c.busy = '';
+			c.startedAt = null;
 		}
 	}
 
 	// ---------- A paid image that couldn't be saved ----------
 
-	/** Kept in the page until it is saved or discarded; $state.raw so the image bytes aren't wrapped. */
-	let unsaved = $state.raw<{ result: UnsavedResult; message: string; images: { url: string; name: string }[] } | null>(null);
-
-	function showUnsaved(result: UnsavedResult, message: string) {
-		discardUnsaved();
+	function showUnsaved(c: Composer, result: UnsavedResult, message: string) {
+		discardUnsaved(c);
 		const base = outputBaseName(result.meta.title, result.meta.model, new Date());
 		const images = result.images.map((img, i) => {
 			const ext = sniffImage(img.bytes) ?? 'png';
 			const blob = new Blob([img.bytes as Uint8Array<ArrayBuffer>], { type: MIME[ext] });
 			return { url: URL.createObjectURL(blob), name: result.images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}` };
 		});
-		unsaved = { result, message, images };
-		fail(message);
+		c.unsaved = { result, message, images };
+		c.fail(message);
 	}
 
 	async function retrySave() {
-		if (!unsaved) return;
-		busy = 'generate';
-		error = '';
-		status = 'Saving the image again…';
+		const c = cur;
+		if (!c.unsaved) return;
+		c.busy = 'generate';
+		c.error = '';
+		c.status = 'Saving the image again…';
 		try {
-			const sidecar = await api.saveUnsaved(unsaved.result);
-			discardUnsaved();
-			await reloadLibrary();
-			status = `Saved ${sidecar.files.length} image${sidecar.files.length === 1 ? '' : 's'} to the library folder.`;
+			const sidecar = await api.saveUnsaved(c.unsaved.result);
+			discardUnsaved(c);
+			await reloadLibraryFor(c);
+			c.status = `Saved ${sidecar.files.length} image${sidecar.files.length === 1 ? '' : 's'} to the library folder.`;
 		} catch (e) {
-			fail(`Still couldn't save it: ${(e as Error).message} You can download it instead.`);
+			c.fail(`Still couldn't save it: ${(e as Error).message} You can download it instead.`);
 		} finally {
-			busy = '';
+			c.busy = '';
 		}
 	}
 
-	function discardUnsaved() {
-		for (const img of unsaved?.images ?? []) URL.revokeObjectURL(img.url);
-		unsaved = null;
+	function discardUnsaved(c: Composer = cur) {
+		for (const img of c.unsaved?.images ?? []) URL.revokeObjectURL(img.url);
+		c.unsaved = null;
 	}
 
 	function warnBeforeLeaving(e: BeforeUnloadEvent) {
-		// The browser shows its own "Leave site?" prompt; the unsaved image would be lost.
-		if (unsaved) e.preventDefault();
+		// The browser shows its own "Leave site?" prompt: a running task or an unsaved image would be lost.
+		if ([...composers.values()].some((c) => c.working || c.unsaved)) e.preventDefault();
 	}
 
 	async function closeFallback() {
-		fallback = null;
+		cur.fallback = null;
 		await tick();
 		sendButton?.focus();
 	}
 
 	async function pickFallback(id: string) {
-		fallback = null;
-		target = id;
+		const c = cur;
+		c.fallback = null;
+		c.target = id;
 		await tick();
 		sendButton?.focus();
-		await send(id);
+		await send(id, c);
 	}
 
 	// ---------- Library ----------
 
 	async function reuse(item: LibraryItem) {
-		busy = 'loading';
-		error = '';
+		const c = cur;
+		c.busy = 'loading';
+		c.error = '';
 		try {
-			idea = item.idea;
+			c.idea = item.idea;
 			const loaded: ClientRef[] = [];
 			for (const r of item.refs) {
 				const blob = await api.readImage(r.path);
 				loaded.push({ id: r.id, path: r.path, preview: await makePreview(blob), label: `Reference ${loaded.length + 1}` });
 			}
-			refs = loaded;
-			if (models.some((m) => m.id === item.model)) target = item.model;
-			aspect = item.settings.aspect_ratio ?? '';
-			resolution = item.settings.resolution ?? '';
-			draft = null;
-			preview = null;
-			override = null;
-			refining = null;
-			reviseSignal = 0;
-			status = 'Loaded the idea, references and settings. Clean up to make a new work ticket.';
+			c.refs = loaded;
+			if (models.some((m) => m.id === item.model)) c.target = item.model;
+			c.aspect = item.settings.aspect_ratio ?? '';
+			c.resolution = item.settings.resolution ?? '';
+			c.draft = null;
+			c.preview = null;
+			c.override = null;
+			c.refining = null;
+			c.reviseSignal = 0;
+			c.status = 'Loaded the idea, references and settings. Clean up to make a new work ticket.';
 			if (view !== 'studio') history.pushState(null, '', '#studio');
 			view = 'studio';
 			await tick();
 			ideaArea?.focus();
 		} catch (e) {
-			fail((e as Error).message);
+			c.fail((e as Error).message);
 		} finally {
-			busy = '';
+			c.busy = '';
 		}
 	}
 
 	/** Loads a result as the image to edit, keeps its prompt and settings, and asks what should change. */
 	async function refine(item: LibraryItem) {
-		busy = 'loading';
-		error = '';
+		const c = cur;
+		c.busy = 'loading';
+		c.error = '';
 		try {
-			const out = await api.addOutputRef(workspace, item.files[0]);
+			const out = await api.addOutputRef(c.workspace, item.files[0]);
 			const outBlob = await api.readImage(item.files[0], item.sha256?.[0]);
 			const loaded: ClientRef[] = [{ id: out.id, path: out.path, preview: await makePreview(outBlob), label: `Result #${item.seq}` }];
 			for (const r of item.refs) {
@@ -681,12 +780,12 @@
 				const blob = await api.readImage(r.path);
 				loaded.push({ id: r.id, path: r.path, preview: await makePreview(blob), label: `Reference ${loaded.length}` });
 			}
-			refs = loaded;
-			idea = item.idea;
-			if (models.some((m) => m.id === item.model)) target = item.model;
-			aspect = item.settings.aspect_ratio ?? '';
-			resolution = item.settings.resolution ?? '';
-			draft = {
+			c.refs = loaded;
+			c.idea = item.idea;
+			if (models.some((m) => m.id === item.model)) c.target = item.model;
+			c.aspect = item.settings.aspect_ratio ?? '';
+			c.resolution = item.settings.resolution ?? '';
+			c.draft = {
 				...(item.title ? { title: item.title } : {}),
 				prompt: stripReferenceLines(item.prompt),
 				references: [
@@ -696,25 +795,25 @@
 				suggested: {},
 				questions: []
 			};
-			cleanupModel = item.cleanupModel;
-			override = null;
-			cleanupFailure = null;
-			refining = item;
-			status = `Refining result #${item.seq}. Say what should change, or Send to try it again as is.`;
+			c.cleanupModel = item.cleanupModel;
+			c.override = null;
+			c.cleanupFailure = null;
+			c.refining = item;
+			c.status = `Refining result #${item.seq}. Say what should change, or Send to try it again as is.`;
 			if (view !== 'studio') history.pushState(null, '', '#studio');
 			view = 'studio';
-			await refreshPreview(true);
-			reviseSignal += 1;
+			await refreshPreview(c, true);
+			c.reviseSignal += 1;
 		} catch (e) {
-			fail((e as Error).message);
+			c.fail((e as Error).message);
 		} finally {
-			busy = '';
+			c.busy = '';
 		}
 	}
 
 	function stopRefining() {
-		refining = null;
-		status = 'No longer refining. New results start their own series.';
+		cur.refining = null;
+		cur.status = 'No longer refining. New results start their own series.';
 	}
 
 	async function askDelete(item: LibraryItem) {
@@ -726,22 +825,23 @@
 
 	async function confirmDelete() {
 		const item = deleteTarget;
+		const c = cur;
 		deleteDialog?.close();
 		if (!item) return;
-		busy = 'loading';
-		error = '';
+		libBusy = true;
+		c.error = '';
 		try {
-			await api.trashResult(workspace, item.id);
+			await api.trashResult(c.workspace, item.id);
 			forgetImages(item.files);
-			if (refining?.id === item.id) refining = null;
+			if (c.refining?.id === item.id) c.refining = null;
 			await Promise.all([reloadLibrary(), loadTrash()]);
-			status = 'Moved to the Trash. Restore it from the Trash view.';
+			c.status = 'Moved to the Trash. Restore it from the Trash view.';
 			await tick();
 			mainEl?.focus();
 		} catch (e) {
-			fail(`Could not delete: ${(e as Error).message}`);
+			c.fail(`Could not delete: ${(e as Error).message}`);
 		} finally {
-			busy = '';
+			libBusy = false;
 		}
 	}
 </script>
@@ -757,12 +857,13 @@
 			allTrashCount={allTrash.length}
 			{workspaces}
 			current={workspace}
-			switchDisabled={isBusy}
+			switchDisabled={libBusy}
+			{working}
 			onswitch={switchWorkspace}
 			oncreate={() => (wsDialog = 'create')}
 			onrename={() => (wsDialog = 'rename')}
 			{folderName}
-			settingsDisabled={isBusy}
+			settingsDisabled={anyTaskRunning || libBusy}
 			{onsettings}
 		/>
 	</div>
@@ -774,41 +875,41 @@
 					{#if view === 'studio' || view === 'library' || view === 'trash'}<span class="ws-crumb">{currentWorkspace.name}<span aria-hidden="true">&nbsp;/</span><span class="visually-hidden"> workspace, </span></span>{/if}{({ studio: 'Studio', library: 'Library', trash: 'Trash', usage: 'Usage', alltrash: 'All trash' })[view]}
 				</h1>
 				<div class="messages">
-					<p role="status" class="status">{status}</p>
+					<p role="status" class="status">{cur.status}</p>
 					<div role="alert" class="alert">
-						{#if error}<p class="error">{error}</p>{/if}
+						{#if cur.error}<p class="error">{cur.error}</p>{/if}
 					</div>
 				</div>
 			</header>
 
 			{#if view === 'studio'}
-				{#if unsaved}
+				{#if cur.unsaved}
 					<section class="panel unsaved" aria-labelledby="unsaved-h">
 						<h2 id="unsaved-h" class="panel-title">Not saved yet</h2>
 						<div class="unsaved-body">
-							{#each unsaved.images as img (img.url)}
-								<img src={img.url} alt={unsaved.result.meta.prompt} />
+							{#each cur.unsaved.images as img (img.url)}
+								<img src={img.url} alt={cur.unsaved.result.meta.prompt} />
 							{/each}
 							<p class="hint">
-								This image was paid for{unsaved.result.meta.costUsd !== null ? ` (${formatUsd(unsaved.result.meta.costUsd)})` : ''} but isn't in your library folder. It stays here until you save or download it, or leave this page.
+								This image was paid for{cur.unsaved.result.meta.costUsd !== null ? ` (${formatUsd(cur.unsaved.result.meta.costUsd)})` : ''} but isn't in your library folder. It stays here until you save or download it, or leave this page.
 							</p>
 						</div>
 						<div class="row">
 							<button class="btn primary" type="button" disabled={isBusy} onclick={retrySave}>Try saving again</button>
-							{#each unsaved.images as img, i (img.url)}
-								<a class="btn" href={img.url} download={img.name}>Download{unsaved.images.length > 1 ? ` image ${i + 1}` : ''}</a>
+							{#each cur.unsaved.images as img, i (img.url)}
+								<a class="btn" href={img.url} download={img.name}>Download{cur.unsaved.images.length > 1 ? ` image ${i + 1}` : ''}</a>
 							{/each}
-							<button class="btn" type="button" disabled={isBusy} onclick={discardUnsaved}>Discard</button>
+							<button class="btn" type="button" disabled={isBusy} onclick={() => discardUnsaved()}>Discard</button>
 						</div>
 					</section>
 				{/if}
-				{#if refining}
+				{#if cur.refining}
 					<section class="panel refining" aria-label="Refining">
-						<img src={libUrl(refining.files[0], refining.sha256?.[0])} alt="" />
+						<img src={libUrl(cur.refining.files[0], cur.refining.sha256?.[0])} alt="" />
 						<p>
-							<strong>Refining result #{refining.seq}{refining.title ? `: ${refining.title}` : ''}</strong>
+							<strong>Refining result #{cur.refining.seq}{cur.refining.title ? `: ${cur.refining.title}` : ''}</strong>
 							<span class="hint">
-								Series so far: {refining.seriesSize} image{refining.seriesSize === 1 ? '' : 's'}, <span class="mono">{formatUsd(refining.seriesCost)}</span>{#if refining.seriesTokens}, <span class="mono">{refining.seriesTokens.toLocaleString()}</span> tokens{/if}. New images join it as versions refined from #{refining.seq}.
+								Series so far: {cur.refining.seriesSize} image{cur.refining.seriesSize === 1 ? '' : 's'}, <span class="mono">{formatUsd(cur.refining.seriesCost)}</span>{#if cur.refining.seriesTokens}, <span class="mono">{cur.refining.seriesTokens.toLocaleString()}</span> tokens{/if}. New images join it as versions refined from #{cur.refining.seq}.
 							</span>
 						</p>
 						<button class="btn small" type="button" disabled={isBusy} onclick={stopRefining}>Stop refining</button>
@@ -817,23 +918,23 @@
 				<section class="panel settings" aria-label="Image model settings">
 					<div class="field model">
 						<label for="model">Image model</label>
-						<ModelPicker {models} {chain} bind:value={target} disabled={isBusy || models.length === 0} onchange={onTargetChange} />
+						<ModelPicker {models} {chain} bind:value={cur.target} disabled={isBusy || models.length === 0} onchange={onTargetChange} />
 					</div>
 					<label class="field" for="aspect">
 						Aspect
-						<select id="aspect" bind:value={aspect} disabled={isBusy || aspectValues.length === 0} onchange={onSettingChange}>
+						<select id="aspect" bind:value={cur.aspect} disabled={isBusy || aspectValues.length === 0} onchange={onSettingChange}>
 							<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
 							{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
 						</select>
 					</label>
 					<label class="field" for="resolution">
 						Resolution
-						<select id="resolution" bind:value={resolution} disabled={isBusy || resolutionValues.length === 0} onchange={onSettingChange}>
+						<select id="resolution" bind:value={cur.resolution} disabled={isBusy || resolutionValues.length === 0} onchange={onSettingChange}>
 							<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
 							{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
 						</select>
 					</label>
-					{#if target && !chain.includes(target)}
+					{#if cur.target && !chain.includes(cur.target)}
 						<p class="hint wide">This model is outside the Nano Banana chain, so it is tried on its own with no automatic fallback.</p>
 					{/if}
 				</section>
@@ -844,25 +945,25 @@
 						<span class="hint">Rough is fine; a free model writes the full prompt.</span>
 					</div>
 					<label class="visually-hidden" for="idea">Your idea</label>
-					<textarea id="idea" bind:this={ideaArea} bind:value={idea} rows="4" placeholder="e.g. a red fox curled up in snow at dusk, woodblock print style"></textarea>
+					<textarea id="idea" bind:this={ideaArea} bind:value={cur.idea} rows="4" placeholder="e.g. a red fox curled up in snow at dusk, woodblock print style"></textarea>
 					<div class="row">
 						<button class="btn primary" type="button" disabled={isBusy} onclick={() => runCleanup()}>
-							{#if busy === 'cleanup'}<Progress label={draft ? 'Revising prompt' : 'Cleaning up'} seconds={elapsed} />{:else}Clean up prompt{/if}
+							{#if cur.busy === 'cleanup'}<Progress label={cur.draft ? 'Revising prompt' : 'Cleaning up'} seconds={elapsed} />{:else}Clean up prompt{/if}
 						</button>
-						{#if busy === 'cleanup'}<span class="hint">Free models usually take 5 to 30 seconds.</span>{/if}
+						{#if cur.busy === 'cleanup'}<span class="hint">Free models usually take 5 to 30 seconds.</span>{/if}
 					</div>
 
-					{#if cleanupFailure}
+					{#if cur.cleanupFailure}
 						<div class="failure">
 							<p>The free cleanup models could not write a prompt. You can send your own text instead.</p>
 							<details>
 								<summary>What went wrong</summary>
 								<ul>
-									{#each cleanupFailure.attempts as a (a.model)}<li><span class="mono">{a.model}</span>: {a.error}</li>{/each}
+									{#each cur.cleanupFailure.attempts as a (a.model)}<li><span class="mono">{a.model}</span>: {a.error}</li>{/each}
 								</ul>
 							</details>
 							<div class="row">
-								<button class="btn" type="button" disabled={!idea.trim()} onclick={useAsIs}>Use my text as-is</button>
+								<button class="btn" type="button" disabled={!cur.idea.trim()} onclick={useAsIs}>Use my text as-is</button>
 								<button class="btn" type="button" onclick={() => runCleanup()}>Try again</button>
 							</div>
 						</div>
@@ -870,7 +971,7 @@
 				</section>
 
 				<References
-					{refs}
+					refs={cur.refs}
 					{roles}
 					{maxRefs}
 					{sourceFiles}
@@ -934,19 +1035,19 @@
 
 		{#if view === 'studio'}
 			<aside class="rail" aria-label="Work ticket">
-				{#if draft}
+				{#if cur.draft}
 					<Ticket
 						progress={ticketProgress}
-						{reviseSignal}
-						{draft}
-						{preview}
+						reviseSignal={cur.reviseSignal}
+						draft={cur.draft}
+						preview={cur.preview}
 						ticketNo={items.length + 1}
-						{cleanupModel}
-						seriesCost={refining ? refining.seriesCost : null}
+						cleanupModel={cur.cleanupModel}
+						seriesCost={cur.refining ? cur.refining.seriesCost : null}
 						busy={isBusy}
 						{maxRefs}
-						refCount={refs.length}
-						{override}
+						refCount={cur.refs.length}
+						override={cur.override}
 						bind:sendButton
 						onsend={() => send()}
 						onsaveedit={saveEdit}
@@ -984,8 +1085,8 @@
 	/>
 {/if}
 
-{#if fallback}
-	<FallbackDialog options={fallback.options} failures={fallback.failures} onpick={pickFallback} onclose={closeFallback} />
+{#if cur.fallback}
+	<FallbackDialog options={cur.fallback.options} failures={cur.fallback.failures} onpick={pickFallback} onclose={closeFallback} />
 {/if}
 
 {#if historyFor}

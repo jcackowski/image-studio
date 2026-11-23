@@ -16,8 +16,10 @@
 		workspaces: Workspace[];
 		/** The id of the workspace Studio, Library and Trash act on. */
 		current: string;
-		/** True while a task runs; switching, creating and renaming wait for it. */
+		/** True while the Library is loading or changing; switching, creating and renaming wait for it. */
 		switchDisabled: boolean;
+		/** Workspaces with a cleanup or generation running, and what it is ("generating", "cleaning up"). */
+		working: Map<string, string>;
 		onswitch: (id: string) => void;
 		oncreate: () => void;
 		onrename: () => void;
@@ -36,6 +38,7 @@
 		workspaces,
 		current,
 		switchDisabled,
+		working,
 		onswitch,
 		oncreate,
 		onrename,
@@ -52,7 +55,7 @@
 		return s.charAt(0).toUpperCase() + s.slice(1);
 	}
 
-	const busyNote = 'Wait for the current task to finish';
+	const busyNote = 'Wait for the Library to finish loading';
 
 	let theme = $state<Theme>('system');
 	let menu = $state<HTMLDialogElement>();
@@ -140,14 +143,15 @@
 						class="ws"
 						type="button"
 						aria-current={w.id === current ? 'true' : undefined}
+						aria-label={working.has(w.id) ? `${w.name}, ${working.get(w.id)}` : undefined}
 						disabled={switchDisabled && w.id !== current}
-						title={switchDisabled && w.id !== current ? busyNote : w.name}
+						title={switchDisabled && w.id !== current ? busyNote : working.has(w.id) ? `${w.name}, ${working.get(w.id)}` : w.name}
 						onclick={() => {
 							chose();
 							if (w.id !== current) onswitch(w.id);
 						}}
 					>
-						<span class="tile" aria-hidden="true">{initials(w.name)}</span><span class="label ws-name">{w.name}</span>
+						<span class="tile" aria-hidden="true">{initials(w.name)}{#if working.has(w.id)}<span class="working-dot"></span>{/if}</span><span class="label ws-name">{w.name}</span>
 					</button>
 					{#if w.id === current}
 						<button class="ws-icon" type="button" disabled={switchDisabled} onclick={onrename} title={switchDisabled ? busyNote : `Rename ${w.name}`}>
@@ -388,6 +392,31 @@
 		color: var(--accent-text);
 		background: var(--accent);
 		border-color: var(--accent);
+	}
+	/* A workspace with a cleanup or generation running. */
+	.tile {
+		position: relative;
+	}
+	.working-dot {
+		position: absolute;
+		top: -5px;
+		right: -5px;
+		width: 12px;
+		height: 12px;
+		background: var(--accent);
+		border: 2px solid var(--bg);
+		border-radius: 50%;
+		animation: working 1.2s ease-in-out infinite alternate;
+	}
+	@keyframes working {
+		to {
+			opacity: 0.35;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.working-dot {
+			animation: none;
+		}
 	}
 	.tile.plus {
 		border-style: dashed;
