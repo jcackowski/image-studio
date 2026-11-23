@@ -22,6 +22,10 @@ The browser remembers the key and the folder. If it asks for folder access again
 
 **Install as an app** (optional, tested in Chrome): use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one for OpenRouter calls. Like a browser tab, it asks for folder access again after the browser is restarted.
 
+It works in one tab or window at a time. Opening it a second time offers **Use it here**, which moves it from the other one.
+
+If an image is paid for but can't be saved to the folder, it stays on screen with **Try saving again** and **Download** until you save, download or discard it.
+
 The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and paste the key again.
 
 ## Development

@@ -3,6 +3,9 @@ import { segments, type Folder, type FolderEntry } from './folder';
 /** How many times a write is tried when close() reports that the file changed underneath it. */
 const WRITE_ATTEMPTS = 3;
 
+/** The library folder itself can't be used: it was moved or deleted, or access was taken back. */
+export class FolderUnavailableError extends Error {}
+
 /** Errors that mean "nothing there" rather than a real failure. */
 function isMissing(e: unknown): boolean {
 	return e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError');
@@ -10,13 +13,40 @@ function isMissing(e: unknown): boolean {
 
 /** A Folder over a directory the user picked (File System Access API, Chrome and Edge). */
 export function handleFolder(root: FileSystemDirectoryHandle): Folder {
+	const gone = () =>
+		new FolderUnavailableError(`The library folder "${root.name}" can't be found. It may have been moved, renamed or deleted. Use Folder and key to choose it again.`);
+	const denied = () => new FolderUnavailableError(`This page no longer has access to the library folder "${root.name}". Use Folder and key to allow it again.`);
+
+	/** Whether the picked folder itself has disappeared, as opposed to something inside it. */
+	async function rootGone(): Promise<boolean> {
+		try {
+			await root.entries().next();
+			return false;
+		} catch (e) {
+			return e instanceof DOMException && e.name === 'NotFoundError';
+		}
+	}
+
+	/** "Not found" inside the folder is normal; the folder itself not being there is not. */
+	async function missing(): Promise<null> {
+		if (await rootGone()) throw gone();
+		return null;
+	}
+
+	/** Turns browser errors about the folder as a whole into a plain explanation. */
+	async function explain(e: unknown): Promise<never> {
+		if (e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw denied();
+		if (e instanceof DOMException && e.name === 'NotFoundError' && (await rootGone())) throw gone();
+		throw e;
+	}
+
 	async function dir(parts: string[], create: boolean): Promise<FileSystemDirectoryHandle | null> {
 		let d = root;
 		for (const p of parts) {
 			try {
 				d = await d.getDirectoryHandle(p, { create });
 			} catch (e) {
-				if (!create && isMissing(e)) return null;
+				if (!create && isMissing(e)) return missing();
 				throw e;
 			}
 		}
@@ -32,7 +62,7 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 		try {
 			return await parent.getFileHandle(name, { create });
 		} catch (e) {
-			if (!create && isMissing(e)) return null;
+			if (!create && isMissing(e)) return missing();
 			throw e;
 		}
 	}
@@ -56,7 +86,7 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 		}
 	}
 
-	return {
+	const folder: Folder = {
 		async read(path) {
 			const h = await file(path, false);
 			if (!h) return null;
@@ -97,4 +127,11 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 			return h ? (await h.getFile()).size : null;
 		}
 	};
+
+	// Every operation reports a lost folder or lost access the same plain way.
+	const wrapped = {} as Folder;
+	for (const [key, fn] of Object.entries(folder) as [keyof Folder, (...a: unknown[]) => Promise<unknown>][]) {
+		(wrapped as unknown as Record<string, unknown>)[key] = (...args: unknown[]) => fn(...args).catch((e) => (e instanceof FolderUnavailableError ? Promise.reject(e) : explain(e)));
+	}
+	return wrapped;
 }

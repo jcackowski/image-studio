@@ -159,7 +159,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				const billed = meta.costUsd === null ? 'and billed' : `and billed $${meta.costUsd.toFixed(4)}`;
 				const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
 				attempts.push({ model: id, error: message });
-				return { kind: 'error', message, attempts };
+				return { kind: 'unsaved', message, unsaved: { images, meta }, attempts };
 			}
 			await recordUsage({
 				at: sidecar.createdAt,

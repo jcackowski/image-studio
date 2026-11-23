@@ -55,7 +55,8 @@ src/lib/data/
   api.ts                what the page calls: models(), library(), trash(), addRefFile(), cleanup(), preview(), generate(), usage() …
 src/lib/client/
   settings.ts           IndexedDB: folder handle and key; permission check and request; folder picker
-  library-image.ts      libUrl(path): object URLs for images in the folder
+  library-image.ts      libUrl(path): object URLs for images in the folder; forgetImages() frees them after a move or delete
+  session.ts            one tab at a time: a Web Lock, taken over with steal and announced on a BroadcastChannel
 src/lib/components/
   Setup.svelte          key and folder; reconnect; also opened from the sidebar's "Folder and key"
   Studio.svelte         the app (what +page.svelte was)
@@ -88,7 +89,8 @@ Unchanged from `library/`: `refs/`, `outputs/<yyyy-mm>/`, `trash/outputs/…`, `
 - Every file is written with `createWritable` and `close()`, so a half-written file never replaces a good one.
 - Write order keeps a result findable if the tab closes mid-way: images first, record last. Trash and restore copy images, write the new record, then delete the old record, then the old images.
 - Appending to `usage.jsonl` uses `keepExistingData: true` and writes at the end.
-- All folder writes go through one queue in the page (`queued` in `context.ts`), so two operations in the same tab never interleave. Two tabs open at once is a known gap (step 11).
+- All folder writes go through one queue in the page (`queued` in `context.ts`), so two operations in the same tab never interleave. Only one tab or window uses the library at a time (see Hardening).
+- A failed save removes the files it had created, so no empty image is left behind. A record is written last, so a result is never listed without its images.
 
 ## Implementation steps
 
@@ -104,7 +106,12 @@ Status as of 2026-11-23.
 8. **Switch the page over.** *Done.*
 9. **Remove the server.** *Done.* `adapter-static` 4.0.1 with `fallback: '200.html'`; `npm run start` previews the build on 5200.
 10. **Installable app and CSP.** *Done.* Manifest, icons, service worker, offline start and CSP are described under Architecture. Installing doesn't keep folder access across a restart (see Facts). Fixed along the way: Studio loaded the model list and the library together, so with no network the Library looked empty; they now load separately.
-11. **Hardening.** Web Locks or a lock file for two tabs; clearer errors when the folder is moved or permission is revoked; revoke object URLs no longer shown; keep a billed image that couldn't be saved (e.g. offer it as a download) instead of only logging its cost; ignore or tidy empty images left without a record.
+11. **Hardening.** *Done.*
+    - **One tab at a time:** a second tab or window shows "AI Image Studio is open in another tab" with **Use it here**. Using it takes the [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/LockManager/request) (`steal`) and announces it on a `BroadcastChannel`, because the docs don't say how the old holder is told. The old tab drops its folder, so nothing more is written from it, and shows "was opened in another tab". Checked in Chrome both ways round. Work still running in the old tab fails rather than finishing.
+    - **Billed but not saved:** the image is kept in the page with **Try saving again**, **Download** and **Discard**, and leaving the page asks first. Its cost was logged when it was made, so a later save adds no second usage line. Checked in Chrome by making `close()` fail more often than the retry allows.
+    - **Folder errors:** a missing file inside the folder is still normal, but when the folder itself is gone the app says it may have been moved, renamed or deleted. Before, a moved folder just looked like an empty library. Lost access is explained the same way. Checked in Chrome by deleting the folder (an origin-private one, standing in for a real folder); lost access is only unit-tested.
+    - **Image memory:** object URLs are freed when results move to or from the trash, are deleted, or the trash is emptied.
+    - **Empty images:** a failed save deletes what it created. Older leftovers (like the one from step 1) are left alone.
 12. **Hosting and deploy.** Pick a static host, deploy, retest over real `https://`. The host must serve `200.html` for unknown paths and should send the CSP as a header too, adding `frame-ancestors 'none'`. Recheck there whether Chrome's folder prompt offers to remember access.
 13. **Docs.** README is updated for the browser app; PLAN.md still describes the server app and needs the same pass.
 

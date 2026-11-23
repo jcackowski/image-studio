@@ -149,6 +149,23 @@ describe('results, trash and restore', () => {
 		await expect(lib.readImage('cache/x.png')).rejects.toThrow();
 	});
 
+	it('removes what a failed save created, and leaves other files alone', async () => {
+		await folder.write('outputs/2026-11/keep.png', PNG);
+		const realWrite = folder.write;
+		let writes = 0;
+		folder.write = async (path, data) => {
+			// The second image is created empty and then fails, as Chrome's close() did.
+			if (++writes === 2) {
+				await realWrite(path, new Uint8Array());
+				throw new Error('The state had changed since it was read from disk.');
+			}
+			return realWrite(path, data);
+		};
+		await expect(lib.saveOutputs([{ bytes: PNG }, { bytes: PNG }], meta('Fox'))).rejects.toThrow(/state had changed/);
+		folder.write = realWrite;
+		expect(await walk(folder, 'outputs')).toEqual(['outputs/2026-11/keep.png']);
+	});
+
 	it('skips a damaged record', async () => {
 		await folder.write('outputs/2026-11/bad.json', '{not json');
 		expect(await lib.listLibrary()).toEqual([]);

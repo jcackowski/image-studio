@@ -5,7 +5,7 @@
 import { GENERATION_CHAIN } from '../config';
 import { computeSeries } from '../series';
 import { summarizeUsage } from '../usage-summary';
-import type { CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, UsageSummary, AccountUsage } from '../types';
+import type { AccountUsage, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, UnsavedResult, UsageSummary } from '../types';
 import { getCatalog, getModel } from './catalog';
 import { cleanup as runCleanup } from './cleanup';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from './generate';
@@ -72,6 +72,11 @@ export async function addRefFile(file: Blob): Promise<RefInfo> {
 export const addSourceRef = lib.importSource;
 export const addOutputRef = lib.importOutput;
 export const readImage = lib.readImage;
+
+/** Saves an image again after its first save failed. Its cost was logged when it was made, so nothing is added to the usage log. */
+export async function saveUnsaved(unsaved: UnsavedResult): Promise<OutputSidecar> {
+	return lib.saveOutputs(unsaved.images, unsaved.meta);
+}
 
 export interface CleanupRequest {
 	idea: string;
