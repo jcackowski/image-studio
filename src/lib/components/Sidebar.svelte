@@ -113,9 +113,14 @@
 	}
 </script>
 
+<!-- The app icon (static/icon.svg), drawn inline at sidebar size. -->
+{#snippet mark()}
+	<svg class="mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="112" fill="#1d5bf0" /><g transform="translate(96 96) scale(16)" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M3 13l4-4 3 3 2-2 5 5" /><circle cx="13" cy="7" r="1.3" /></g></svg>
+{/snippet}
+
 {#snippet contents(where: 'side' | 'menu')}
 	<a class="brand" href="#studio" onclick={chose}>
-		<span class="mark" aria-hidden="true"></span>
+		{@render mark()}
 		<span class="label">AI Image Studio</span>
 	</a>
 
@@ -230,7 +235,7 @@
 		<Icon name="menu" /><span class="visually-hidden">Menu</span>
 	</button>
 	<a class="brand" href="#studio">
-		<span class="mark" aria-hidden="true"></span>
+		{@render mark()}
 		<span>AI Image Studio</span>
 	</a>
 </div>
@@ -282,12 +287,6 @@
 		width: 22px;
 		height: 22px;
 		flex: none;
-		border-radius: 5px;
-		background:
-			linear-gradient(var(--accent), var(--accent)) 0 0 / 10px 10px no-repeat,
-			linear-gradient(var(--accent), var(--accent)) 12px 12px / 10px 10px no-repeat,
-			linear-gradient(var(--control), var(--control)) 12px 0 / 10px 10px no-repeat,
-			linear-gradient(var(--control), var(--control)) 0 12px / 10px 10px no-repeat;
 	}
 	.nav {
 		list-style: none;
