@@ -93,6 +93,12 @@ svg {
 	opacity: 0.5;
 }
 
+/* A button showing progress stays fully legible while it is disabled. */
+.btn:disabled:has(.progress) {
+	opacity: 1;
+	cursor: progress;
+}
+
 /* Fields */
 .field {
 	display: grid;

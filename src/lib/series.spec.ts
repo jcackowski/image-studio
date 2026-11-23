@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { computeSeries } from './series';
+
+const item = (id: string, parentId: string | null, minute: number) => ({
+	id,
+	parentId,
+	createdAt: `2026-11-23T10:${String(minute).padStart(2, '0')}:00.000Z`
+});
+
+describe('computeSeries', () => {
+	it('numbers a series oldest first and links each result to its parent', () => {
+		const s = computeSeries([item('c', 'b', 3), item('a', null, 1), item('b', 'a', 2)]);
+		expect(s.get('a')).toEqual({ rootId: 'a', seq: 1, parentSeq: null, seriesSize: 3 });
+		expect(s.get('b')).toEqual({ rootId: 'a', seq: 2, parentSeq: 1, seriesSize: 3 });
+		expect(s.get('c')).toEqual({ rootId: 'a', seq: 3, parentSeq: 2, seriesSize: 3 });
+	});
+
+	it('keeps branches in the same series', () => {
+		const s = computeSeries([item('a', null, 1), item('b', 'a', 2), item('c', 'a', 3)]);
+		expect(s.get('c')).toMatchObject({ rootId: 'a', seq: 3, parentSeq: 1, seriesSize: 3 });
+	});
+
+	it('starts a new series when the parent is gone', () => {
+		const s = computeSeries([item('b', 'trashed', 2), item('x', null, 1)]);
+		expect(s.get('b')).toEqual({ rootId: 'b', seq: 1, parentSeq: null, seriesSize: 1 });
+		expect(s.get('x')).toMatchObject({ seriesSize: 1 });
+	});
+
+	it('survives a parent loop without hanging', () => {
+		const s = computeSeries([item('a', 'b', 1), item('b', 'a', 2)]);
+		expect(s.get('a')?.seriesSize).toBe(2);
+	});
+
+	it('puts a chain that runs into a loop in the same series as the loop', () => {
+		const s = computeSeries([item('0tail', 'b', 1), item('b', 'c', 2), item('c', 'b', 3)]);
+		expect(new Set(['0tail', 'b', 'c'].map((id) => s.get(id)?.rootId))).toEqual(new Set(['b']));
+	});
+});

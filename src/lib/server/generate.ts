@@ -15,6 +15,8 @@ export interface GenerateInput {
 	cleanupModel: string | null;
 	/** First model to try. A model outside the chain is tried on its own. */
 	model: string;
+	/** The result being refined, recorded so the new one joins its series. */
+	parentId?: string | null;
 }
 
 
@@ -141,6 +143,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				settings: r.settings,
 				refIds: r.usedRefIds,
 				cleanupModel: input.cleanupModel,
+				parentId: input.parentId ?? null,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null
 			});
 			return { kind: 'done', sidecar, attempts };

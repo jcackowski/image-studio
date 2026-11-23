@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { LIBRARY_DIR, SOURCE_DIR } from '$app/env/private';
@@ -10,6 +10,7 @@ export const SOURCE_ROOT = path.resolve(SOURCE_DIR ?? path.join(LIBRARY_ROOT, 's
 const REFS = path.join(LIBRARY_ROOT, 'refs');
 const OUTPUTS = path.join(LIBRARY_ROOT, 'outputs');
 const CACHE = path.join(LIBRARY_ROOT, 'cache');
+const TRASH = path.join(LIBRARY_ROOT, 'trash');
 
 export const MIME: Record<string, string> = {
 	png: 'image/png',
@@ -90,7 +91,7 @@ function stamp(d: Date): string {
 
 export async function saveOutputs(
 	images: { bytes: Uint8Array; mediaType?: string }[],
-	meta: Omit<OutputSidecar, 'files' | 'createdAt'>
+	meta: Omit<OutputSidecar, 'id' | 'files' | 'createdAt'>
 ): Promise<OutputSidecar> {
 	const now = new Date();
 	const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -105,7 +106,8 @@ export async function saveOutputs(
 		await writeFile(path.join(dir, name), img.bytes);
 		files.push(`outputs/${month}/${name}`);
 	}
-	const sidecar: OutputSidecar = { ...meta, createdAt: now.toISOString(), files };
+	const id = `outputs/${month}/${base}.json`;
+	const sidecar: OutputSidecar = { ...meta, id, createdAt: now.toISOString(), files };
 	await writeFile(path.join(dir, `${base}.json`), JSON.stringify(sidecar, null, 2));
 	return sidecar;
 }
@@ -118,13 +120,40 @@ export async function listLibrary(): Promise<OutputSidecar[]> {
 		for (const name of await readdir(dir)) {
 			if (!name.endsWith('.json')) continue;
 			try {
-				out.push(JSON.parse(await readFile(path.join(dir, name), 'utf8')));
+				const sidecar = JSON.parse(await readFile(path.join(dir, name), 'utf8')) as OutputSidecar;
+				// The id is the record's own path, so records written before ids existed still get one.
+				out.push({ ...sidecar, id: `outputs/${month}/${name}`, parentId: sidecar.parentId ?? null });
 			} catch {
 				// A damaged sidecar is skipped rather than breaking the gallery.
 			}
 		}
 	}
 	return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+const RESULT_ID = /^outputs\/\d{4}-\d{2}\/[\w.-]+\.json$/;
+
+/** Moves a result's images and its record to library/trash/, keeping the same relative paths. */
+export async function trashResult(id: string): Promise<void> {
+	if (!RESULT_ID.test(id)) throw new Error('Not a result id.');
+	const record = path.resolve(LIBRARY_ROOT, id);
+	if (!record.startsWith(OUTPUTS + path.sep) || !existsSync(record)) throw new Error('That result no longer exists.');
+	const sidecar = JSON.parse(await readFile(record, 'utf8')) as OutputSidecar;
+	const moves = [id, ...sidecar.files.filter((f) => resolveServable(f)?.startsWith(OUTPUTS + path.sep))];
+	for (const rel of moves) {
+		const from = path.resolve(LIBRARY_ROOT, rel);
+		if (!existsSync(from)) continue;
+		const to = path.join(TRASH, rel);
+		await mkdir(path.dirname(to), { recursive: true });
+		await rename(from, to);
+	}
+}
+
+/** Stores a generated image as a reference, so it can be refined. */
+export async function importOutput(file: string): Promise<RefInfo> {
+	const full = resolveServable(file);
+	if (!full || !full.startsWith(OUTPUTS + path.sep) || !existsSync(full)) throw new Error('That image no longer exists.');
+	return saveRef(await readFile(full));
 }
 
 /** Resolves a library-relative path, refusing anything outside refs/, outputs/ or the source folder. */

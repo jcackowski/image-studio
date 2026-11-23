@@ -8,6 +8,9 @@
 	import Ticket from '#lib/components/Ticket.svelte';
 	import ResultGrid from '#lib/components/ResultGrid.svelte';
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
+	import HistoryDialog from '#lib/components/HistoryDialog.svelte';
+	import Progress from '#lib/components/Progress.svelte';
+	import { stripReferenceLines } from '#lib/prompt.ts';
 	import type {
 		Attempt,
 		CleanupResult,
@@ -51,6 +54,27 @@
 	let stopButton = $state<HTMLButtonElement>();
 	let stopDialog = $state<HTMLDialogElement>();
 	let ideaArea = $state<HTMLTextAreaElement>();
+
+	/** The result being refined; new results record it as their parent. */
+	let refining = $state<LibraryItem | null>(null);
+	let reviseSignal = $state(0);
+	let historyFor = $state<LibraryItem | null>(null);
+	let deleteTarget = $state<LibraryItem | null>(null);
+	let deleteDialog = $state<HTMLDialogElement>();
+	let deleteReturnFocus: HTMLElement | null = null;
+
+	// Seconds elapsed while a cleanup or generation runs, for the progress indicators.
+	let elapsed = $state(0);
+	$effect(() => {
+		if (busy !== 'cleanup' && busy !== 'generate') return;
+		elapsed = 0;
+		const started = Date.now();
+		const timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 1000);
+		return () => clearInterval(timer);
+	});
+	const ticketProgress = $derived(
+		busy === 'generate' ? { label: 'Generating', seconds: elapsed } : busy === 'cleanup' && draft ? { label: 'Revising prompt', seconds: elapsed } : null
+	);
 
 	const model = $derived(models.find((m) => m.id === target));
 	const maxRefs = $derived(model?.supported_parameters.input_references?.type === 'range' ? model.supported_parameters.input_references.max : 0);
@@ -250,7 +274,8 @@
 			...(override !== null ? { promptOverride: override } : {}),
 			refIds: refs.map((r) => r.id),
 			cleanupModel,
-			model: target
+			model: target,
+			parentId: refining?.id ?? null
 		};
 	}
 
@@ -348,6 +373,8 @@
 			draft = null;
 			preview = null;
 			override = null;
+			refining = null;
+			reviseSignal = 0;
 			status = 'Loaded the idea, references and settings. Clean up to make a new work ticket.';
 			if (view !== 'studio') history.pushState(null, '', '#studio');
 			view = 'studio';
@@ -355,6 +382,86 @@
 			ideaArea?.focus();
 		} catch (e) {
 			fail((e as Error).message);
+		} finally {
+			busy = '';
+		}
+	}
+
+	/** Loads a result as the image to edit, keeps its prompt and settings, and asks what should change. */
+	async function refine(item: LibraryItem) {
+		busy = 'loading';
+		error = '';
+		try {
+			const out = await postJson<RefInfo>('/api/refs', { output: item.files[0] });
+			const outBlob = await (await fetch(`/library/${item.files[0]}`)).blob();
+			const loaded: ClientRef[] = [{ id: out.id, path: out.path, preview: await makePreview(outBlob), label: `Result #${item.seq}` }];
+			for (const r of item.refs) {
+				if (r.id === out.id) continue;
+				const blob = await (await fetch(`/library/${r.path}`)).blob();
+				loaded.push({ id: r.id, path: r.path, preview: await makePreview(blob), label: `Reference ${loaded.length}` });
+			}
+			refs = loaded;
+			idea = item.idea;
+			if (models.some((m) => m.id === item.model)) target = item.model;
+			aspect = item.settings.aspect_ratio ?? '';
+			resolution = item.settings.resolution ?? '';
+			draft = {
+				prompt: stripReferenceLines(item.prompt),
+				references: [
+					{ id: out.id, role: 'edit-target', note: `result #${item.seq}, to be changed` },
+					...loaded.slice(1).map((r) => ({ id: r.id, role: 'other' as const, note: '' }))
+				],
+				suggested: {},
+				questions: []
+			};
+			cleanupModel = item.cleanupModel;
+			override = null;
+			cleanupFailure = null;
+			refining = item;
+			status = `Refining result #${item.seq}. Say what should change, or Send to try it again as is.`;
+			if (view !== 'studio') history.pushState(null, '', '#studio');
+			view = 'studio';
+			await refreshPreview(true);
+			reviseSignal += 1;
+		} catch (e) {
+			fail((e as Error).message);
+		} finally {
+			busy = '';
+		}
+	}
+
+	function stopRefining() {
+		refining = null;
+		status = 'No longer refining. New results start their own series.';
+	}
+
+	async function askDelete(item: LibraryItem) {
+		deleteReturnFocus = document.activeElement as HTMLElement | null;
+		deleteTarget = item;
+		await tick();
+		deleteDialog?.showModal();
+	}
+
+	async function confirmDelete() {
+		const item = deleteTarget;
+		deleteDialog?.close();
+		if (!item) return;
+		busy = 'loading';
+		error = '';
+		try {
+			const res = await fetch('/api/library', {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ id: item.id })
+			});
+			if (!res.ok) throw new Error(((await res.json()) as { error?: string }).error ?? `HTTP ${res.status}`);
+			if (refining?.id === item.id) refining = null;
+			await reloadLibrary();
+			status = 'Moved to library/trash/. Move the files back into library/outputs/ to restore it.';
+			await tick();
+			mainEl?.focus();
+		} catch (e) {
+			fail(`Could not delete: ${(e as Error).message}`);
 		} finally {
 			busy = '';
 		}
@@ -378,7 +485,7 @@
 		try {
 			await postJson('/api/shutdown', {}, { 'x-shutdown-token': data.shutdownToken ?? '' });
 			stopped = true;
-			status = 'Server stopped. Use the Start shortcut to run it again.';
+			status = `Server stopped. ${data.restartHint}`;
 		} catch (e) {
 			busy = '';
 			fail(`Could not stop the server: ${(e as Error).message}`);
@@ -414,9 +521,19 @@
 
 			{#if stopped}
 				<section class="panel">
-					<p>The server has stopped. Use the Start shortcut to run Image Studio again, then reload this page.</p>
+					<p>The server has stopped. {data.restartHint} Then reload this page.</p>
 				</section>
 			{:else if view === 'studio'}
+				{#if refining}
+					<section class="panel refining" aria-label="Refining">
+						<img src={`/library/${refining.files[0]}`} alt="" />
+						<p>
+							<strong>Refining result #{refining.seq}</strong>
+							<span class="hint">New images join its series as versions refined from #{refining.seq}.</span>
+						</p>
+						<button class="btn small" type="button" disabled={isBusy} onclick={stopRefining}>Stop refining</button>
+					</section>
+				{/if}
 				<section class="panel settings" aria-label="Image model settings">
 					<div class="field model">
 						<label for="model">Image model</label>
@@ -449,8 +566,10 @@
 					<label class="visually-hidden" for="idea">Your idea</label>
 					<textarea id="idea" bind:this={ideaArea} bind:value={idea} rows="4" placeholder="e.g. a red fox curled up in snow at dusk, woodblock print style"></textarea>
 					<div class="row">
-						<button class="btn primary" type="button" disabled={isBusy} onclick={() => runCleanup()}>Clean up prompt</button>
-						{#if busy === 'cleanup'}<span class="hint">Usually takes 5 to 30 seconds.</span>{/if}
+						<button class="btn primary" type="button" disabled={isBusy} onclick={() => runCleanup()}>
+							{#if busy === 'cleanup'}<Progress label={draft ? 'Revising prompt' : 'Cleaning up'} seconds={elapsed} />{:else}Clean up prompt{/if}
+						</button>
+						{#if busy === 'cleanup'}<span class="hint">Free models usually take 5 to 30 seconds.</span>{/if}
 					</div>
 
 					{#if cleanupFailure}
@@ -488,7 +607,7 @@
 						<p class="hint">Nothing saved yet. Images you make in Studio appear here with their settings and cost.</p>
 					{:else}
 						<p class="hint">{items.length} result{items.length === 1 ? '' : 's'}, newest first. Select an image to open it full size.</p>
-						<ResultGrid {items} busy={isBusy} onreuse={reuse} large />
+						<ResultGrid {items} busy={isBusy} onrefine={refine} onreuse={reuse} onhistory={(i) => (historyFor = i)} ondelete={askDelete} large />
 					{/if}
 				</section>
 			{/if}
@@ -503,7 +622,7 @@
 				{#if items.length === 0}
 					<p class="hint">Images you make appear here, newest first.</p>
 				{:else}
-					<ResultGrid items={items.slice(0, 6)} busy={isBusy} onreuse={reuse} />
+					<ResultGrid items={items.slice(0, 6)} busy={isBusy} onrefine={refine} onreuse={reuse} onhistory={(i) => (historyFor = i)} />
 				{/if}
 			</section>
 		{/if}
@@ -513,6 +632,8 @@
 		<aside class="rail" aria-label="Work ticket">
 			{#if draft}
 				<Ticket
+					progress={ticketProgress}
+					{reviseSignal}
 					{draft}
 					{preview}
 					ticketNo={items.length + 1}
@@ -538,6 +659,41 @@
 
 {#if fallback}
 	<FallbackDialog options={fallback.options} failures={fallback.failures} onpick={pickFallback} onclose={closeFallback} />
+{/if}
+
+{#if historyFor}
+	<HistoryDialog
+		series={items.filter((i) => i.rootId === historyFor!.rootId)}
+		current={historyFor.id}
+		busy={isBusy}
+		onrefine={refine}
+		onclose={() => (historyFor = null)}
+	/>
+{/if}
+
+{#if deleteTarget}
+	<dialog
+		class="confirm"
+		bind:this={deleteDialog}
+		aria-labelledby="del-h"
+		onclose={() => {
+			deleteTarget = null;
+			deleteReturnFocus?.focus();
+		}}
+	>
+		<h2 id="del-h">Delete this result?</h2>
+		<div class="del-body">
+			<img src={`/library/${deleteTarget.files[0]}`} alt={deleteTarget.prompt} />
+			<p>
+				The image and its record move to <code class="mono">library/trash/</code>. You can restore them by moving the files back.
+				{#if deleteTarget.seriesSize > 1}Other versions in its series are kept.{/if}
+			</p>
+		</div>
+		<div class="row">
+			<button class="btn danger" type="button" onclick={confirmDelete}>Move to trash</button>
+			<button class="btn" type="button" onclick={() => deleteDialog?.close()}>Cancel</button>
+		</div>
+	</dialog>
 {/if}
 
 {#if confirmStop}
@@ -574,6 +730,8 @@
 	.side,
 	.center,
 	.rail {
+		/* Positioned so absolutely placed children (screen-reader-only labels) stay inside each column. */
+		position: relative;
 		min-width: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
@@ -738,6 +896,34 @@
 	}
 	.confirm p {
 		margin-bottom: var(--s-4);
+	}
+	.del-body {
+		display: grid;
+		grid-template-columns: 5rem minmax(0, 1fr);
+		gap: var(--s-3);
+		align-items: start;
+	}
+	.del-body img {
+		width: 100%;
+		aspect-ratio: 1;
+		object-fit: contain;
+		background: var(--surface-2);
+		border-radius: var(--r-thumb);
+	}
+	.refining {
+		grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+		align-items: center;
+		background: var(--accent-soft);
+	}
+	.refining img {
+		width: 3.5rem;
+		aspect-ratio: 1;
+		object-fit: cover;
+		border-radius: var(--r-thumb);
+	}
+	.refining p {
+		display: grid;
+		gap: 2px;
 	}
 	.confirm::backdrop {
 		background: rgb(5 10 20 / 0.55);

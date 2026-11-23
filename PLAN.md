@@ -86,7 +86,7 @@ src/routes/api/generate/+server.ts      POST draft + model + overrides -> images
 src/routes/api/library/+server.ts       GET past results
 src/routes/library/[...path]/+server.ts serve saved images
 src/routes/api/health/+server.ts        GET -> { app: "image-studio" }, so the Start script knows it's this app on the port
-src/routes/api/shutdown/+server.ts      POST with the shutdown token -> graceful exit (production only; 404 in dev)
+src/routes/api/shutdown/+server.ts      POST with the shutdown token -> graceful exit (production) or process exit (dev)
 src/hooks.server.ts                     host check on every request (handle); at startup: make the shutdown token, write .run/ files
 src/routes/+page.svelte                 the app (components in src/lib/components/)
 scripts/start.ps1                       start hidden if not running, then open the browser
@@ -143,8 +143,14 @@ All under `library/`, which is gitignored. The path can be overridden with an en
   - model and settings
   - reference ids and cleanup model
   - cost and timestamp
+  - `id` (the record's own path) and `parentId` (the result it was refined from, or null)
 - `library/source/`: put source artwork here. The app lists it, so you can add references without dragging from Explorer.
-- The gallery reads the sidecars. **Reuse** loads a past result's settings and references back into the form.
+- `library/trash/`: results deleted in the Library move here, keeping their `outputs/…` paths. Move them back to restore; empty it by hand.
+- The gallery reads the sidecars:
+  - **Reuse** loads a past result's idea, references and settings back into the form.
+  - **Refine** loads the result itself as the image to edit (copied into `refs/`), keeps its prompt with the old "Image N is…" lines stripped, and opens "What should change?". New results record it as their parent.
+  - **Version history:** results linked by `parentId` form a series, numbered oldest first (`src/lib/series.ts`). Tiles show "#2 of 3"; History lists every version with "refined from #N" and a Refine button to branch from any of them. A result whose parent is in the trash starts its own series.
+  - **Delete** (Library only) asks first, then moves the result to `library/trash/`. Reference images are kept.
 
 ## Design
 
@@ -204,14 +210,14 @@ Runtime files live in `.run/` (gitignored): `server.pid`, `shutdown-token`, `ser
   2. Send `POST /api/shutdown` with the token from `.run/shutdown-token`.
   3. If the port is still open after the shutdown timeout, `Stop-Process` the saved PID.
   4. Delete `server.pid` and `shutdown-token`.
-- **Stop server button** (in the app header):
+- **Stop server button** (at the foot of the sidebar, in dev and production):
   - A native button that sends the same `POST /api/shutdown`. The page gets the token from its server load.
   - If a cleanup or generation is in progress, a native `<dialog>` asks first.
-  - Afterwards the page says "Server stopped. Use the Start shortcut to run it again." in a `role="status"` region.
+  - Afterwards the page says how to start it again (`npm run dev` in dev, the Start shortcut in production) in a `role="status"` region.
 - **How the shutdown endpoint exits:**
   - It answers `202`, then calls `process.emit('SIGTERM')`. That runs adapter-node's graceful shutdown, which lets the in-flight shutdown request finish. A real signal can't be used, because on Windows it kills the process without running the handler (see Facts).
   - `hooks.server.ts` listens for `sveltekit:shutdown`, deletes `server.pid` and `shutdown-token`, and calls `process.exit(0)`. adapter-node doesn't exit the process itself.
-  - In dev the endpoint returns 404; stop the dev server with Ctrl+C.
+  - In dev there is no graceful-shutdown handler, so the endpoint calls `process.exit(0)`, the same as Ctrl+C.
 - **Shutdown endpoint protection.** Other websites in your browser can send requests to `127.0.0.1`, and the built-in CSRF check doesn't cover JSON. So on top of the app-wide host check (below), `/api/shutdown` requires:
   - the `x-shutdown-token` header, matching the token made at startup (compared with `crypto.timingSafeEqual`)
   - `Origin`, when present, equal to `http://127.0.0.1:5199`
