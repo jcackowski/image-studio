@@ -19,6 +19,12 @@ Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri '
 X-Content-Type-Options = "nosniff"
 
 [[headers]]
+for = "/manifest.webmanifest"
+[headers.values]
+# Netlify serves the .webmanifest extension as application/octet-stream otherwise.
+Content-Type = "application/manifest+json"
+
+[[headers]]
 for = "/_app/immutable/*"
 [headers.values]
 # File names change whenever their content does.
