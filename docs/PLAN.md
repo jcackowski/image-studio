@@ -163,7 +163,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Layout (CSS grid, full window at every width):**
   - Desktop: left sidebar (Studio / Library / Trash / Usage; theme switch and **Folder and key** at its foot), main column, right rail holding the work ticket. Each column scrolls on its own. In the DOM the rail sits inside the centre column, between the composer and Recent results, so Tab reaches the ticket before the results at every width; on wide screens it is pinned (`position: fixed`) over the grid's empty third column.
   - Up to 1200px: the sidebar shrinks to an icon rail.
-  - Up to 800px: the sidebar becomes a top bar of icons only (Studio, Library, Trash, Usage, a single theme button that cycles System/Light/Dark, and Folder and key), which fits at 320px; composer, ticket and recent results stack in one column.
+  - Up to 800px: a top bar with a **Menu** button and the app name. Menu opens the full sidebar as a flyout from the left (a modal `<dialog>` over a dimmed backdrop, without the slide under reduced motion); Escape, the backdrop, Close, or choosing an item closes it, and focus returns to Menu. Composer, ticket and recent results stack in one column.
   - Library view: past results full width, no rail.
 - **Work ticket:** a plain panel on a blue-tinted background with a full-width Send button. The unsaved-image panel uses the same background.
 - **Theme:** System / Light / Dark switch. A pinned choice is saved in the browser and applied before first paint by `static/theme-init.js`.

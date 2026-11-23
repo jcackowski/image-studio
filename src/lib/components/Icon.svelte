@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -36,5 +36,7 @@
 		<path d="M8 5l5 5-5 5" />
 	{:else if name === 'close'}
 		<path d="M5 5l10 10M15 5L5 15" />
+	{:else if name === 'menu'}
+		<path d="M3 5.5h14M3 10h14M3 14.5h14" />
 	{/if}
 </svg>
