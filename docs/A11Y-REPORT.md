@@ -1,5 +1,7 @@
 # Accessibility report
 
+> **Scope:** this run tested the earlier local-server version. Since then (see `docs/BROWSER-PLAN.md`): **Stop server** became **Folder and key**; the setup screen, the "open in another tab" screen and the unsaved-image panel were added, and were checked for no horizontal scroll at 1440, 390 and 320px in light and dark (their colour pairs are already in `scripts/contrast.mjs`, and the two screens move focus to their heading), but not given the full checks below; and file errors now come from the page rather than a server.
+
 **Status: CONDITIONAL (self-verified).** Target: WCAG 2.2 AA, following A11Y.md 2.5.0 "Standard (AA)". The developer checked everything below with scripts and an automated browser. No one has done an independent audit or tested with assistive technology.
 
 - **Checked:** 2026-11-23

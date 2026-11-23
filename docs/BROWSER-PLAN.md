@@ -2,7 +2,7 @@
 
 Issue #15. A static, installable web app (PWA) that runs entirely in Chrome or Edge. Each user's browser calls OpenRouter with their own key and keeps every record in a folder they pick on their own PC. No server, no accounts.
 
-Built on the `browser-pwa` branch. `main` stays the local server app until the PoC is judged.
+Built on the `browser-pwa` branch and merged into `main` on 2026-11-23, replacing the local server app. `docs/PLAN.md` describes the app as it is now.
 
 ## Decisions
 
@@ -17,7 +17,7 @@ Taken from the issue's recommendations; each can be revisited after the PoC.
 | Key exposure | Sent only to `openrouter.ai`. A strict Content Security Policy and no third-party scripts |
 | Build | `@sveltejs/adapter-static` with an SPA fallback, `ssr = false`. No server code |
 | Hosting | Netlify, at `imagestudio.jaycackowski.com` (DNS at Cloudflare). GitHub Pages was refused: "Your current plan does not support GitHub Pages for this repository" (the repo is private) |
-| `main` | Unchanged. #13 stays open for the local app |
+| `main` | Merged from `browser-pwa` on 2026-11-23, replacing the local server app. #13 (an encrypted key for the local app) was written for the server version |
 
 ## Facts this plan rests on (checked 2026-11-23)
 
@@ -112,13 +112,13 @@ Status as of 2026-11-23.
     - **Folder errors:** a missing file inside the folder is still normal, but when the folder itself is gone the app says it may have been moved, renamed or deleted. Before, a moved folder just looked like an empty library. Lost access is explained the same way. Checked in Chrome by deleting the folder (an origin-private one, standing in for a real folder); lost access is only unit-tested.
     - **Image memory:** object URLs are freed when results move to or from the trash, are deleted, or the trash is emptied.
     - **Empty images:** a failed save deletes what it created. Older leftovers (like the one from step 1) are left alone.
-12. **Hosting and deploy.** *Done.* Netlify, https://imagestudio.jaycackowski.com, deployed from `browser-pwa` on every push.
+12. **Hosting and deploy.** *Done.* Netlify, https://imagestudio.jaycackowski.com, deployed from `main` on every push (from `browser-pwa` until the merge).
     - **Netlify docs, checked 2026-11-23:** `netlify.toml` overrides the UI settings. The Node version comes from `.nvmrc` ("any version that `nvm` can install"; the default is 24). A subdomain on outside DNS is a CNAME to `<site>.netlify.app`, and Let's Encrypt certificates are issued automatically. Static files default to `Cache-Control: public, max-age=0, must-revalidate`. The docs don't say whether a private personal repo can be linked on the Free plan, or whether Cloudflare's proxy should be off.
     - **In the repo:** `netlify.toml` (build `npm test && npm run build`, publish `build/`, rewrite `/*` to `/index.html`, the CSP header, `application/manifest+json` for the manifest, a year's cache for `/_app/immutable/*`) and `.nvmrc` (26).
     - **Domain:** Cloudflare CNAME `imagestudio` → `jaycackowskiimagestudio.netlify.app`, **Proxied**, the same as `jaycackowski.com` and `www`. Netlify asked for a TXT record (`subdomain-owner-verification`) before it would attach the subdomain. Visitors get Cloudflare's certificate. Netlify serves only its default `*.netlify.app` certificate for this name, so turning the proxy off would need Netlify to issue one first. Cloudflare's SSL mode wasn't checked; Full or Full (strict) keeps the Cloudflare-to-Netlify leg encrypted.
     - **Netlify's injected script:** on the free plan Netlify adds `<script async src="/.netlify/scripts/hud?variant=public" data-account-tier="free" …>` to the page for browsers (not for `curl`): its "badge and owner toolbar". It's same-origin, so `script-src 'self'` would let it run in the page that holds the key. The header policy therefore allows scripts only from `/_app/` and `/theme-init.js` on the two site hostnames, plus `'unsafe-inline'`, which defers to the `<meta>` policy's hash, and `worker-src 'self'`. Checked live: the tag is still injected, the script is refused, and no badge frame appears.
     - **Checked live** (2026-11-23, Chrome 158): Playwright Chrome with OpenRouter mocked ran setup, cleanup, save, Library, Trash, Usage, service worker control and offline start with no errors, and Chrome's install check reported none. Frames from other sites and requests to other hosts were blocked. In a plain Chrome window, an existing library folder opened with its past results, the app installed, and Chrome's prompt was still only **Allow** / **Don't Allow**. After a full restart, the installed app asked again. So over real HTTPS too, it's one Allow per browser session, in a tab or installed.
-13. **Docs.** README is updated for the browser app; PLAN.md still describes the server app and needs the same pass.
+13. **Docs.** *Done.* `README.md` and `docs/PLAN.md` describe the browser app. `docs/A11Y-REPORT.md` is a record of a test run on the server version, with a note on what has changed since.
 
 ## Verification
 
