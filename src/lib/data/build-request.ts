@@ -8,6 +8,8 @@ export interface ImageRequestBody {
 	aspect_ratio?: string;
 	resolution?: string;
 	input_references?: { type: 'image_url'; image_url: { url: string } }[];
+	/** Image bytes inline, never a download URL on another host (the page's CSP only allows openrouter.ai). */
+	response_format: 'b64_json';
 }
 
 export interface BuildInput {
@@ -110,7 +112,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 
 	const prompt = input.promptOverride !== undefined ? input.promptOverride : composePrompt(draft.prompt, kept);
 
-	const body: ImageRequestBody = { model: model.id, prompt };
+	const body: ImageRequestBody = { model: model.id, prompt, response_format: 'b64_json' };
 	if (settings.aspect_ratio) body.aspect_ratio = settings.aspect_ratio;
 	if (settings.resolution) body.resolution = settings.resolution;
 	if (kept.length > 0) {

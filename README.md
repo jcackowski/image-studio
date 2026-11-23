@@ -20,6 +20,8 @@ This is the `browser-pwa` branch, a proof of concept for issue #15. `main` is th
 
 The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. **Folder and key** in the sidebar changes either one.
 
+**Install as an app** (optional, tested in Chrome): use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one for OpenRouter calls. Like a browser tab, it asks for folder access again after the browser is restarted.
+
 The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and paste the key again.
 
 ## Development

@@ -254,21 +254,18 @@
 		readHash();
 		libraryLayout = readLayout('layout:library');
 		trashLayout = readLayout('layout:trash');
-		try {
-			const [m, lib] = await Promise.all([
-				api.models(),
-				api.library()
-			]);
-			models = [...m.models].sort((a, b) => a.name.localeCompare(b.name));
-			chain = m.chain;
-			target = m.chain[0];
-			items = lib.items;
-			loadTrash();
-		} catch (e) {
-			fail((e as Error).message);
-		} finally {
-			busy = '';
+		// The library comes from the folder and the models from OpenRouter; offline, the library still shows.
+		const [m, lib] = await Promise.allSettled([api.models(), api.library()]);
+		if (lib.status === 'fulfilled') items = lib.value.items;
+		if (m.status === 'fulfilled') {
+			models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
+			chain = m.value.chain;
+			target = m.value.chain[0];
 		}
+		const failures = [m, lib].filter((r) => r.status === 'rejected').map((r) => ((r as PromiseRejectedResult).reason as Error).message);
+		if (failures.length) fail(failures.join(' '));
+		loadTrash();
+		busy = '';
 	});
 
 	async function reloadLibrary() {
