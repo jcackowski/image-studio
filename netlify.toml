@@ -13,9 +13,14 @@ status = 200
 [[headers]]
 for = "/*"
 [headers.values]
-# The full policy, with the hash of SvelteKit's start-up script, is a <meta> tag in index.html.
-# This header adds what a <meta> policy can't: no other site may show the app in a frame.
-Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+# The full policy, with the hash of SvelteKit's start-up script, is a <meta> tag in index.html. The browser
+# enforces both, so a script must pass each. This header adds what the <meta> policy can't:
+# - frame-ancestors: no other site may show the app in a frame.
+# - script-src by path: only the app's own files run. On the free plan Netlify injects its own script
+#   (/.netlify/scripts/hud) from this same site, which 'self' would allow in the page holding the key.
+#   'unsafe-inline' here only lets the <meta> policy's hash decide about SvelteKit's inline start-up script.
+# - worker-src: the service worker, which script-src no longer covers by path.
+Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; script-src 'unsafe-inline' https://imagestudio.jaycackowski.com/_app/ https://imagestudio.jaycackowski.com/theme-init.js https://jaycackowskiimagestudio.netlify.app/_app/ https://jaycackowskiimagestudio.netlify.app/theme-init.js; worker-src 'self'"
 X-Content-Type-Options = "nosniff"
 
 [[headers]]
