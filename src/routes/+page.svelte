@@ -789,6 +789,33 @@
 		</main>
 
 		{#if view === 'studio' && !stopped}
+			<aside class="rail" aria-label="Work ticket">
+				{#if draft}
+					<Ticket
+						progress={ticketProgress}
+						{reviseSignal}
+						{draft}
+						{preview}
+						ticketNo={items.length + 1}
+						{cleanupModel}
+						seriesCost={refining ? refining.seriesCost : null}
+						busy={isBusy}
+						{maxRefs}
+						refCount={refs.length}
+						{override}
+						bind:sendButton
+						onsend={() => send()}
+						onsaveedit={saveEdit}
+						onrevise={revise}
+					/>
+				{:else}
+					<div class="ticket-empty">
+						<h2>Work ticket</h2>
+						<p>Clean up your idea to fill in a ticket. You'll see the exact prompt, settings and cost here before anything is sent.</p>
+					</div>
+				{/if}
+			</aside>
+
 			<section class="panel recent" aria-labelledby="recent-h">
 				<div class="panel-head">
 					<h2 id="recent-h" class="panel-title">Recent results</h2>
@@ -802,35 +829,6 @@
 			</section>
 		{/if}
 	</div>
-
-	{#if view === 'studio' && !stopped}
-		<aside class="rail" aria-label="Work ticket">
-			{#if draft}
-				<Ticket
-					progress={ticketProgress}
-					{reviseSignal}
-					{draft}
-					{preview}
-					ticketNo={items.length + 1}
-					{cleanupModel}
-					seriesCost={refining ? refining.seriesCost : null}
-					busy={isBusy}
-					{maxRefs}
-					refCount={refs.length}
-					{override}
-					bind:sendButton
-					onsend={() => send()}
-					onsaveedit={saveEdit}
-					onrevise={revise}
-				/>
-			{:else}
-				<div class="ticket-empty">
-					<h2>Work ticket</h2>
-					<p>Clean up your idea to fill in a ticket. You'll see the exact prompt, settings and cost here before anything is sent.</p>
-				</div>
-			{/if}
-		</aside>
-	{/if}
 </div>
 
 {#if fallback}
@@ -935,7 +933,11 @@
 {/if}
 
 <style>
-	/* App shell: sidebar | main | rail, each column scrolling on its own */
+	/*
+	 * App shell: sidebar | main | rail, each column scrolling on its own.
+	 * The rail sits in the DOM between the composer and Recent results, so Tab reaches the ticket
+	 * before the results at every width. On wide screens it is pinned over the empty third column.
+	 */
 	.shell {
 		display: grid;
 		grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--rail-w);
@@ -962,8 +964,14 @@
 		background: var(--surface);
 	}
 	.rail {
+		position: fixed;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		width: var(--rail-w);
 		border-left: 1px solid var(--grid);
 		padding: var(--s-4);
+		background: var(--bg);
 	}
 	.main:focus {
 		outline: none;
@@ -1005,16 +1013,15 @@
 			display: contents;
 		}
 		.main {
-			order: 1;
 			background: var(--surface);
 		}
 		.rail {
-			order: 2;
+			position: relative;
+			width: auto;
 			border-left: 0;
 			border-bottom: 1px solid var(--grid);
 		}
 		.recent {
-			order: 3;
 			background: var(--surface);
 		}
 	}
