@@ -40,6 +40,13 @@ describe('parseDraft', () => {
 		});
 	});
 
+	it('keeps a tidied title and omits an empty one', () => {
+		const withTitle = JSON.stringify({ title: ' "Red fox asleep in snow." ', prompt: 'p', references: [], suggested: {}, questions: [] });
+		expect(parseDraft(withTitle, { ...input, refs: [] }).title).toBe('Red fox asleep in snow');
+		const noTitle = JSON.stringify({ title: '', prompt: 'p', references: [], suggested: {}, questions: [] });
+		expect('title' in parseDraft(noTitle, { ...input, refs: [] })).toBe(false);
+	});
+
 	it('accepts a fenced JSON reply', () => {
 		const content = '```json\n{"prompt":"p","references":[],"suggested":{},"questions":[]}\n```';
 		expect(parseDraft(content, { ...input, refs: [] }).prompt).toBe('p');

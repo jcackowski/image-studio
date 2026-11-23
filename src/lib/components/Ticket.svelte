@@ -9,6 +9,8 @@
 		/** Change this number to open "What should change?" (used by Refine). */
 		reviseSignal: number;
 		draft: Draft;
+		/** Cost of the series so far when refining; null otherwise. */
+		seriesCost: number | null;
 		preview: Preview | null;
 		ticketNo: number;
 		cleanupModel: string | null;
@@ -27,6 +29,7 @@
 		progress,
 		reviseSignal,
 		draft,
+		seriesCost,
 		preview,
 		ticketNo,
 		cleanupModel,
@@ -85,7 +88,7 @@
 
 <article class="ticket" aria-labelledby="ticket-h">
 	<header class="head">
-		<h2 id="ticket-h">Work ticket</h2>
+		<h2 id="ticket-h">{draft.title || 'Work ticket'}</h2>
 		<span class="mono no">#{String(ticketNo).padStart(4, '0')}</span>
 	</header>
 
@@ -154,6 +157,10 @@
 				<span class="hint">Estimate</span>
 				<span class="mono amount">{preview.estimate ? formatUsd(preview.estimate.usd) : 'No estimate yet'}</span>
 				<span class="hint">{estimateHint(preview)}</span>
+				{#if seriesCost !== null}
+					<span class="hint">Series total after this</span>
+					<span class="mono series">{preview.estimate ? `~${formatUsd(seriesCost + preview.estimate.usd)}` : `${formatUsd(seriesCost)} + this image`}</span>
+				{/if}
 			</div>
 		{/if}
 
@@ -259,8 +266,11 @@
 		font-size: var(--step-1);
 		font-weight: 500;
 	}
-	.estimate .hint:last-child {
+	.estimate .hint:nth-child(3) {
 		grid-column: 1 / -1;
+	}
+	.estimate .series {
+		justify-self: end;
 	}
 	.send {
 		width: 100%;

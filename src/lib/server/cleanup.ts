@@ -4,9 +4,11 @@ import type { Attempt, CleanupResult, Draft } from '../types';
 import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from './cleanup-core';
 import { readCache, writeCache } from './library';
 import { OpenRouterError, openrouter } from './openrouter';
+import { recordUsage } from './usage';
 
 interface ChatResponse {
 	choices?: { message?: { content?: string | null } }[];
+	usage?: { total_tokens?: number; cost?: number };
 }
 
 export async function cleanup(input: CleanupInput): Promise<CleanupResult> {
@@ -24,6 +26,13 @@ export async function cleanup(input: CleanupInput): Promise<CleanupResult> {
 			});
 			const content = res.choices?.[0]?.message?.content;
 			if (!content) throw new Error('The reply was empty.');
+			await recordUsage({
+				at: new Date().toISOString(),
+				kind: 'cleanup',
+				model,
+				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
+				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
+			});
 			const draft = parseDraft(content, input);
 			await writeCache('cleanup', key, draft);
 			return { ok: true, draft, model, cached: false, attempts };

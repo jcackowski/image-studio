@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import Icon from './Icon.svelte';
 
-	type View = 'studio' | 'library';
+	type View = 'studio' | 'library' | 'usage';
 	type Theme = 'system' | 'light' | 'dark';
 
 	interface Props {
@@ -46,7 +46,7 @@
 <nav class="sidebar" aria-label="Main">
 	<a class="brand" href="#studio">
 		<span class="mark" aria-hidden="true"></span>
-		<span class="label">Image Studio</span>
+		<span class="label">AI Image Studio</span>
 	</a>
 
 	<ul class="nav">
@@ -59,6 +59,11 @@
 			<a href="#library" aria-current={view === 'library' ? 'page' : undefined} title="Library">
 				<Icon name="library" /><span class="label">Library</span>
 				<span class="count mono" aria-label={`${libraryCount} saved`}>{libraryCount}</span>
+			</a>
+		</li>
+		<li>
+			<a href="#usage" aria-current={view === 'usage' ? 'page' : undefined} title="Usage">
+				<Icon name="usage" /><span class="label">Usage</span>
 			</a>
 		</li>
 	</ul>

@@ -10,6 +10,7 @@
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import HistoryDialog from '#lib/components/HistoryDialog.svelte';
 	import Progress from '#lib/components/Progress.svelte';
+	import UsageView from '#lib/components/UsageView.svelte';
 	import { stripReferenceLines } from '#lib/prompt.ts';
 	import type {
 		Attempt,
@@ -62,6 +63,48 @@
 	let deleteTarget = $state<LibraryItem | null>(null);
 	let deleteDialog = $state<HTMLDialogElement>();
 	let deleteReturnFocus: HTMLElement | null = null;
+	let trash = $state<{ results: number; files: number; bytes: number }>({ results: 0, files: 0, bytes: 0 });
+	let emptyDialog = $state<HTMLDialogElement>();
+	let emptyButton = $state<HTMLButtonElement>();
+	let confirmEmpty = $state(false);
+
+	async function loadTrash() {
+		try {
+			trash = await getJson('/api/trash');
+		} catch {
+			// The trash summary is informational; the Library still works without it.
+		}
+	}
+
+	function formatBytes(n: number): string {
+		if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+		return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	async function askEmptyTrash() {
+		confirmEmpty = true;
+		await tick();
+		emptyDialog?.showModal();
+		// Start on Cancel so pressing Enter right away can't delete anything.
+		emptyDialog?.querySelector<HTMLButtonElement>('[data-cancel]')?.focus();
+	}
+
+	async function emptyTrashNow() {
+		emptyDialog?.close();
+		busy = 'loading';
+		error = '';
+		try {
+			const res = await fetch('/api/trash', { method: 'DELETE' });
+			const body = (await res.json()) as { results?: number; error?: string };
+			if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+			status = `Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`;
+			await loadTrash();
+		} catch (e) {
+			fail(`Could not empty the trash: ${(e as Error).message}`);
+		} finally {
+			busy = '';
+		}
+	}
 
 	// Seconds elapsed while a cleanup or generation runs, for the progress indicators.
 	let elapsed = $state(0);
@@ -95,11 +138,11 @@
 
 	// ---------- Views (Studio / Library), kept in the URL hash ----------
 
-	let view = $state<'studio' | 'library'>('studio');
+	let view = $state<'studio' | 'library' | 'usage'>('studio');
 	let mainEl = $state<HTMLElement>();
 
 	function readHash() {
-		view = location.hash === '#library' ? 'library' : 'studio';
+		view = location.hash === '#library' ? 'library' : location.hash === '#usage' ? 'usage' : 'studio';
 	}
 
 	async function onHashChange() {
@@ -121,6 +164,7 @@
 			chain = m.chain;
 			target = m.chain[0];
 			items = lib.items;
+			loadTrash();
 		} catch (e) {
 			fail((e as Error).message);
 		} finally {
@@ -406,6 +450,7 @@
 			aspect = item.settings.aspect_ratio ?? '';
 			resolution = item.settings.resolution ?? '';
 			draft = {
+				...(item.title ? { title: item.title } : {}),
 				prompt: stripReferenceLines(item.prompt),
 				references: [
 					{ id: out.id, role: 'edit-target', note: `result #${item.seq}, to be changed` },
@@ -456,7 +501,7 @@
 			});
 			if (!res.ok) throw new Error(((await res.json()) as { error?: string }).error ?? `HTTP ${res.status}`);
 			if (refining?.id === item.id) refining = null;
-			await reloadLibrary();
+			await Promise.all([reloadLibrary(), loadTrash()]);
 			status = 'Moved to library/trash/. Move the files back into library/outputs/ to restore it.';
 			await tick();
 			mainEl?.focus();
@@ -495,7 +540,7 @@
 
 <svelte:window onpaste={onPaste} onhashchange={onHashChange} />
 
-<div class="shell" class:library={view === 'library'}>
+<div class="shell" class:library={view !== 'studio'}>
 	<div class="side">
 		<Sidebar
 			{view}
@@ -510,7 +555,7 @@
 	<div class="center">
 		<main class="main" bind:this={mainEl} tabindex="-1" aria-labelledby="view-h">
 			<header class="view-head">
-				<h1 id="view-h">{view === 'library' ? 'Library' : 'Studio'}</h1>
+				<h1 id="view-h">{view === 'library' ? 'Library' : view === 'usage' ? 'Usage' : 'Studio'}</h1>
 				<div class="messages">
 					<p role="status" class="status">{status}</p>
 					<div role="alert" class="alert">
@@ -528,8 +573,10 @@
 					<section class="panel refining" aria-label="Refining">
 						<img src={`/library/${refining.files[0]}`} alt="" />
 						<p>
-							<strong>Refining result #{refining.seq}</strong>
-							<span class="hint">New images join its series as versions refined from #{refining.seq}.</span>
+							<strong>Refining result #{refining.seq}{refining.title ? `: ${refining.title}` : ''}</strong>
+							<span class="hint">
+								Series so far: {refining.seriesSize} image{refining.seriesSize === 1 ? '' : 's'}, <span class="mono">{formatUsd(refining.seriesCost)}</span>{#if refining.seriesTokens}, <span class="mono">{refining.seriesTokens.toLocaleString()}</span> tokens{/if}. New images join it as versions refined from #{refining.seq}.
+							</span>
 						</p>
 						<button class="btn small" type="button" disabled={isBusy} onclick={stopRefining}>Stop refining</button>
 					</section>
@@ -601,7 +648,16 @@
 					onremove={removeRef}
 					onopensource={loadSource}
 				/>
+			{:else if view === 'usage'}
+				<UsageView />
 			{:else}
+				<section class="panel trash" aria-labelledby="trash-h">
+					<h2 id="trash-h" class="panel-title">Trash</h2>
+					<p class="hint">
+						{#if trash.results === 0}Empty.{:else}{trash.results} deleted result{trash.results === 1 ? '' : 's'}, {formatBytes(trash.bytes)}, in <code class="mono">library/trash/</code>.{/if}
+					</p>
+					<button class="btn small danger" type="button" bind:this={emptyButton} disabled={isBusy || trash.files === 0} onclick={askEmptyTrash}>Empty trash</button>
+				</section>
 				<section class="panel" aria-label="All results">
 					{#if items.length === 0}
 						<p class="hint">Nothing saved yet. Images you make in Studio appear here with their settings and cost.</p>
@@ -638,6 +694,7 @@
 					{preview}
 					ticketNo={items.length + 1}
 					{cleanupModel}
+					seriesCost={refining ? refining.seriesCost : null}
 					busy={isBusy}
 					{maxRefs}
 					refCount={refs.length}
@@ -692,6 +749,27 @@
 		<div class="row">
 			<button class="btn danger" type="button" onclick={confirmDelete}>Move to trash</button>
 			<button class="btn" type="button" onclick={() => deleteDialog?.close()}>Cancel</button>
+		</div>
+	</dialog>
+{/if}
+
+{#if confirmEmpty}
+	<dialog
+		class="confirm"
+		bind:this={emptyDialog}
+		aria-labelledby="empty-h"
+		onclose={() => {
+			confirmEmpty = false;
+			emptyButton?.focus();
+		}}
+	>
+		<h2 id="empty-h">Permanently delete the trash?</h2>
+		<p>
+			{trash.results} result{trash.results === 1 ? '' : 's'} ({trash.files} files, {formatBytes(trash.bytes)}) will be deleted from disk. This can't be undone.
+		</p>
+		<div class="row">
+			<button class="btn danger" type="button" onclick={emptyTrashNow}>Delete permanently</button>
+			<button class="btn" type="button" data-cancel onclick={() => emptyDialog?.close()}>Cancel</button>
 		</div>
 	</dialog>
 {/if}
@@ -896,6 +974,20 @@
 	}
 	.confirm p {
 		margin-bottom: var(--s-4);
+	}
+	.trash {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		padding-block: var(--s-3);
+	}
+	@media (max-width: 36rem) {
+		.trash {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.trash .hint {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
 	}
 	.del-body {
 		display: grid;

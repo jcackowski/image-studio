@@ -11,7 +11,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>Image Studio</title>
+	<title>AI Image Studio</title>
 </svelte:head>
 
 {@render children()}
