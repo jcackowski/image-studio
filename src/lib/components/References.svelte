@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { RESULT_DRAG_TYPE } from '../client/drag';
 	import { libUrl } from '../client/library-image';
 	import Icon from './Icon.svelte';
+	import IconButton from './IconButton.svelte';
 	import type { ClientRef } from '../types';
 
 	interface Props {
-		/** The session's board: only images the person added. */
+		/** The session's board: only images the person added, in the order they were added. */
 		refs: ClientRef[];
 		maxRefs: number;
 		sourceFiles: { name: string; path: string }[];
@@ -15,16 +17,23 @@
 		busy: boolean;
 		onfiles: (files: File[]) => void;
 		onsource: (name: string) => void;
-		onmove: (index: number, by: -1 | 1) => void;
+		/** A Refinement history image dropped on the drop area, by its uid. */
+		onresult: (key: string) => void;
 		onremove: (index: number) => void;
 	}
 
-	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onmove, onremove }: Props = $props();
+	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onremove }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
 
 	let fileInput: HTMLInputElement;
+	let zone = $state<HTMLElement>();
 	let dragging = $state(false);
+
+	const takes = (e: DragEvent) => {
+		const types = e.dataTransfer?.types ?? [];
+		return types.includes('Files') || types.includes(RESULT_DRAG_TYPE);
+	};
 
 	function pick(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
@@ -32,33 +41,40 @@
 		input.value = '';
 	}
 
+	function over(e: DragEvent) {
+		if (busy || !takes(e)) return;
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+		dragging = true;
+	}
+
 	function drop(e: DragEvent) {
+		if (busy || !takes(e)) return;
 		e.preventDefault();
 		dragging = false;
+		const key = e.dataTransfer?.getData(RESULT_DRAG_TYPE);
+		if (key) {
+			onresult(key);
+			return;
+		}
 		const files = [...(e.dataTransfer?.files ?? [])];
 		if (files.length) onfiles(files);
 	}
+
+	/** A file dropped anywhere else on the page would replace the app with it; refuse it instead. */
+	function guard(e: DragEvent) {
+		if (!e.dataTransfer?.types.includes('Files') || zone?.contains(e.target as Node)) return;
+		e.preventDefault();
+		if (e.type === 'dragover') e.dataTransfer.dropEffect = 'none';
+	}
 </script>
 
-<section
-	class="panel refs"
-	class:dragging
-	aria-labelledby="refs-h"
-	ondragover={(e) => {
-		e.preventDefault();
-		dragging = true;
-	}}
-	ondragleave={(e) => {
-		if (e.currentTarget === e.target) dragging = false;
-	}}
-	ondrop={drop}
->
+<svelte:window ondragover={guard} ondrop={guard} />
+
+<section class="panel refs" aria-labelledby="refs-h">
 	<div class="panel-head">
 		<h2 id="refs-h" class="panel-title">References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
-		<div class="actions">
-			<button class="btn small" type="button" disabled={busy} onclick={() => fileInput.click()}><Icon name="plus" size={14} />Add images</button>
-			<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
-		</div>
+		<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
 	</div>
 
 	{#if refs.length > maxRefs}
@@ -71,16 +87,25 @@
 				<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
 				<div class="meta">
 					<span class="role">{ref.label}</span>
-				</div>
-				<div class="tile-actions">
-					<button class="btn small icon" type="button" disabled={busy || i === 0} onclick={() => onmove(i, -1)} aria-label={`Move image ${i + 1} earlier`}><Icon name="left" size={14} /></button>
-					<button class="btn small icon" type="button" disabled={busy || i === refs.length - 1} onclick={() => onmove(i, 1)} aria-label={`Move image ${i + 1} later`}><Icon name="right" size={14} /></button>
-					<button class="btn small icon" type="button" disabled={busy} onclick={() => onremove(i)} aria-label={`Remove image ${i + 1}`}><Icon name="close" size={14} /></button>
+					<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
 				</div>
 			</li>
 		{/each}
 		<li class="drop">
-			<button type="button" class="drop-btn" disabled={busy} onclick={() => fileInput.click()}>
+			<button
+				type="button"
+				class="drop-btn"
+				class:dragging
+				bind:this={zone}
+				disabled={busy}
+				onclick={() => fileInput.click()}
+				ondragenter={over}
+				ondragover={over}
+				ondragleave={(e) => {
+					if (!zone?.contains(e.relatedTarget as Node)) dragging = false;
+				}}
+				ondrop={drop}
+			>
 				<Icon name="plus" />
 				<span>Add, paste or drop images</span>
 			</button>
@@ -110,15 +135,6 @@
 </section>
 
 <style>
-	.dragging {
-		outline: 2px dashed var(--accent);
-		outline-offset: -6px;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-2);
-	}
 	.panel-title .hint {
 		margin-left: var(--s-1);
 		font-weight: 400;
@@ -133,7 +149,7 @@
 	}
 	.tile {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		grid-template-rows: auto 1fr;
 		gap: var(--s-2);
 		padding: var(--s-2);
 		background: var(--surface);
@@ -149,22 +165,18 @@
 		border-radius: var(--r-thumb);
 	}
 	.meta {
-		display: grid;
-		gap: 2px;
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--s-2);
 		min-width: 0;
 	}
 	.role {
+		min-width: 0;
+		padding-top: var(--s-1);
 		font-size: var(--step--1);
 		font-weight: 600;
 		overflow-wrap: anywhere;
-	}
-	.tile-actions {
-		display: flex;
-		gap: var(--s-1);
-	}
-	.icon {
-		width: 28px;
-		padding: 0;
 	}
 	.drop {
 		display: grid;
@@ -184,9 +196,19 @@
 		border-radius: var(--r-control);
 		cursor: pointer;
 	}
-	.drop-btn:hover:not(:disabled) {
+	.drop-btn:hover:not(:disabled),
+	.drop-btn.dragging {
 		color: var(--text);
 		border-color: var(--accent);
+	}
+	.drop-btn.dragging {
+		border-style: solid;
+		border-width: 2px;
+		background: var(--accent-soft);
+	}
+	.drop-btn:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
 	}
 	.source {
 		display: grid;

@@ -25,12 +25,13 @@
 	import WorkspaceDialog from '#lib/components/WorkspaceDialog.svelte';
 	import SessionPickDialog from '#lib/components/SessionPickDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import ImageDialog from '#lib/components/ImageDialog.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { orderPins } from '#lib/prompt.ts';
 	import { resultKey } from '#lib/series.ts';
 	import { messageDraft } from '#lib/session-request.ts';
 	import { ASPECT_INFO, CLEANUP_CHAIN, DEFAULT_PINS } from '#lib/config.ts';
-	import type { Aspect, ChatMessage, CleanupModelInfo, CleanupResult, Draft, GenerateResult, KeepItem, LibraryItem, ModelInfo, OutputSidecar, RefInfo, SessionCard, SessionItem, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
+	import type { Aspect, ChatMessage, CleanupModelInfo, CleanupResult, Draft, GenerateResult, KeepItem, LibraryItem, ModelInfo, OutputSidecar, RefInfo, SessionCard, SessionItem, TrashedResult, TrashedSession, UnsavedResult, Workspace } from '#lib/types.ts';
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
 		folderName: string;
@@ -137,22 +138,13 @@
 	const working = $derived(new Map([...composers.values()].filter((c) => c.working).map((c) => [c.workspace, c.busy === 'generate' ? 'generating' : 'cleaning up'])));
 	const anyTaskRunning = $derived([...composers.values()].some((c) => c.busy !== ''));
 
-	/** The image a session refines: its current one, else its latest, else the image it was started from. */
+	/** The image a session refines: the one you picked, else its latest. */
 	function currentItem(c: Composer): SessionItem | null {
-		return api.currentOf(c.session ?? { currentResult: null }, c.items) ?? (c.items.length === 0 ? c.start : null);
-	}
-
-	/** Finds the image a session was started from, while it has no image of its own. */
-	async function loadStart(c: Composer) {
-		const from = c.session?.startFrom;
-		if (!from || c.items.length) {
-			c.start = null;
-			return;
-		}
-		const r = await api.resultIn(c.workspace, from.result);
-		c.start = r ? { ...r, seq: from.seq, parentSeq: null } : null;
+		return api.currentOf(c.session ?? { currentResult: null }, c.items);
 	}
 	const current = $derived(cur ? currentItem(cur) : null);
+	/** True when you picked the current image with its eye button, rather than it simply being the latest. */
+	const picked = $derived(!!cur?.session?.currentResult && cur.items.some((i) => resultKey(i) === cur!.session!.currentResult));
 
 	/** Opens a session (or a new one, for null) in the current workspace; an unknown id goes back to the Library. */
 	async function openSession(id: string | null) {
@@ -177,7 +169,6 @@
 			const s = await api.getSession(workspace, id);
 			const c = makeComposer(workspace);
 			c.load(s, await api.sessionItems(workspace, id));
-			await loadStart(c);
 			if (!c.target) c.target = chain[0] ?? '';
 			composers.set(id, c);
 			cur = c;
@@ -217,7 +208,6 @@
 
 	async function reloadItems(c: Composer) {
 		if (c.session) c.items = await api.sessionItems(c.workspace, c.session.id);
-		if (c.items.length) c.start = null;
 	}
 
 	async function renameSessionNow(title: string) {
@@ -242,7 +232,9 @@
 	// ---------- Trash ----------
 
 	let deleteReturnFocus: HTMLElement | null = null;
-	let trash = $state<{ results: number; files: number; bytes: number; items: OutputSidecar[] }>({ results: 0, files: 0, bytes: 0, items: [] });
+	let trash = $state<{ results: number; files: number; bytes: number; items: OutputSidecar[]; sessions: TrashedSession[] }>({ results: 0, files: 0, bytes: 0, items: [], sessions: [] });
+	/** Deleted sessions in every live workspace, for All trash. */
+	let allTrashSessions = $state<TrashedSession[]>([]);
 	let emptyDialog = $state<HTMLDialogElement>();
 	let emptyButton = $state<HTMLButtonElement>();
 	let confirmEmpty = $state(false);
@@ -269,8 +261,9 @@
 	async function loadTrash() {
 		const ws = workspace;
 		try {
-			const [t, all, gone] = await Promise.all([api.trash(ws), api.allTrash(), api.listTrashedWorkspaces()]);
+			const [t, all, gone, sessions] = await Promise.all([api.trash(ws), api.allTrash(), api.listTrashedWorkspaces(), api.allTrashedSessions()]);
 			allTrash = all;
+			allTrashSessions = sessions;
 			trashedWorkspaces = gone;
 			if (ws === workspace) trash = t;
 		} catch {
@@ -478,6 +471,58 @@
 		}
 	}
 
+	const countOf = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+	// ---------- Deleting sessions and session images ----------
+
+	/** The open warning before moving a session, or one of its images, to the trash. */
+	let trashAsk = $state<{ kind: 'session'; card: SessionCard } | { kind: 'image'; item: SessionItem } | null>(null);
+	/** The open warning before deleting a trashed session forever. */
+	let forgetSession = $state<TrashedSession | null>(null);
+
+	/** Moves a session and its images to the trash together and forgets its open copy. */
+	async function trashSessionNow(card: SessionCard) {
+		const s = card.session;
+		const { images } = await api.trashSession(s.workspace, s.id);
+		composers.delete(s.id);
+		await Promise.all([reloadCards(), loadTrash()]);
+		say(`Moved "${s.title || 'Untitled session'}" and its ${countOf(images, 'image')} to the trash. Restore it from Trash.`);
+	}
+
+	/** Moves one image of the open session to the trash; if you had picked it, the latest image becomes current. */
+	async function trashImageNow(item: SessionItem) {
+		const c = cur;
+		if (!c?.session) return;
+		await api.trashResult(c.workspace, item.id);
+		if (c.session.currentResult === resultKey(item)) c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: null });
+		await reloadItems(c);
+		await Promise.all([reloadCards(), loadTrash()]);
+		c.status = `Moved image #${item.seq} to the trash.`;
+		await refreshPreview(c);
+	}
+
+	async function restoreSessionNow(t: TrashedSession) {
+		libBusy = true;
+		try {
+			await api.restoreSession(t.session.workspace, t.session.id);
+			await Promise.all([reloadCards(), loadTrash()]);
+			say(`Restored "${t.session.title || 'Untitled session'}" to the Library${t.session.workspace !== workspace ? ` of ${t.workspaceName}` : ''}.`);
+			await tick();
+			mainEl?.focus();
+		} catch (e) {
+			sayError(`Could not restore: ${(e as Error).message}`);
+		} finally {
+			libBusy = false;
+		}
+	}
+
+	async function deleteSessionForeverNow(t: TrashedSession) {
+		const { images } = await api.deleteSessionForever(t.session.workspace, t.session.id);
+		if (t.cover) forgetImages(t.cover.files);
+		await loadTrash();
+		say(`Permanently deleted "${t.session.title || 'Untitled session'}" and its ${countOf(images, 'image')}.`);
+	}
+
 	function formatBytes(n: number): string {
 		if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
 		return `${(n / (1024 * 1024)).toFixed(1)} MB`;
@@ -498,7 +543,7 @@
 			const gone = trash.items.flatMap((t) => t.files);
 			const body = await api.emptyTrash(workspace);
 			forgetImages(gone);
-			say(`Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'} from the trash.`);
+			say(`Permanently deleted ${[body.sessions ? countOf(body.sessions, 'session') : '', body.results || !body.sessions ? countOf(body.results, 'result') : ''].filter(Boolean).join(' and ')} from the trash.`);
 			await loadTrash();
 		} catch (e) {
 			sayError(`Could not empty the trash: ${(e as Error).message}`);
@@ -508,7 +553,7 @@
 	}
 
 	/** What emptying All trash will delete, while its warning is open. */
-	let emptyAll = $state<{ results: number; files: number; bytes: number; workspaces: string[] } | null>(null);
+	let emptyAll = $state<{ results: number; files: number; bytes: number; workspaces: string[]; sessions: number } | null>(null);
 
 	async function askEmptyAllTrash() {
 		try {
@@ -526,7 +571,7 @@
 			const body = await api.emptyAllTrash();
 			forgetImages(gone);
 			const n = body.workspaces.length;
-			say(`Permanently deleted ${body.results} result${body.results === 1 ? '' : 's'}${n ? ` and ${n} deleted workspace${n === 1 ? '' : 's'}` : ''} from the trash.`);
+			say(`Permanently deleted ${countOf(body.results, 'result')}${body.sessions ? `, ${countOf(body.sessions, 'session')}` : ''}${n ? ` and ${countOf(n, 'deleted workspace')}` : ''} from the trash.`);
 			await loadWorkspaces();
 			await loadTrash();
 		} finally {
@@ -746,15 +791,10 @@
 		}
 	}
 
-	async function moveRef(i: number, by: -1 | 1) {
-		const c = cur;
-		if (!c) return;
-		const next = [...c.refs];
-		[next[i], next[i + by]] = [next[i + by], next[i]];
-		c.refs = next;
-		c.status = `Moved image to position ${i + by + 1}.`;
-		await persist(c);
-		await refreshPreview(c);
+	/** Adds a Refinement history image dropped on the references drop area. */
+	function addDroppedResult(key: string) {
+		const item = cur?.items.find((i) => resultKey(i) === key);
+		if (item) addResultRef(item);
 	}
 
 	async function removeRef(i: number) {
@@ -870,7 +910,7 @@
 	}
 
 	/** Adds a message to the session file, with any other changes, and keeps the page's copy in step. */
-	async function record(c: Composer, message: ChatMessage, changes: { currentResult?: string; title?: string } = {}) {
+	async function record(c: Composer, message: ChatMessage, changes: { currentResult?: string | null; title?: string } = {}) {
 		if (!c.session) return;
 		c.session = await api.updateSession(c.workspace, c.session.id, { messages: [...c.session.messages, message], ...changes });
 	}
@@ -930,7 +970,7 @@
 			c.pending = null;
 			if (res.kind === 'done') {
 				const s = res.sidecar;
-				await record(c, { ...base, model: s.model, settings: s.settings, result: resultKey(s), costUsd: s.costUsd }, { currentResult: resultKey(s), ...(session.title ? {} : { title: s.title ?? '' }) });
+				await record(c, { ...base, model: s.model, settings: s.settings, result: resultKey(s), costUsd: s.costUsd }, { currentResult: null, ...(session.title ? {} : { title: s.title ?? '' }) });
 				await reloadItems(c);
 				if (c.workspace === workspace) await reloadCards();
 				const cost = s.costUsd === null ? 'Cost not reported' : `Cost ${formatUsd(s.costUsd)}`;
@@ -1050,19 +1090,23 @@
 		refreshPreview(c);
 	}
 
-	/** Makes an older image the current one; the next message refines it. */
-	async function continueFrom(item: SessionItem) {
+	/** Picks an image to refine (null: back to the latest); the next message changes it. */
+	async function setCurrent(item: SessionItem | null) {
 		const c = cur;
 		if (!c?.session) return;
 		try {
-			c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: resultKey(item) });
-			c.status = `Continuing from #${item.seq}. Your next message changes it.`;
+			c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: item ? resultKey(item) : null });
+			const now = currentItem(c);
+			c.status = item ? `Continuing from #${item.seq}. Your next message changes it.` : `Back to the latest image${now ? `, #${now.seq}` : ''}. Your next message changes it.`;
 			await reloadCards();
 			await refreshPreview(c);
 		} catch (e) {
 			c.fail((e as Error).message);
 		}
 	}
+
+	/** The image open full size in the image dialog. */
+	let viewing = $state<SessionItem | null>(null);
 
 	// ---------- Bringing work into another session ----------
 
@@ -1110,24 +1154,6 @@
 		say(`Added ${p.label} to the references of ${title}.`);
 	}
 
-	/** Opens a new session that starts from an image, with this session's model, settings and pins. */
-	async function startFromImage(item: SessionItem) {
-		const from = cur;
-		if (!from?.session) return;
-		try {
-			const s = await api.createSession(workspace, {
-				...from.fields(),
-				references: [],
-				refsOff: [],
-				startFrom: { result: resultKey(item), session: from.session.id, seq: item.seq, title: from.title }
-			});
-			await reloadCards();
-			location.hash = `#session/${s.id}`;
-		} catch (e) {
-			from.fail(`Couldn't start a new session: ${(e as Error).message}`);
-		}
-	}
-
 	async function showFrame(uid: string) {
 		const el = document.getElementById(`frame-${uid}`);
 		el?.scrollIntoView({ block: 'center' });
@@ -1160,7 +1186,7 @@
 			discardUnsaved(c);
 			if (c.session) {
 				const messages = c.session.messages.map((m) => (m.error === failedMessage && !m.result ? { ...m, error: undefined, result: resultKey(sidecar) } : m));
-				c.session = await api.updateSession(c.workspace, c.session.id, { messages, currentResult: resultKey(sidecar) });
+				c.session = await api.updateSession(c.workspace, c.session.id, { messages, currentResult: null });
 			}
 			await reloadItems(c);
 			if (c.workspace === workspace) await reloadCards();
@@ -1238,8 +1264,8 @@
 		<Sidebar
 			{view}
 			libraryCount={cards.length}
-			trashCount={trash.results}
-			allTrashCount={allTrash.length}
+			trashCount={trash.results + trash.sessions.length}
+			allTrashCount={allTrash.length + allTrashSessions.length}
 			{workspaces}
 			current={workspace}
 			switchDisabled={libBusy}
@@ -1307,32 +1333,34 @@
 				<SessionStage
 					items={c.items}
 					{current}
+					{picked}
 					busy={isBusy}
-					startFrom={c.items.length === 0 && c.start ? c.session?.startFrom : null}
-					oncontinue={continueFrom}
+					oncontinue={setCurrent}
+					onlatest={() => setCurrent(null)}
 					onaddref={addResultRef}
 					onuseelsewhere={useElsewhere}
-					onstartfrom={startFromImage}
-				/>
-
-				<References
-					refs={c.refs}
-					{maxRefs}
-					{sourceFiles}
-					{sourceDir}
-					{folderName}
-					busy={isBusy}
-					onfiles={addFiles}
-					onsource={addSource}
-					onmove={moveRef}
-					onremove={removeRef}
-				/>
+					ondelete={(item) => (trashAsk = { kind: 'image', item })}
+					onopen={(item) => (viewing = item)}
+				>
+					<References
+						refs={c.refs}
+						{maxRefs}
+						{sourceFiles}
+						{sourceDir}
+						{folderName}
+						busy={isBusy}
+						onfiles={addFiles}
+						onsource={addSource}
+						onresult={addDroppedResult}
+						onremove={removeRef}
+					/>
+				</SessionStage>
 			{:else if view === 'usage'}
 				<UsageView bind:workspace={usageWorkspace} />
 			{:else if view === 'alltrash'}
-				{#if allTrash.length || trashedWorkspaces.length}
+				{#if allTrash.length || trashedWorkspaces.length || allTrashSessions.length}
 					<div class="panel empty-bar">
-						<p class="hint">Emptying all trash permanently deletes every result below and every deleted workspace. Source folders stay in your library folder.</p>
+						<p class="hint">Emptying all trash permanently deletes every session and result below and every deleted workspace. Source folders stay in your library folder.</p>
 						<button class="btn small danger" type="button" disabled={isBusy} onclick={askEmptyAllTrash}>Empty trash</button>
 					</div>
 				{/if}
@@ -1355,10 +1383,13 @@
 						</ul>
 					</section>
 				{/if}
+				{#if allTrashSessions.length}
+					{@render deletedSessions(allTrashSessions, true)}
+				{/if}
 				<section class="panel" aria-label="Deleted results in every workspace">
 					<div class="panel-head">
 						<p class="hint">
-							{#if allTrash.length === 0}Nothing is in the trash in any workspace.{:else}{allTrash.length} deleted result{allTrash.length === 1 ? '' : 's'} across every workspace, most recently deleted first. Restore puts a result back in its own workspace.{/if}
+							{#if allTrash.length === 0}{allTrashSessions.length ? 'No images were deleted on their own.' : 'Nothing is in the trash in any workspace.'}{:else}{allTrash.length} deleted result{allTrash.length === 1 ? '' : 's'} across every workspace, most recently deleted first. Restore puts a result back in its own workspace.{/if}
 						</p>
 						{#if allTrash.length > 0}
 							<LayoutToggle name="alltrash-layout" value={trashLayout} onchange={(v) => { trashLayout = v; saveLayout('layout:trash', v); }} />
@@ -1369,16 +1400,19 @@
 					{/if}
 				</section>
 			{:else if view === 'trash'}
-				{#if trash.files > 0}
+				{#if trash.files > 0 || trash.sessions.length}
 					<div class="panel empty-bar">
-						<p class="hint">Emptying the trash permanently deletes these results and their images from your library folder. Other workspaces' trash is left alone.</p>
+						<p class="hint">Emptying the trash permanently deletes these sessions and results and their images from your library folder. Other workspaces' trash is left alone.</p>
 						<button class="btn small danger" type="button" bind:this={emptyButton} disabled={isBusy} onclick={askEmptyTrash}>Empty trash</button>
 					</div>
+				{/if}
+				{#if trash.sessions.length}
+					{@render deletedSessions(trash.sessions, false)}
 				{/if}
 				<section class="panel" aria-label="Deleted results">
 					<div class="panel-head">
 						<p class="hint">
-							{#if trash.results === 0}The trash is empty.{:else}{trash.results} deleted result{trash.results === 1 ? '' : 's'}, {formatBytes(trash.bytes)}, most recently deleted first.{/if}
+							{#if trash.results === 0}{trash.sessions.length ? 'No images were deleted on their own.' : 'The trash is empty.'}{:else}{trash.results} deleted result{trash.results === 1 ? '' : 's'}, {formatBytes(trash.bytes)}, most recently deleted first.{/if}
 						</p>
 						{#if trash.results > 0}
 							<LayoutToggle name="trash-layout" value={trashLayout} onchange={(v) => { trashLayout = v; saveLayout('layout:trash', v); }} />
@@ -1398,7 +1432,7 @@
 					</div>
 					{#if cards.length}
 						<p class="hint">{cards.length} session{cards.length === 1 ? '' : 's'}, most recently changed first. Open one to keep working on its image.</p>
-						<SessionCollection {cards} layout={libraryLayout} working={workingSessions} onuse={useCover} />
+						<SessionCollection {cards} layout={libraryLayout} working={workingSessions} busy={libBusy} onuse={useCover} ondelete={(card) => (trashAsk = { kind: 'session', card })} />
 					{:else if !libBusy}
 						<div class="empty-library">
 							<p><strong>No sessions in {currentWorkspace.name} yet.</strong></p>
@@ -1457,6 +1491,55 @@
 	/>
 {/if}
 
+{#if viewing}
+	<ImageDialog item={viewing} onclose={() => (viewing = null)} />
+{/if}
+
+{#if trashAsk}
+	{@const ask = trashAsk}
+	<ConfirmDialog
+		title={ask.kind === 'session' ? `Delete session "${ask.card.session.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
+		message={ask.kind === 'session'
+			? `The session and its ${countOf(ask.card.images, 'image')} move to the trash. You can restore them together from Trash.`
+			: `It moves to the trash and leaves this session's history. You can restore it from Trash.${picked && current && resultKey(current) === resultKey(ask.item) ? ' The latest image becomes the one you refine.' : ''}`}
+		confirmLabel={ask.kind === 'session' ? 'Delete session' : 'Delete image'}
+		onconfirm={() => (ask.kind === 'session' ? trashSessionNow(ask.card) : trashImageNow(ask.item))}
+		onclose={() => (trashAsk = null)}
+	/>
+{/if}
+
+{#if forgetSession}
+	{@const t = forgetSession}
+	<ConfirmDialog
+		title={`Delete "${t.session.title || 'Untitled session'}" forever?`}
+		message={`The session and its ${countOf(t.images, 'image')} are deleted from disk. This can't be undone. What they cost stays in the Usage view.`}
+		confirmLabel="Delete forever"
+		onconfirm={() => deleteSessionForeverNow(t)}
+		onclose={() => (forgetSession = null)}
+	/>
+{/if}
+
+{#snippet deletedSessions(list: TrashedSession[], showWorkspace: boolean)}
+	<section class="panel" aria-labelledby={showWorkspace ? 'gone-sessions-all-h' : 'gone-sessions-h'}>
+		<h2 id={showWorkspace ? 'gone-sessions-all-h' : 'gone-sessions-h'} class="panel-title">Deleted sessions</h2>
+		<ul class="gone-ws">
+			{#each list as t (t.session.id)}
+				{@const name = t.session.title || 'Untitled session'}
+				<li>
+					<p>
+						<strong>{name}</strong>
+						<span class="hint">{showWorkspace ? `${t.workspaceName}, deleted` : 'Deleted'} {new Date(t.session.trashedAt!).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, {countOf(t.images, 'image')}</span>
+					</p>
+					<div class="row">
+						<button class="btn small accent" type="button" disabled={isBusy} onclick={() => restoreSessionNow(t)}>Restore session<span class="visually-hidden"> {name}</span></button>
+						<button class="btn small danger" type="button" disabled={isBusy} onclick={() => (forgetSession = t)}>Delete forever<span class="visually-hidden"> {name}</span></button>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/snippet}
+
 {#if pickFor}
 	<SessionPickDialog label={pickFor.label} {cards} exclude={pickFor.from ?? undefined} onpick={putOnBoard} onclose={() => (pickFor = null)} />
 {/if}
@@ -1481,6 +1564,7 @@
 	<ConfirmDialog
 		title="Permanently delete all trash?"
 		details={[
+			...(a.sessions ? [`${countOf(a.sessions, 'deleted session')} and their images`] : []),
 			...(a.results ? [`${a.results} deleted result${a.results === 1 ? '' : 's'} across every workspace (${a.files} file${a.files === 1 ? '' : 's'}, ${formatBytes(a.bytes)})`] : []),
 			...(n ? [`${n} deleted workspace${n === 1 ? '' : 's'}: ${a.workspaces.join(', ')}`] : [])
 		]}
@@ -1529,7 +1613,7 @@
 	>
 		<h2 id="empty-h">Permanently delete the trash?</h2>
 		<p>
-			{trash.results} result{trash.results === 1 ? '' : 's'} ({trash.files} files, {formatBytes(trash.bytes)}) will be deleted from disk. This can't be undone.
+			{[trash.sessions.length ? `${countOf(trash.sessions.length, 'session')} with ${countOf(trash.sessions.reduce((n, t) => n + t.images, 0), 'image')}` : '', trash.results || !trash.sessions.length ? `${countOf(trash.results, 'result')} (${trash.files} files, ${formatBytes(trash.bytes)})` : ''].filter(Boolean).join(' and ')} will be deleted from disk. This can't be undone.
 		</p>
 		<div class="row">
 			<button class="btn danger" type="button" onclick={emptyTrashNow}>Delete permanently</button>

@@ -223,6 +223,8 @@ export interface OutputSidecar {
 	trashedAt?: string;
 	/** Set when it went to the trash because its whole workspace was deleted, so restoring the workspace brings it back. */
 	trashedWithWorkspace?: boolean;
+	/** Set when it went to the trash with its session, so it is listed, restored and deleted with that session. */
+	trashedWithSession?: boolean;
 	/** usage.total_tokens from OpenRouter; missing on older results or when not reported. */
 	tokens?: number | null;
 	createdAt: string;
@@ -254,16 +256,6 @@ export interface ChatMessage {
 	error?: string;
 }
 
-/** The image a session was started from, in another session of the same workspace. */
-export interface StartFrom {
-	/** The result's uid. */
-	result: string;
-	/** The session it is in, its number there, and that session's title when it was started. */
-	session: string;
-	seq: number;
-	title: string;
-}
-
 /** A reference on a session's board, as stored: its id, library path and label. */
 export interface BoardRef {
 	id: string;
@@ -282,10 +274,10 @@ export interface Session {
 	createdAt: string;
 	/** The last change to the session; the Library lists sessions by it, newest first. */
 	updatedAt: string;
-	/** The result being refined (its uid), or null before the first image. */
+	/** The image you picked to refine (its uid); null means the latest image. */
 	currentResult: string | null;
-	/** Set by Start new session from this: the image (in another session) it starts from, until it has its own. */
-	startFrom?: StartFrom;
+	/** Set while the session is in the trash: when it was deleted. */
+	trashedAt?: string;
 	/** The references board: only images the person added. */
 	references: BoardRef[];
 	/** Image model. */
@@ -314,6 +306,15 @@ export interface SessionCard {
 	cover: OutputSidecar | null;
 	images: number;
 	cost: number;
+}
+
+/** A session in the trash, with what went with it and its workspace's name. */
+export interface TrashedSession {
+	session: Session;
+	/** Its latest image, for the Trash tile; null when it had none. */
+	cover: OutputSidecar | null;
+	images: number;
+	workspaceName: string;
 }
 
 /** A trashed result in All trash, with the name of its workspace. */

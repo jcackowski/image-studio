@@ -2,6 +2,7 @@
 	import { formatUsd } from '../client/api';
 	import { isDamaged, thumbUrl } from '../client/library-image';
 	import { nearTracker } from '../client/near.svelte';
+	import IconButton from './IconButton.svelte';
 	import type { SessionCard } from '../types';
 
 	/** A workspace's sessions as a grid of tiles or a list of rows; each opens its session. */
@@ -12,9 +13,12 @@
 		working?: Map<string, string>;
 		/** Puts a session's current image on another session's board. */
 		onuse?: (card: SessionCard) => void;
+		/** Moves a session and its images to the trash, after asking. */
+		ondelete?: (card: SessionCard) => void;
+		busy?: boolean;
 	}
 
-	let { cards, layout = 'grid', working = new Map(), onuse }: Props = $props();
+	let { cards, layout = 'grid', working = new Map(), onuse, ondelete, busy = false }: Props = $props();
 
 	const { near, whenNear } = nearTracker();
 
@@ -46,8 +50,15 @@
 					</span>
 				</span>
 			</a>
-			{#if onuse && cover}
-				<button class="use" type="button" onclick={() => onuse(card)}>Use image in another session…<span class="visually-hidden"> ({title})</span></button>
+			{#if (onuse && cover) || ondelete}
+				<div class="tile-actions">
+					{#if onuse && cover}
+						<button class="use" type="button" onclick={() => onuse(card)}>Use image in another session…<span class="visually-hidden"> ({title})</span></button>
+					{/if}
+					{#if ondelete}
+						<IconButton icon="close" label="Delete session" detail={title} tone="danger" disabled={busy || working.has(s.id)} onclick={() => ondelete(card)} />
+					{/if}
+				</div>
 			{/if}
 		</li>
 	{/each}
@@ -65,8 +76,14 @@
 		align-content: start;
 		min-width: 0;
 	}
+	.tile-actions {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-2);
+		min-width: 0;
+	}
 	.use {
-		justify-self: start;
 		min-height: 24px;
 		padding: 0;
 		font: inherit;
@@ -88,8 +105,8 @@
 		align-items: center;
 		padding-right: var(--s-3);
 	}
-	.list .use {
-		justify-self: end;
+	.list .tile-actions {
+		justify-content: flex-end;
 	}
 	.item {
 		display: grid;
