@@ -4,7 +4,7 @@ A local web app for making images with [OpenRouter](https://openrouter.ai). Each
 
 It runs entirely in your browser. Calls go straight from the browser to OpenRouter with your own key, and everything you make is saved as files in a folder you pick on your PC. There is no server and no account.
 
-Live at https://imagestudio.jaycackowski.com.
+Live at https://imagestudio.jaycackowski.com. `docs/OVERVIEW.md` explains the app's purpose and main ideas; `docs/STACK.md` covers the technology stack and code layout.
 
 ## Requirements
 

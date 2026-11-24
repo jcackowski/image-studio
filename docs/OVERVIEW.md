@@ -1,0 +1,32 @@
+# AI Image Studio: overview
+
+## What it is
+
+AI Image Studio is a personal tool for making and refining images with paid image models on [OpenRouter](https://openrouter.ai), Google's Nano Banana by default. You describe an image in a chat, and each later message says what to change in it. Every version is kept, so you can go back to any earlier one and carry on from there.
+
+It is a single-page web app that runs entirely in the browser. It is live at https://imagestudio.jaycackowski.com and can be installed as a desktop app from Chrome or Edge.
+
+## Goals
+
+- **Your files, your folder.** Everything you make is saved as ordinary files in a folder you pick on your computer: images, their prompts and settings, sessions and a spending log. The folder is the source of truth. It can be backed up, browsed or moved like any other folder, and the app never keeps a copy elsewhere.
+- **No server, no account.** The app is static files. It calls OpenRouter directly from the browser with your own key, so nothing passes through a server of ours and there is nothing to sign up for beyond OpenRouter.
+- **No surprise spending.** Image generation costs money, so you see an estimate before you send and the actual cost afterwards. Prompt cleanup uses free models by default. All spending is logged and broken down in the Usage view.
+- **Iterating, not one-shot prompting.** The work is organised around refining one image at a time. You pin the parts of the current image to keep (subject, lighting, style…) and say what to change. You add only the reference images you choose, and earlier images stay one click away.
+- **Accessible.** The interface targets WCAG 2.2 AA: keyboard use throughout, visible focus, checked colour contrast, and a click alternative for anything you can drag.
+
+## Main ideas
+
+| Term | Meaning |
+|---|---|
+| **Library folder** | The folder you pick at setup. Holds everything the app saves; see "Where files go" in the README. |
+| **Workspace** | A project. Each has its own Library of sessions, its own Trash and its own folder of source artwork. **Default** always exists. |
+| **Session** | One image being worked on: its chat, its references board, its pinned aspects and settings, and every image made in it (the **Refinement history**). |
+| **Current image** | The image the next message changes: the latest, unless you picked an earlier one. |
+| **References** | Images you add to a session's board for the model to use, ticked per message. |
+| **Clean up** | An optional step that rewrites your message with a vision model before you send it. It never spends money on images and never sends on its own. |
+| **Trash** | Deleted sessions, images and workspaces wait here until restored or deleted for good. Deleting never removes spending records. |
+
+## Where to read next
+
+- `README.md`: setup, everyday use, where files go, and how to change the models.
+- `docs/STACK.md`: the technology stack and how the code is organised.

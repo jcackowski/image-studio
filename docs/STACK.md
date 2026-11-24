@@ -1,0 +1,43 @@
+# AI Image Studio: technology stack
+
+## At a glance
+
+| Layer | Choice |
+|---|---|
+| Framework | SvelteKit 3 with Svelte 5 (runes), built by Vite |
+| Output | A static single-page app: `@sveltejs/adapter-static`, no server-side rendering (`ssr = false`) |
+| Language | TypeScript throughout |
+| UI components | Hand-written Svelte components; bits-ui only for the model picker |
+| Type | Geist and Geist Mono, bundled with the app (`@fontsource-variable`) |
+| Tests | vitest unit tests; `svelte-check` and `tsc` for types |
+| Hosting | Netlify, deploying `main` on every push (tests, then build) |
+| Browsers | Chrome and Edge on a computer; others can't write to a picked folder and are told so |
+
+## How it runs
+
+There is no back end. The browser does everything:
+
+- **Storage: the File System Access API.** At setup you pick a folder with `showDirectoryPicker`. The app reads and writes images and JSON records there directly. The folder handle and the OpenRouter key are kept in IndexedDB so the app can reopen them on a later visit.
+- **Models: OpenRouter.** Calls go straight from the browser to `https://openrouter.ai/api/v1`: the image model catalog and prices, image generation, chat completions for prompt cleanup, and key usage. Connecting uses OpenRouter's OAuth PKCE flow, which creates a key with a spending limit. A key can also be pasted in.
+- **Offline shell: a service worker.** It caches the app's own files per build, so the installed app opens without a network. Library images never pass through it, and calls to other sites are left to the browser.
+- **One tab at a time.** Web Locks and a BroadcastChannel make sure only one tab or window uses the folder. Opening the app again offers to move it.
+- **Security.** A strict Content Security Policy is set in a `<meta>` tag by `vite.config.ts`. It only allows connections to the app itself and openrouter.ai, and images from the app, `data:` and `blob:` URLs. `netlify.toml` adds the rules a `<meta>` tag can't carry.
+
+## Code layout
+
+| Path | What's there |
+|---|---|
+| `src/routes/` | The single page, which shows setup or the app |
+| `src/lib/components/` | Svelte components: the app shell and views (`Studio.svelte`), sidebar, Library, session view, chat, references, dialogs, Usage |
+| `src/lib/client/` | Browser-only helpers: settings and key storage, OAuth, the one-tab lock, image loading and thumbnails, toasts, the per-session `Composer` state |
+| `src/lib/data/` | The data layer: library folder storage, workspaces, sessions, trash, the OpenRouter client, the model catalog, generation, prompt cleanup and usage. It works on a small `Folder` interface, with an in-memory folder for tests. `api.ts` is what the page calls. |
+| `src/lib/` (top level) | Pure logic shared by both: types, config (model lists and defaults), prompt and request building, numbering, usage summaries |
+| `src/lib/styles/` | Design tokens (colour, type, spacing for light and dark) and global styles |
+| `src/service-worker/` | The service worker |
+| `scripts/contrast.mjs` | Checks the colour-token pairs against WCAG contrast minimums |
+
+## Development and checks
+
+`npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README has the full list.
+
+Browser testing uses Playwright with the folder picker replaced by a browser-private folder and OpenRouter responses mocked, so automated runs never spend money.
