@@ -1662,6 +1662,14 @@
 	.center {
 		background: var(--surface);
 	}
+	/* Where the columns scroll on their own, the centre's scrollbar is always shown, so content never shifts sideways when it starts to scroll. */
+	@media (min-width: 50.01rem) {
+		.center {
+			overflow-y: scroll;
+			/* A visible track, so the bar reads as part of the layout even when there's nothing to scroll. */
+			scrollbar-color: var(--control) var(--surface-2);
+		}
+	}
 	.rail {
 		position: fixed;
 		top: 0;
