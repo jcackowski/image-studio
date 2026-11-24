@@ -51,7 +51,7 @@
 
 <div class="composer">
 	<div class="composer-head">
-		<span class="chips-h titled"><Icon name="chat" size={16} />{box.hidden ? 'Message box hidden' : 'New message'}</span>
+		<span class="chips-h titled"><Icon name="chat" size={16} />{current ? `Change #${current.seq}` : 'Describe a new image'}</span>
 		<IconButton
 			icon={box.hidden ? 'up' : 'down'}
 			label={box.hidden ? 'Show message box' : 'Hide message box'}
