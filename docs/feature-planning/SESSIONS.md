@@ -10,7 +10,7 @@ This file holds the decisions, how sessions fit the library folder, and the orde
 |---|---|
 | Home view | Each workspace opens on its **Library**: a grid or list of its sessions. Clicking a session opens it; it never opens the image |
 | Sidebar | **Library** and **Trash** for the current workspace. The **Studio** link goes away; **New session** starts one |
-| Session layout | The current image large in the centre; **References** under it; **Refinement history** below that; the chat in the right rail |
+| Session layout | The current image large in the centre; **Refinement history** under it; **References** below that; the chat in the right rail, whose message box can be hidden |
 | Current image | The latest result, unless the eye (**Continue from this**) on another one picks it; pressing it again goes back to the latest. The next result is added to the end of the history, marked "from #N", and becomes current |
 | References | Only images you add yourself: the drop box (click, or drop files or history images), paste, the workspace's source folder, or **Use as reference in…** → **This session** from the history. Generated images are never added automatically. No reordering: order only breaks ties between references with the same role, and names never reach the models |
 | Recent results | Removed. Nothing from other sessions or the rest of the workspace is shown in a session |
