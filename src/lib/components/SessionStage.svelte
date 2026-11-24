@@ -23,9 +23,7 @@
 		oncontinue: (item: SessionItem) => void;
 		/** Goes back to refining the latest image. */
 		onlatest: () => void;
-		/** Puts an image on the references board. */
-		onaddref: (item: SessionItem) => void;
-		/** Puts an image on another session's board. */
+		/** Puts an image on a references board: this session's, another's or a new one's. */
 		onuseelsewhere: (item: SessionItem) => void;
 		/** Moves an image to the trash, after asking. */
 		ondelete: (item: SessionItem) => void;
@@ -34,9 +32,11 @@
 		children?: Snippet;
 	}
 
-	let { items, current, picked, busy, oncontinue, onlatest, onaddref, onuseelsewhere, ondelete, onopen, children }: Props = $props();
+	let { items, current, picked, busy, oncontinue, onlatest, onuseelsewhere, ondelete, onopen, children }: Props = $props();
 
 	const latest = $derived(items.at(-1) ?? null);
+	/** Newest first, so the latest image is leftmost. */
+	const newestFirst = $derived([...items].reverse());
 	const settings = (item: SessionItem) => [item.settings.aspect_ratio, item.settings.resolution].filter(Boolean).join(', ') || 'defaults';
 
 	function dragStart(e: DragEvent, item: SessionItem) {
@@ -78,10 +78,10 @@
 	<section class="panel" aria-labelledby="history-h">
 		<div class="panel-head">
 			<h2 id="history-h" class="panel-title">Refinement history</h2>
-			<span class="hint">Each message refines the latest image, unless you press another image's eye. Drag an image to References to add it.</span>
+			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References to add it.</span>
 		</div>
 		<ol class="frames">
-			{#each items as item (item.id)}
+			{#each newestFirst as item (item.id)}
 				{@const isCurrent = current !== null && resultKey(item) === resultKey(current)}
 				{@const selected = picked && isCurrent}
 				{@const isLatest = !picked && item === latest}
@@ -97,7 +97,6 @@
 					</p>
 					<div class="actions">
 						<IconButton icon="eye" label="Continue from this" detail={`(#${item.seq})`} pressed={selected} disabled={busy || damaged} onclick={() => (selected ? onlatest() : oncontinue(item))} />
-						<IconButton icon="plus" label="Add to references" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onaddref(item)} />
 						<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
 						<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
 					</div>
