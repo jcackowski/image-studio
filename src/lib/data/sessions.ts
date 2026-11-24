@@ -1,5 +1,6 @@
 import { ASPECTS } from '../types';
-import type { OutputSidecar, Session } from '../types';
+import type { OutputSidecar, Session, SessionCard, SessionItem } from '../types';
+import { resultKey } from '../series';
 import { folder, queued } from './context';
 import { readText } from './folder';
 import { listAllResults } from './library';
@@ -37,6 +38,7 @@ function parse(workspace: string, id: string, text: string): Session {
 		resolution: str(s.resolution),
 		cleanupModel: typeof s.cleanupModel === 'string' && s.cleanupModel ? s.cleanupModel : null,
 		pins: Array.isArray(s.pins) ? s.pins.filter((p) => (ASPECTS as readonly string[]).includes(p)) : [],
+		refsOff: Array.isArray(s.refsOff) ? s.refsOff.filter((r) => typeof r === 'string') : [],
 		messages: Array.isArray(s.messages) ? s.messages : []
 	};
 }
@@ -65,7 +67,7 @@ export function titleProblem(title: string): string | null {
 }
 
 /** What a new session starts with; everything else gets a default. */
-export type NewSession = Partial<Pick<Session, 'title' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'currentResult'>>;
+export type NewSession = Partial<Pick<Session, 'title' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
 
 /** Creates a session in a workspace and writes its file. */
 export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
@@ -89,6 +91,7 @@ export function createSession(workspace: string, init: NewSession = {}): Promise
 			resolution: init.resolution ?? '',
 			cleanupModel: init.cleanupModel ?? null,
 			pins: init.pins ?? [],
+			refsOff: init.refsOff ?? [],
 			messages: []
 		};
 		await write(s);
@@ -163,4 +166,51 @@ export async function sessionResults(workspace: string, id: string): Promise<Out
 	return (await listAllResults())
 		.filter((r) => r.session === id && r.workspace === workspace && !r.trashedAt)
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** Numbers a session's results oldest first and links each to the number of the image it was made from. */
+export function numberResults(results: OutputSidecar[]): SessionItem[] {
+	const sorted = [...results].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+	const seqOf = new Map<string, number>();
+	sorted.forEach((r, i) => {
+		seqOf.set(resultKey(r), i + 1);
+		seqOf.set(r.id, i + 1);
+	});
+	return sorted.map((r, i) => ({ ...r, seq: i + 1, parentSeq: r.parentId ? (seqOf.get(r.parentId) ?? null) : null }));
+}
+
+/** A session's results, numbered; see numberResults. */
+export async function sessionItems(workspace: string, id: string): Promise<SessionItem[]> {
+	return numberResults(await sessionResults(workspace, id));
+}
+
+/** The result a session is working on: its current one when that still exists, else its latest. */
+export function currentOf<T extends OutputSidecar>(session: Pick<Session, 'currentResult'>, results: T[]): T | null {
+	return results.find((r) => resultKey(r) === session.currentResult) ?? results.at(-1) ?? null;
+}
+
+/**
+ * The Library: a workspace's sessions, most recently changed first, each with its cover image, image
+ * count and total cost; plus the workspace's live results in all (sessions or not) and any skipped files.
+ */
+export async function sessionCards(workspace: string): Promise<{ cards: SessionCard[]; results: number; skipped: string[] }> {
+	const { sessions, skipped } = await listSessions(workspace);
+	const live = (await listAllResults()).filter((r) => r.workspace === workspace && !r.trashedAt);
+	const bySession = new Map<string, OutputSidecar[]>();
+	for (const r of live) {
+		if (!r.session) continue;
+		const list = bySession.get(r.session) ?? [];
+		list.push(r);
+		bySession.set(r.session, list);
+	}
+	const cards = sessions.map((session) => {
+		const results = (bySession.get(session.id) ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+		return {
+			session,
+			cover: currentOf(session, results),
+			images: results.length,
+			cost: results.reduce((sum, r) => sum + (r.costUsd ?? 0), 0)
+		};
+	});
+	return { cards, results: live.length, skipped };
 }

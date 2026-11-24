@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { libUrl } from '../client/library-image';
 	import Icon from './Icon.svelte';
-	import type { ClientRef, DraftReference, RefRole } from '../types';
+	import type { ClientRef } from '../types';
 
 	interface Props {
+		/** The session's board: only images the person added. */
 		refs: ClientRef[];
-		roles: Map<string, DraftReference>;
 		maxRefs: number;
 		sourceFiles: { name: string; path: string }[];
 		/** The workspace's source folder, library-relative. */
@@ -19,17 +19,9 @@
 		onremove: (index: number) => void;
 	}
 
-	let { refs, roles, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onmove, onremove }: Props = $props();
+	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onmove, onremove }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
-
-	const ROLE_NAME: Record<RefRole, string> = {
-		'edit-target': 'Image to edit',
-		subject: 'Subject',
-		style: 'Style',
-		composition: 'Composition',
-		other: 'Reference'
-	};
 
 	let fileInput: HTMLInputElement;
 	let dragging = $state(false);
@@ -70,17 +62,15 @@
 	</div>
 
 	{#if refs.length > maxRefs}
-		<p class="hint">This model uses the first {maxRefs} by role; the rest are left out.</p>
+		<p class="hint">This model takes {maxRefs}; references past that are left out.</p>
 	{/if}
 
 	<ul class="grid">
 		{#each refs as ref, i (ref.id)}
-			{@const role = roles.get(ref.id)}
 			<li class="tile">
-				<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={role?.note || ref.label} />
+				<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
 				<div class="meta">
-					<span class="role">{role ? ROLE_NAME[role.role] : `Image ${i + 1}`}</span>
-					{#if role?.note}<span class="note">{role.note}</span>{/if}
+					<span class="role">{ref.label}</span>
 				</div>
 				<div class="tile-actions">
 					<button class="btn small icon" type="button" disabled={busy || i === 0} onclick={() => onmove(i, -1)} aria-label={`Move image ${i + 1} earlier`}><Icon name="left" size={14} /></button>
@@ -166,11 +156,7 @@
 	.role {
 		font-size: var(--step--1);
 		font-weight: 600;
-	}
-	.note {
-		font-size: var(--step--2);
-		color: var(--text-2);
-		line-height: 1.4;
+		overflow-wrap: anywhere;
 	}
 	.tile-actions {
 		display: flex;

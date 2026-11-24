@@ -5,18 +5,19 @@
 	import { SETTINGS_LABEL } from '../labels';
 	import type { Workspace } from '../types';
 
-	type View = 'studio' | 'library' | 'trash' | 'usage' | 'alltrash';
+	type View = 'library' | 'session' | 'trash' | 'usage' | 'alltrash';
 	type Theme = 'system' | 'light' | 'dark';
 
 	interface Props {
 		view: View;
+		/** Sessions in the current workspace. */
 		libraryCount: number;
 		trashCount: number;
 		/** Trashed results across every workspace. */
 		allTrashCount: number;
 		/** Workspaces to list (not trashed), Default first. */
 		workspaces: Workspace[];
-		/** The id of the workspace Studio, Library and Trash act on. */
+		/** The id of the workspace the Library, its sessions and Trash act on. */
 		current: string;
 		/** True while the Library is loading or changing; switching, creating and renaming wait for it. */
 		switchDisabled: boolean;
@@ -119,21 +120,16 @@
 {/snippet}
 
 {#snippet contents(where: 'side' | 'menu')}
-	<a class="brand" href="#studio" onclick={chose}>
+	<a class="brand" href="#library" onclick={chose}>
 		{@render mark()}
 		<span class="label">AI Image Studio</span>
 	</a>
 
 	<ul class="nav">
 		<li>
-			<a href="#studio" aria-current={view === 'studio' ? 'page' : undefined} title="Studio" onclick={chose}>
-				<Icon name="studio" /><span class="label">Studio</span>
-			</a>
-		</li>
-		<li>
-			<a href="#library" aria-current={view === 'library' ? 'page' : undefined} title="Library" onclick={chose}>
+			<a href="#library" aria-current={view === 'library' ? 'page' : view === 'session' ? 'true' : undefined} title="Library" onclick={chose}>
 				<Icon name="library" /><span class="label">Library</span>
-				<span class="count mono" aria-label={`${libraryCount} saved`}>{libraryCount}</span>
+				<span class="count mono" aria-label={`${libraryCount} session${libraryCount === 1 ? '' : 's'}`}>{libraryCount}</span>
 			</a>
 		</li>
 		<li>
@@ -234,7 +230,7 @@
 	>
 		<Icon name="menu" /><span class="visually-hidden">Menu</span>
 	</button>
-	<a class="brand" href="#studio">
+	<a class="brand" href="#library">
 		{@render mark()}
 		<span>AI Image Studio</span>
 	</a>
