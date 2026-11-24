@@ -4,7 +4,7 @@ A local web app for making images with [OpenRouter](https://openrouter.ai). Each
 
 It runs entirely in your browser. Calls go straight from the browser to OpenRouter with your own key, and everything you make is saved as files in a folder you pick on your PC. There is no server and no account.
 
-Live at https://imagestudio.jaycackowski.com. `docs/PLAN.md` describes how it works; `docs/BROWSER-PLAN.md` records the move from the earlier local-server version (issue #15).
+Live at https://imagestudio.jaycackowski.com. `docs/feature-planning/PLAN.md` describes how it works; `docs/feature-planning/BROWSER-PLAN.md` records the move from the earlier local-server version (issue #15).
 
 ## Requirements
 
@@ -46,14 +46,14 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 ## Using it
 
 - **Workspaces:** keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the pencil or trash on the current one, also at the right of the Library heading, to rename or delete it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
-- **Library:** the workspace's sessions, most recently changed first, as a grid or a list, each with its current image, title, number of images and total cost. Click one to open it; **New session** starts one.
+- **Library:** the workspace's sessions, most recently changed first, as a grid or a list, each with its current image, title, number of images and total cost. Click one to open it; **New session** starts one. **Use image in another session…** under a tile puts its current image on another session's board.
 - **A session:** the current image large in the centre, the **Refinement history** under it, the **References** board, and the chat in the right rail. Everything is saved in the library folder: the messages, references, pins and settings.
   - **Clean up** (optional): rewrites the message in the text box with a vision model, free by default, for you to check, edit or **Undo cleanup**; it never sends. After the first image it writes an instruction for what to change in the current image, and describes the pinned parts so they're kept closely. The first cleanup names the session. Pick the model in Details; a paid one's cost is logged in Usage.
   - **Chat:** type a message and **Send** (or Ctrl+Enter). The first message makes a new image from its text and any references you tick. After that, each message is sent with the current image as an instruction for what to change; earlier messages and prompts are not sent. Each sent message shows the references and pins it used, and its image with the cost.
   - **References for this message:** one toggle per image on the board; unticked ones are left out of the next message and stay on the board.
   - **Keep from #N:** a pin for each part of the current image (subject, pose, composition, camera, setting, lighting, colour, style, text); pinned parts are kept and everything else follows your message. Subject is pinned to start. Pinning composition, camera and setting together edits the image in place; otherwise a new picture is drawn.
   - **Details** (under the text box): image model, Clean up model, aspect, resolution (a refinement keeps the current image's unless you choose), the estimated cost, and anything the model will adjust or leave out.
-  - **Refinement history:** every image in the session, numbered, with "from #N" when it was made from an earlier one. **Continue from this** makes an older image the current one; **Add to references** puts it on the board. Click an image to open it full size.
+  - **Refinement history:** every image in the session, numbered, with "from #N" when it was made from an earlier one. **Continue from this** makes an older image the current one; **Add to references** puts it on the board. Under **More**, **Use as reference in…** puts it on another session's board (or a new session's), and **Start new session from this** opens a new session that starts from it, with this session's model, settings and pins. Click an image to open it full size.
   - **References:** only images you add: Add images, paste, drag and drop, the workspace's source folder (listed with its path), or **Add to references** from the history. New images are never added on their own.
   - The session is named by its first cleanup, or after its first message; the pencil by its heading renames it. You can leave a session while it's generating: the image lands in that session, and a dot on the workspace's tile shows it's still working.
 - **Trash:** the current workspace's deleted results, most recently deleted first, as a grid or a list. **Restore** puts one back in the Library; **Delete forever** removes its files from the folder; **Empty trash**, in a row above the list, removes them all. Both ask first.

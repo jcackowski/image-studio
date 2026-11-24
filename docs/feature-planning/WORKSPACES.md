@@ -2,7 +2,7 @@
 
 Workspaces let you keep projects apart. An RPG story, a logo and the day's one-off images each get their own Studio, Library and Trash, so each project stays uncluttered. That's the goal: a workflow concern. Per-project spend, export and hand-off are nice to have.
 
-This file holds the decisions, how workspaces fit the library folder, and the order to build them in. The work is tracked in GitHub issues #3, #4, #5 and #17–#24. `docs/PLAN.md` describes the app as it is today.
+This file holds the decisions, how workspaces fit the library folder, and the order to build them in. The work is tracked in GitHub issues #3, #4, #5 and #17–#24. `docs/feature-planning/PLAN.md` describes the app as it is today.
 
 ## Decisions
 
@@ -35,7 +35,7 @@ Three layouts were considered:
 - **Per-workspace folders for everything:** a uniform layout.
 - **A `workspace` field in each record:** results stay where they are, and the record says which workspace they belong to.
 
-The field won because of how a browser handles files: it can't rename or move a file, only copy it and delete the original (`docs/BROWSER-PLAN.md`). With folders, every move, rename or migration becomes a slow copy that can fail partway. With a field:
+The field won because of how a browser handles files: it can't rename or move a file, only copy it and delete the original (`docs/feature-planning/BROWSER-PLAN.md`). With folders, every move, rename or migration becomes a slow copy that can fail partway. With a field:
 - **Moving** a result rewrites one small record, and each write is atomic.
 - **Nothing is migrated:** an existing library is simply Default.
 - **Renaming** a workspace touches one file.

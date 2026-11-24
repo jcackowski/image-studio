@@ -2,12 +2,12 @@
 
 A web app for making images with OpenRouter that runs entirely in the browser. Each person uses their own OpenRouter key, and everything they make is saved as files in a folder they pick on their own PC. There is no server and no account. It's hosted as static files at https://imagestudio.jaycackowski.com.
 
-Flow (`docs/SESSIONS.md` has the plan and decisions):
+Flow (`docs/feature-planning/SESSIONS.md` has the plan and decisions):
 1. Open a session from a workspace's Library, or start a new one.
 2. Describe the image in the chat, with any references ticked; a paid image model (Nano Banana first) makes it.
 3. Each further message says what to change in the current image, which is sent with it.
 
-`docs/BROWSER-PLAN.md` records the move from the earlier local-server version (issue #15): each step, and what was tested in Chrome and how.
+`docs/feature-planning/BROWSER-PLAN.md` records the move from the earlier local-server version (issue #15): each step, and what was tested in Chrome and how.
 
 ## Decisions
 
@@ -29,7 +29,7 @@ Flow (`docs/SESSIONS.md` has the plan and decisions):
 
 ## Facts this plan rests on
 
-Checked 2026-11-22 and 2026-11-23. The browser-specific findings, with sources and test results, are in `docs/BROWSER-PLAN.md`.
+Checked 2026-11-22 and 2026-11-23. The browser-specific findings, with sources and test results, are in `docs/feature-planning/BROWSER-PLAN.md`.
 
 - **`POST /api/v1/images`** ([image generation](https://openrouter.ai/docs/guides/overview/multimodal/image-generation)):
   - Request fields: `model`, `prompt`, `aspect_ratio`, `resolution`, `n`, `input_references: [{type:"image_url", image_url:{url}}]`, `seed`, `response_format`, and others.
@@ -142,7 +142,7 @@ Everything is in the folder you picked. An existing `library/` folder from the s
   - Results are linked by their uid (`resultKey` in `src/lib/series.ts`): `parentId` and the usage log's `resultId` hold it. Records saved before uids existed have none and are linked by their path; a link that names a path still finds that result.
   - Images are checked when they're read in full (when a tile's thumbnail is first made, or the image is opened): a missing or empty file, or one that doesn't match its checksum, shows "This image is damaged or incomplete" instead of a broken image. Continue from this and Add to references are disabled for it.
 - `source/`: your own artwork. A session always lists the current workspace's source folder below References, with its path (`<library folder>/source/…`), so you can add references without dragging from Explorer. The list reloads on a workspace switch and when the window regains focus. A page can't open a folder in Explorer, so the path is shown instead. Each workspace has its own source folder (see Workspaces below).
-- **Workspaces** (`src/lib/data/workspaces.ts`; plan and decisions in `docs/WORKSPACES.md`):
+- **Workspaces** (`src/lib/data/workspaces.ts`; plan and decisions in `docs/feature-planning/WORKSPACES.md`):
   - Each result's record has a `workspace` field. A record without it, or naming a workspace whose file can't be read, belongs to **Default**. Results stay in `outputs/<yyyy-mm>/`; nothing is moved or migrated.
   - Each workspace is one file, `workspaces/<id>/workspace.json`: `{ id, name, createdAt, trashedAt?, sourceDir }`. Ids are `ws_` plus 6 random hex characters and never change. Default (id `default`) has no file until it's renamed.
   - Names are required, trimmed, at most 60 characters, and unique ignoring case and spaces, trashed workspaces included.
@@ -158,7 +158,7 @@ Everything is in the folder you picked. An existing `library/` folder from the s
   - **Deleting a workspace:** the trash button beside Rename on the current workspace (unavailable for Default, which says why) (here or at the right of the view heading) opens a warning with **Delete workspace** and **Cancel**; Cancel has focus first. Each live result gets `trashedAt` and `trashedWithWorkspace`, then the workspace file gets `trashedAt` (results first, so an interrupted delete leaves a live workspace with some results in its Trash). The app switches to Default and the workspace's open sessions are closed. Its name stays reserved.
   - **Restoring:** All trash lists deleted workspaces (name, deletion time, results) with **Restore workspace**, which clears the workspace first and then the results marked `trashedWithWorkspace`; results that were already in its Trash stay there. Restoring one of its results on its own brings the workspace back too (only that result leaves the trash) and says so.
   - **Delete forever** on a deleted workspace (again a warning with **Delete forever** and **Cancel**) removes its results' images and records, then `workspaces/<id>/`, freeing the name. Its source folder is left on disk, and the message names it.
-- **Sessions** (`src/lib/data/sessions.ts`; plan in `docs/SESSIONS.md`):
+- **Sessions** (`src/lib/data/sessions.ts`; plan in `docs/feature-planning/SESSIONS.md`):
   - One file per session, `workspaces/<workspace id>/sessions/<id>.json`: `{ id, workspace, title, createdAt, updatedAt, currentResult, references, target, aspect, resolution, cleanupModel, pins, messages }`. Ids are `s_` plus 12 random hex characters and never change.
   - A result made in a session records it in its `session` field; `parentId` still names the image it was made from. Results without the field (saved before sessions) belong to no session.
   - Create, read, list (most recently changed first), update and rename take the workspace id and refuse an unknown workspace or another workspace's session. An update stamps `updatedAt`. Titles are trimmed, required on rename, at most 100 characters.
@@ -173,6 +173,7 @@ Everything is in the folder you picked. An existing `library/` folder from the s
 - **Safe writes:** a file changes only once its write has finished, and a failed write is retried. Results are written images first and record last; trash and restore write only the record; restoring from the old `trash/` folder copies, writes the new record, then deletes the old files; a failed save removes what it created. All changes go through one queue, and only one tab uses the folder at a time.
 - **In a session** (`SessionStage.svelte`, `Chat.svelte`):
   - **Current image:** the session's `currentResult`, or its latest result when that is gone. **Continue from this** on a history frame sets it.
+  - **Bringing work in** (`SessionPickDialog.svelte`): work from one session reaches another only through **Use as reference in…** (a history frame's **More**, or under a Library tile for its current image), which adds the image to the chosen session's board (or a new session's) and changes nothing else; and **Start new session from this**, which writes a new session with the same model, settings, pins and cleanup model, no references or messages, and `startFrom` (the image's uid, its session, number and that session's title). Until it has an image of its own, that image is its current image, shown as "Starting image", and the chat starts with "Started from image #N in …". Its first result records that image as its parent.
   - **Refinement history:** the session's results, numbered oldest first (`numberResults` in `sessions.ts`), with "from #N" from `parentId`. Clicking a frame opens the image full size; a message's thumbnail in the chat moves focus to its frame.
   - **Pinned aspects** (`applyRefine` in `src/lib/prompt.ts`, `keepBlock` in `build-request.ts`): **Keep from #N** has a pin per aspect: subject, pose, composition, camera, setting, lighting, colour, style, text. Subject is pinned to start; pins are saved with the session.
     - The request gets a Keep block between the message and the "Image N is…" lines: "From image N, keep these exactly as they are:", one line per pin ("as in image N"), then "Ensure these remain completely unchanged; everything else follows the description above." This follows Google's image docs, which advise describing preserved details closely and referring to inputs by position.
@@ -225,7 +226,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 - **Announcements:** the newest status is announced through a `role="status"` region and the newest error through `role="alert"`, kept apart from the visible toasts so the Dismiss buttons aren't read out. Confirmations are native `<dialog>`s, and focus returns to the button that opened them.
 - **Motion and layout:** reduced motion is the default path, and the layout reflows at 320px. Labels are never placeholder-only.
 - **Alt text:** generated images take theirs from the final prompt; references from the cleanup model's note.
-- **Report:** `docs/A11Y-REPORT.md`, marked CONDITIONAL (self-verified). Screen-reader testing is listed as not done.
+- **Report:** `docs/feature-planning/A11Y-REPORT.md`, marked CONDITIONAL (self-verified). Screen-reader testing is listed as not done.
 
 ## Development and deploy
 

@@ -2,7 +2,7 @@
 
 A session is one image being worked on. You open it from the Library, steer it through a chat, and every result stays in that session's history. References are a board you build yourself. Work from other sessions never leaks in unless you bring it in. The goal is a clear, familiar workflow: pick or start a piece of work, then iterate on it.
 
-This file holds the decisions, how sessions fit the library folder, and the order to build them in. `docs/PLAN.md` describes the app as it is today and is updated as each step lands.
+This file holds the decisions, how sessions fit the library folder, and the order to build them in. `docs/feature-planning/PLAN.md` describes the app as it is today and is updated as each step lands.
 
 ## Decisions
 
@@ -44,7 +44,7 @@ This file holds the decisions, how sessions fit the library folder, and the orde
 
 ## Steps
 
-Each step ends with `npm run check`, `npm test` and `npm run build`. Steps with UI also get a `playwright-cli` pass (origin-private folder, OpenRouter mocked) in light and dark at desktop, 390px and 320px, with no horizontal scroll. README and `docs/PLAN.md` are updated as each step changes behaviour.
+Each step ends with `npm run check`, `npm test` and `npm run build`. Steps with UI also get a `playwright-cli` pass (origin-private folder, OpenRouter mocked) in light and dark at desktop, 390px and 320px, with no horizontal scroll. README and `docs/feature-planning/PLAN.md` are updated as each step changes behaviour.
 
 ### 1. Sessions in the data layer
 

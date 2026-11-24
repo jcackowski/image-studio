@@ -1,5 +1,5 @@
 import { ASPECTS } from '../types';
-import type { OutputSidecar, Session, SessionCard, SessionItem } from '../types';
+import type { OutputSidecar, Session, SessionCard, SessionItem, StartFrom } from '../types';
 import { resultKey } from '../series';
 import { folder, queued } from './context';
 import { readText } from './folder';
@@ -33,6 +33,7 @@ function parse(workspace: string, id: string, text: string): Session {
 		createdAt: s.createdAt,
 		updatedAt: s.updatedAt,
 		currentResult: typeof s.currentResult === 'string' ? s.currentResult : null,
+		...(validStart(s.startFrom) ? { startFrom: s.startFrom } : {}),
 		references: Array.isArray(s.references) ? s.references.filter((r) => r && typeof r.id === 'string' && typeof r.path === 'string') : [],
 		target: str(s.target),
 		aspect: str(s.aspect),
@@ -42,6 +43,11 @@ function parse(workspace: string, id: string, text: string): Session {
 		refsOff: Array.isArray(s.refsOff) ? s.refsOff.filter((r) => typeof r === 'string') : [],
 		messages: Array.isArray(s.messages) ? s.messages : []
 	};
+}
+
+function validStart(v: unknown): v is StartFrom {
+	const x = v as StartFrom | undefined;
+	return !!x && typeof x.result === 'string' && typeof x.session === 'string' && typeof x.seq === 'number' && typeof x.title === 'string';
 }
 
 async function write(s: Session): Promise<void> {
@@ -68,7 +74,7 @@ export function titleProblem(title: string): string | null {
 }
 
 /** What a new session starts with; everything else gets a default. */
-export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
+export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'startFrom' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
 
 /** Creates a session in a workspace and writes its file. */
 export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
@@ -87,6 +93,7 @@ export function createSession(workspace: string, init: NewSession = {}): Promise
 			createdAt: now,
 			updatedAt: now,
 			currentResult: init.currentResult ?? null,
+			...(init.startFrom ? { startFrom: init.startFrom } : {}),
 			references: init.references ?? [],
 			target: init.target ?? '',
 			aspect: init.aspect ?? '',
@@ -216,4 +223,10 @@ export async function sessionCards(workspace: string): Promise<{ cards: SessionC
 		};
 	});
 	return { cards, results: live.length, skipped };
+}
+
+/** A live result in this workspace, found by its uid or path; null when there is none. */
+export async function resultIn(workspace: string, key: string): Promise<OutputSidecar | null> {
+	await requireWorkspace(workspace);
+	return (await listAllResults()).find((r) => (resultKey(r) === key || r.id === key) && r.workspace === workspace && !r.trashedAt) ?? null;
 }

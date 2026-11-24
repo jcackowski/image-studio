@@ -10,9 +10,11 @@
 		layout?: 'grid' | 'list';
 		/** Sessions with a task running, and what it is ("generating"). */
 		working?: Map<string, string>;
+		/** Puts a session's current image on another session's board. */
+		onuse?: (card: SessionCard) => void;
 	}
 
-	let { cards, layout = 'grid', working = new Map() }: Props = $props();
+	let { cards, layout = 'grid', working = new Map(), onuse }: Props = $props();
 
 	const { near, whenNear } = nearTracker();
 
@@ -44,6 +46,9 @@
 					</span>
 				</span>
 			</a>
+			{#if onuse && cover}
+				<button class="use" type="button" onclick={() => onuse(card)}>Use image in another session…<span class="visually-hidden"> ({title})</span></button>
+			{/if}
 		</li>
 	{/each}
 </ul>
@@ -53,6 +58,38 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+	li {
+		display: grid;
+		gap: var(--s-1);
+		align-content: start;
+		min-width: 0;
+	}
+	.use {
+		justify-self: start;
+		min-height: 24px;
+		padding: 0;
+		font: inherit;
+		font-size: var(--step--1);
+		color: var(--accent);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.use:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.list li {
+		background: var(--surface);
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		padding-right: var(--s-3);
+	}
+	.list .use {
+		justify-self: end;
 	}
 	.item {
 		display: grid;
@@ -79,7 +116,6 @@
 		gap: var(--s-4);
 	}
 	.grid .item {
-		height: 100%;
 		padding: var(--s-2);
 	}
 

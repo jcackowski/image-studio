@@ -254,6 +254,16 @@ export interface ChatMessage {
 	error?: string;
 }
 
+/** The image a session was started from, in another session of the same workspace. */
+export interface StartFrom {
+	/** The result's uid. */
+	result: string;
+	/** The session it is in, its number there, and that session's title when it was started. */
+	session: string;
+	seq: number;
+	title: string;
+}
+
 /** A reference on a session's board, as stored: its id, library path and label. */
 export interface BoardRef {
 	id: string;
@@ -274,6 +284,8 @@ export interface Session {
 	updatedAt: string;
 	/** The result being refined (its uid), or null before the first image. */
 	currentResult: string | null;
+	/** Set by Start new session from this: the image (in another session) it starts from, until it has its own. */
+	startFrom?: StartFrom;
 	/** The references board: only images the person added. */
 	references: BoardRef[];
 	/** Image model. */

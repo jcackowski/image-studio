@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFolder } from './context';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
-import { createSession, currentOf, getSession, listSessions, renameSession, sessionCards, sessionItems, sessionResults, updateSession } from './sessions';
+import { createSession, currentOf, getSession, listSessions, renameSession, resultIn, sessionCards, sessionItems, sessionResults, updateSession } from './sessions';
 import { createWorkspace } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -155,6 +155,24 @@ describe('sessions', () => {
 		]);
 		expect(cards[1].session.id).toBe(empty.id);
 		expect(results).toBe(3);
+	});
+
+	it('keeps the image a session was started from, and drops a malformed one', async () => {
+		const startFrom = { result: 'r_0123456789abcdef', session: 's_000000000001', seq: 3, title: 'Fox' };
+		const s = await createSession('default', { startFrom });
+		expect((await getSession('default', s.id)).startFrom).toEqual(startFrom);
+		await folder.write(`workspaces/default/sessions/${s.id}.json`, JSON.stringify({ ...s, startFrom: { result: 1 } }));
+		expect((await getSession('default', s.id)).startFrom).toBeUndefined();
+	});
+
+	it('finds a live result in its own workspace only', async () => {
+		const ws = await createWorkspace('Logo');
+		const here = await lib.saveOutputs([{ bytes: PNG }], meta('here'));
+		const there = await lib.saveOutputs([{ bytes: PNG }], meta('there', ws.id));
+		expect((await resultIn('default', here.uid!))?.title).toBe('here');
+		expect(await resultIn('default', there.uid!)).toBeNull();
+		await lib.trashResult('default', here.id);
+		expect(await resultIn('default', here.uid!)).toBeNull();
 	});
 
 	it("doesn't disturb the workspace list", async () => {
