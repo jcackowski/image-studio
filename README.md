@@ -18,7 +18,7 @@ Live at https://imagestudio.jaycackowski.com. `docs/OVERVIEW.md` explains the ap
 3. **Choose folder**: an empty folder, or a `library` folder from the earlier local-server version, which keeps your past results.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
-The browser remembers the key and the folder. Untick **Remember on this device** on a shared computer: the key is then forgotten when the page is closed or reloaded. If the browser asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one.
+The browser remembers the key and the folder. Untick **Remember on this device** on a shared computer: the key is then forgotten when the page is closed or reloaded. If the browser asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window.
 
 **Install as an app** (optional, tested in Chrome): use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one for OpenRouter calls. Like a browser tab, it asks for folder access again after the browser is restarted.
 

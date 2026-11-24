@@ -17,7 +17,7 @@
 
 There is no back end. The browser does everything:
 
-- **Storage: the File System Access API.** At setup you pick a folder with `showDirectoryPicker`. The app reads and writes images and JSON records there directly. The folder handle and the OpenRouter key are kept in IndexedDB so the app can reopen them on a later visit.
+- **Storage: the File System Access API.** At setup you pick a folder with `showDirectoryPicker`. The app reads and writes images and JSON records there directly. The folder handle and the OpenRouter key are kept in IndexedDB so the app can reopen them on a later visit. Result records are read once and kept in memory until the folder changes: any write by the app, or the window regaining focus (in case files were edited outside it).
 - **Models: OpenRouter.** Calls go straight from the browser to `https://openrouter.ai/api/v1`: the image model catalog and prices, image generation, chat completions for prompt cleanup, and key usage. Connecting uses OpenRouter's OAuth PKCE flow, which creates a key with a spending limit. A key can also be pasted in.
 - **Offline shell: a service worker.** It caches the app's own files per build, so the installed app opens without a network. Library images never pass through it, and calls to other sites are left to the browser.
 - **One tab at a time.** Web Locks and a BroadcastChannel make sure only one tab or window uses the folder. Opening the app again offers to move it.
@@ -35,9 +35,10 @@ There is no back end. The browser does everything:
 | `src/lib/styles/` | Design tokens (colour, type, spacing for light and dark) and global styles |
 | `src/service-worker/` | The service worker |
 | `scripts/contrast.mjs` | Checks the colour-token pairs against WCAG contrast minimums |
+| `scripts/playwright-setup.js` | Starting point for browser tests with `playwright-cli`: a browser-private folder and mocked OpenRouter calls |
 
 ## Development and checks
 
 `npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker and runs the contrast check, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README has the full list.
 
-Browser testing uses Playwright with the folder picker replaced by a browser-private folder and OpenRouter responses mocked, so automated runs never spend money.
+Browser testing uses Playwright, started from `scripts/playwright-setup.js`: the folder picker is replaced by a browser-private folder and OpenRouter responses are mocked, so automated runs never spend money.
