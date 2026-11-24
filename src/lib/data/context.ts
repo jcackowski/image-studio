@@ -1,4 +1,4 @@
-import { serial, type Folder } from './folder';
+import { serial, type Folder } from '#lib/data/folder.ts';
 
 /** The library folder and OpenRouter key this page is using, set once setup is complete. */
 let current: Folder | null = null;

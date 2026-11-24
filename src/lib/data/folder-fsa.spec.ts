@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FolderUnavailableError, handleFolder } from './folder-fsa';
+import { FolderUnavailableError, handleFolder } from '#lib/data/folder-fsa.ts';
 
 /** A one-file stand-in for a picked folder whose close() fails the first `failures` times. */
 function fakeRoot(failures: number, name = 'InvalidStateError') {

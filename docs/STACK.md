@@ -27,9 +27,9 @@ There is no back end. The browser does everything:
 
 | Path | What's there |
 |---|---|
-| `src/routes/` | The single page, which shows setup or the app |
-| `src/lib/components/` | Svelte components: the app shell and views (`Studio.svelte`), sidebar, Library, session view, chat, references, dialogs, Usage |
-| `src/lib/client/` | Browser-only helpers: settings and key storage, OAuth, the one-tab lock, image loading and thumbnails, toasts, the per-session `Composer` state |
+| `src/routes/` | One route per view: `/` (Library), `/session` and `/session/<id>`, `/trash`, `/all-trash`, `/usage`. The layout shows setup until a folder and key are connected, then the app shell around the view. `src/params.ts` holds the session id matcher. |
+| `src/lib/components/` | Svelte components. A larger one is a folder named after it, with an `index.ts` re-export, the root component, its leaf components, and any state or actions it owns (`Studio/` holds the shell and `studio.svelte.ts`, the app state every view reads through context; `Session/`, `Session/Chat/`, `Trash/`, `Library/`, `Sidebar/`, `Setup/`, `Usage/`). Small shared pieces (dialogs on `Modal.svelte`, buttons, icons) sit at the top level. |
+| `src/lib/client/` | Browser-only helpers: settings and key storage, OAuth, the one-tab lock, image loading and thumbnails, toasts, the per-session `Composer` state, routes, formatting, browser preferences (`prefs.ts`), theme, collapsible sections |
 | `src/lib/data/` | The data layer: library folder storage, workspaces, sessions, trash, the OpenRouter client, the model catalog, generation, prompt cleanup and usage. It works on a small `Folder` interface, with an in-memory folder for tests. `api.ts` is what the page calls. |
 | `src/lib/` (top level) | Pure logic shared by both: types, config (model lists and defaults), prompt and request building, numbering, usage summaries |
 | `src/lib/styles/` | Design tokens (colour, type, spacing for light and dark) and global styles |
@@ -38,6 +38,6 @@ There is no back end. The browser does everything:
 
 ## Development and checks
 
-`npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README has the full list.
+`npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker and runs the contrast check, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README has the full list.
 
 Browser testing uses Playwright with the folder picker replaced by a browser-private folder and OpenRouter responses mocked, so automated runs never spend money.

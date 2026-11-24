@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFolder } from './context';
-import { readText } from './folder';
-import { memoryFolder } from './folder-memory';
-import * as lib from './library';
-import { createSession, currentOf, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from './sessions';
-import { createWorkspace } from './workspaces';
+import { useFolder } from '#lib/data/context.ts';
+import { readText } from '#lib/data/folder.ts';
+import { memoryFolder } from '#lib/data/folder-memory.ts';
+import * as lib from '#lib/data/library.ts';
+import { createSession, currentOf, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from '#lib/data/sessions.ts';
+import { createWorkspace } from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -238,7 +238,7 @@ describe('sessions', () => {
 
 	it("doesn't disturb the workspace list", async () => {
 		await createSession('default');
-		const { listWorkspaces } = await import('./workspaces');
+		const { listWorkspaces } = await import('#lib/data/workspaces.ts');
 		const { workspaces, skipped } = await listWorkspaces();
 		expect(workspaces.map((w) => w.id)).toEqual(['default']);
 		expect(skipped).toEqual([]);

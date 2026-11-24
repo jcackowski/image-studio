@@ -1,0 +1,56 @@
+<script lang="ts">
+	import { plural } from '#lib/client/format.ts';
+	import { routes } from '#lib/client/routes.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
+	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
+	import View from '#lib/components/Studio/View.svelte';
+	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
+	import SessionCollection from './SessionCollection.svelte';
+
+	/** The current workspace's sessions, most recently changed first, and New session. */
+	const studio = getStudio();
+</script>
+
+<View heading="Library" crumb="text">
+	{#snippet actions()}
+		<WorkspaceActions
+			name={studio.currentWorkspace.name}
+			isDefault={studio.workspace === 'default'}
+			disabled={studio.libBusy}
+			onrename={() => (studio.wsDialog = 'rename')}
+			ondelete={() => studio.askDeleteWorkspace()}
+		/>
+	{/snippet}
+	<section class="panel" aria-label="Sessions">
+		<div class="panel-head">
+			<a class="btn primary" href={routes.newSession}><Icon name="plus" size={16} />New session</a>
+			{#if studio.cards.length}
+				<LayoutToggle name="library-layout" value={studio.libraryLayout} onchange={(v) => studio.setLayout('library', v)} />
+			{/if}
+		</div>
+		{#if studio.cards.length}
+			<p class="hint">{plural(studio.cards.length, 'session')}, most recently changed first. Open one to keep working on its image.</p>
+			<SessionCollection cards={studio.cards} layout={studio.libraryLayout} working={studio.workingSessions} />
+		{:else if !studio.libBusy}
+			<div class="empty-library">
+				<p><strong>No sessions in {studio.currentWorkspace.name} yet.</strong></p>
+				<p class="hint">A session is one image you work on: describe it, then refine it message by message. Start one with New session.</p>
+			</div>
+		{/if}
+	</section>
+</View>
+
+<style>
+	.empty-library {
+		display: grid;
+		gap: var(--s-2);
+		padding: var(--s-5);
+		border: 1px dashed var(--control);
+		border-radius: 8px;
+	}
+	.empty-library p {
+		margin: 0;
+		max-width: 60ch;
+	}
+</style>

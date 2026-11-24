@@ -1,21 +1,20 @@
-import { DEFAULTS, GENERATION_CHAIN } from '../config';
-import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Preview, UiChoices } from '../types';
-import { buildRequest, type BuildResult } from './build-request';
-import { getCatalog, getPrices } from './catalog';
-import { apiKey } from './context';
-import { base64ToBytes, listAllResults, refDataUrl, saveOutputs, workspaceOfResult } from './library';
-import { getSession } from './sessions';
-import { requireWorkspace } from './workspaces';
-import { fallbackTitle } from '../slug';
-import { resultKey } from '../series';
-import { prepareUsageLog, recordUsage } from './usage';
-import { OpenRouterError, openrouter } from './openrouter';
+import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
+import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Preview, UiChoices } from '#lib/types.ts';
+import { buildRequest, type BuildResult } from '#lib/data/build-request.ts';
+import { getCatalog, getPrices } from '#lib/data/catalog.ts';
+import { apiKey } from '#lib/data/context.ts';
+import { base64ToBytes, listAllResults, refDataUrl, saveOutputs, workspaceOfResult } from '#lib/data/library.ts';
+import { getSession } from '#lib/data/sessions.ts';
+import { requireWorkspace } from '#lib/data/workspaces.ts';
+import { fallbackTitle } from '#lib/slug.ts';
+import { resultKey } from '#lib/series.ts';
+import { prepareUsageLog, recordUsage } from '#lib/data/usage.ts';
+import { OpenRouterError, openrouter } from '#lib/data/openrouter.ts';
 
 export interface GenerateInput {
 	idea: string;
 	draft: Draft;
 	ui: UiChoices;
-	promptOverride?: string;
 	refIds: string[];
 	cleanupModel: string | null;
 	/** First model to try. A model outside the chain is tried on its own. */
@@ -55,8 +54,7 @@ function build(model: CatalogModel, input: GenerateInput, refs: { id: string; ur
 		draft: input.draft,
 		refs,
 		ui: input.ui,
-		defaults: DEFAULTS,
-		promptOverride: input.promptOverride
+		defaults: DEFAULTS
 	});
 }
 

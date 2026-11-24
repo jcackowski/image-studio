@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOAST_MS, Toasts } from './toasts.svelte';
+import { TOAST_MS, Toasts } from '#lib/client/toasts.svelte.ts';
 
 beforeEach(() => {
 	vi.useFakeTimers();

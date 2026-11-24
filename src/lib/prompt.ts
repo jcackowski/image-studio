@@ -1,6 +1,6 @@
-import { LAYOUT_ASPECTS } from './config';
-import { ASPECTS } from './types';
-import type { Aspect, Draft, KeepItem } from './types';
+import { LAYOUT_ASPECTS } from '#lib/config.ts';
+import { ASPECTS } from '#lib/types.ts';
+import type { Aspect, Draft, KeepItem } from '#lib/types.ts';
 
 const KEEP_HEADING = /^From image \d+, keep these exactly as they are:$/;
 

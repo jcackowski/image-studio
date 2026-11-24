@@ -4,7 +4,7 @@
  * IndexedDB and are cheap to rebuild: pick the folder and connect again.
  */
 
-import type { Pending } from './oauth';
+import type { Pending } from '#lib/client/oauth.ts';
 
 declare global {
 	interface Window {

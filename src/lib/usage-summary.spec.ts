@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { entriesForWorkspace, summarizeUsage } from './usage-summary';
-import type { UsageEntry } from './types';
+import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
+import type { UsageEntry } from '#lib/types.ts';
 
 // Wednesday 2026-11-25, 15:00 local.
 const now = new Date(2026, 10, 25, 15, 0, 0);

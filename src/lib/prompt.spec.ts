@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyRefine, keepsLayout, orderPins, stripReferenceLines } from './prompt';
-import type { Draft } from './types';
+import { applyRefine, keepsLayout, orderPins, stripReferenceLines } from '#lib/prompt.ts';
+import type { Draft } from '#lib/types.ts';
 
 describe('stripReferenceLines', () => {
 	it('removes the trailing reference block', () => {

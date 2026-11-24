@@ -1,10 +1,10 @@
-import type { AccountUsage, UsageEntry } from '../types';
-import { fallbackTitle } from '../slug';
-import { resultKey } from '../series';
-import { apiKey, folder, queued } from './context';
-import { exists, readText, type Folder } from './folder';
-import { allResultRecords } from './library';
-import { openrouter } from './openrouter';
+import type { AccountUsage, UsageEntry } from '#lib/types.ts';
+import { fallbackTitle } from '#lib/slug.ts';
+import { resultKey } from '#lib/series.ts';
+import { apiKey, folder, queued } from '#lib/data/context.ts';
+import { exists, readText, type Folder } from '#lib/data/folder.ts';
+import { allResultRecords } from '#lib/data/library.ts';
+import { openrouter } from '#lib/data/openrouter.ts';
 
 /**
  * Append-only log of OpenRouter calls, one JSON object per line. It is kept apart from the
@@ -89,7 +89,27 @@ interface KeyResponse {
 		usage_monthly?: number;
 		limit?: number | null;
 		limit_remaining?: number | null;
+		limit_reset?: string | null;
+		expires_at?: string | null;
 	};
+}
+
+const num = (v: unknown) => (typeof v === 'number' ? v : null);
+const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+
+/** A key's spending limit and expiry, from OpenRouter's free GET /key. */
+export interface KeyInfo {
+	limit: number | null;
+	remaining: number | null;
+	/** How often the limit resets (OpenRouter's wording, e.g. "monthly"), or null. */
+	reset: string | null;
+	expires: string | null;
+}
+
+/** The limit and expiry of a key. Throws OpenRouterError, with status 401 when OpenRouter doesn't accept the key. */
+export async function keyInfo(key: string): Promise<KeyInfo> {
+	const d = (await openrouter<KeyResponse>('/key', { key, timeoutMs: 15_000 })).data ?? {};
+	return { limit: num(d.limit), remaining: num(d.limit_remaining), reset: text(d.limit_reset), expires: text(d.expires_at) };
 }
 
 let accountCache: { at: number; key: string; value: AccountUsage } | null = null;
@@ -100,7 +120,6 @@ export async function accountUsage(): Promise<AccountUsage> {
 	if (accountCache && accountCache.key === key && Date.now() - accountCache.at < 60_000) return accountCache.value;
 	const res = await openrouter<KeyResponse>('/key', { key, timeoutMs: 15_000 });
 	const d = res.data ?? {};
-	const num = (v: unknown) => (typeof v === 'number' ? v : null);
 	const value: AccountUsage = {
 		usage: num(d.usage),
 		usageDaily: num(d.usage_daily),

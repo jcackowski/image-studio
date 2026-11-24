@@ -1,5 +1,5 @@
-import { computeSeries, seriesInput } from './series';
-import type { UsageBucket, UsageEntry, UsageSummary } from './types';
+import { computeSeries, seriesInput } from '#lib/series.ts';
+import type { UsageBucket, UsageEntry, UsageSummary } from '#lib/types.ts';
 
 const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0 });
 

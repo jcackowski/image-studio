@@ -1,16 +1,14 @@
-import { sha256Hex } from './hash';
-import { ASPECT_INFO, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '../config';
-import { REF_ROLES } from '../types';
-import type { Aspect, CatalogModel, Draft, KeepItem, RefRole } from '../types';
-import { isLegal, maxReferences } from './build-request';
+import { sha256Hex } from '#lib/data/hash.ts';
+import { ASPECT_INFO, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.ts';
+import { REF_ROLES } from '#lib/types.ts';
+import type { Aspect, CatalogModel, Draft, KeepItem, RefRole } from '#lib/types.ts';
+import { isLegal, maxReferences } from '#lib/data/build-request.ts';
 
 export interface CleanupInput {
 	idea: string;
 	/** Previews in your order; `url` is a small JPEG data URL. */
 	refs: { id: string; url: string }[];
 	target: CatalogModel;
-	instructions?: string;
-	previous?: Draft;
 	/** When refining: the refined result's reference id and the aspects pinned to keep from it. */
 	refine?: { ref: string; pins: Aspect[] };
 	/**
@@ -49,7 +47,6 @@ export function systemPrompt(target: CatalogModel, edit = false): string {
 		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
 		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
-		'- When revising a previous draft, apply the new instructions to it. If an instruction changes the camera angle, framing, pose, setting, lighting, colour or style, rewrite or remove the earlier sentences that conflict with it, so the prompt never asks for both. Keep everything else unchanged. If the previous draft asked questions, the instructions may answer them; use those answers and do not ask the same questions again.',
 		'- Reply with JSON only, matching the schema.'
 	].join('\n');
 }
@@ -133,20 +130,6 @@ function userText(input: CleanupInput): string {
 			? `There are ${input.refs.length} reference images, attached below in order as image 1 to ${input.refs.length}.`
 			: 'There are no reference images.'
 	);
-	if (input.previous) {
-		const prev = {
-			prompt: input.previous.prompt,
-			references: input.previous.references.map((r) => ({
-				image: input.refs.findIndex((x) => x.id === r.id) + 1,
-				role: r.role,
-				note: r.note
-			})),
-			suggested: input.previous.suggested,
-			...(input.previous.questions.length > 0 ? { questions: input.previous.questions } : {}),
-			...(input.previous.keep?.items.some((k) => k.detail) ? { keep: input.previous.keep.items.filter((k) => k.detail) } : {})
-		};
-		parts.push(`Previous draft:\n${JSON.stringify(prev)}`);
-	}
 	const refine = refineTarget(input);
 	if (refine) {
 		const n = refine.image;
@@ -162,7 +145,6 @@ function userText(input: CleanupInput): string {
 			].join('\n')
 		);
 	}
-	if (input.instructions?.trim()) parts.push(`Revision instructions:\n${input.instructions.trim()}`);
 	return parts.join('\n\n');
 }
 
@@ -197,8 +179,6 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.idea,
 		input.refs.map((r) => r.id),
 		input.target.id,
-		input.instructions ?? '',
-		input.previous ?? null,
 		input.refine ?? null,
 		input.edit ?? false
 	]);

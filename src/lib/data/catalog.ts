@@ -1,5 +1,5 @@
-import type { CatalogModel, CleanupModelInfo, PriceLine, PriceSummary } from '../types';
-import { openrouter } from './openrouter';
+import type { CatalogModel, CleanupModelInfo, PriceLine, PriceSummary } from '#lib/types.ts';
+import { openrouter } from '#lib/data/openrouter.ts';
 
 const TTL_MS = 60 * 60 * 1000;
 

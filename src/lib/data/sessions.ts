@@ -1,10 +1,11 @@
-import { ASPECTS } from '../types';
-import type { OutputSidecar, Session, SessionCard, SessionItem, TrashedSession } from '../types';
-import { resultKey } from '../series';
-import { folder, queued } from './context';
-import { readText } from './folder';
-import { listAllResults, removeSessionResults, restoreSessionResults, trashSessionResults } from './library';
-import { listWorkspaces, requireWorkspace } from './workspaces';
+import { ASPECTS } from '#lib/types.ts';
+import type { OutputSidecar, Session, SessionCard, SessionItem, TrashedSession } from '#lib/types.ts';
+import { resultKey } from '#lib/series.ts';
+import { folder, queued } from '#lib/data/context.ts';
+import { readText, writeJson } from '#lib/data/folder.ts';
+import { randomHex } from '#lib/data/hash.ts';
+import { listAllResults, removeSessionResults, restoreSessionResults, trashSessionResults } from '#lib/data/library.ts';
+import { listWorkspaces, requireWorkspace } from '#lib/data/workspaces.ts';
 
 export const MAX_TITLE_LENGTH = 100;
 
@@ -12,10 +13,7 @@ const ID = /^s_[a-f0-9]{12}$/;
 const dirOf = (workspace: string) => `workspaces/${workspace}/sessions`;
 const fileOf = (workspace: string, id: string) => `${dirOf(workspace)}/${id}.json`;
 
-function newId(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(6));
-	return `s_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-}
+const newId = () => `s_${randomHex(6)}`;
 
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
 
@@ -48,7 +46,7 @@ function parse(workspace: string, id: string, text: string): Session {
 /** Writes a session's file; `trashedAt` is left out when undefined, so a restored session has no trace of it. */
 async function write(s: Session): Promise<void> {
 	const { trashedAt, ...rest } = s;
-	await folder().write(fileOf(s.workspace, s.id), JSON.stringify(trashedAt ? { ...rest, trashedAt } : rest, null, 2));
+	await writeJson(folder(), fileOf(s.workspace, s.id), trashedAt ? { ...rest, trashedAt } : rest);
 }
 
 const IN_TRASH = 'That session is in the trash. Restore it from Trash to work on it.';

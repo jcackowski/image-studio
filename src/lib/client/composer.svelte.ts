@@ -1,4 +1,5 @@
-import type { Aspect, ChatMessage, ClientRef, Draft, FallbackOption, KeepItem, Preview, Session, SessionItem, UnsavedResult } from '../types';
+import type { CleanupNotes } from '#lib/session-request.ts';
+import type { Aspect, ChatMessage, ClientRef, Draft, FallbackOption, KeepItem, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'generate';
 
@@ -14,15 +15,9 @@ export interface PendingMessage {
 }
 
 /** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
-export interface Cleaned {
+export interface Cleaned extends CleanupNotes {
 	/** Your text before the cleanup. */
 	original: string;
-	/** The model that wrote it. */
-	model: string;
-	keep: KeepItem[];
-	suggested: Draft['suggested'];
-	/** The current image it was written for (its uid), or null before the first image. */
-	forCurrent: string | null;
 }
 
 /**
@@ -62,7 +57,7 @@ export class Composer {
 	onmessage?: (kind: 'status' | 'error', text: string) => void;
 	fallback = $state<{ options: FallbackOption[]; failures: string[] } | null>(null);
 	/** A paid image that couldn't be saved; $state.raw so the image bytes aren't wrapped. */
-	unsaved = $state.raw<{ result: UnsavedResult; message: string; images: { url: string; name: string }[] } | null>(null);
+	unsaved = $state.raw<{ result: UnsavedResult; message: string; messageId: string; images: { url: string; name: string }[] } | null>(null);
 
 	constructor(readonly workspace: string) {
 		this.key = `new:${workspace}`;

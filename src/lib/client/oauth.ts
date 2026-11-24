@@ -2,8 +2,8 @@
  * Connect OpenRouter: OpenRouter's OAuth PKCE flow, which signs the user in (or up) on openrouter.ai
  * and sends them back with a code that is exchanged for a new key with a spending limit and expiry.
  */
-import { KEY_EXPIRATION } from '../config';
-import { openrouter } from '../data/openrouter';
+import { KEY_EXPIRATION } from '#lib/config.ts';
+import { openrouter } from '#lib/data/openrouter.ts';
 
 const AUTH = 'https://openrouter.ai/auth';
 
@@ -46,7 +46,7 @@ export function readCallback(url: URL): { code: string; state: string } | null {
 	return { code, state: url.searchParams.get('state') ?? '' };
 }
 
-/** The address without the callback's code and state, for history.replaceState. */
+/** The address without the callback's code and state, to replace the one in the address bar. */
 export function withoutCallback(url: URL): string {
 	const clean = new URL(url);
 	clean.searchParams.delete('code');

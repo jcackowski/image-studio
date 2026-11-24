@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Icon from './Icon.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 
 	/** Grid / List switch. `name` keeps each view's radio group separate. */
 	interface Props {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from './cleanup-core';
-import type { CatalogModel } from '../types';
+import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from '#lib/data/cleanup-core.ts';
+import type { CatalogModel } from '#lib/types.ts';
 
 const target: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -90,11 +90,6 @@ describe('buildCleanupBody', () => {
 		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
 	});
 
-	it('tells the model to replace conflicting sentences when revising', () => {
-		const system = buildCleanupBody(input, 'm').messages[0].content as string;
-		expect(system).toContain('rewrite or remove the earlier sentences that conflict with it');
-	});
-
 	it('asks for a Keep entry per pinned aspect only when refining with pins', () => {
 		const plain = buildCleanupBody(input, 'm').response_format.json_schema.schema;
 		expect(plain.required).not.toContain('keep');
@@ -112,22 +107,6 @@ describe('buildCleanupBody', () => {
 		expect(unpinned.response_format.json_schema.schema.required).not.toContain('keep');
 	});
 
-	it('includes the previous draft and its questions when revising', () => {
-		const previous = {
-			prompt: 'A fox.',
-			references: [{ id: 'bbb', role: 'style' as const, note: 'colors' }],
-			suggested: {},
-			questions: ['Day or night?']
-		};
-		const body = buildCleanupBody({ ...input, previous, instructions: 'Night.' }, 'm');
-		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
-		expect(text).toContain('Previous draft:\n{"prompt":"A fox.","references":[{"image":2,"role":"style","note":"colors"}],"suggested":{},"questions":["Day or night?"]}');
-		expect(text).toContain('Revision instructions:\nNight.');
-
-		const noQuestions = buildCleanupBody({ ...input, previous: { ...previous, questions: [] } }, 'm');
-		expect((noQuestions.messages[1].content as { text?: string }[])[0].text).not.toContain('questions');
-	});
-
 	it('asks for an instruction about image 1 when the message is about the current image', () => {
 		const body = buildCleanupBody({ ...input, edit: true, refine: { ref: 'aaa', pins: ['subject'] } }, 'm');
 		const system = body.messages[0].content as string;
@@ -140,6 +119,7 @@ describe('buildCleanupBody', () => {
 
 		const plain = buildCleanupBody(input, 'm');
 		expect(plain.messages[0].content as string).not.toContain('the one to change');
+		expect(plain.messages[0].content as string).not.toContain('previous draft');
 		expect((plain.messages[1].content as { text?: string }[])[0].text!.startsWith('Idea:\nfox in snow')).toBe(true);
 	});
 
@@ -156,7 +136,7 @@ describe('cacheKey', () => {
 	it('is stable and changes with the inputs that matter', async () => {
 		expect(await cacheKey(input, 'm')).toBe(await cacheKey(input, 'm'));
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey(input, 'other'));
-		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, instructions: 'brighter' }, 'm'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, idea: 'brighter' }, 'm'));
 		expect(await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject'] } }, 'm')).not.toBe(
 			await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm')
 		);

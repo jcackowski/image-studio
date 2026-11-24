@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GENERATION_CHAIN } from '../config';
-import type { CatalogModel, OutputSidecar } from '../types';
+import { GENERATION_CHAIN } from '#lib/config.ts';
+import type { CatalogModel, OutputSidecar } from '#lib/types.ts';
 
 // Everything that would touch the network or disk is replaced, so no test can spend money.
 vi.mock('./context', () => ({ apiKey: () => 'test-key' }));
 
 const request = vi.fn();
 vi.mock('./openrouter', async (importOriginal) => {
-	const real = await importOriginal<typeof import('./openrouter')>();
+	const real = await importOriginal<typeof import('#lib/data/openrouter.ts')>();
 	return { ...real, openrouter: (path: string, opts: { body?: { model: string } }) => request(path, opts) };
 });
 
@@ -31,7 +31,7 @@ const saveOutputs = vi.fn(async (_images: unknown[], meta: Partial<OutputSidecar
 /** The workspace of each existing result, by uid; a refine looks its parent up here. */
 const resultWorkspaces = new Map<string, string>();
 vi.mock('./library', async (importOriginal) => ({
-	base64ToBytes: (await importOriginal<typeof import('./library')>()).base64ToBytes,
+	base64ToBytes: (await importOriginal<typeof import('#lib/data/library.ts')>()).base64ToBytes,
 	listAllResults: async () => [],
 	workspaceOfResult: async (key: string) => resultWorkspaces.get(key) ?? null,
 	refDataUrl: async () => 'data:image/png;base64,AA',
@@ -52,8 +52,8 @@ vi.mock('./sessions', () => ({
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ prepareUsageLog: async () => {}, recordUsage: (entry: unknown) => recordUsage(entry) }));
 
-const { generate } = await import('./generate');
-const { OpenRouterError } = await import('./openrouter');
+const { generate } = await import('#lib/data/generate.ts');
+const { OpenRouterError } = await import('#lib/data/openrouter.ts');
 
 const ok = { data: [{ b64_json: 'AAAA', media_type: 'image/png' }], usage: { cost: 0.04, total_tokens: 1290 } };
 const input = (first: string) => ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSeries, resultKey, seriesInput } from './series';
+import { computeSeries, resultKey, seriesInput } from '#lib/series.ts';
 
 const item = (id: string, parentId: string | null, minute: number) => ({
 	id,

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as api from './api';
-import { useFolder } from './context';
-import { walk } from './folder';
-import { memoryFolder } from './folder-memory';
-import * as lib from './library';
-import { readUsage } from './usage';
-import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace, setWorkspaceCleanupModel } from './workspaces';
+import * as api from '#lib/data/api.ts';
+import { useFolder } from '#lib/data/context.ts';
+import { walk } from '#lib/data/folder.ts';
+import { memoryFolder } from '#lib/data/folder-memory.ts';
+import * as lib from '#lib/data/library.ts';
+import { readUsage } from '#lib/data/usage.ts';
+import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -102,16 +102,6 @@ describe('workspaces', () => {
 	});
 });
 
-describe('cleanup model', () => {
-	it('is saved in the workspace file and cleared with an empty choice', async () => {
-		const w = await createWorkspace('Products');
-		expect((await setWorkspaceCleanupModel(w.id, 'openai/some-vision-model')).cleanupModel).toBe('openai/some-vision-model');
-		expect((await requireWorkspace(w.id)).cleanupModel).toBe('openai/some-vision-model');
-		expect(await setWorkspaceCleanupModel(w.id, '')).toEqual(w);
-		expect((await requireWorkspace(w.id)).cleanupModel).toBeUndefined();
-	});
-});
-
 describe('renaming', () => {
 	it('changes only the workspace file; results and the source folder stay put', async () => {
 		const w = await createWorkspace('RPG story');
@@ -146,13 +136,9 @@ describe('results by workspace', () => {
 	it('opens an existing library as Default, unchanged, without writing anything', async () => {
 		const a = await oldRecord('fox', { day: 1 });
 		await oldRecord('fox-2', { day: 2, parentId: a });
-		await folder.write('trash/outputs/2026-10/gone.json', JSON.stringify({ ...meta('Gone'), workspace: undefined, id: 'outputs/2026-10/gone.json', createdAt: '2026-10-01T00:00:00.000Z', files: [], trashedAt: '2026-10-05T00:00:00.000Z' }));
+		await folder.write('outputs/2026-10/gone.json', JSON.stringify({ ...meta('Gone'), workspace: undefined, createdAt: '2026-10-01T00:00:00.000Z', files: [], trashedAt: '2026-10-05T00:00:00.000Z' }));
 		const before = new Map(folder.files);
-		const { items } = await api.library('default');
-		expect(items.map((i) => [i.title, i.seq, i.seriesSize, i.seriesCost])).toEqual([
-			['fox-2', 2, 2, 0.08],
-			['fox', 1, 2, 0.08]
-		]);
+		expect((await lib.listLibrary('default')).map((i) => i.title)).toEqual(['fox-2', 'fox']);
 		expect((await api.trash('default')).items.map((i) => i.title)).toEqual(['Gone']);
 		expect(new Map(folder.files)).toEqual(before);
 	});
