@@ -33,7 +33,7 @@ export class OpenRouterError extends Error {
 
 export async function openrouter<T>(
 	path: string,
-	opts: { method?: 'GET' | 'POST'; body?: unknown; key?: string; timeoutMs?: number } = {}
+	opts: { method?: 'GET' | 'POST'; body?: unknown; key?: string; timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<T> {
 	const headers: Record<string, string> = { 'X-Title': 'AI Image Studio' };
 	if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -45,9 +45,10 @@ export async function openrouter<T>(
 			method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
 			headers,
 			body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-			signal: AbortSignal.timeout(opts.timeoutMs ?? 300_000)
+			signal: opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(opts.timeoutMs ?? 300_000)]) : AbortSignal.timeout(opts.timeoutMs ?? 300_000)
 		});
 	} catch (e) {
+		if (opts.signal?.aborted) throw new OpenRouterError(0, 'terminal', 'Stopped.');
 		throw new OpenRouterError(0, 'transient', `Network error: ${(e as Error).message}`);
 	}
 

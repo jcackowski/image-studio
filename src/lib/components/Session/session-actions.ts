@@ -12,7 +12,8 @@ import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
 import type { Composer } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
-import { ASPECT_INFO, CLEANUP_CHAIN } from '#lib/config.ts';
+import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
+import { withPaidFallback } from '#lib/client/fallback.ts';
 import { orderPins } from '#lib/prompt.ts';
 import { resultKey } from '#lib/series.ts';
 import { outputBaseName } from '#lib/slug.ts';
@@ -20,6 +21,18 @@ import { fromCleanup, messageDraft, tickedRefs, uiChoices } from '#lib/session-r
 import type { Aspect, ChatMessage, RefInfo, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
+
+/** Whether a chat model is free, from the loaded list or its id. */
+export function isFreeModel(s: S, id: string): boolean {
+	return s.chatModels.find((m) => m.id === id)?.free ?? id.endsWith(':free');
+}
+
+/** Says the paid model is now answering, and why. */
+export function sayPaidSwitch(s: S, c: Composer, why: 'slow' | 'failed', auto: boolean) {
+	const name = s.chatModels.find((m) => m.id === PAID_FALLBACK)?.name ?? shortModel(PAID_FALLBACK);
+	const reason = why === 'slow' ? 'free models were slow' : 'free models failed';
+	c.status = auto ? `Switched to ${name} (paid): ${reason}.` : `Trying ${name} (paid)…`;
+}
 
 /** The current image and the last cleanup, as fromCleanup needs them. */
 function cleanupNotes(s: S, c: Composer) {
@@ -166,6 +179,12 @@ export async function setCleanupModel(s: S, c: Composer, id: string, name: strin
 	c.status = `Clean up in this session now starts with ${name}.`;
 }
 
+export async function setPlanModel(s: S, c: Composer, id: string, name: string) {
+	c.planModel = id;
+	await s.persist(c);
+	c.status = `Plan image in this session now starts with ${name}.`;
+}
+
 /** Picks an image to refine (null: back to the latest); the next message changes it. */
 export async function setCurrent(s: S, c: Composer, item: SessionItem | null) {
 	if (!c.session) return;
@@ -203,6 +222,7 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 	if (!retry) {
 		c.text = '';
 		c.cleaned = null;
+		c.planned = null;
 	}
 	const name = s.models.find((m) => m.id === modelId)?.name ?? modelId;
 	const base = { id: `m_${randomHex(6)}`, at: pending.at, text, refIds: pending.refIds, pins: pending.pins, model: modelId, settings: {}, ...(pending.cleanedBy ? { cleanedBy: pending.cleanedBy } : {}) };
@@ -345,14 +365,22 @@ export async function cleanUp(s: S, c: Composer) {
 			refs.push({ id: r.id, preview });
 		}
 		const chosen = c.cleanupModel || CLEANUP_CHAIN[0];
-		const res = await api.cleanup({
-			idea: text,
-			refs,
-			targetModel: c.target,
-			cleanupModel: chosen,
-			edit: item !== null,
-			...(item && currentRef && c.pins.length ? { refine: { ref: currentRef, pins: [...c.pins] } } : {})
-		});
+		const res = await withPaidFallback(
+			c,
+			'cleanup',
+			isFreeModel(s, chosen),
+			(o) =>
+				api.cleanup({
+					idea: text,
+					refs,
+					targetModel: c.target,
+					cleanupModel: chosen,
+					edit: item !== null,
+					...(item && currentRef && c.pins.length ? { refine: { ref: currentRef, pins: [...c.pins] } } : {}),
+					...o
+				}),
+			(why, auto) => sayPaidSwitch(s, c, why, auto)
+		);
 		if (!res.ok) {
 			const tried = res.attempts.map((a) => `${a.model}: ${a.error}`).join(' | ');
 			c.fail(`${res.message} Your message is unchanged and nothing was paid for.${tried ? ` (${tried})` : ''}`);

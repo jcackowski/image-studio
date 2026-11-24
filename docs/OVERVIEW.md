@@ -10,7 +10,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 
 - **Your files, your folder.** Everything you make is saved as ordinary files in a folder you pick on your computer: images, their prompts and settings, sessions and a spending log. The folder is the source of truth. It can be backed up, browsed or moved like any other folder, and the app never keeps a copy elsewhere.
 - **No server, no account.** The app is static files. It calls OpenRouter directly from the browser with your own key, so nothing passes through a server of ours and there is nothing to sign up for beyond OpenRouter.
-- **No surprise spending.** Image generation costs money, so you see an estimate before you send and the actual cost afterwards. Prompt cleanup uses free models by default. All spending is logged and broken down in the Usage view.
+- **No surprise spending.** Image generation costs money, so you see an estimate before you send and the actual cost afterwards. Prompt cleanup and image planning use free models by default, with a paid model offered when they are slow. All spending is logged and broken down in the Usage view.
 - **Iterating, not one-shot prompting.** The work is organised around refining one image at a time. You pin the parts of the current image to keep (subject, lighting, style…) and say what to change. You add only the reference images you choose, and earlier images stay one click away.
 - **Accessible.** The interface targets WCAG 2.2 AA: keyboard use throughout, visible focus, checked colour contrast, and a click alternative for anything you can drag.
 
@@ -24,6 +24,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 | **Current image** | The image the next message changes: the latest, unless you picked an earlier one. |
 | **References** | Images you add to a session's board for the model to use, ticked per message. |
 | **Clean up** | An optional step that rewrites your message with a vision model before you send it. It never spends money on images and never sends on its own. |
+| **Plan image** | For a long story: asks which moment to show and a few questions about it, then writes the first prompt. Long typed text must be planned before it can be sent. |
 | **Trash** | Deleted sessions, images and workspaces wait here until restored or deleted for good. Deleting never removes spending records. |
 
 ## Where to read next

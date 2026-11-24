@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { formatUsd, settingsLabel, shortModel } from '#lib/client/format.ts';
-	import { CLEANUP_CHAIN } from '#lib/config.ts';
+	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { changeSetting, changeTarget, setCleanupModel } from '#lib/components/Session/session-actions.ts';
+	import { changeSetting, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 
 	/** The request's Details: image and cleanup models, aspect and resolution, and what it will cost and send. */
@@ -14,9 +14,11 @@
 		maxRefs: number;
 		/** Models Clean up can use, free and paid. */
 		cleanupOptions: CleanupModelInfo[];
+		/** Models Plan image can use, free and paid. */
+		planOptions: CleanupModelInfo[];
 	}
 
-	let { c, maxRefs, cleanupOptions }: Props = $props();
+	let { c, maxRefs, cleanupOptions, planOptions }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -27,6 +29,9 @@
 	const cleanupChoice = $derived(c.cleanupModel || CLEANUP_CHAIN[0]);
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
+	const planChoice = $derived(c.planModel || PLAN_CHAIN[0]);
+	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
+	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
 	const refLabel = (id: string) => c.refs.find((r) => r.id === id)?.label;
 
 	let open = $state(false);
@@ -52,6 +57,10 @@
 
 	function pickCleanupModel(id: string) {
 		setCleanupModel(studio, c, id, cleanupOptions.find((m) => m.id === id)?.name ?? id);
+	}
+
+	function pickPlanModel(id: string) {
+		setPlanModel(studio, c, id, planOptions.find((m) => m.id === id)?.name ?? id);
 	}
 </script>
 
@@ -121,6 +130,26 @@
 				{#if cleanupFree}Free. The free chain takes over if it fails.{:else}Paid: {cleanupInfo ? priceLabel(cleanupInfo) : 'price unknown'}. Each cleanup is logged in Usage; the free chain takes over if it fails.{/if}
 			</span>
 		</div>
+		{#if c.items.length === 0}
+			<div class="field">
+				<label for="{uid}-plan-model">Plan image model</label>
+				<ModelPicker
+					id="{uid}-plan-model"
+					models={planOptions}
+					chain={PLAN_CHAIN}
+					value={planChoice}
+					detail={priceLabel}
+					chainHeading="Free chain (fallback when your choice fails)"
+					placeholder="Search models"
+					listLabel="Show all image planning models"
+					disabled={busy}
+					onchange={pickPlanModel}
+				/>
+				<span class="hint">
+					{#if planFree}Free. The free chain takes over if it fails.{:else}Paid: {planInfo ? priceLabel(planInfo) : 'price unknown'}. Each planning call is logged in Usage; the free chain takes over if it fails.{/if}
+				</span>
+			</div>
+		{/if}
 		{#if c.target && !studio.chain.includes(c.target)}
 			<p class="hint">This model isn't one of the usual image models, so it is tried on its own with no automatic fallback.</p>
 		{/if}

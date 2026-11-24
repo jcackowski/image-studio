@@ -1,5 +1,5 @@
 import { ASPECTS } from '#lib/types.ts';
-import type { OutputSidecar, Session, SessionCard, SessionItem, TrashedSession } from '#lib/types.ts';
+import type { OutputSidecar, Session, SessionCard, SessionItem, SessionPlan, TrashedSession } from '#lib/types.ts';
 import { resultKey } from '#lib/series.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
@@ -16,6 +16,20 @@ const fileOf = (workspace: string, id: string) => `${dirOf(workspace)}/${id}.jso
 const newId = () => `s_${randomHex(6)}`;
 
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
+
+/** A saved plan has its story, prompt and matching questions and answers; anything else is dropped on read. */
+function isPlan(p: unknown): p is SessionPlan {
+	const x = p as SessionPlan | undefined;
+	return (
+		typeof x?.story === 'string' &&
+		typeof x.prompt === 'string' &&
+		typeof x.model === 'string' &&
+		typeof x.summary === 'string' &&
+		Array.isArray(x.assumed) &&
+		Array.isArray(x.questions) &&
+		Array.isArray(x.answers)
+	);
+}
 
 /** Checks a session file's fields; throws for one that is damaged or filed under the wrong workspace. */
 function parse(workspace: string, id: string, text: string): Session {
@@ -37,6 +51,8 @@ function parse(workspace: string, id: string, text: string): Session {
 		aspect: str(s.aspect),
 		resolution: str(s.resolution),
 		cleanupModel: typeof s.cleanupModel === 'string' && s.cleanupModel ? s.cleanupModel : null,
+		...(typeof s.planModel === 'string' && s.planModel ? { planModel: s.planModel } : {}),
+		...(isPlan(s.plan) ? { plan: s.plan } : {}),
 		pins: Array.isArray(s.pins) ? s.pins.filter((p) => (ASPECTS as readonly string[]).includes(p)) : [],
 		refsOff: Array.isArray(s.refsOff) ? s.refsOff.filter((r) => typeof r === 'string') : [],
 		messages: Array.isArray(s.messages) ? s.messages : []
@@ -71,7 +87,7 @@ export function titleProblem(title: string): string | null {
 }
 
 /** What a new session starts with; everything else gets a default. */
-export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
+export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'planModel' | 'pins' | 'refsOff' | 'currentResult'>>;
 
 /** Creates a session in a workspace and writes its file. */
 export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
@@ -95,6 +111,7 @@ export function createSession(workspace: string, init: NewSession = {}): Promise
 			aspect: init.aspect ?? '',
 			resolution: init.resolution ?? '',
 			cleanupModel: init.cleanupModel ?? null,
+			...(init.planModel ? { planModel: init.planModel } : {}),
 			pins: init.pins ?? [],
 			refsOff: init.refsOff ?? [],
 			messages: []

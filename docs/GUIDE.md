@@ -11,6 +11,8 @@ How to set up and use the app, and where it keeps your files. `README.md` has th
 
 ### Your key and folder
 
+**When free models are slow**, also in **Settings**, says what Clean up and Plan image do when a free model takes more than 20 seconds or every free model fails: **Ask me** (the default; offers GPT-6 Luna, paid, a fraction of a cent a call), **Switch to the paid model** on its own, or **Keep waiting** (you are still offered the paid model if they all fail). The offer's **Don't ask again** sets it too. It is remembered in this browser.
+
 The browser remembers the key and the folder. Untick **Remember on this device** on a shared computer: the key is then forgotten when the page is closed or reloaded. If the browser asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window.
 
 The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. **Settings** shows how much of the key's limit is left and when it expires. **Remove key** deletes it from this browser (the folder stays chosen; the app reopens once you connect again); the key itself works until it expires unless you delete it on OpenRouter. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and connect again.
@@ -36,10 +38,11 @@ The workspace's sessions, most recently changed first, as a grid or a list, each
 The current image is large in the centre, the **Refinement history** under it, then the **References** board, and the chat in the right rail. Refinement history, References and the message box each have a chevron at the top right that hides them (the message box to leave more room for the messages); each choice is remembered in this browser. Everything is saved in the library folder: the messages, references, pins and settings.
 
 - **Chat:** type a message and **Send** (or Ctrl+Enter). The first message makes a new image from its text and any references you tick. After that, each message is sent with the current image as an instruction for what to change; earlier messages and prompts are not sent. Each sent message shows the references and pins it used, and its image with the cost.
+- **Plan image** (before the first image): for a long story or character notes, from the menu beside **Clean up**. It reads the text, asks which moment to show, then a few questions about that moment, broad to specific (who is in it, pose, setting, framing, light, style, shape), each with options taken from the story, the model's pick marked "(suggested)", **Other…** and **Let AI decide**. **Back** steps back, **Skip the rest** keeps the model's picks, and **Stop planning** leaves your text as it was. It then writes a prompt into the box, sets the shape in Details, names the session, and keeps the plan in the session file. **Undo plan** brings your text back. Text you typed or pasted of 1,500 characters or more can't be sent or cleaned up as it is: **Plan image** takes the place of Clean up and Send waits until it has written a prompt. A prompt that Plan or Clean up wrote can be sent at any length.
 - **Clean up** (optional): rewrites the message in the text box with a vision model, free by default, for you to check, edit or **Undo cleanup**; it never sends. After the first image it writes an instruction for what to change in the current image, and describes the pinned parts so they're kept closely. The first cleanup names the session. Pick the model in Details; a paid one's cost is logged in Usage.
 - **References for this message:** one toggle per image on the board; unticked ones are left out of the next message and stay on the board.
 - **Keep from #N:** a pin for each part of the current image (subject, pose, composition, camera, setting, lighting, colour, style, text); pinned parts are kept and everything else follows your message. Subject is pinned to start. Pinning composition, camera and setting together edits the image in place; otherwise a new picture is drawn.
-- **Details** (under the text box): image model, Clean up model, aspect, resolution (a refinement keeps the current image's unless you choose), the estimated cost, and anything the model will adjust or leave out.
+- **Details** (under the text box): image model, Clean up model, Plan image model (before the first image), aspect, resolution (a refinement keeps the current image's unless you choose), the estimated cost, and anything the model will adjust or leave out.
 
 ### Refinement history
 
@@ -82,6 +85,6 @@ Everything is in the folder you picked.
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, and its source folder |
-| `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, current image, references board, settings, pins and chat messages |
+| `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, current image, references board, settings, pins, chat messages, and the plan its first prompt came from |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

@@ -83,8 +83,9 @@ describe('parseDraft', () => {
 
 describe('buildCleanupBody', () => {
 	it('sends text first, then images, with deterministic settings', () => {
-		const body = buildCleanupBody(input, 'm');
+		const body = buildCleanupBody(input, 'm', ['temperature', 'seed', 'structured_outputs']);
 		expect(body.temperature).toBe(0);
+		expect(body.seed).toBe(7);
 		expect(body.provider).toEqual({ require_parameters: true });
 		const content = body.messages[1].content as { type: string }[];
 		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
@@ -123,12 +124,20 @@ describe('buildCleanupBody', () => {
 		expect((plain.messages[1].content as { text?: string }[])[0].text!.startsWith('Idea:\nfox in snow')).toBe(true);
 	});
 
-	it('limits suggestions to the target model values', () => {
-		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema;
-		expect(schema.properties.suggested.properties.aspect_ratio).toEqual({
-			type: ['string', 'null'],
-			enum: ['1:1', '16:9', null]
-		});
+	it('leaves out seed and temperature for a model that does not list them, so it is not ruled out', () => {
+		const body = buildCleanupBody(input, 'm', ['structured_outputs']);
+		expect('seed' in body).toBe(false);
+		expect('temperature' in body).toBe(false);
+	});
+
+	it('limits suggestions to the target model values, with "auto" for none', () => {
+		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema as { properties: { suggested: { properties: Record<string, unknown> } } };
+		expect(schema.properties.suggested.properties.aspect_ratio).toEqual({ type: 'string', enum: ['1:1', '16:9', 'auto'] });
+	});
+
+	it('treats "auto" in a reply as no suggestion', () => {
+		const content = JSON.stringify({ prompt: 'p', references: [], suggested: { aspect_ratio: 'auto', resolution: '2K' }, questions: [] });
+		expect(parseDraft(content, { ...input, refs: [] }).suggested).toEqual({ resolution: '2K' });
 	});
 });
 

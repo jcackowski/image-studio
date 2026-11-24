@@ -4,9 +4,11 @@
  */
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
-import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
-import { getCatalog, getCleanupCatalog, getModel } from '#lib/data/catalog.ts';
+import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
+import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
+import type { ChainResult } from '#lib/data/chat-chain.ts';
 import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
+import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from '#lib/data/generate.ts';
 import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, type KeyInfo } from '#lib/data/usage.ts';
@@ -35,11 +37,6 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 export { createWorkspace, renameWorkspace };
 export { createSession, currentOf, deleteSessionForever, getSession, renameSession, restoreSession, sessionCards, sessionItems, trashSession, updateSession } from '#lib/data/sessions.ts';
 import { emptyTrashedSessions, listTrashedSessions } from '#lib/data/sessions.ts';
-
-/** Models that can clean up a prompt: they read images and return schema-checked JSON. */
-export function cleanupModels() {
-	return getCleanupCatalog();
-}
 
 /** Moves one result to the trash. */
 export const trashResult = lib.trashResult;
@@ -113,6 +110,21 @@ export interface CleanupRequest {
 	edit?: boolean;
 	/** Tried first; the free chain follows. */
 	cleanupModel?: string;
+	/** Try this model alone (the paid fallback). */
+	only?: string;
+	/** Aborting it stops the cleanup. */
+	signal?: AbortSignal;
+}
+
+async function imageModel(id: string) {
+	let target;
+	try {
+		target = await getModel(id);
+	} catch (e) {
+		throw new Error(`Could not load the model catalog: ${(e as Error).message}`);
+	}
+	if (!target) throw new Error(`Unknown image model ${id}.`);
+	return target;
 }
 
 export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
@@ -120,20 +132,48 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 	if ((body.refs ?? []).some((r) => !/^data:image\/(jpeg|png|webp);base64,/.test(r.preview))) {
 		throw new Error('Reference previews must be image data URLs.');
 	}
-	let target;
-	try {
-		target = await getModel(body.targetModel);
-	} catch (e) {
-		throw new Error(`Could not load the model catalog: ${(e as Error).message}`);
-	}
-	if (!target) throw new Error(`Unknown image model ${body.targetModel}.`);
-	return runCleanup({
-		idea: body.idea ?? '',
-		refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
-		target,
-		refine: body.refine,
-		edit: body.edit
-	}, body.cleanupModel);
+	const target = await imageModel(body.targetModel);
+	return runCleanup(
+		{
+			idea: body.idea ?? '',
+			refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
+			target,
+			refine: body.refine,
+			edit: body.edit
+		},
+		body.cleanupModel,
+		{ only: body.only, signal: body.signal }
+	);
+}
+
+/** Models Plan can use: any chat model that returns schema-checked JSON. */
+export function planModels() {
+	return getChatCatalog();
+}
+
+/** What a plan step needs besides its own inputs: the story, the image model, and which models to try. */
+export interface PlanRequest extends PlanRun {
+	story: string;
+	targetModel: string;
+}
+
+/** Plan step 1: what the story seems to want, what it settles, and which moment to show. */
+export async function planStart(body: PlanRequest): Promise<ChainResult<PlanStart>> {
+	if (!body.story.trim()) throw new Error('There is no story to plan from.');
+	return runPlanStart({ story: body.story, target: await imageModel(body.targetModel) }, body);
+}
+
+/** Plan step 2: the rest of the questions, for the chosen moment. */
+export async function planQuestions(body: PlanRequest & { assumed: string[]; moment: PlanQuestion; answer: PlanAnswer }): Promise<ChainResult<PlanQuestion[]>> {
+	return runPlanQuestions({ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, moment: body.moment, answer: body.answer }, body);
+}
+
+/** Plan step 3: the prompt, from the story and every answer. */
+export async function planPrompt(body: PlanRequest & { assumed: string[]; questions: PlanQuestion[]; answers: PlanAnswer[] }): Promise<ChainResult<PlanDraft>> {
+	return runPlanPrompt(
+		{ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, questions: body.questions, answers: body.answers },
+		body
+	);
 }
 
 function checkGenerate(body: GenerateInput) {

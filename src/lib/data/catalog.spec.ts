@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toCleanupModels } from '#lib/data/catalog.ts';
+import { toChatModels } from '#lib/data/catalog.ts';
 import { cleanupChain } from '#lib/data/cleanup.ts';
 import { CLEANUP_CHAIN } from '#lib/config.ts';
 
@@ -12,10 +12,11 @@ const listed = (over: Record<string, unknown>) => ({
 	...over
 });
 
-describe('toCleanupModels', () => {
-	it('keeps image-reading models with structured output and marks free ones', () => {
+describe('toChatModels', () => {
+	it('keeps models with structured output, marks free and image-reading ones, and keeps their parameters', () => {
+		const params = ['structured_outputs', 'response_format'];
 		expect(
-			toCleanupModels([
+			toChatModels([
 				listed({}),
 				listed({ id: 'vendor/free:free', pricing: { prompt: '0', completion: '0' } }),
 				listed({ id: 'vendor/text-only', architecture: { input_modalities: ['text'] } }),
@@ -23,8 +24,9 @@ describe('toCleanupModels', () => {
 				listed({ id: 'openrouter/auto', pricing: { prompt: '-1', completion: '-1' } })
 			])
 		).toEqual([
-			{ id: 'vendor/model', name: 'Vendor: Model', free: false, pricing: { prompt: 0.0000001, completion: 0.0000004 } },
-			{ id: 'vendor/free:free', name: 'Vendor: Model', free: true, pricing: { prompt: 0, completion: 0 } }
+			{ id: 'vendor/model', name: 'Vendor: Model', free: false, pricing: { prompt: 0.0000001, completion: 0.0000004 }, vision: true, params },
+			{ id: 'vendor/free:free', name: 'Vendor: Model', free: true, pricing: { prompt: 0, completion: 0 }, vision: true, params },
+			{ id: 'vendor/text-only', name: 'Vendor: Model', free: false, pricing: { prompt: 0.0000001, completion: 0.0000004 }, vision: false, params }
 		]);
 	});
 });

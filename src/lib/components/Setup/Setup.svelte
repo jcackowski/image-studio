@@ -6,6 +6,7 @@
 	import { SETTINGS_LABEL } from '#lib/labels.ts';
 	import KeySection from './KeySection.svelte';
 	import FolderSection from './FolderSection.svelte';
+	import FallbackSection from './FallbackSection.svelte';
 
 	interface Props {
 		/** The folder and key this browser remembers, if any. */
@@ -205,6 +206,12 @@
 				<h2 class="step-title" id="{uid}-folder">Library folder</h2>
 				<FolderSection titleId="{uid}-folder" {chosen} {contents} {busy} onchoose={choose} />
 			</li>
+			{#if canCancel}
+				<li class="step">
+					<h2 class="step-title" id="{uid}-slow">When free models are slow</h2>
+					<FallbackSection titleId="{uid}-slow" />
+				</li>
+			{/if}
 		</ol>
 
 		<div class="alert">

@@ -3,7 +3,8 @@
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { shortModel } from '#lib/client/format.ts';
 	import { libUrl } from '#lib/client/library-image.ts';
-	import { ASPECT_INFO, CLEANUP_CHAIN } from '#lib/config.ts';
+	import { DropdownMenu } from 'bits-ui';
+	import { ASPECT_INFO, CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import { keepsLayout } from '#lib/prompt.ts';
 	import { ASPECTS } from '#lib/types.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
@@ -11,21 +12,26 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { cleanUp, schedulePreview, send, togglePin, toggleRef, undoCleanup } from '#lib/components/Session/session-actions.ts';
+	import FallbackNotice from './FallbackNotice.svelte';
+	import Plan from './Plan';
+	import { startPlan, undoPlan } from './Plan/plan-actions.ts';
 	import Progress from './Progress.svelte';
 	import RequestDetails from './RequestDetails.svelte';
 
-	/** The box for the next message: its references and pins, the text, Clean up and Send, then the Details. */
+	/** The box for the next message: its references and pins, the text, Clean up (or Plan image) and Send, then the Details. */
 	interface Props {
 		c: Composer;
 		current: SessionItem | null;
-		/** Seconds the running generation or cleanup has taken. */
+		/** Seconds the running generation, cleanup or plan step has taken. */
 		elapsed: number;
 		maxRefs: number;
 		/** Models Clean up can use, free and paid. */
 		cleanupOptions: CleanupModelInfo[];
+		/** Models Plan image can use, free and paid. */
+		planOptions: CleanupModelInfo[];
 	}
 
-	let { c, current, elapsed, maxRefs, cleanupOptions }: Props = $props();
+	let { c, current, elapsed, maxRefs, cleanupOptions, planOptions }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -35,11 +41,20 @@
 
 	const busy = $derived(studio.isBusy);
 	const ticked = $derived(c.refs.filter((r) => !c.refsOff.includes(r.id)).length);
-	const canSend = $derived(!busy && c.text.trim() !== '' && c.target !== '');
+	const canAct = $derived(!busy && c.text.trim() !== '' && c.target !== '');
+	/**
+	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
+	 * Text that Plan or Clean up wrote is never held back, whatever its length.
+	 */
+	const locked = $derived(!current && !c.cleaned && !c.planned && c.text.trim().length >= PLAN_THRESHOLD);
+	const canSend = $derived(canAct && !locked);
 	const cleanupChoice = $derived(c.cleanupModel || CLEANUP_CHAIN[0]);
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
-	const shortName = (id: string) => cleanupOptions.find((m) => m.id === id)?.name ?? shortModel(id);
+	const planChoice = $derived(c.planModel || PLAN_CHAIN[0]);
+	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
+	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
+	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -96,38 +111,84 @@
 			</div>
 		{/if}
 
-		<label class="visually-hidden" for="{uid}-message">Message</label>
-		<textarea
-			id="{uid}-message"
-			bind:value={c.text}
-			rows="3"
-			placeholder={current ? `What should change in #${current.seq}?` : 'e.g. a red fox curled up in snow at dusk, woodblock print style'}
-			aria-describedby="{uid}-send-hint {uid}-cleanup-hint"
-			oninput={() => schedulePreview(studio, c)}
-			{onkeydown}
-		></textarea>
-		{#if c.cleaned}
-			<p class="cleaned">
-				<span>Cleaned up by {shortName(c.cleaned.model)}.</span>
-				<button class="link" type="button" disabled={busy} onclick={() => undoCleanup(studio, c)}>Undo cleanup</button>
+		{#if c.planning}
+			<Plan {c} plan={c.planning} {elapsed} />
+			<FallbackNotice {c} />
+		{:else}
+			<label class="visually-hidden" for="{uid}-message">Message</label>
+			<textarea
+				id="{uid}-message"
+				bind:value={c.text}
+				rows="3"
+				placeholder={current ? `What should change in #${current.seq}?` : 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
+				aria-describedby="{uid}-send-hint {uid}-cleanup-hint"
+				oninput={() => schedulePreview(studio, c)}
+				{onkeydown}
+			></textarea>
+			{#if c.cleaned}
+				<p class="cleaned">
+					<span>Cleaned up by {shortName(c.cleaned.model)}.</span>
+					<button class="link" type="button" disabled={busy} onclick={() => undoCleanup(studio, c)}>Undo cleanup</button>
+				</p>
+			{:else if c.planned}
+				<p class="cleaned">
+					<span>Planned with {shortName(c.planned.model)}.</span>
+					<button class="link" type="button" disabled={busy} onclick={() => undoPlan(studio, c)}>Undo plan</button>
+				</p>
+			{/if}
+			{#if locked}
+				<p class="lock" id="{uid}-lock">
+					Long text ({c.text.trim().length.toLocaleString()} characters): plan the image first, so the image model gets a focused prompt.
+				</p>
+			{/if}
+			<FallbackNotice {c} />
+			<div class="send-row">
+				<span class="hint" id="{uid}-send-hint">{locked ? 'Plan the image to send it' : 'Ctrl+Enter sends'}</span>
+				<span class="buttons">
+					{#if current}
+						<button class="btn" type="button" disabled={!canAct} onclick={() => cleanUp(studio, c)}>
+							{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else}Clean up{/if}
+						</button>
+					{:else if locked}
+						<button class="btn" type="button" disabled={!canAct} aria-describedby="{uid}-lock" onclick={() => startPlan(studio, c)}>
+							{#if c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Plan image{/if}
+						</button>
+					{:else}
+						<span class="split">
+							<button class="btn split-main" type="button" disabled={!canAct} onclick={() => cleanUp(studio, c)}>
+								{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else if c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Clean up{/if}
+							</button>
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger class="btn split-toggle" disabled={!canAct} aria-label="Other ways to write the prompt">
+									<Icon name="down" size={16} />
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Portal>
+									<DropdownMenu.Content class="menu-content" align="end" sideOffset={4}>
+										<DropdownMenu.Item class="menu-item" onSelect={() => startPlan(studio, c)}>
+											<span class="menu-name">Plan image</span>
+											<span class="menu-meta">Answer a few questions about your idea or story</span>
+										</DropdownMenu.Item>
+									</DropdownMenu.Content>
+								</DropdownMenu.Portal>
+							</DropdownMenu.Root>
+						</span>
+					{/if}
+					<button class="btn primary send" type="button" disabled={!canSend} onclick={() => send(studio, c)}>
+						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
+					</button>
+				</span>
+			</div>
+			<p class="hint" id="{uid}-cleanup-hint">
+				{#if current}
+					Clean up rewrites your message with {shortName(cleanupChoice)} ({cleanupFree ? 'free' : 'paid'}) and sends nothing.
+				{:else}
+					{#if !locked}Clean up rewrites your message with {shortName(cleanupChoice)} ({cleanupFree ? 'free' : 'paid'}).{/if}
+					Plan image asks about your idea with {shortName(planChoice)} ({planFree ? 'free' : 'paid'}) and writes a prompt. Neither sends anything.
+				{/if}
 			</p>
 		{/if}
-		<div class="send-row">
-			<span class="hint" id="{uid}-send-hint">Ctrl+Enter sends</span>
-			<span class="buttons">
-				<button class="btn" type="button" disabled={!canSend} onclick={() => cleanUp(studio, c)}>
-					{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else}Clean up{/if}
-				</button>
-				<button class="btn primary send" type="button" disabled={!canSend} onclick={() => send(studio, c)}>
-					{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
-				</button>
-			</span>
-		</div>
-		<p class="hint" id="{uid}-cleanup-hint">
-			Clean up rewrites your message with {shortName(cleanupChoice)} ({cleanupFree ? 'free' : 'paid'}) and sends nothing.
-		</p>
 
-		<RequestDetails {c} {maxRefs} {cleanupOptions} />
+		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} />
 	</div>
 </div>
 
@@ -180,6 +241,55 @@
 	}
 	.send {
 		min-width: 6.5rem;
+	}
+	.lock {
+		font-size: var(--step--1);
+		font-weight: 500;
+	}
+	/* Clean up and its menu read as one control: two buttons sharing an edge. */
+	.split {
+		display: inline-flex;
+	}
+	.split .split-main {
+		border-start-end-radius: 0;
+		border-end-end-radius: 0;
+	}
+	.split :global(.split-toggle) {
+		padding-inline: var(--s-2);
+		border-start-start-radius: 0;
+		border-end-start-radius: 0;
+		margin-inline-start: -1px;
+	}
+	/* The menu renders in a portal, so these rules are global. */
+	:global(.menu-content) {
+		z-index: 50;
+		min-width: 14rem;
+		max-width: calc(100vw - 2rem);
+		padding: var(--s-1);
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--grid);
+		border-radius: 8px;
+		box-shadow: 0 12px 32px rgb(5 10 20 / 0.18);
+	}
+	:global(.menu-item) {
+		display: grid;
+		gap: 2px;
+		padding: var(--s-2);
+		border-radius: 4px;
+		cursor: pointer;
+		user-select: none;
+	}
+	:global(.menu-item[data-highlighted]) {
+		background: var(--accent-soft);
+	}
+	:global(.menu-name) {
+		font-size: var(--step--1);
+		font-weight: 600;
+	}
+	:global(.menu-meta) {
+		font-size: var(--step--2);
+		color: var(--text-2);
 	}
 	.cleaned {
 		display: flex;

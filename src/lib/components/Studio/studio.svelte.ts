@@ -7,7 +7,7 @@ import { plural } from '#lib/client/format.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
 import { Toasts } from '#lib/client/toasts.svelte.ts';
-import { CLEANUP_CHAIN, DEFAULT_PINS } from '#lib/config.ts';
+import { CLEANUP_CHAIN, DEFAULT_PINS, PLAN_CHAIN } from '#lib/config.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import type { CleanupModelInfo, ModelInfo, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
 
@@ -26,7 +26,10 @@ export class StudioState {
 	/** The generation chain: models tried in turn. */
 	chain = $state<string[]>([]);
 	/** Models that can clean up a prompt, free and paid; empty when the list couldn't be loaded. */
-	cleanupModels = $state<CleanupModelInfo[]>([]);
+	/** Chat models that return schema-checked JSON: Plan can use any of them. */
+	chatModels = $state<CleanupModelInfo[]>([]);
+	/** The ones that also read images, which Clean up needs. */
+	readonly cleanupModels = $derived(this.chatModels.filter((m) => m.vision));
 
 	/** The workspace the Library, its sessions and Trash act on. */
 	workspace = $state('default');
@@ -100,9 +103,9 @@ export class StudioState {
 			failures.push((e as Error).message);
 		}
 		this.sourceDir = this.currentWorkspace.sourceDir;
-		const [m, cm] = await Promise.allSettled([api.models(), api.cleanupModels()]);
-		// Without the cleanup list the picker shows only the free chain; cleanup itself still works.
-		if (cm.status === 'fulfilled') this.cleanupModels = cm.value;
+		const [m, cm] = await Promise.allSettled([api.models(), api.planModels()]);
+		// Without the chat model list the pickers show only the free chains; Clean up and Plan still work.
+		if (cm.status === 'fulfilled') this.chatModels = cm.value;
 		if (m.status === 'fulfilled') {
 			this.models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
 			this.chain = m.value.chain;
@@ -161,6 +164,7 @@ export class StudioState {
 		c.target = this.chain[0] ?? '';
 		c.pins = [...DEFAULT_PINS];
 		c.cleanupModel = this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? CLEANUP_CHAIN[0];
+		c.planModel = PLAN_CHAIN[0];
 		return c;
 	}
 
@@ -350,7 +354,7 @@ export class StudioState {
 }
 
 function describe(c: Composer): string {
-	return c.busy === 'generate' ? 'generating' : 'cleaning up';
+	return c.busy === 'generate' ? 'generating' : c.busy === 'plan' ? 'planning' : 'cleaning up';
 }
 
 /** The connected studio, for every view under the app shell. */
