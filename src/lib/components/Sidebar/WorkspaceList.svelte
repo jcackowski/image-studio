@@ -2,14 +2,18 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
+	import { goto } from '$app/navigation';
+	import { routes } from '#lib/client/routes.ts';
 
 	/** The sidebar's workspaces: a tile and name per workspace; the current one is marked and has Rename and Delete. */
 	interface Props {
 		/** Called when a workspace is chosen, so the phone flyout can close. */
 		onchose: () => void;
+		/** A view that spans all workspaces (Usage, All trash) is showing, so no workspace is marked. */
+		global: boolean;
 	}
 
-	let { onchose }: Props = $props();
+	let { onchose, global }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -30,23 +34,25 @@
 	<ul class="ws-list">
 		{#each studio.workspaces as w (w.id)}
 			{@const isCurrent = w.id === studio.workspace}
+			{@const selected = isCurrent && !global}
 			{@const work = studio.working.get(w.id)}
-			<li class={['ws-row', { current: isCurrent }]}>
+			<li class={['ws-row', { current: selected }]}>
 				<button
 					class="ws"
 					type="button"
-					aria-current={isCurrent ? 'true' : undefined}
+					aria-current={selected ? 'true' : undefined}
 					aria-label={work ? `${w.name}, ${work}` : undefined}
 					disabled={studio.libBusy && !isCurrent}
 					title={studio.libBusy && !isCurrent ? busyNote : work ? `${w.name}, ${work}` : w.name}
 					onclick={() => {
 						onchose();
 						if (!isCurrent) studio.switchWorkspace(w.id);
+						else if (global) goto(routes.library);
 					}}
 				>
 					<span class="tile" aria-hidden="true">{initials(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="label ws-name">{w.name}</span>
 				</button>
-				{#if isCurrent}
+				{#if selected}
 					<WorkspaceActions
 						name={w.name}
 						isDefault={w.id === 'default'}

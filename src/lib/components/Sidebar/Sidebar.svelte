@@ -87,7 +87,7 @@
 		/>
 	</ul>
 
-	<WorkspaceList onchose={chose} />
+	<WorkspaceList onchose={chose} global={view === 'usage' || view === 'alltrash'} />
 
 	<ul class="nav">
 		<NavItem href={routes.usage} icon="usage" label="Usage" current={view === 'usage' ? 'page' : undefined} onclick={chose} />
