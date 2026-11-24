@@ -3,18 +3,18 @@
 	import { formatUsd } from '../client/api';
 	import { libUrl, thumbUrl } from '../client/library-image';
 	import type { Composer } from '../client/composer.svelte';
-	import { ASPECT_INFO } from '../config';
+	import { ASPECT_INFO, CLEANUP_CHAIN } from '../config';
 	import { keepsLayout } from '../prompt';
 	import { resultKey } from '../series';
 	import { ASPECTS } from '../types';
-	import type { Aspect, ChatMessage, ModelInfo, Preview, SessionItem } from '../types';
+	import type { Aspect, ChatMessage, CleanupModelInfo, ModelInfo, Preview, SessionItem } from '../types';
 	import Icon from './Icon.svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import Progress from './Progress.svelte';
 
 	/**
 	 * A session's chat: its messages, oldest first, and a text box that is always there. Above the box are
-	 * the references and pins for the next message; under it, Send and the request Details.
+	 * the references and pins for the next message; under it, Clean up, Send and the request Details.
 	 */
 	interface Props {
 		c: Composer;
@@ -27,7 +27,13 @@
 		maxRefs: number;
 		aspectValues: string[];
 		resolutionValues: string[];
+		/** Models Clean up can use, free and paid. */
+		cleanupOptions: CleanupModelInfo[];
 		onsend: () => void;
+		/** Rewrites the message in the text box; nothing is sent to the image model. */
+		oncleanup: () => void;
+		onundo: () => void;
+		oncleanupmodel: (id: string) => void;
 		ontoggleref: (id: string) => void;
 		ontogglepin: (aspect: Aspect) => void;
 		ontargetchange: () => void;
@@ -36,13 +42,24 @@
 		onshowframe: (uid: string) => void;
 	}
 
-	let { c, current, models, chain, busy, elapsed, maxRefs, aspectValues, resolutionValues, onsend, ontoggleref, ontogglepin, ontargetchange, onsettingchange, onshowframe }: Props = $props();
+	let { c, current, models, chain, busy, elapsed, maxRefs, aspectValues, resolutionValues, cleanupOptions, onsend, oncleanup, onundo, oncleanupmodel, ontoggleref, ontogglepin, ontargetchange, onsettingchange, onshowframe }: Props = $props();
 
 	let list = $state<HTMLOListElement>();
 	const byKey = $derived(new Map(c.items.map((i) => [resultKey(i), i])));
 	const refLabel = (id: string) => c.refs.find((r) => r.id === id)?.label;
 	const ticked = $derived(c.refs.filter((r) => !c.refsOff.includes(r.id)).length);
 	const canSend = $derived(!busy && c.text.trim() !== '' && c.target !== '');
+	const cleanupChoice = $derived(c.cleanupModel || CLEANUP_CHAIN[0]);
+	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
+	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
+	const shortName = (id: string) => cleanupOptions.find((m) => m.id === id)?.name ?? id.split('/').pop() ?? id;
+
+	/** Dollars per million tokens, as OpenRouter lists them per token. */
+	function priceLabel(m: CleanupModelInfo): string {
+		if (m.free) return 'Free';
+		const perM = (usd: number) => `$${+(usd * 1e6).toFixed(2)}`;
+		return `${perM(m.pricing.prompt)} in, ${perM(m.pricing.completion)} out per million tokens`;
+	}
 
 	// New messages scroll into view.
 	$effect(() => {
@@ -86,7 +103,7 @@
 			{@const note = used(m)}
 			<li class="message">
 				<p class="text">{m.text}</p>
-				{#if note}<p class="meta">{note}.</p>{/if}
+				{#if note || m.cleanedBy}<p class="meta">{#if m.cleanedBy}Cleaned up by {shortName(m.cleanedBy)}.{/if} {note ? `${note}.` : ''}</p>{/if}
 				{#if item}
 					{@const url = thumbUrl(item.files[0], item.sha256?.[0])}
 					<button class="result" type="button" onclick={() => onshowframe(resultKey(item))}>
@@ -160,15 +177,29 @@
 			bind:value={c.text}
 			rows="3"
 			placeholder={current ? `What should change in #${current.seq}?` : 'e.g. a red fox curled up in snow at dusk, woodblock print style'}
-			aria-describedby="send-hint"
+			aria-describedby="send-hint cleanup-hint"
 			{onkeydown}
 		></textarea>
+		{#if c.cleaned}
+			<p class="cleaned">
+				<span>Cleaned up by {shortName(c.cleaned.model)}.</span>
+				<button class="link" type="button" disabled={busy} onclick={onundo}>Undo cleanup</button>
+			</p>
+		{/if}
 		<div class="send-row">
 			<span class="hint" id="send-hint">Ctrl+Enter sends</span>
-			<button class="btn primary" type="button" disabled={!canSend} onclick={onsend}>
-				{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
-			</button>
+			<span class="buttons">
+				<button class="btn" type="button" disabled={!canSend} onclick={oncleanup}>
+					{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else}Clean up{/if}
+				</button>
+				<button class="btn primary send" type="button" disabled={!canSend} onclick={onsend}>
+					{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
+				</button>
+			</span>
 		</div>
+		<p class="hint" id="cleanup-hint">
+			Clean up rewrites your message with {shortName(cleanupChoice)} ({cleanupFree ? 'free' : 'paid'}) and sends nothing.
+		</p>
 
 		<details class="details">
 			<summary>
@@ -217,6 +248,24 @@
 						</span>
 					</label>
 				</div>
+				<div class="field">
+					<label for="cleanup-model">Clean up model</label>
+					<ModelPicker
+						id="cleanup-model"
+						models={cleanupOptions}
+						chain={CLEANUP_CHAIN}
+						value={cleanupChoice}
+						detail={priceLabel}
+						chainHeading="Free chain (fallback when your choice fails)"
+						placeholder="Search models that read images"
+						listLabel="Show all prompt cleanup models"
+						disabled={busy}
+						onchange={oncleanupmodel}
+					/>
+					<span class="hint">
+						{#if cleanupFree}Free. The free chain takes over if it fails.{:else}Paid: {cleanupInfo ? priceLabel(cleanupInfo) : 'price unknown'}. Each cleanup is logged in Usage; the free chain takes over if it fails.{/if}
+					</span>
+				</div>
 				{#if c.target && !chain.includes(c.target)}
 					<p class="hint">This model is outside the Nano Banana chain, so it is tried on its own with no automatic fallback.</p>
 				{/if}
@@ -225,6 +274,10 @@
 					<dl class="fields">
 						<dt>Estimate</dt>
 						<dd><span class="mono">{p.estimate ? formatUsd(p.estimate.usd) : 'No estimate yet'}</span> <span class="hint">{estimateHint(p)}</span></dd>
+						{#if c.cleaned && (c.cleaned.suggested.aspect_ratio || c.cleaned.suggested.resolution)}
+							<dt>Suggested</dt>
+							<dd><span class="mono">{[c.cleaned.suggested.aspect_ratio, c.cleaned.suggested.resolution].filter(Boolean).join(', ')}</span> <span class="hint">by the cleanup; your own choice wins</span></dd>
+						{/if}
 						<dt>Sends</dt>
 						<dd class="mono">{p.settings.aspect_ratio ?? 'default'}, {p.settings.resolution ?? 'default'}, {p.usedRefIds.length} of {maxRefs} images</dd>
 					</dl>
@@ -367,9 +420,48 @@
 		justify-content: space-between;
 		gap: var(--s-3);
 	}
-	.send-row .btn {
-		min-width: 8rem;
+	.send-row {
+		flex-wrap: wrap;
+	}
+	.buttons {
+		display: flex;
+		gap: var(--s-2);
+		margin-left: auto;
+	}
+	.buttons .btn {
 		justify-content: center;
+	}
+	.send {
+		min-width: 6.5rem;
+	}
+	.cleaned {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--s-1) var(--s-3);
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	.link {
+		padding: 0;
+		font: inherit;
+		color: var(--accent);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.link:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.link:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.field .hint {
+		font-weight: 400;
 	}
 	.chips {
 		display: grid;

@@ -29,6 +29,7 @@ function parse(workspace: string, id: string, text: string): Session {
 		id,
 		workspace,
 		title: str(s.title),
+		named: s.named === true,
 		createdAt: s.createdAt,
 		updatedAt: s.updatedAt,
 		currentResult: typeof s.currentResult === 'string' ? s.currentResult : null,
@@ -67,7 +68,7 @@ export function titleProblem(title: string): string | null {
 }
 
 /** What a new session starts with; everything else gets a default. */
-export type NewSession = Partial<Pick<Session, 'title' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
+export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
 
 /** Creates a session in a workspace and writes its file. */
 export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
@@ -82,6 +83,7 @@ export function createSession(workspace: string, init: NewSession = {}): Promise
 			id,
 			workspace,
 			title: init.title?.trim().slice(0, MAX_TITLE_LENGTH) ?? '',
+			named: init.named ?? false,
 			createdAt: now,
 			updatedAt: now,
 			currentResult: init.currentResult ?? null,
@@ -156,8 +158,9 @@ export function updateSession(workspace: string, id: string, changes: SessionCha
 	});
 }
 
+/** Renames a session; a session you named is never renamed by a cleanup. */
 export function renameSession(workspace: string, id: string, title: string): Promise<Session> {
-	return updateSession(workspace, id, { title });
+	return updateSession(workspace, id, { title, named: true });
 }
 
 /** A session's results that aren't in the trash, oldest first. */

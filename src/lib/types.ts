@@ -267,6 +267,8 @@ export interface Session {
 	id: string;
 	workspace: string;
 	title: string;
+	/** True once the title was set by a cleanup or by you; until then the first cleanup may name the session. */
+	named: boolean;
 	createdAt: string;
 	/** The last change to the session; the Library lists sessions by it, newest first. */
 	updatedAt: string;

@@ -13,6 +13,11 @@ export interface CleanupInput {
 	previous?: Draft;
 	/** When refining: the refined result's reference id and the aspects pinned to keep from it. */
 	refine?: { ref: string; pins: Aspect[] };
+	/**
+	 * A chat message about an existing image: image 1 is the current image, and the reply is an
+	 * instruction for what to change in it rather than a full prompt.
+	 */
+	edit?: boolean;
 }
 
 /** The refined image's number among the references, and its pins, when there is anything to describe. */
@@ -27,9 +32,10 @@ function allowed(target: CatalogModel, name: string): string[] | null {
 	return spec?.type === 'enum' ? spec.values.map(String) : null;
 }
 
-export function systemPrompt(target: CatalogModel): string {
+export function systemPrompt(target: CatalogModel, edit = false): string {
 	const ar = allowed(target, 'aspect_ratio');
 	const res = allowed(target, 'resolution');
+	if (edit) return editPrompt(target, ar, res);
 	return [
 		`You turn a person's rough idea and reference images into one clear, detailed prompt for the image model "${target.name}" (${target.id}).`,
 		'',
@@ -44,6 +50,25 @@ export function systemPrompt(target: CatalogModel): string {
 		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
 		'- When revising a previous draft, apply the new instructions to it. If an instruction changes the camera angle, framing, pose, setting, lighting, colour or style, rewrite or remove the earlier sentences that conflict with it, so the prompt never asks for both. Keep everything else unchanged. If the previous draft asked questions, the instructions may answer them; use those answers and do not ask the same questions again.',
+		'- Reply with JSON only, matching the schema.'
+	].join('\n');
+}
+
+/** For a message about an existing image: the reply says what to change in image 1, not what the whole picture is. */
+function editPrompt(target: CatalogModel, ar: string[] | null, res: string[] | null): string {
+	return [
+		`You turn a person's rough request for changes to an existing image into one clear instruction for the image model "${target.name}" (${target.id}). Image 1 is the current image, the one to change. Any further images are references.`,
+		'',
+		'Rules:',
+		'- Write the "prompt" as a plain, direct instruction that says what to change in image 1 and how, for example: "Change the sky to a clear night with a full moon low on the left, and light the snow with cool moonlight." Be specific about the change: what, where, and how it should look.',
+		'- Keep every concrete detail the person asked for. Do not invent other changes. Do not describe image 1 back, except where needed to say where a change goes.',
+		'- If the person asks for something from a reference image, say which image and what to take from it, by what it shows, never by file name.',
+		`- For each image, give its role: one of ${REF_ROLES.join(', ')}. Image 1 is "edit-target". Add a note of at most 12 words saying what to take from each.`,
+		`- The model accepts at most ${maxReferences(target)} reference images.`,
+		ar ? `- Suggest aspect_ratio from: ${ar.join(', ')} only if the person asks to change the shape. Otherwise use null.` : '- This model has no aspect_ratio option; use null.',
+		res ? `- Suggest resolution from: ${res.join(', ')} only if the person asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
+		'- Give the changed image a short title of 2 to 6 plain words that names what it shows (for example "Red fox under a full moon"). No quotes, no trailing punctuation.',
+		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
 		'- Reply with JSON only, matching the schema.'
 	].join('\n');
 }
@@ -101,7 +126,8 @@ export function responseSchema(target: CatalogModel, refCount: number, pins: Asp
 }
 
 function userText(input: CleanupInput): string {
-	const parts = [`Idea:\n${input.idea.trim() || '(none given; work from the images)'}`];
+	const label = input.edit ? 'Requested change to image 1' : 'Idea';
+	const parts = [`${label}:\n${input.idea.trim() || '(none given; work from the images)'}`];
 	parts.push(
 		input.refs.length > 0
 			? `There are ${input.refs.length} reference images, attached below in order as image 1 to ${input.refs.length}.`
@@ -152,7 +178,7 @@ export function buildCleanupBody(input: CleanupInput, model: string) {
 			json_schema: { name: 'image_prompt_draft', strict: true, schema: responseSchema(input.target, input.refs.length, refineTarget(input)?.pins) }
 		},
 		messages: [
-			{ role: 'system', content: systemPrompt(input.target) },
+			{ role: 'system', content: systemPrompt(input.target, input.edit) },
 			{
 				role: 'user',
 				content: [
@@ -173,7 +199,8 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.target.id,
 		input.instructions ?? '',
 		input.previous ?? null,
-		input.refine ?? null
+		input.refine ?? null,
+		input.edit ?? false
 	]);
 	return sha256Hex(material);
 }

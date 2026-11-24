@@ -113,6 +113,8 @@ export interface CleanupRequest {
 	instructions?: string;
 	previous?: Draft;
 	refine?: { ref: string; pins: Aspect[] };
+	/** A message about the current image (image 1): the reply is an instruction for what to change. */
+	edit?: boolean;
 	/** Tried first; the free chain follows. */
 	cleanupModel?: string;
 }
@@ -135,7 +137,8 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 		target,
 		instructions: body.instructions,
 		previous: body.previous,
-		refine: body.refine
+		refine: body.refine,
+		edit: body.edit
 	}, body.cleanupModel);
 }
 

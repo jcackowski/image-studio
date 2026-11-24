@@ -53,6 +53,29 @@ describe('messageDraft', () => {
 		expect(refIds).toEqual(['cur.png', 'a.png']);
 	});
 
+	it("uses a cleanup's descriptions of pinned aspects, and only for aspects still pinned", () => {
+		const r = build({
+			text: 'Make it night',
+			current: { ref: 'cur.png', seq: 2 },
+			refIds: [],
+			pins: ['subject'],
+			keep: [
+				{ aspect: 'subject', detail: 'a red fox curled up asleep.' },
+				{ aspect: 'pose', detail: 'curled up' }
+			]
+		});
+		expect(r.prompt).toContain('- Subject: a red fox curled up asleep\n');
+		expect(r.prompt).not.toContain('Pose');
+	});
+
+	it("uses a cleanup's suggested aspect ratio unless you chose one", () => {
+		const { draft, refIds } = messageDraft({ text: 'Wide shot', current: null, refIds: [], pins: [], suggested: { aspect_ratio: '16:9' } });
+		const wide = { ...model, supported_parameters: { ...model.supported_parameters, aspect_ratio: { type: 'enum' as const, values: ['1:1', '16:9'] } } };
+		const refs = refIds.map((id) => ({ id, url: id }));
+		expect(buildRequest({ model: wide, draft, refs, ui: {}, defaults: {} }).settings.aspect_ratio).toBe('16:9');
+		expect(buildRequest({ model: wide, draft, refs, ui: { aspect_ratio: '1:1' }, defaults: {} }).settings.aspect_ratio).toBe('1:1');
+	});
+
 	it('gives a byte-identical body for the same input', () => {
 		const input = { text: 'Make it night', current: { ref: 'cur.png', seq: 3 }, refIds: ['style.png'], pins: ['subject' as const] };
 		expect(JSON.stringify(build(input).body)).toBe(JSON.stringify(build(input).body));

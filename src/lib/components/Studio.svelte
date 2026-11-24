@@ -28,8 +28,8 @@
 	import { orderPins } from '#lib/prompt.ts';
 	import { resultKey } from '#lib/series.ts';
 	import { messageDraft } from '#lib/session-request.ts';
-	import { ASPECT_INFO, DEFAULT_PINS } from '#lib/config.ts';
-	import type { Aspect, ChatMessage, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, RefInfo, SessionCard, SessionItem, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
+	import { ASPECT_INFO, CLEANUP_CHAIN, DEFAULT_PINS } from '#lib/config.ts';
+	import type { Aspect, ChatMessage, CleanupModelInfo, CleanupResult, Draft, GenerateResult, KeepItem, LibraryItem, ModelInfo, OutputSidecar, RefInfo, SessionCard, SessionItem, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
 		folderName: string;
@@ -41,6 +41,8 @@
 
 	let models = $state<ModelInfo[]>([]);
 	let chain = $state<string[]>([]);
+	/** Models that can clean up a prompt, free and paid; empty when the list couldn't be loaded. */
+	let cleanupModels = $state<CleanupModelInfo[]>([]);
 	/** The current workspace's sessions, as the Library lists them. */
 	let cards = $state<SessionCard[]>([]);
 	/** The current workspace's live results, in sessions or not (for the delete warning). */
@@ -125,6 +127,7 @@
 		};
 		c.target = chain[0] ?? '';
 		c.pins = [...DEFAULT_PINS];
+		c.cleanupModel = workspaces.find((w) => w.id === ws)?.cleanupModel ?? CLEANUP_CHAIN[0];
 		return c;
 	}
 
@@ -179,7 +182,8 @@
 	/** Writes a new session's file the first time it has something in it: a message or a reference. */
 	async function ensureSession(c: Composer) {
 		if (c.session) return;
-		const s = await api.createSession(c.workspace, c.fields());
+		const s = await api.createSession(c.workspace, { ...c.fields(), ...(c.newTitle ? { title: c.newTitle, named: true } : {}) });
+		c.newTitle = '';
 		c.session = s;
 		composers.delete(c.key);
 		c.key = s.id;
@@ -625,7 +629,9 @@
 		}
 		sourceDir = currentWorkspace.sourceDir;
 		// The library comes from the folder and the models from OpenRouter; offline, the library still shows.
-		const [m] = await Promise.allSettled([api.models()]);
+		const [m, cm] = await Promise.allSettled([api.models(), api.cleanupModels()]);
+		// Without the cleanup list the picker shows only the free chain; cleanup itself still works.
+		if (cm.status === 'fulfilled') cleanupModels = cm.value;
 		if (m.status === 'fulfilled') {
 			models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
 			chain = m.value.chain;
@@ -782,6 +788,23 @@
 
 	const tickedRefs = (c: Composer) => c.refs.filter((r) => !c.refsOff.includes(r.id)).map((r) => r.id);
 
+	/**
+	 * The last cleanup's Keep descriptions and suggestions, while they still belong to the current image.
+	 * Without your own choice or a cleanup's, a refinement keeps the current image's aspect and resolution.
+	 */
+	function fromCleanup(c: Composer): { keep: KeepItem[]; suggested: Draft['suggested']; cleanedBy?: string } {
+		const item = currentItem(c);
+		const same: Draft['suggested'] = {};
+		if (item?.settings.aspect_ratio) same.aspect_ratio = item.settings.aspect_ratio;
+		if (item?.settings.resolution) same.resolution = item.settings.resolution;
+		const cl = c.cleaned;
+		if (!cl || cl.forCurrent !== (item ? resultKey(item) : null)) return { keep: [], suggested: same };
+		const suggested = { ...same };
+		if (cl.suggested.aspect_ratio) suggested.aspect_ratio = cl.suggested.aspect_ratio;
+		if (cl.suggested.resolution) suggested.resolution = cl.suggested.resolution;
+		return { keep: cl.keep, suggested, cleanedBy: cl.model };
+	}
+
 	/** Works out the estimate and adjustments for the next message, with a stand-in for the current image's reference. */
 	async function refreshPreview(c: Composer) {
 		if (!c.target) return;
@@ -790,7 +813,8 @@
 			text: c.text.trim() || 'Your message',
 			current: item ? { ref: 'current', seq: item.seq } : null,
 			refIds: tickedRefs(c),
-			pins: c.pins
+			pins: c.pins,
+			...fromCleanup(c)
 		});
 		try {
 			c.preview = await api.preview({ idea: '', draft, ui: ui(c), refIds, cleanupModel: null, model: c.target, workspace: c.workspace });
@@ -850,11 +874,14 @@
 		c.startedAt = Date.now();
 		c.error = '';
 		const item = currentItem(c);
-		const pending = retry ?? { text, refIds: tickedRefs(c), pins: item ? [...c.pins] : [], at: new Date().toISOString() };
+		const pending = retry ?? { text, refIds: tickedRefs(c), pins: item ? [...c.pins] : [], at: new Date().toISOString(), ...fromCleanup(c) };
 		c.pending = pending;
-		if (!retry) c.text = '';
+		if (!retry) {
+			c.text = '';
+			c.cleaned = null;
+		}
 		const name = models.find((m) => m.id === modelId)?.name ?? modelId;
-		const base = { id: newMessageId(), at: pending.at, text, refIds: pending.refIds, pins: pending.pins, model: modelId, settings: {} };
+		const base = { id: newMessageId(), at: pending.at, text, refIds: pending.refIds, pins: pending.pins, model: modelId, settings: {}, ...(pending.cleanedBy ? { cleanedBy: pending.cleanedBy } : {}) };
 		try {
 			await ensureSession(c);
 			const session = c.session!;
@@ -864,7 +891,9 @@
 				title: session.title || undefined,
 				current: currentRef && item ? { ref: currentRef.id, seq: item.seq } : null,
 				refIds: pending.refIds,
-				pins: pending.pins
+				pins: pending.pins,
+				keep: pending.keep,
+				suggested: pending.suggested
 			});
 			c.status = `Generating with ${name}. This can take a minute…`;
 			const res: GenerateResult = await api.generate({
@@ -872,7 +901,7 @@
 				draft,
 				ui: ui(c),
 				refIds,
-				cleanupModel: null,
+				cleanupModel: pending.cleanedBy ?? null,
 				model: modelId,
 				parentId: item ? resultKey(item) : null,
 				workspace: c.workspace,
@@ -910,6 +939,101 @@
 			c.busy = '';
 			c.startedAt = null;
 		}
+	}
+
+	// ---------- Clean up ----------
+
+	/** The free chain is always offered, even when the full list couldn't be loaded; so is a saved choice no longer listed. */
+	const cleanupOptions = $derived.by(() => {
+		const known = new Set(cleanupModels.map((m) => m.id));
+		const extra = [...CLEANUP_CHAIN, cur?.cleanupModel ?? '']
+			.filter((id, i, all) => id && !known.has(id) && all.indexOf(id) === i)
+			.map((id) => ({ id, name: id, free: id.endsWith(':free'), pricing: { prompt: 0, completion: 0 } }));
+		return [...cleanupModels, ...extra];
+	});
+
+	async function setCleanupModel(id: string) {
+		const c = cur;
+		if (!c) return;
+		c.cleanupModel = id;
+		await persist(c);
+		c.status = `Clean up in this session now starts with ${cleanupOptions.find((m) => m.id === id)?.name ?? id}.`;
+	}
+
+	/**
+	 * Rewrites the message in the text box with the cleanup model; nothing is sent to the image model.
+	 * With a current image, it is image 1 and the reply is an instruction for what to change in it.
+	 */
+	async function cleanUp(c: Composer | null = cur) {
+		if (!c) return;
+		const text = c.text.trim();
+		if (!text || !c.target) return;
+		c.busy = 'cleanup';
+		c.startedAt = Date.now();
+		c.error = '';
+		c.status = 'Cleaning up your message…';
+		try {
+			const item = currentItem(c);
+			const refs: { id: string; preview: string }[] = [];
+			let currentRef: string | null = null;
+			if (item) {
+				const info = await api.addOutputRef(c.workspace, item.files[0]);
+				currentRef = info.id;
+				refs.push({ id: info.id, preview: await makePreview(await api.readImage(item.files[0], item.sha256?.[0])) });
+			}
+			for (const r of c.refs.filter((x) => !c.refsOff.includes(x.id) && x.id !== currentRef)) {
+				const preview = r.preview || (await makePreview(await api.readImage(r.path)));
+				c.refs = c.refs.map((x) => (x.id === r.id ? { ...x, preview } : x));
+				refs.push({ id: r.id, preview });
+			}
+			const chosen = c.cleanupModel || CLEANUP_CHAIN[0];
+			const res: CleanupResult = await api.cleanup({
+				idea: text,
+				refs,
+				targetModel: c.target,
+				cleanupModel: chosen,
+				edit: item !== null,
+				...(item && currentRef && c.pins.length ? { refine: { ref: currentRef, pins: [...c.pins] } } : {})
+			});
+			if (!res.ok) {
+				const tried = res.attempts.map((a) => `${a.model}: ${a.error}`).join(' | ');
+				c.fail(`${res.message} Your message is unchanged and nothing was paid for.${tried ? ` (${tried})` : ''}`);
+				return;
+			}
+			const d = res.draft;
+			// Only send the cleaned text if you haven't typed since pressing Clean up.
+			if (c.text.trim() !== text) {
+				c.status = 'You changed the message while it was being cleaned up, so the cleanup was not used.';
+				return;
+			}
+			c.cleaned = { original: c.text, model: res.model, keep: d.keep?.items ?? [], suggested: d.suggested, forCurrent: item ? resultKey(item) : null };
+			c.text = d.prompt;
+			if (d.title && !c.session?.named) {
+				if (c.session) {
+					c.session = await api.updateSession(c.workspace, c.session.id, { title: d.title, named: true });
+					if (c.workspace === workspace) await reloadCards();
+				} else c.newTitle = d.title;
+			}
+			const who = res.model !== chosen ? `${chosen} didn't answer, so ${res.model} cleaned it up. ` : '';
+			const done = res.cached ? 'Cleaned up (same message as before, so the saved result was reused).' : 'Cleaned up. Edit it or Send.';
+			const asks = d.questions.length ? ` The model asks: ${d.questions.join(' ')}` : '';
+			c.status = `${who}${done}${asks}`;
+			await refreshPreview(c);
+		} catch (e) {
+			c.fail((e as Error).message);
+		} finally {
+			c.busy = '';
+			c.startedAt = null;
+		}
+	}
+
+	function undoCleanup() {
+		const c = cur;
+		if (!c?.cleaned) return;
+		c.text = c.cleaned.original;
+		c.cleaned = null;
+		c.status = 'Back to your own text.';
+		refreshPreview(c);
 	}
 
 	/** Makes an older image the current one; the next message refines it. */
@@ -1210,7 +1334,11 @@
 					{maxRefs}
 					{aspectValues}
 					{resolutionValues}
+					{cleanupOptions}
 					onsend={() => send()}
+					oncleanup={() => cleanUp()}
+					onundo={undoCleanup}
+					oncleanupmodel={setCleanupModel}
 					ontoggleref={toggleRef}
 					ontogglepin={togglePin}
 					ontargetchange={onTargetChange}
