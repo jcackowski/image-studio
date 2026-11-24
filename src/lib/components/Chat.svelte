@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { formatUsd } from '../client/api';
+	import { readCollapsed, writeCollapsed } from '../client/collapse';
 	import { libUrl, thumbUrl } from '../client/library-image';
 	import type { Composer } from '../client/composer.svelte';
 	import { ASPECT_INFO, CLEANUP_CHAIN } from '../config';
@@ -49,23 +50,11 @@
 
 	/** The message box can be hidden to give the messages more room; remembered in this browser. */
 	const COLLAPSED_KEY = 'chat-composer-collapsed';
-	let collapsed = $state(readCollapsed());
-
-	function readCollapsed(): boolean {
-		try {
-			return localStorage.getItem(COLLAPSED_KEY) === '1';
-		} catch {
-			return false;
-		}
-	}
+	let collapsed = $state(readCollapsed(COLLAPSED_KEY));
 
 	function toggleCollapsed() {
 		collapsed = !collapsed;
-		try {
-			localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
-		} catch {
-			// Storage can be unavailable; the choice then lasts until the page closes.
-		}
+		writeCollapsed(COLLAPSED_KEY, collapsed);
 	}
 	const byKey = $derived(new Map(c.items.map((i) => [resultKey(i), i])));
 	const refLabel = (id: string) => c.refs.find((r) => r.id === id)?.label;
@@ -159,10 +148,10 @@
 
 	<div class="composer">
 		<div class="composer-head">
-			<span class="chips-h">{collapsed ? 'Message box hidden' : 'New message'}</span>
+			<span class="chips-h titled"><Icon name="chat" size={16} />{collapsed ? 'Message box hidden' : 'New message'}</span>
 			<IconButton icon={collapsed ? 'up' : 'down'} label={collapsed ? 'Show message box' : 'Hide message box'} expanded={!collapsed} controls="composer-body" onclick={toggleCollapsed} />
 		</div>
-		<div class="composer-body" id="composer-body" hidden={collapsed}>
+		<div class="collapsible composer-body" id="composer-body" hidden={collapsed}>
 			{#if c.refs.length}
 				<div class="chips" role="group" aria-labelledby="send-refs-h">
 					<span class="chips-h" id="send-refs-h">References for this message <span class="mono hint">{ticked}/{c.refs.length}</span></span>
@@ -448,9 +437,6 @@
 	.composer-body {
 		display: grid;
 		gap: var(--s-3);
-	}
-	.composer-body[hidden] {
-		display: none;
 	}
 	textarea {
 		resize: vertical;

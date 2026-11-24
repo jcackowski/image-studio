@@ -181,6 +181,23 @@ input[type='search'] {
 	color: var(--text);
 }
 
+/* A section title with an icon before it. */
+.titled {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	margin: 0;
+}
+.titled > svg {
+	flex: none;
+	color: var(--text-2);
+}
+
+/* The body of a section that its chevron button can hide; wins over the section's own display rule. */
+.collapsible[hidden] {
+	display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
