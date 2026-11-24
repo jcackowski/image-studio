@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { formatUsd, settingsLabel } from '#lib/client/format.ts';
+	import { formatUsd, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { CLEANUP_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -29,6 +29,14 @@
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
 	const refLabel = (id: string) => c.refs.find((r) => r.id === id)?.label;
 
+	let open = $state(false);
+	/** What the closed row shows, so the settings can be read without opening it. */
+	const summary = $derived.by(() => {
+		const model = studio.models.find((m) => m.id === c.target)?.name ?? (c.target ? shortModel(c.target) : '');
+		const chosen = [c.aspect, c.resolution].filter(Boolean);
+		return [model, ...(chosen.length ? chosen : ['auto settings'])].filter(Boolean).join(', ');
+	});
+
 	/** Dollars per million tokens, as OpenRouter lists them per token. */
 	function priceLabel(m: CleanupModelInfo): string {
 		if (m.free) return 'Free';
@@ -47,9 +55,10 @@
 	}
 </script>
 
-<details class="details">
+<details class="details" bind:open>
 	<summary>
-		<span>Details</span>
+		<span class="summary-h"><span class="marker" aria-hidden="true"><Icon name="right" size={14} /></span>Details</span>
+		{#if !open}<span class="summary-settings">{summary}</span>{/if}
 		<span class="mono summary-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>
 	</summary>
 	<div class="details-body">
@@ -150,23 +159,65 @@
 	.field .hint {
 		font-weight: 400;
 	}
+	/* A rule above sets Details apart from the send controls; the row's chevron turns down when it opens. */
+	.details {
+		padding-top: var(--s-2);
+		border-top: 1px solid var(--grid);
+	}
 	.details summary {
 		display: flex;
-		justify-content: space-between;
-		gap: var(--s-3);
+		gap: var(--s-2) var(--s-3);
 		min-height: 32px;
 		align-items: center;
 		font-size: var(--step--1);
 		font-weight: 600;
+		list-style: none;
 		cursor: pointer;
+	}
+	.details summary::-webkit-details-marker {
+		display: none;
 	}
 	.details summary:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
 	}
-	.summary-cost {
+	.summary-h {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s-1);
+		flex: none;
+	}
+	.marker {
+		display: grid;
+		place-items: center;
+		color: var(--text-2);
+		transition: rotate 0.15s ease;
+	}
+	.details[open] .marker {
+		rotate: 90deg;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.marker {
+			transition: none;
+		}
+	}
+	/* A zero base width keeps the unwrapped text from widening the rail; it takes the room left and truncates. */
+	.summary-settings {
+		flex: 1 1 0;
+		width: 0;
+		overflow: hidden;
 		font-weight: 400;
 		color: var(--text-2);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.summary-cost {
+		margin-left: auto;
+		font-weight: 400;
+		color: var(--text-2);
+	}
+	.details summary:hover .summary-h {
+		color: var(--accent);
 	}
 	.details-body {
 		display: grid;
