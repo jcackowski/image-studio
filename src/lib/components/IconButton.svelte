@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
 
-	type IconName = 'plus' | 'close' | 'eye' | 'arrow' | 'download';
+	type IconName = 'plus' | 'close' | 'eye' | 'arrow' | 'download' | 'up' | 'down';
 
 	/**
 	 * A square icon button with a tooltip that names it. The tooltip shows on hover and on keyboard
@@ -15,12 +15,15 @@
 		detail?: string;
 		/** Makes it a toggle button (aria-pressed). */
 		pressed?: boolean;
+		/** Makes it a disclosure button (aria-expanded) for the element with id `controls`. */
+		expanded?: boolean;
+		controls?: string;
 		disabled?: boolean;
 		tone?: 'default' | 'danger';
 		onclick: () => void;
 	}
 
-	let { icon, label, detail = '', pressed, disabled = false, tone = 'default', onclick }: Props = $props();
+	let { icon, label, detail = '', pressed, expanded, controls, disabled = false, tone = 'default', onclick }: Props = $props();
 
 	let show = $state(false);
 	let tip = $state<HTMLElement>();
@@ -58,6 +61,8 @@
 		class:danger={tone === 'danger'}
 		type="button"
 		aria-pressed={pressed === undefined ? undefined : pressed}
+		aria-expanded={expanded === undefined ? undefined : expanded}
+		aria-controls={controls}
 		{disabled}
 		{onclick}
 		onfocus={(e) => (show = (e.currentTarget as HTMLElement).matches(':focus-visible'))}

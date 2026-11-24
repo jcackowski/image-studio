@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'up' | 'down';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -44,6 +44,10 @@
 		<path d="M3 11.5h3.5l1 2h5l1-2H17" /><path d="M5 4.5h10l2 7V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4.5l2-7z" />
 	{:else if name === 'pin'}
 		<path d="M7.5 3h5l-.8 5 2.8 3H5.5l2.8-3-.8-5zM10 11v6" />
+	{:else if name === 'up'}
+		<path d="M5 12.5l5-5 5 5" />
+	{:else if name === 'down'}
+		<path d="M5 7.5l5 5 5-5" />
 	{:else if name === 'eye'}
 		<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z" /><circle cx="10" cy="10" r="2.4" />
 	{:else if name === 'arrow'}

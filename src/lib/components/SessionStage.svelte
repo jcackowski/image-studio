@@ -9,8 +9,8 @@
 	import type { SessionItem } from '../types';
 
 	/**
-	 * A session's current image, large; then `children` (the references board); then its refinement
-	 * history as numbered frames. Without a picked image the latest one is current and has a strong edge;
+	 * A session's current image, large; then its refinement history as numbered frames, newest first;
+	 * then `children` (the references board). Without a picked image the latest one is current and has a strong edge;
 	 * a picked one has the accent edge and its eye button pressed.
 	 */
 	interface Props {
@@ -72,13 +72,11 @@
 	{/if}
 </section>
 
-{@render children?.()}
-
 {#if items.length}
 	<section class="panel" aria-labelledby="history-h">
 		<div class="panel-head">
 			<h2 id="history-h" class="panel-title">Refinement history</h2>
-			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References to add it.</span>
+			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References below to add it.</span>
 		</div>
 		<ol class="frames">
 			{#each newestFirst as item (item.id)}
@@ -105,6 +103,8 @@
 		</ol>
 	</section>
 {/if}
+
+{@render children?.()}
 
 <style>
 	.stage {
