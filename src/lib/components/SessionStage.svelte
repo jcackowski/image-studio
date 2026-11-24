@@ -5,6 +5,8 @@
 	import { isDamaged, libUrl, thumbUrl } from '../client/library-image';
 	import { stripReferenceLines } from '../prompt';
 	import { resultKey } from '../series';
+	import { readCollapsed, writeCollapsed } from '../client/collapse';
+	import Icon from './Icon.svelte';
 	import IconButton from './IconButton.svelte';
 	import type { SessionItem } from '../types';
 
@@ -33,6 +35,13 @@
 	}
 
 	let { items, current, picked, busy, oncontinue, onlatest, onuseelsewhere, ondelete, onopen, children }: Props = $props();
+
+	const HISTORY_KEY = 'history-collapsed';
+	let historyHidden = $state(readCollapsed(HISTORY_KEY));
+	function toggleHistory() {
+		historyHidden = !historyHidden;
+		writeCollapsed(HISTORY_KEY, historyHidden);
+	}
 
 	const latest = $derived(items.at(-1) ?? null);
 	/** Newest first, so the latest image is leftmost. */
@@ -75,32 +84,35 @@
 {#if items.length}
 	<section class="panel" aria-labelledby="history-h">
 		<div class="panel-head">
-			<h2 id="history-h" class="panel-title">Refinement history</h2>
-			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References below to add it.</span>
+			<h2 id="history-h" class="panel-title titled"><Icon name="history" size={16} />Refinement history <span class="hint mono">{items.length}</span></h2>
+			<IconButton icon={historyHidden ? 'down' : 'up'} label={historyHidden ? 'Show Refinement history' : 'Hide Refinement history'} expanded={!historyHidden} controls="history-body" onclick={toggleHistory} />
 		</div>
-		<ol class="frames">
-			{#each newestFirst as item (item.id)}
-				{@const isCurrent = current !== null && resultKey(item) === resultKey(current)}
-				{@const selected = picked && isCurrent}
-				{@const isLatest = !picked && item === latest}
-				{@const url = thumbUrl(item.files[0], item.sha256?.[0])}
-				{@const damaged = isDamaged(item.files[0])}
-				<li class="frame" class:selected class:latest={isLatest} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-					<button class="thumb" id={`frame-${resultKey(item)}`} type="button" draggable="false" onclick={() => onopen(item)}>
-						{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
-						<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}{isLatest ? ', latest' : ''}, opens full size</span>
-					</button>
-					<p class="label">
-						<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Current</span>{/if}
-					</p>
-					<div class="actions">
-						<IconButton icon="eye" label="Continue from this" detail={`(#${item.seq})`} pressed={selected} disabled={busy || damaged} onclick={() => (selected ? onlatest() : oncontinue(item))} />
-						<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
-						<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
-					</div>
-				</li>
-			{/each}
-		</ol>
+		<div class="collapsible history-body" id="history-body" hidden={historyHidden}>
+			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References below to add it.</span>
+			<ol class="frames">
+				{#each newestFirst as item (item.id)}
+					{@const isCurrent = current !== null && resultKey(item) === resultKey(current)}
+					{@const selected = picked && isCurrent}
+					{@const isLatest = !picked && item === latest}
+					{@const url = thumbUrl(item.files[0], item.sha256?.[0])}
+					{@const damaged = isDamaged(item.files[0])}
+					<li class="frame" class:selected class:latest={isLatest} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
+						<button class="thumb" id={`frame-${resultKey(item)}`} type="button" draggable="false" onclick={() => onopen(item)}>
+							{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
+							<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}{isLatest ? ', latest' : ''}, opens full size</span>
+						</button>
+						<p class="label">
+							<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Current</span>{/if}
+						</p>
+						<div class="actions">
+							<IconButton icon="eye" label="Continue from this" detail={`(#${item.seq})`} pressed={selected} disabled={busy || damaged} onclick={() => (selected ? onlatest() : oncontinue(item))} />
+							<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
+							<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
+						</div>
+					</li>
+				{/each}
+			</ol>
+		</div>
 	</section>
 {/if}
 
@@ -171,6 +183,13 @@
 	.caption .from {
 		font-weight: 400;
 		color: var(--text-2);
+	}
+	.history-body {
+		display: grid;
+		gap: var(--s-3);
+	}
+	.titled .hint {
+		font-weight: 400;
 	}
 	.frames {
 		list-style: none;

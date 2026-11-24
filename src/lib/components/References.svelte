@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { readCollapsed, writeCollapsed } from '../client/collapse';
 	import { RESULT_DRAG_TYPE } from '../client/drag';
 	import { libUrl } from '../client/library-image';
 	import Icon from './Icon.svelte';
@@ -25,6 +26,13 @@
 	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onremove }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
+
+	const REFS_KEY = 'references-collapsed';
+	let refsHidden = $state(readCollapsed(REFS_KEY));
+	function toggleRefs() {
+		refsHidden = !refsHidden;
+		writeCollapsed(REFS_KEY, refsHidden);
+	}
 
 	let fileInput: HTMLInputElement;
 	let zone = $state<HTMLElement>();
@@ -73,68 +81,75 @@
 
 <section class="panel refs" aria-labelledby="refs-h">
 	<div class="panel-head">
-		<h2 id="refs-h" class="panel-title">References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
+		<h2 id="refs-h" class="panel-title titled"><Icon name="studio" size={16} />References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
+		<IconButton icon={refsHidden ? 'down' : 'up'} label={refsHidden ? 'Show References' : 'Hide References'} expanded={!refsHidden} controls="refs-body" onclick={toggleRefs} />
 		<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
 	</div>
 
-	{#if refs.length > maxRefs}
-		<p class="hint">This model takes {maxRefs}; references past that are left out.</p>
-	{/if}
-
-	<ul class="grid">
-		{#each refs as ref, i (ref.id)}
-			<li class="tile">
-				<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
-				<div class="meta">
-					<span class="role">{ref.label}</span>
-					<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
-				</div>
-			</li>
-		{/each}
-		<li class="drop">
-			<button
-				type="button"
-				class="drop-btn"
-				class:dragging
-				bind:this={zone}
-				disabled={busy}
-				onclick={() => fileInput.click()}
-				ondragenter={over}
-				ondragover={over}
-				ondragleave={(e) => {
-					if (!zone?.contains(e.relatedTarget as Node)) dragging = false;
-				}}
-				ondrop={drop}
-			>
-				<Icon name="plus" />
-				<span>Add, paste or drop images</span>
-			</button>
-		</li>
-	</ul>
-
-	<div class="source">
-		<div class="source-head">
-			<h3 class="panel-title">Source folder</h3>
-			<p class="hint source-path"><Icon name="folder" size={14} /><code class="mono">{sourcePath}</code></p>
-		</div>
-		{#if sourceFiles.length === 0}
-			<p class="hint">Nothing here yet. Put artwork in this folder and it will be listed here.</p>
-		{:else}
-			<ul class="grid">
-				{#each sourceFiles as file (file.path)}
-					<li>
-						<button class="pick" type="button" disabled={busy} onclick={() => onsource(file.name)}>
-							<img src={libUrl(file.path)} alt="" loading="lazy" />
-							<span>Add {file.name}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
+	<div class="collapsible refs-body" id="refs-body" hidden={refsHidden}>
+		{#if refs.length > maxRefs}
+			<p class="hint">This model takes {maxRefs}; references past that are left out.</p>
 		{/if}
+
+		<ul class="grid">
+			{#each refs as ref, i (ref.id)}
+				<li class="tile">
+					<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
+					<div class="meta">
+						<span class="role">{ref.label}</span>
+						<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
+					</div>
+				</li>
+			{/each}
+			<li class="drop">
+				<button
+					type="button"
+					class="drop-btn"
+					class:dragging
+					bind:this={zone}
+					disabled={busy}
+					onclick={() => fileInput.click()}
+					ondragenter={over}
+					ondragover={over}
+					ondragleave={(e) => {
+						if (!zone?.contains(e.relatedTarget as Node)) dragging = false;
+					}}
+					ondrop={drop}
+				>
+					<Icon name="plus" />
+					<span>Add, paste or drop images</span>
+				</button>
+			</li>
+		</ul>
+
+		<div class="source">
+			<div class="source-head">
+				<h3 class="panel-title">Source folder</h3>
+				<p class="hint source-path"><Icon name="folder" size={14} /><code class="mono">{sourcePath}</code></p>
+			</div>
+			{#if sourceFiles.length === 0}
+				<p class="hint">Nothing here yet. Put artwork in this folder and it will be listed here.</p>
+			{:else}
+				<ul class="grid">
+					{#each sourceFiles as file (file.path)}
+						<li>
+							<button class="pick" type="button" disabled={busy} onclick={() => onsource(file.name)}>
+								<img src={libUrl(file.path)} alt="" loading="lazy" />
+								<span>Add {file.name}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
 	</div>
 </section>
 
 <style>
+	.refs-body {
+		display: grid;
+		gap: var(--s-3);
+	}
 	.panel-title .hint {
 		margin-left: var(--s-1);
 		font-weight: 400;
