@@ -29,7 +29,7 @@ This file holds the decisions, how sessions fit the library folder, and the orde
 | Existing results | Not migrated. Results saved before sessions (no `session` field) stay on disk and in Usage but aren't shown |
 | Running tasks | One task per session; different sessions can run at the same time. A task finishes in its own session even after you move away |
 | Models | The image and cleanup models start from the workspace's choice and are saved per session |
-| Deleting a session | From the Library: the session and all its results go to the Trash together and are restored together, including images deleted from it earlier. One image can still be deleted from inside a session |
+| Deleting a session | From inside the session, beside Rename: the session and all its results go to the Trash together and are restored together, including images deleted from it earlier. One image can still be deleted from inside a session |
 | Empty sessions | **New session** opens in the page only; its file is written when the first message is sent or the first reference is added, so empty sessions don't fill the Library |
 
 ## Storage
@@ -83,7 +83,7 @@ Each step ends with `npm run check`, `npm test` and `npm run build`. Steps with 
 
 ### 6. Bringing work in
 
-- **Use as reference in…** on a history frame and on a Library tile's menu: pick a session (or **New session**); the image is added to its board once.
+- **Use as reference in…** on a history frame: pick this session, another session or **New session**; the image is added to its board once. (It was also on Library tiles; removed as not needed there.)
 - Done. **Start new session from this** was built here and removed later.
 
 ### 7. Sessions running at once
@@ -95,7 +95,7 @@ Each step ends with `npm run check`, `npm test` and `npm run build`. Steps with 
 
 ### 8. Deleting sessions
 
-- **Delete** on a Library tile (asks first): the session file gets `trashedAt`, then every result of the session gets `trashedWithSession` (and `trashedAt` if it was live). Session first, so an interrupted delete leaves a trashed session that still restores everything.
+- **Delete** in the session's heading, beside Rename (asks first; it was on Library tiles at first): the session file gets `trashedAt`, then every result of the session gets `trashedWithSession` (and `trashedAt` if it was live). Session first, so an interrupted delete leaves a trashed session that still restores everything.
 - Trash lists deleted sessions with **Restore session** and **Delete forever**; their results aren't listed on their own. All trash and Empty trash include sessions.
 - Inside a session, **Delete** on a history frame trashes that one image; if it was the current image, the latest remaining one becomes current.
 - Tests: trash, restore and delete forever of a session; interrupted delete; emptying by workspace. Deleting the current image is checked in the browser.

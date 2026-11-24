@@ -476,16 +476,18 @@
 	// ---------- Deleting sessions and session images ----------
 
 	/** The open warning before moving a session, or one of its images, to the trash. */
-	let trashAsk = $state<{ kind: 'session'; card: SessionCard } | { kind: 'image'; item: SessionItem } | null>(null);
+	let trashAsk = $state<{ kind: 'session'; c: Composer } | { kind: 'image'; item: SessionItem } | null>(null);
 	/** The open warning before deleting a trashed session forever. */
 	let forgetSession = $state<TrashedSession | null>(null);
 
-	/** Moves a session and its images to the trash together and forgets its open copy. */
-	async function trashSessionNow(card: SessionCard) {
-		const s = card.session;
+	/** Moves the open session and its images to the trash together, forgets its open copy and goes to the Library. */
+	async function trashSessionNow(c: Composer) {
+		const s = c.session;
+		if (!s) return;
 		const { images } = await api.trashSession(s.workspace, s.id);
 		composers.delete(s.id);
-		await Promise.all([reloadCards(), loadTrash()]);
+		if (cur === c) location.hash = '#library';
+		await loadTrash();
 		say(`Moved "${s.title || 'Untitled session'}" and its ${countOf(images, 'image')} to the trash. Restore it from Trash.`);
 	}
 
@@ -1120,11 +1122,6 @@
 		pickFor = { files: item.files, label: `${c.title} #${item.seq}`, from: c.session.id, item };
 	}
 
-	async function useCover(card: SessionCard) {
-		if (!card.cover) return;
-		pickFor = { files: card.cover.files, label: card.session.title || 'this image', from: card.session.id };
-	}
-
 	/** Adds the picked image to a session's board: the open one's page copy when it is open, else its file. */
 	async function putOnBoard(target: string | null) {
 		const p = pickFor;
@@ -1302,6 +1299,9 @@
 							<button class="ws-icon" type="button" disabled={isBusy} onclick={() => (wsDialog = 'session')} title="Rename this session">
 								<Icon name="edit" size={16} /><span class="visually-hidden">Rename this session</span>
 							</button>
+							<button class="ws-icon" type="button" disabled={isBusy} onclick={() => cur && (trashAsk = { kind: 'session', c: cur })} title="Delete this session">
+								<Icon name="trash" size={16} /><span class="visually-hidden">Delete this session</span>
+							</button>
 						</div>
 					{/if}
 				</div>
@@ -1431,7 +1431,7 @@
 					</div>
 					{#if cards.length}
 						<p class="hint">{cards.length} session{cards.length === 1 ? '' : 's'}, most recently changed first. Open one to keep working on its image.</p>
-						<SessionCollection {cards} layout={libraryLayout} working={workingSessions} busy={libBusy} onuse={useCover} ondelete={(card) => (trashAsk = { kind: 'session', card })} />
+						<SessionCollection {cards} layout={libraryLayout} working={workingSessions} />
 					{:else if !libBusy}
 						<div class="empty-library">
 							<p><strong>No sessions in {currentWorkspace.name} yet.</strong></p>
@@ -1497,12 +1497,12 @@
 {#if trashAsk}
 	{@const ask = trashAsk}
 	<ConfirmDialog
-		title={ask.kind === 'session' ? `Delete session "${ask.card.session.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
+		title={ask.kind === 'session' ? `Delete session "${ask.c.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
 		message={ask.kind === 'session'
-			? `The session and its ${countOf(ask.card.images, 'image')} move to the trash. You can restore them together from Trash.`
+			? `The session and its ${countOf(ask.c.items.length, 'image')} move to the trash. You can restore them together from Trash.`
 			: `It moves to the trash and leaves this session's history. You can restore it from Trash.${picked && current && resultKey(current) === resultKey(ask.item) ? ' The latest image becomes the one you refine.' : ''}`}
 		confirmLabel={ask.kind === 'session' ? 'Delete session' : 'Delete image'}
-		onconfirm={() => (ask.kind === 'session' ? trashSessionNow(ask.card) : trashImageNow(ask.item))}
+		onconfirm={() => (ask.kind === 'session' ? trashSessionNow(ask.c) : trashImageNow(ask.item))}
 		onclose={() => (trashAsk = null)}
 	/>
 {/if}
