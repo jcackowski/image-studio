@@ -1,10 +1,10 @@
 import { ASPECTS } from '../types';
-import type { OutputSidecar, Session, SessionCard, SessionItem, StartFrom } from '../types';
+import type { OutputSidecar, Session, SessionCard, SessionItem, TrashedSession } from '../types';
 import { resultKey } from '../series';
 import { folder, queued } from './context';
 import { readText } from './folder';
-import { listAllResults } from './library';
-import { requireWorkspace } from './workspaces';
+import { listAllResults, removeSessionResults, restoreSessionResults, trashSessionResults } from './library';
+import { listWorkspaces, requireWorkspace } from './workspaces';
 
 export const MAX_TITLE_LENGTH = 100;
 
@@ -33,7 +33,7 @@ function parse(workspace: string, id: string, text: string): Session {
 		createdAt: s.createdAt,
 		updatedAt: s.updatedAt,
 		currentResult: typeof s.currentResult === 'string' ? s.currentResult : null,
-		...(validStart(s.startFrom) ? { startFrom: s.startFrom } : {}),
+		...(typeof s.trashedAt === 'string' ? { trashedAt: s.trashedAt } : {}),
 		references: Array.isArray(s.references) ? s.references.filter((r) => r && typeof r.id === 'string' && typeof r.path === 'string') : [],
 		target: str(s.target),
 		aspect: str(s.aspect),
@@ -45,14 +45,13 @@ function parse(workspace: string, id: string, text: string): Session {
 	};
 }
 
-function validStart(v: unknown): v is StartFrom {
-	const x = v as StartFrom | undefined;
-	return !!x && typeof x.result === 'string' && typeof x.session === 'string' && typeof x.seq === 'number' && typeof x.title === 'string';
+/** Writes a session's file; `trashedAt` is left out when undefined, so a restored session has no trace of it. */
+async function write(s: Session): Promise<void> {
+	const { trashedAt, ...rest } = s;
+	await folder().write(fileOf(s.workspace, s.id), JSON.stringify(trashedAt ? { ...rest, trashedAt } : rest, null, 2));
 }
 
-async function write(s: Session): Promise<void> {
-	await folder().write(fileOf(s.workspace, s.id), JSON.stringify(s, null, 2));
-}
+const IN_TRASH = 'That session is in the trash. Restore it from Trash to work on it.';
 
 /** Reads one session. Not queued, so queued callers can use it. */
 async function read(workspace: string, id: string): Promise<Session> {
@@ -74,7 +73,7 @@ export function titleProblem(title: string): string | null {
 }
 
 /** What a new session starts with; everything else gets a default. */
-export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'startFrom' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
+export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'refsOff' | 'currentResult'>>;
 
 /** Creates a session in a workspace and writes its file. */
 export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
@@ -93,7 +92,6 @@ export function createSession(workspace: string, init: NewSession = {}): Promise
 			createdAt: now,
 			updatedAt: now,
 			currentResult: init.currentResult ?? null,
-			...(init.startFrom ? { startFrom: init.startFrom } : {}),
 			references: init.references ?? [],
 			target: init.target ?? '',
 			aspect: init.aspect ?? '',
@@ -108,17 +106,25 @@ export function createSession(workspace: string, init: NewSession = {}): Promise
 	});
 }
 
-/** One session; throws when it doesn't exist in this workspace or its file is damaged. */
+/** One session; throws when it doesn't exist in this workspace, is in the trash, or its file is damaged. */
 export async function getSession(workspace: string, id: string): Promise<Session> {
 	await requireWorkspace(workspace);
-	return read(workspace, id);
+	const s = await read(workspace, id);
+	if (s.trashedAt) throw new Error(IN_TRASH);
+	return s;
 }
 
 /**
- * A workspace's sessions, most recently changed first. A damaged file is left out and named in
- * `skipped`, with a console warning. Nothing is written.
+ * A workspace's sessions that aren't in the trash, most recently changed first. A damaged file is left
+ * out and named in `skipped`, with a console warning. Nothing is written.
  */
 export async function listSessions(workspace: string): Promise<{ sessions: Session[]; skipped: string[] }> {
+	const { sessions, skipped } = await readAll(workspace);
+	return { sessions: sessions.filter((s) => !s.trashedAt), skipped };
+}
+
+/** Every session file in a workspace, trashed or not; see listSessions. */
+async function readAll(workspace: string): Promise<{ sessions: Session[]; skipped: string[] }> {
 	await requireWorkspace(workspace);
 	const f = folder();
 	const sessions: Session[] = [];
@@ -147,6 +153,7 @@ export function updateSession(workspace: string, id: string, changes: SessionCha
 	return queued(async () => {
 		await requireWorkspace(workspace);
 		const s = await read(workspace, id);
+		if (s.trashedAt) throw new Error(IN_TRASH);
 		if (changes.title !== undefined) {
 			const problem = titleProblem(changes.title);
 			if (problem) throw new Error(problem);
@@ -229,4 +236,78 @@ export async function sessionCards(workspace: string): Promise<{ cards: SessionC
 export async function resultIn(workspace: string, key: string): Promise<OutputSidecar | null> {
 	await requireWorkspace(workspace);
 	return (await listAllResults()).find((r) => (resultKey(r) === key || r.id === key) && r.workspace === workspace && !r.trashedAt) ?? null;
+}
+
+// ---------- Deleting a session ----------
+
+/**
+ * Moves a session and all its results to the trash as one: the session gets `trashedAt` and its results
+ * are marked trashedWithSession (see trashSessionResults). Returns how many live images went with it.
+ */
+export function trashSession(workspace: string, id: string): Promise<{ images: number }> {
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		const s = await read(workspace, id);
+		if (s.trashedAt) throw new Error('That session is already in the trash.');
+		const trashedAt = new Date().toISOString();
+		// The session first: an interrupted delete leaves a trashed session that restores with everything.
+		await write({ ...s, trashedAt });
+		return { images: await trashSessionResults(workspace, id, trashedAt) };
+	});
+}
+
+/** Brings back a trashed session and every result trashed with it. */
+export function restoreSession(workspace: string, id: string): Promise<{ images: number }> {
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		const s = await read(workspace, id);
+		if (!s.trashedAt) throw new Error("That session isn't in the trash.");
+		await write({ ...s, trashedAt: undefined });
+		return { images: await restoreSessionResults(workspace, id) };
+	});
+}
+
+/** Removes a trashed session's results and then its file. Not queued. */
+async function removeTrashed(workspace: string, id: string): Promise<number> {
+	const images = await removeSessionResults(workspace, id);
+	await folder().remove(fileOf(workspace, id));
+	return images;
+}
+
+/** Permanently deletes a trashed session: its results (images, then records), then its file. */
+export function deleteSessionForever(workspace: string, id: string): Promise<{ images: number }> {
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		const s = await read(workspace, id);
+		if (!s.trashedAt) throw new Error('Move the session to the trash before deleting it forever.');
+		return { images: await removeTrashed(workspace, id) };
+	});
+}
+
+/** Trashed sessions in some workspaces (every live one when not given), most recently deleted first. */
+export async function listTrashedSessions(workspaces?: string[]): Promise<TrashedSession[]> {
+	const all = (await listWorkspaces()).workspaces.filter((w) => !w.trashedAt);
+	const names = new Map(all.map((w) => [w.id, w.name]));
+	const ids = workspaces ?? all.map((w) => w.id);
+	const results = await listAllResults();
+	const out: TrashedSession[] = [];
+	for (const ws of ids) {
+		if (!names.has(ws)) continue;
+		for (const session of (await readAll(ws)).sessions) {
+			if (!session.trashedAt) continue;
+			const mine = results.filter((r) => r.session === session.id && r.workspace === ws && r.trashedWithSession).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+			out.push({ session, cover: currentOf(session, mine), images: mine.length, workspaceName: names.get(ws)! });
+		}
+	}
+	return out.sort((a, b) => b.session.trashedAt!.localeCompare(a.session.trashedAt!));
+}
+
+/** Permanently deletes every trashed session (and its results) in some workspaces. Returns how many sessions. */
+export function emptyTrashedSessions(workspaces?: string[]): Promise<{ sessions: number; images: number }> {
+	return queued(async () => {
+		const trashed = await listTrashedSessions(workspaces);
+		let images = 0;
+		for (const t of trashed) images += await removeTrashed(t.session.workspace, t.session.id);
+		return { sessions: trashed.length, images };
+	});
 }

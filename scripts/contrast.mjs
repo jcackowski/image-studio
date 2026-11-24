@@ -51,7 +51,8 @@ const PAIRS = [
 	['danger', 'surface-2', 4.5, 'setup: key problem in the connected box'],
 	['control', 'surface-2', 3, 'setup: limit choice outline on hover'],
 	['accent', 'accent-soft', 3, 'setup: selected limit outline'],
-	['control', 'accent-soft', 3, 'refining banner: unpinned aspect outline']
+	['control', 'accent-soft', 3, 'refining banner: unpinned aspect outline'],
+	['latest', 'surface', 3, 'edge of the latest image in Refinement history']
 ];
 
 const rows = [];

@@ -5,7 +5,7 @@
 import { GENERATION_CHAIN } from '../config';
 import { computeSeries, resultKey, seriesInput } from '../series';
 import { entriesForWorkspace, summarizeUsage } from '../usage-summary';
-import type { AccountUsage, Aspect, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, UnsavedResult, UsageSummary, Workspace } from '../types';
+import type { AccountUsage, Aspect, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '../types';
 import { getCatalog, getCleanupCatalog, getModel } from './catalog';
 import { cleanup as runCleanup } from './cleanup';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from './generate';
@@ -32,7 +32,8 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 }
 
 export { createWorkspace, renameWorkspace, setWorkspaceCleanupModel };
-export { createSession, currentOf, getSession, listSessions, renameSession, resultIn, sessionCards, sessionItems, sessionResults, updateSession } from './sessions';
+export { createSession, currentOf, deleteSessionForever, getSession, listSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from './sessions';
+import { emptyTrashedSessions, listTrashedSessions } from './sessions';
 
 /** Models that can clean up a prompt: they read images and return schema-checked JSON. */
 export function cleanupModels() {
@@ -66,9 +67,9 @@ export async function library(workspace: string): Promise<{ items: LibraryItem[]
 /** Moves one result to the trash. */
 export const trashResult = lib.trashResult;
 
-/** A workspace's Trash and its size. */
-export async function trash(workspace: string): Promise<{ results: number; files: number; bytes: number; items: OutputSidecar[] }> {
-	return { ...(await lib.trashSummary(workspace)), items: await lib.listTrash(workspace) };
+/** A workspace's Trash: deleted sessions, and results deleted on their own with the size of those. */
+export async function trash(workspace: string): Promise<{ results: number; files: number; bytes: number; items: OutputSidecar[]; sessions: TrashedSession[] }> {
+	return { ...(await lib.trashSummary(workspace)), items: await lib.listTrash(workspace), sessions: await listTrashedSessions([workspace]) };
 }
 
 /** Trashed results in every workspace, each with its workspace's name. */
@@ -76,9 +77,29 @@ export function allTrash(): Promise<TrashedResult[]> {
 	return lib.listAllTrash();
 }
 
-export const emptyTrash = lib.emptyTrash;
-export const allTrashSummary = lib.allTrashSummary;
-export const emptyAllTrash = lib.emptyAllTrash;
+/** Trashed sessions in every workspace that isn't itself in the trash. */
+export function allTrashedSessions(): Promise<TrashedSession[]> {
+	return listTrashedSessions();
+}
+
+/** Permanently deletes a workspace's Trash: its deleted results, then its deleted sessions with their images. */
+export async function emptyTrash(workspace: string): Promise<{ results: number; files: number; sessions: number }> {
+	const r = await lib.emptyTrash(workspace);
+	const s = await emptyTrashedSessions([workspace]);
+	return { ...r, sessions: s.sessions };
+}
+
+/** What emptying All trash will delete, with the number of deleted sessions. */
+export async function allTrashSummary(): Promise<{ results: number; files: number; bytes: number; workspaces: string[]; sessions: number }> {
+	return { ...(await lib.allTrashSummary()), sessions: (await listTrashedSessions()).length };
+}
+
+/** Permanently deletes All trash: deleted results, deleted workspaces, then deleted sessions in the rest. */
+export async function emptyAllTrash(): Promise<{ results: number; files: number; workspaces: string[]; sessions: number }> {
+	const r = await lib.emptyAllTrash();
+	const s = await emptyTrashedSessions();
+	return { ...r, sessions: s.sessions };
+}
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
 export const trashWorkspace = lib.trashWorkspace;

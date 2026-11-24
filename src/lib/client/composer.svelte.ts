@@ -36,8 +36,6 @@ export class Composer {
 	session = $state<Session | null>(null);
 	/** The session's results, oldest first. */
 	items = $state<SessionItem[]>([]);
-	/** The image the session was started from (in another session), until it has an image of its own. */
-	start = $state<SessionItem | null>(null);
 	/** The references board. */
 	refs = $state<ClientRef[]>([]);
 	/** Board references left out of the next message. */

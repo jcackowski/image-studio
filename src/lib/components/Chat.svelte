@@ -98,9 +98,6 @@
 <section class="chat" aria-labelledby="chat-h">
 	<h2 id="chat-h" class="visually-hidden">Chat</h2>
 	<ol class="messages" bind:this={list}>
-		{#if c.session?.startFrom}
-			<li class="started">Started from image #{c.session.startFrom.seq} in {c.session.startFrom.title || 'another session'}.</li>
-		{/if}
 		{#each c.messages as m (m.id)}
 			{@const item = resultOf(m)}
 			{@const note = used(m)}
@@ -132,12 +129,8 @@
 		{/if}
 		{#if c.messages.length === 0 && !c.pending}
 			<li class="intro">
-				{#if current}
-					<p>Say what to change in the starting image. It's sent word for word, with the image and the references you tick below.</p>
-				{:else}
-					<p>Describe the image you want. It's sent word for word, with the references you tick below.</p>
-					<p>After that, each message says what to change in the current image.</p>
-				{/if}
+				<p>Describe the image you want. It's sent word for word, with the references you tick below.</p>
+				<p>After that, each message says what to change in the current image.</p>
 			</li>
 		{/if}
 	</ol>
@@ -348,10 +341,6 @@
 		font-size: var(--step--1);
 		color: var(--danger);
 		overflow-wrap: anywhere;
-	}
-	.started {
-		font-size: var(--step--1);
-		color: var(--text-2);
 	}
 	.intro {
 		display: grid;

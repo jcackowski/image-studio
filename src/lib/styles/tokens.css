@@ -22,6 +22,7 @@
 	--danger: #c22a3e;
 	--ok: #17804f;
 	--focus: #1d5bf0;
+	--latest: #0e1523; /* edge of the latest image in Refinement history: white in dark mode */
 
 	/* Type */
 	--font-ui: 'Geist Variable', system-ui, sans-serif;
@@ -73,6 +74,7 @@
 		--accent-soft: #16244a;
 		--ticket: #121d36;
 		--danger: #ff7a8a;
+		--latest: #ffffff;
 		--ok: #4fd08f;
 		--focus: #6e9bff;
 	}
@@ -92,6 +94,7 @@
 	--accent-soft: #16244a;
 	--ticket: #121d36;
 	--danger: #ff7a8a;
+	--latest: #ffffff;
 	--ok: #4fd08f;
 	--focus: #6e9bff;
 }

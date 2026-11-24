@@ -222,6 +222,51 @@ export function trashResult(workspace: string, id: string): Promise<void> {
 	});
 }
 
+// ---------- A session's results, moved with it (not queued: sessions.ts runs these inside queued()) ----------
+
+/** One session's result records in outputs/, read raw, with their paths. */
+async function sessionRecords(workspace: string, session: string): Promise<{ path: string; record: OutputSidecar }[]> {
+	const out: { path: string; record: OutputSidecar }[] = [];
+	for (const s of await listOutputs(await knownWorkspaceIds())) {
+		if (s.workspace !== workspace || s.session !== session) continue;
+		const record = await readRecord(s.id);
+		if (record) out.push({ path: s.id, record });
+	}
+	return out;
+}
+
+/**
+ * Marks every result of a session trashedWithSession, so they go and come back with it. Live ones get
+ * `trashedAt`; ones already in the trash keep theirs. Returns how many were live.
+ */
+export async function trashSessionResults(workspace: string, session: string, trashedAt: string): Promise<number> {
+	let live = 0;
+	for (const { path, record } of await sessionRecords(workspace, session)) {
+		if (!record.trashedAt) live += 1;
+		await folder().write(path, JSON.stringify({ ...record, trashedAt: record.trashedAt ?? trashedAt, trashedWithSession: true }, null, 2));
+	}
+	return live;
+}
+
+/** Brings back every result trashed with a session. Returns how many. */
+export async function restoreSessionResults(workspace: string, session: string): Promise<number> {
+	let n = 0;
+	for (const { path, record } of await sessionRecords(workspace, session)) {
+		if (!record.trashedWithSession) continue;
+		const { trashedAt: _t, trashedWithSession: _s, ...rest } = record;
+		await folder().write(path, JSON.stringify(rest, null, 2));
+		n += 1;
+	}
+	return n;
+}
+
+/** Permanently deletes every result of a session: images, thumbnails, then records. Returns how many. */
+export async function removeSessionResults(workspace: string, session: string): Promise<number> {
+	const records = await sessionRecords(workspace, session);
+	for (const { path, record } of records) await removeResult(path, outputFiles(record), record.sha256);
+	return records.length;
+}
+
 /** Results in the old trash/ folder. Their ids and image paths point into trash/, where the files are. */
 async function listOldTrash(known: Set<string>): Promise<OutputSidecar[]> {
 	const out: OutputSidecar[] = [];
@@ -234,9 +279,12 @@ async function listOldTrash(known: Set<string>): Promise<OutputSidecar[]> {
 
 const newestDeletedFirst = (a: OutputSidecar, b: OutputSidecar) => (b.trashedAt ?? b.createdAt).localeCompare(a.trashedAt ?? a.createdAt);
 
-/** Trashed results in every workspace: flagged records in outputs/, and anything in the old trash/ folder. */
+/**
+ * Trashed results in every workspace: flagged records in outputs/, and anything in the old trash/ folder.
+ * Results trashed with their session are left out: they are listed, restored and deleted with it.
+ */
 async function allTrashed(known: Set<string>): Promise<OutputSidecar[]> {
-	return [...(await listOutputs(known)).filter((s) => s.trashedAt), ...(await listOldTrash(known))];
+	return [...(await listOutputs(known)).filter((s) => s.trashedAt && !s.trashedWithSession), ...(await listOldTrash(known))];
 }
 
 /** A workspace's Trash, most recently deleted first. `files` are the images' current paths. */
@@ -273,7 +321,7 @@ export function restoreResult(workspace: string, id: string): Promise<{ restored
 	return queued(async () => {
 		const f = folder();
 		const { sidecar, old } = await trashedRecord(workspace, id);
-		const { trashedAt: _trashedAt, trashedWithWorkspace: _with, ...rest } = sidecar;
+		const { trashedAt: _trashedAt, trashedWithWorkspace: _with, trashedWithSession: _session, ...rest } = sidecar;
 		const w = await requireWorkspace(workspace);
 		// The workspace first, so an interrupted restore leaves the result in a live workspace's Trash.
 		if (w.trashedAt) await writeWorkspaceFile({ ...w, trashedAt: undefined });

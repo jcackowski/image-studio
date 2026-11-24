@@ -10,9 +10,9 @@ This file holds the decisions, how sessions fit the library folder, and the orde
 |---|---|
 | Home view | Each workspace opens on its **Library**: a grid or list of its sessions. Clicking a session opens it; it never opens the image |
 | Sidebar | **Library** and **Trash** for the current workspace. The **Studio** link goes away; **New session** starts one |
-| Session layout | The current image large in the centre; **Refinement history** as a filmstrip under it; **References** beside it; the chat in the right rail |
-| Current image | Always the latest result, unless **Continue from this** on an older one makes that the current image. The next result is added to the end of the history, marked "from #N" |
-| References | Only images you add yourself: Add images, paste, drag and drop, the workspace's source folder, or **Add to references** from the history. Generated images are never added automatically |
+| Session layout | The current image large in the centre; **References** under it; **Refinement history** below that; the chat in the right rail |
+| Current image | The latest result, unless the eye (**Continue from this**) on another one picks it; pressing it again goes back to the latest. The next result is added to the end of the history, marked "from #N", and becomes current |
+| References | Only images you add yourself: the drop box (click, or drop files or history images), paste, the workspace's source folder, or **Add to references** from the history. Generated images are never added automatically. No reordering: order only breaks ties between references with the same role, and names never reach the models |
 | Recent results | Removed. Nothing from other sessions or the rest of the workspace is shown in a session |
 | What each Send gets | The current image, plus the message as an instruction for what to change, plus the references ticked for that message. Earlier messages and prompts are not sent. The first message in a session with no image makes a new image from its text and ticked references (text only when there are none) |
 | Chat | A text box that's always there, with **Send** and **Clean up** (with a model picker). Messages are kept and shown oldest first, each with its references, pins and, once done, a small thumbnail and cost linked to its history frame. Ctrl+Enter sends |
@@ -22,21 +22,20 @@ This file holds the decisions, how sessions fit the library folder, and the orde
 | Details | A collapsible panel under the text box: image model, aspect, resolution, estimated cost, adjusted parameters, references dropped by the model's limit |
 | Work ticket | Removed. Its useful parts are in Details; its title becomes the session's title |
 | Session title | The first six words of the first message until a cleanup names it; editable from the heading. Names the saved files, as the ticket title does today |
-| Full-size view | Clicking the current image or a history frame opens it full size |
+| Full-size view | Clicking the current image or a history frame opens it in a dialog with **Download** |
 | Reuse, Refine, History | Removed. **Continue from this** and the filmstrip replace them |
-| Bringing work in | **Use as reference in…** adds an image to another session's board. **Start new session from this** is a smaller control on a history frame |
+| Bringing work in | **Use as reference in…** adds an image to another session's board. (**Start new session from this** was built and then removed: Use as reference in… covers it) |
 | Storage | Each session is one file in the library folder, not browser storage. Every new result's record gets a `session` field; `parentId` still names the image it was made from |
 | Existing results | Not migrated. Results saved before sessions (no `session` field) stay on disk and in Usage but aren't shown |
 | Running tasks | One task per session; different sessions can run at the same time. A task finishes in its own session even after you move away |
 | Models | The image and cleanup models start from the workspace's choice and are saved per session |
-| Deleting a session | From the Library: the session and all its results go to the Trash together and are restored together, as a deleted workspace is (`trashWorkspace`, `src/lib/data/library.ts:318`). One image can still be deleted from inside a session |
+| Deleting a session | From the Library: the session and all its results go to the Trash together and are restored together, including images deleted from it earlier. One image can still be deleted from inside a session |
 | Empty sessions | **New session** opens in the page only; its file is written when the first message is sent or the first reference is added, so empty sessions don't fill the Library |
-| Start new session from this | Copies model, aspect, resolution and pins, and the new chat starts with a note ("Started from <session> #3"). Messages and the references board aren't copied. The starting image stays in the old session's history; the new session shows it as its starting image |
 
 ## Storage
 
 - `workspaces/<workspace id>/sessions/<session id>.json`, so a workspace's sessions sit with it. Ids are `s_` plus random hex and never change.
-- Shape: `{ id, workspace, title, createdAt, updatedAt, currentResult, references: {id, path, label}[], target, aspect, resolution, cleanupModel, pins, messages }`.
+- Shape: `{ id, workspace, title, named, createdAt, updatedAt, currentResult, trashedAt?, references: {id, path, label}[], target, aspect, resolution, cleanupModel, pins, refsOff, messages }`.
 - A message: `{ id, at, text, cleanedBy?, refIds, pins, settings, model, result?, costUsd?, error? }`.
 - Session functions take the workspace id and refuse an unknown workspace or another workspace's session, as the other data functions do. A file that can't be read is skipped with a warning and reported, as a damaged workspace file is.
 - Writes go through the existing folder queue and safe-write path. Each session is its own file, so two sessions finishing at once don't overwrite each other.
@@ -85,17 +84,19 @@ Each step ends with `npm run check`, `npm test` and `npm run build`. Steps with 
 ### 6. Bringing work in
 
 - **Use as reference in…** on a history frame and on a Library tile's menu: pick a session (or **New session**); the image is added to its board once.
-- **Start new session from this** on a history frame, less prominent, as decided above.
+- Done. **Start new session from this** was built here and removed later.
 
 ### 7. Sessions running at once
 
 - `Composer` keyed by session id, created on first open, kept while a task runs, dropped when idle.
 - A working indicator on the session's Library tile, with text for screen readers ("Fox in snow, generating"); the workspace tile's dot shows while any of its sessions works. Toasts name the session.
 - Settings waits until no task runs; leaving the page while one runs asks first, as today.
+- Done. Checked in the browser with two sessions generating at once (mocked): both tiles said "generating" and each image landed in its own session.
 
 ### 8. Deleting sessions
 
-- **Delete** on a Library tile (asks first): each live result gets `trashedAt` and `trashedWithSession`, then the session file gets `trashedAt`, results first, so an interrupted delete leaves a live session with some results in the Trash. This mirrors workspace deletion.
-- Trash lists deleted sessions with **Restore session** and **Delete forever**; restoring one of its results on its own brings the session back too. All trash and Empty trash include sessions.
+- **Delete** on a Library tile (asks first): the session file gets `trashedAt`, then every result of the session gets `trashedWithSession` (and `trashedAt` if it was live). Session first, so an interrupted delete leaves a trashed session that still restores everything.
+- Trash lists deleted sessions with **Restore session** and **Delete forever**; their results aren't listed on their own. All trash and Empty trash include sessions.
 - Inside a session, **Delete** on a history frame trashes that one image; if it was the current image, the latest remaining one becomes current.
-- Tests: trash, restore and delete forever of a session; interrupted delete; deleting the current image.
+- Tests: trash, restore and delete forever of a session; interrupted delete; emptying by workspace. Deleting the current image is checked in the browser.
+- Done.

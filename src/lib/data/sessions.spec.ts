@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFolder } from './context';
+import { readText } from './folder';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
-import { createSession, currentOf, getSession, listSessions, renameSession, resultIn, sessionCards, sessionItems, sessionResults, updateSession } from './sessions';
+import { createSession, currentOf, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from './sessions';
 import { createWorkspace } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -157,12 +158,72 @@ describe('sessions', () => {
 		expect(results).toBe(3);
 	});
 
-	it('keeps the image a session was started from, and drops a malformed one', async () => {
-		const startFrom = { result: 'r_0123456789abcdef', session: 's_000000000001', seq: 3, title: 'Fox' };
-		const s = await createSession('default', { startFrom });
-		expect((await getSession('default', s.id)).startFrom).toEqual(startFrom);
-		await folder.write(`workspaces/default/sessions/${s.id}.json`, JSON.stringify({ ...s, startFrom: { result: 1 } }));
-		expect((await getSession('default', s.id)).startFrom).toBeUndefined();
+	it('moves a session and its results to the trash as one, and restores them together', async () => {
+		const fox = await createSession('default', { title: 'Fox' });
+		const other = await createSession('default', { title: 'Other' });
+		const a = await lib.saveOutputs([{ bytes: PNG }], meta('a', 'default', fox.id));
+		await lib.saveOutputs([{ bytes: PNG }], meta('b', 'default', fox.id));
+		const c = await lib.saveOutputs([{ bytes: PNG }], meta('c', 'default', fox.id));
+		await lib.saveOutputs([{ bytes: PNG }], meta('kept', 'default', other.id));
+		await lib.trashResult('default', c.id);
+
+		expect(await trashSession('default', fox.id)).toEqual({ images: 2 });
+		expect((await listSessions('default')).sessions.map((s) => s.title)).toEqual(['Other']);
+		expect((await sessionCards('default')).cards.map((x) => x.session.title)).toEqual(['Other']);
+		await expect(getSession('default', fox.id)).rejects.toThrow(/in the trash/);
+		await expect(updateSession('default', fox.id, { aspect: '1:1' })).rejects.toThrow(/in the trash/);
+		await expect(trashSession('default', fox.id)).rejects.toThrow(/already in the trash/);
+		// Its results are listed with the session, not on their own, including one deleted before it.
+		expect(await lib.listTrash('default')).toEqual([]);
+		const trashed = await listTrashedSessions();
+		expect(trashed.map((t) => [t.session.title, t.images, t.cover?.title, t.workspaceName])).toEqual([['Fox', 3, 'c', 'Default']]);
+
+		expect(await restoreSession('default', fox.id)).toEqual({ images: 3 });
+		expect((await getSession('default', fox.id)).trashedAt).toBeUndefined();
+		expect((await sessionResults('default', fox.id)).map((r) => r.title)).toEqual(['a', 'b', 'c']);
+		expect(JSON.parse((await readText(folder, a.id))!)).not.toHaveProperty('trashedWithSession');
+		expect(JSON.parse((await readText(folder, `workspaces/default/sessions/${fox.id}.json`))!)).not.toHaveProperty('trashedAt');
+		expect(await listTrashedSessions()).toEqual([]);
+		await expect(restoreSession('default', fox.id)).rejects.toThrow(/isn't in the trash/);
+	});
+
+	it('restores everything after a delete that stopped before its results were marked', async () => {
+		const fox = await createSession('default', { title: 'Fox' });
+		await lib.saveOutputs([{ bytes: PNG }], meta('a', 'default', fox.id));
+		// The session file is written first; here the tab closed before its results were touched.
+		await folder.write(`workspaces/default/sessions/${fox.id}.json`, JSON.stringify({ ...fox, trashedAt: new Date().toISOString() }));
+		expect((await listSessions('default')).sessions).toEqual([]);
+		expect((await listTrashedSessions()).map((t) => t.session.title)).toEqual(['Fox']);
+		await restoreSession('default', fox.id);
+		expect((await sessionResults('default', fox.id)).map((r) => r.title)).toEqual(['a']);
+	});
+
+	it('deletes a trashed session and its images for good, leaving other sessions alone', async () => {
+		const fox = await createSession('default', { title: 'Fox' });
+		const other = await createSession('default', { title: 'Other' });
+		const a = await lib.saveOutputs([{ bytes: PNG }], meta('a', 'default', fox.id));
+		const kept = await lib.saveOutputs([{ bytes: PNG }], meta('kept', 'default', other.id));
+		await expect(deleteSessionForever('default', fox.id)).rejects.toThrow(/to the trash before/);
+		await trashSession('default', fox.id);
+		expect(await deleteSessionForever('default', fox.id)).toEqual({ images: 1 });
+		expect(await folder.size(a.files[0])).toBeNull();
+		expect(await folder.size(a.id)).toBeNull();
+		expect(await folder.size(`workspaces/default/sessions/${fox.id}.json`)).toBeNull();
+		expect(await folder.size(kept.files[0])).not.toBeNull();
+		expect((await listSessions('default')).sessions.map((s) => s.title)).toEqual(['Other']);
+	});
+
+	it('empties trashed sessions only in the workspaces asked for', async () => {
+		const ws = await createWorkspace('Logo');
+		const here = await createSession('default', { title: 'Here' });
+		const there = await createSession(ws.id, { title: 'There' });
+		await lib.saveOutputs([{ bytes: PNG }], meta('h', 'default', here.id));
+		await trashSession('default', here.id);
+		await trashSession(ws.id, there.id);
+		expect(await emptyTrashedSessions(['default'])).toEqual({ sessions: 1, images: 1 });
+		expect((await listTrashedSessions()).map((t) => t.session.title)).toEqual(['There']);
+		expect(await emptyTrashedSessions()).toEqual({ sessions: 1, images: 0 });
+		expect(await listTrashedSessions()).toEqual([]);
 	});
 
 	it('finds a live result in its own workspace only', async () => {

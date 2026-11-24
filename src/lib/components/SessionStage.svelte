@@ -1,33 +1,49 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { formatUsd } from '../client/api';
-	import { isDamaged, libUrl, openImage, thumbUrl } from '../client/library-image';
+	import { RESULT_DRAG_TYPE } from '../client/drag';
+	import { isDamaged, libUrl, thumbUrl } from '../client/library-image';
 	import { stripReferenceLines } from '../prompt';
 	import { resultKey } from '../series';
-	import type { SessionItem, StartFrom } from '../types';
+	import IconButton from './IconButton.svelte';
+	import type { SessionItem } from '../types';
 
-	/** A session's current image, large, and its refinement history as numbered frames. */
+	/**
+	 * A session's current image, large; then `children` (the references board); then its refinement
+	 * history as numbered frames. Without a picked image the latest one is current and has a strong edge;
+	 * a picked one has the accent edge and its eye button pressed.
+	 */
 	interface Props {
 		items: SessionItem[];
 		current: SessionItem | null;
+		/** True when you picked the current image; false when it is simply the latest. */
+		picked: boolean;
 		busy: boolean;
-		/** Makes an older image the current one. */
+		/** Makes an image the current one; the next message refines it. */
 		oncontinue: (item: SessionItem) => void;
+		/** Goes back to refining the latest image. */
+		onlatest: () => void;
 		/** Puts an image on the references board. */
 		onaddref: (item: SessionItem) => void;
 		/** Puts an image on another session's board. */
 		onuseelsewhere: (item: SessionItem) => void;
-		/** Starts a new session from an image. */
-		onstartfrom: (item: SessionItem) => void;
-		/** Set while the current image is the one the session was started from. */
-		startFrom?: StartFrom | null;
+		/** Moves an image to the trash, after asking. */
+		ondelete: (item: SessionItem) => void;
+		/** Opens an image full size in a dialog. */
+		onopen: (item: SessionItem) => void;
+		children?: Snippet;
 	}
 
-	let { items, current, busy, oncontinue, onaddref, onuseelsewhere, onstartfrom, startFrom = null }: Props = $props();
+	let { items, current, picked, busy, oncontinue, onlatest, onaddref, onuseelsewhere, ondelete, onopen, children }: Props = $props();
 
-	function open(item: SessionItem) {
-		openImage(item.files[0], item.sha256?.[0]).catch(() => {});
-	}
+	const latest = $derived(items.at(-1) ?? null);
 	const settings = (item: SessionItem) => [item.settings.aspect_ratio, item.settings.resolution].filter(Boolean).join(', ') || 'defaults';
+
+	function dragStart(e: DragEvent, item: SessionItem) {
+		if (!e.dataTransfer) return;
+		e.dataTransfer.setData(RESULT_DRAG_TYPE, resultKey(item));
+		e.dataTransfer.effectAllowed = 'copy';
+	}
 </script>
 
 <section class="panel stage" aria-labelledby="stage-h">
@@ -37,13 +53,14 @@
 		{#if isDamaged(current.files[0])}
 			<div class="big damaged" role="img" aria-label="Current image: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 		{:else}
-			<button class="big" type="button" onclick={() => open(current)}>
+			<button class="big" type="button" onclick={() => onopen(current)}>
 				{#if url}<img src={url} alt={stripReferenceLines(current.prompt)} />{:else}<span class="loading" role="img" aria-label={stripReferenceLines(current.prompt)}></span>{/if}
-				<span class="visually-hidden">(opens full size in a new tab)</span>
+				<span class="visually-hidden">(opens full size)</span>
 			</button>
 		{/if}
 		<p class="caption">
-			{#if startFrom}<strong>Starting image</strong><span>#{startFrom.seq} in {startFrom.title || 'another session'}</span>{:else}<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>{/if}
+			<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>
+			{#if picked && current !== latest}<span>Picked to refine</span>{/if}
 			<span class="mono">{current.model.split('/').pop()}</span>
 			<span class="mono">{settings(current)}</span>
 			<span class="mono">{current.costUsd === null ? 'cost n/a' : formatUsd(current.costUsd)}</span>
@@ -55,36 +72,34 @@
 	{/if}
 </section>
 
+{@render children?.()}
+
 {#if items.length}
 	<section class="panel" aria-labelledby="history-h">
 		<div class="panel-head">
 			<h2 id="history-h" class="panel-title">Refinement history</h2>
-			<span class="hint">Each message refines the current image. Continue from an earlier one to go back to it.</span>
+			<span class="hint">Each message refines the latest image, unless you press another image's eye. Drag an image to References to add it.</span>
 		</div>
 		<ol class="frames">
 			{#each items as item (item.id)}
 				{@const isCurrent = current !== null && resultKey(item) === resultKey(current)}
+				{@const selected = picked && isCurrent}
+				{@const isLatest = !picked && item === latest}
 				{@const url = thumbUrl(item.files[0], item.sha256?.[0])}
-				<li class="frame" class:current={isCurrent}>
-					<button class="thumb" id={`frame-${resultKey(item)}`} type="button" onclick={() => open(item)}>
-						{#if url}<img src={url} alt="" />{:else}<span class="loading"></span>{/if}
-						<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}, opens full size in a new tab</span>
+				{@const damaged = isDamaged(item.files[0])}
+				<li class="frame" class:selected class:latest={isLatest} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
+					<button class="thumb" id={`frame-${resultKey(item)}`} type="button" draggable="false" onclick={() => onopen(item)}>
+						{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
+						<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}{isLatest ? ', latest' : ''}, opens full size</span>
 					</button>
 					<p class="label">
 						<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Current</span>{/if}
 					</p>
 					<div class="actions">
-						{#if !isCurrent}
-							<button class="btn small accent" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => oncontinue(item)}>Continue from this<span class="visually-hidden"> (#{item.seq})</span></button>
-						{/if}
-						<button class="btn small" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => onaddref(item)}>Add to references<span class="visually-hidden"> (#{item.seq})</span></button>
-						<details class="more">
-							<summary>More<span class="visually-hidden"> for #{item.seq}</span></summary>
-							<div class="more-body">
-								<button class="link" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => onuseelsewhere(item)}>Use as reference in…<span class="visually-hidden"> (#{item.seq})</span></button>
-								<button class="link" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => onstartfrom(item)}>Start new session from this<span class="visually-hidden"> (#{item.seq})</span></button>
-							</div>
-						</details>
+						<IconButton icon="eye" label="Continue from this" detail={`(#${item.seq})`} pressed={selected} disabled={busy || damaged} onclick={() => (selected ? onlatest() : oncontinue(item))} />
+						<IconButton icon="plus" label="Add to references" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onaddref(item)} />
+						<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
+						<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
 					</div>
 				</li>
 			{/each}
@@ -176,7 +191,14 @@
 		border-radius: var(--r-control);
 		min-width: 0;
 	}
-	.frame.current {
+	.frame[draggable='true'] {
+		cursor: grab;
+	}
+	.frame.latest {
+		border-color: var(--latest);
+		box-shadow: inset 0 0 0 1px var(--latest);
+	}
+	.frame.selected {
 		border-color: var(--accent);
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
@@ -211,54 +233,8 @@
 		color: var(--accent);
 	}
 	.actions {
-		display: grid;
-		gap: var(--s-1);
-	}
-	.actions .btn {
-		justify-content: center;
-	}
-	.accent {
-		color: var(--accent);
-		border-color: var(--accent);
-	}
-	.more summary {
 		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 28px;
-		font-size: var(--step--1);
-		color: var(--text-2);
-		cursor: pointer;
-		border-radius: var(--r-control);
-	}
-	.more summary:focus-visible {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.more-body {
-		display: grid;
-		gap: var(--s-2);
-		padding: var(--s-1) 0;
-	}
-	.link {
-		min-height: 24px;
-		padding: 0;
-		font: inherit;
-		font-size: var(--step--1);
-		color: var(--accent);
-		text-align: left;
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-		background: none;
-		border: 0;
-		cursor: pointer;
-	}
-	.link:focus-visible {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.link:disabled {
-		cursor: not-allowed;
-		opacity: 0.6;
+		flex-wrap: wrap;
+		gap: var(--s-1);
 	}
 </style>
