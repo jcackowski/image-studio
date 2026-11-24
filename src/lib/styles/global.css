@@ -4,6 +4,33 @@
 	box-sizing: border-box;
 }
 
+/*
+ * Scrollbars: thin, a control-coloured thumb on the surface behind it. scrollbar-color is inherited,
+ * so this covers every scrolling area; Chrome and Firefox use these properties.
+ */
+html {
+	scrollbar-color: var(--control) transparent;
+}
+* {
+	scrollbar-width: thin;
+}
+/* Safari has no scrollbar-color; it takes the WebKit pseudo-elements instead. */
+@supports not (scrollbar-color: auto) {
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background: var(--control);
+		border: 2px solid transparent;
+		border-radius: 999px;
+		background-clip: padding-box;
+	}
+}
+
 html {
 	-webkit-text-size-adjust: 100%;
 }
