@@ -3,7 +3,7 @@ import { GENERATION_CHAIN } from '#lib/config.ts';
 import type { CatalogModel, OutputSidecar } from '#lib/types.ts';
 
 // Everything that would touch the network or disk is replaced, so no test can spend money.
-vi.mock('./context', () => ({ apiKey: () => 'test-key' }));
+vi.mock('./context', () => ({ apiKey: () => 'test-key', onFolderChange: () => {} }));
 
 const request = vi.fn();
 vi.mock('./openrouter', async (importOriginal) => {

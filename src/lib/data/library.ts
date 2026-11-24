@@ -1,7 +1,7 @@
 import type { OutputSidecar, RefInfo, TrashedResult, Workspace } from '#lib/types.ts';
 import { resultKey } from '#lib/series.ts';
 import { outputBaseName } from '#lib/slug.ts';
-import { folder, queued } from '#lib/data/context.ts';
+import { folder, onFolderChange, queued } from '#lib/data/context.ts';
 import { copy, exists, readText, segments, walk, writeJson, type Folder } from '#lib/data/folder.ts';
 import { randomHex, sha256Hex } from '#lib/data/hash.ts';
 import { DEFAULT_WORKSPACE, knownWorkspaceIds, listWorkspaces, removeWorkspaceFile, requireWorkspace, writeWorkspaceFile } from '#lib/data/workspaces.ts';
@@ -156,8 +156,30 @@ async function listOutputs(known?: Set<string>): Promise<OutputSidecar[]> {
 	return (await readOutputs()).map(({ path, record }) => ({ ...record, id: path, parentId: record.parentId ?? null, workspace: shownIn(record, ids) }));
 }
 
+/**
+ * The records as last read from the folder. Reading every record is the slowest thing the app does, and the Library,
+ * Trash and estimates all need them, so they are read once and kept until the folder changes: any write through
+ * this page, another folder being connected, or folderChanged() (called when the window regains focus, after
+ * edits in Explorer).
+ */
+let outputsCache: Promise<{ path: string; record: OutputSidecar }[]> | null = null;
+onFolderChange(() => (outputsCache = null));
+
 /** Every record directly under outputs/<month>/, exactly as stored, with its path. A damaged record is skipped rather than breaking the gallery. */
 async function readOutputs(): Promise<{ path: string; record: OutputSidecar }[]> {
+	if (!outputsCache) {
+		const scan = scanOutputs();
+		outputsCache = scan;
+		// A failed read isn't kept, so the next call tries again.
+		scan.catch(() => {
+			if (outputsCache === scan) outputsCache = null;
+		});
+	}
+	// Copies, so a caller changing what it gets can't change the cache.
+	return (await outputsCache).map(({ path, record }) => ({ path, record: structuredClone(record) }));
+}
+
+async function scanOutputs(): Promise<{ path: string; record: OutputSidecar }[]> {
 	const f = folder();
 	const out: { path: string; record: OutputSidecar }[] = [];
 	for (const month of await f.list('outputs')) {

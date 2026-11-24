@@ -323,3 +323,31 @@ describe('thumbnails', () => {
 		expect(await walk(folder, 'cache/thumbs')).toEqual([]);
 	});
 });
+
+describe('record cache', () => {
+	it('sees results saved through the app straight away', async () => {
+		expect(await lib.listLibrary('default')).toHaveLength(0);
+		await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		expect((await lib.listLibrary('default')).map((r) => r.title)).toEqual(['Fox']);
+		const [r] = await lib.listLibrary('default');
+		await lib.trashResult('default', r.id);
+		expect(await lib.listLibrary('default')).toHaveLength(0);
+	});
+
+	it('sees edits made outside the app only once told the folder changed', async () => {
+		const saved = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		expect(await lib.listLibrary('default')).toHaveLength(1);
+		// An edit in Explorer: straight to the folder, not through the app.
+		await folder.write(saved.id, JSON.stringify({ ...saved, title: 'Renamed outside' }));
+		expect((await lib.listLibrary('default'))[0].title).toBe('Fox');
+		api.rereadFolder();
+		expect((await lib.listLibrary('default'))[0].title).toBe('Renamed outside');
+	});
+
+	it("doesn't let a caller change the cached records", async () => {
+		await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		const [first] = await lib.listAllResults();
+		first.files.push('outputs/x.png');
+		expect((await lib.listAllResults())[0].files).toHaveLength(1);
+	});
+});

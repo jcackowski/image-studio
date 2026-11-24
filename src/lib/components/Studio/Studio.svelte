@@ -7,6 +7,7 @@
 	import { viewOf } from '#lib/client/routes.ts';
 	import { MAX_NAME_LENGTH } from '#lib/data/workspaces.ts';
 	import { plural } from '#lib/client/format.ts';
+	import { rereadFolder } from '#lib/data/api.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import NameDialog from '#lib/components/NameDialog.svelte';
 	import ResizeHandle from '#lib/components/ResizeHandle.svelte';
@@ -111,7 +112,8 @@
 	}
 </script>
 
-<svelte:window onbeforeunload={warnBeforeLeaving} ondragover={guardDrop} ondrop={guardDrop} bind:innerWidth={viewportWidth} />
+<!-- Back from another window (Explorer, perhaps): files may have changed, so the next read goes to the folder. -->
+<svelte:window onbeforeunload={warnBeforeLeaving} onfocus={() => rereadFolder()} ondragover={guardDrop} ondrop={guardDrop} bind:innerWidth={viewportWidth} />
 
 <div
 	class={['shell', view !== 'session' && 'library']}
