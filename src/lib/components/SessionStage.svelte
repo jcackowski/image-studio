@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
 	import { isDamaged, libUrl, openImage, thumbUrl } from '../client/library-image';
+	import { stripReferenceLines } from '../prompt';
 	import { resultKey } from '../series';
-	import type { SessionItem } from '../types';
+	import type { SessionItem, StartFrom } from '../types';
 
 	/** A session's current image, large, and its refinement history as numbered frames. */
 	interface Props {
@@ -13,9 +14,15 @@
 		oncontinue: (item: SessionItem) => void;
 		/** Puts an image on the references board. */
 		onaddref: (item: SessionItem) => void;
+		/** Puts an image on another session's board. */
+		onuseelsewhere: (item: SessionItem) => void;
+		/** Starts a new session from an image. */
+		onstartfrom: (item: SessionItem) => void;
+		/** Set while the current image is the one the session was started from. */
+		startFrom?: StartFrom | null;
 	}
 
-	let { items, current, busy, oncontinue, onaddref }: Props = $props();
+	let { items, current, busy, oncontinue, onaddref, onuseelsewhere, onstartfrom, startFrom = null }: Props = $props();
 
 	function open(item: SessionItem) {
 		openImage(item.files[0], item.sha256?.[0]).catch(() => {});
@@ -31,12 +38,12 @@
 			<div class="big damaged" role="img" aria-label="Current image: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 		{:else}
 			<button class="big" type="button" onclick={() => open(current)}>
-				{#if url}<img src={url} alt={current.prompt} />{:else}<span class="loading" role="img" aria-label={current.prompt}></span>{/if}
+				{#if url}<img src={url} alt={stripReferenceLines(current.prompt)} />{:else}<span class="loading" role="img" aria-label={stripReferenceLines(current.prompt)}></span>{/if}
 				<span class="visually-hidden">(opens full size in a new tab)</span>
 			</button>
 		{/if}
 		<p class="caption">
-			<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>
+			{#if startFrom}<strong>Starting image</strong><span>#{startFrom.seq} in {startFrom.title || 'another session'}</span>{:else}<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>{/if}
 			<span class="mono">{current.model.split('/').pop()}</span>
 			<span class="mono">{settings(current)}</span>
 			<span class="mono">{current.costUsd === null ? 'cost n/a' : formatUsd(current.costUsd)}</span>
@@ -71,6 +78,13 @@
 							<button class="btn small accent" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => oncontinue(item)}>Continue from this<span class="visually-hidden"> (#{item.seq})</span></button>
 						{/if}
 						<button class="btn small" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => onaddref(item)}>Add to references<span class="visually-hidden"> (#{item.seq})</span></button>
+						<details class="more">
+							<summary>More<span class="visually-hidden"> for #{item.seq}</span></summary>
+							<div class="more-body">
+								<button class="link" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => onuseelsewhere(item)}>Use as reference in…<span class="visually-hidden"> (#{item.seq})</span></button>
+								<button class="link" type="button" disabled={busy || isDamaged(item.files[0])} onclick={() => onstartfrom(item)}>Start new session from this<span class="visually-hidden"> (#{item.seq})</span></button>
+							</div>
+						</details>
 					</div>
 				</li>
 			{/each}
@@ -206,5 +220,45 @@
 	.accent {
 		color: var(--accent);
 		border-color: var(--accent);
+	}
+	.more summary {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 28px;
+		font-size: var(--step--1);
+		color: var(--text-2);
+		cursor: pointer;
+		border-radius: var(--r-control);
+	}
+	.more summary:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.more-body {
+		display: grid;
+		gap: var(--s-2);
+		padding: var(--s-1) 0;
+	}
+	.link {
+		min-height: 24px;
+		padding: 0;
+		font: inherit;
+		font-size: var(--step--1);
+		color: var(--accent);
+		text-align: left;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.link:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.link:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
 	}
 </style>

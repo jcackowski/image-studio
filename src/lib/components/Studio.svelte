@@ -23,6 +23,7 @@
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import FallbackDialog from '#lib/components/FallbackDialog.svelte';
 	import WorkspaceDialog from '#lib/components/WorkspaceDialog.svelte';
+	import SessionPickDialog from '#lib/components/SessionPickDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
 	import { orderPins } from '#lib/prompt.ts';
@@ -136,9 +137,20 @@
 	const working = $derived(new Map([...composers.values()].filter((c) => c.working).map((c) => [c.workspace, c.busy === 'generate' ? 'generating' : 'cleaning up'])));
 	const anyTaskRunning = $derived([...composers.values()].some((c) => c.busy !== ''));
 
-	/** The image a session refines: its current one, else its latest. */
+	/** The image a session refines: its current one, else its latest, else the image it was started from. */
 	function currentItem(c: Composer): SessionItem | null {
-		return api.currentOf(c.session ?? { currentResult: null }, c.items);
+		return api.currentOf(c.session ?? { currentResult: null }, c.items) ?? (c.items.length === 0 ? c.start : null);
+	}
+
+	/** Finds the image a session was started from, while it has no image of its own. */
+	async function loadStart(c: Composer) {
+		const from = c.session?.startFrom;
+		if (!from || c.items.length) {
+			c.start = null;
+			return;
+		}
+		const r = await api.resultIn(c.workspace, from.result);
+		c.start = r ? { ...r, seq: from.seq, parentSeq: null } : null;
 	}
 	const current = $derived(cur ? currentItem(cur) : null);
 
@@ -165,6 +177,7 @@
 			const s = await api.getSession(workspace, id);
 			const c = makeComposer(workspace);
 			c.load(s, await api.sessionItems(workspace, id));
+			await loadStart(c);
 			if (!c.target) c.target = chain[0] ?? '';
 			composers.set(id, c);
 			cur = c;
@@ -204,6 +217,7 @@
 
 	async function reloadItems(c: Composer) {
 		if (c.session) c.items = await api.sessionItems(c.workspace, c.session.id);
+		if (c.items.length) c.start = null;
 	}
 
 	async function renameSessionNow(title: string) {
@@ -1050,6 +1064,70 @@
 		}
 	}
 
+	// ---------- Bringing work into another session ----------
+
+	/** The image being put on another session's board, while the picker is open. */
+	let pickFor = $state<{ files: string[]; label: string; from: string | null } | null>(null);
+
+	async function useElsewhere(item: SessionItem) {
+		const c = cur;
+		if (!c?.session) return;
+		await reloadCards();
+		pickFor = { files: item.files, label: `${c.title} #${item.seq}`, from: c.session.id };
+	}
+
+	async function useCover(card: SessionCard) {
+		if (!card.cover) return;
+		pickFor = { files: card.cover.files, label: card.session.title || 'this image', from: card.session.id };
+	}
+
+	/** Adds the picked image to a session's board: the open one's page copy when it is open, else its file. */
+	async function putOnBoard(target: string | null) {
+		const p = pickFor;
+		if (!p) return;
+		const info = await api.addOutputRef(workspace, p.files[0]);
+		const ref = { id: info.id, path: info.path, label: p.label };
+		if (target === null) {
+			const c = makeComposer(workspace);
+			c.refs = [{ ...ref, preview: '' }];
+			await ensureSession(c);
+			say(`Started a new session with ${p.label} on its references.`);
+			location.hash = `#session/${c.key}`;
+			return;
+		}
+		const open = composers.get(target);
+		const title = open?.title ?? cards.find((x) => x.session.id === target)?.session.title ?? 'that session';
+		if (open) {
+			if (!open.refs.some((r) => r.id === ref.id)) {
+				open.refs = [...open.refs, { ...ref, preview: '' }];
+				await persist(open);
+			}
+		} else {
+			const s = await api.getSession(workspace, target);
+			if (!s.references.some((r) => r.id === ref.id)) await api.updateSession(workspace, target, { references: [...s.references, ref] });
+		}
+		await reloadCards();
+		say(`Added ${p.label} to the references of ${title}.`);
+	}
+
+	/** Opens a new session that starts from an image, with this session's model, settings and pins. */
+	async function startFromImage(item: SessionItem) {
+		const from = cur;
+		if (!from?.session) return;
+		try {
+			const s = await api.createSession(workspace, {
+				...from.fields(),
+				references: [],
+				refsOff: [],
+				startFrom: { result: resultKey(item), session: from.session.id, seq: item.seq, title: from.title }
+			});
+			await reloadCards();
+			location.hash = `#session/${s.id}`;
+		} catch (e) {
+			from.fail(`Couldn't start a new session: ${(e as Error).message}`);
+		}
+	}
+
 	async function showFrame(uid: string) {
 		const el = document.getElementById(`frame-${uid}`);
 		el?.scrollIntoView({ block: 'center' });
@@ -1226,7 +1304,16 @@
 					</section>
 				{/if}
 
-				<SessionStage items={c.items} {current} busy={isBusy} oncontinue={continueFrom} onaddref={addResultRef} />
+				<SessionStage
+					items={c.items}
+					{current}
+					busy={isBusy}
+					startFrom={c.items.length === 0 && c.start ? c.session?.startFrom : null}
+					oncontinue={continueFrom}
+					onaddref={addResultRef}
+					onuseelsewhere={useElsewhere}
+					onstartfrom={startFromImage}
+				/>
 
 				<References
 					refs={c.refs}
@@ -1311,7 +1398,7 @@
 					</div>
 					{#if cards.length}
 						<p class="hint">{cards.length} session{cards.length === 1 ? '' : 's'}, most recently changed first. Open one to keep working on its image.</p>
-						<SessionCollection {cards} layout={libraryLayout} working={workingSessions} />
+						<SessionCollection {cards} layout={libraryLayout} working={workingSessions} onuse={useCover} />
 					{:else if !libBusy}
 						<div class="empty-library">
 							<p><strong>No sessions in {currentWorkspace.name} yet.</strong></p>
@@ -1368,6 +1455,10 @@
 		onsave={saveWorkspaceName}
 		onclose={() => (wsDialog = null)}
 	/>
+{/if}
+
+{#if pickFor}
+	<SessionPickDialog label={pickFor.label} {cards} exclude={pickFor.from ?? undefined} onpick={putOnBoard} onclose={() => (pickFor = null)} />
 {/if}
 
 {#if wsConfirm}
