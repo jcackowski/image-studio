@@ -67,6 +67,7 @@ Everything is in the folder you picked.
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, and its source folder |
+| `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, current image, references board, settings, pins and chat messages |
 | `trash/` | Only in libraries with results deleted before trashing became a flag in the record: those results, at their `outputs/…` paths. Restore or delete them from the Trash view |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

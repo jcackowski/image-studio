@@ -231,6 +231,57 @@ export interface OutputSidecar {
 	sha256?: string[];
 	/** The workspace the result belongs to. Missing on older records, which belong to Default. */
 	workspace?: string;
+	/** The session the result was made in. Missing on results saved before sessions existed. */
+	session?: string;
+}
+
+/** One message sent in a session's chat. */
+export interface ChatMessage {
+	id: string;
+	at: string;
+	/** The text as sent. */
+	text: string;
+	/** The model that cleaned the text up before it was sent, if any. */
+	cleanedBy?: string;
+	/** References from the board that were ticked for this message. */
+	refIds: string[];
+	pins: Aspect[];
+	settings: Record<string, string>;
+	model: string;
+	/** The result this message made (its uid), once saved. */
+	result?: string;
+	costUsd?: number | null;
+	error?: string;
+}
+
+/** A reference on a session's board, as stored: its id, library path and label. */
+export interface BoardRef {
+	id: string;
+	path: string;
+	label: string;
+}
+
+/** One image being worked on. Stored in workspaces/<workspace id>/sessions/<id>.json. */
+export interface Session {
+	/** s_ plus 12 hex characters; never changes. */
+	id: string;
+	workspace: string;
+	title: string;
+	createdAt: string;
+	/** The last change to the session; the Library lists sessions by it, newest first. */
+	updatedAt: string;
+	/** The result being refined (its uid), or null before the first image. */
+	currentResult: string | null;
+	/** The references board: only images the person added. */
+	references: BoardRef[];
+	/** Image model. */
+	target: string;
+	aspect: string;
+	resolution: string;
+	/** Model tried first for prompt cleanup; null means the free chain. */
+	cleanupModel: string | null;
+	pins: Aspect[];
+	messages: ChatMessage[];
 }
 
 /** A trashed result in All trash, with the name of its workspace. */

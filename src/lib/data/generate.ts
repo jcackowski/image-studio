@@ -4,6 +4,7 @@ import { buildRequest, type BuildResult } from './build-request';
 import { getCatalog, getPrices } from './catalog';
 import { apiKey } from './context';
 import { base64ToBytes, listAllResults, refDataUrl, saveOutputs, workspaceOfResult } from './library';
+import { getSession } from './sessions';
 import { requireWorkspace } from './workspaces';
 import { fallbackTitle } from '../slug';
 import { resultKey } from '../series';
@@ -23,6 +24,8 @@ export interface GenerateInput {
 	parentId?: string | null;
 	/** The workspace the new result is saved in. A refined result always goes in its parent's workspace. */
 	workspace: string;
+	/** The session the new result belongs to; it must be in the result's workspace. */
+	session?: string;
 }
 
 
@@ -129,6 +132,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 	const attempts: Attempt[] = [];
 	// Checked before anything is paid for, so an unknown workspace costs nothing.
 	const workspace = await targetWorkspace(input);
+	if (input.session) await getSession(workspace, input.session);
 	const refs = await loadRefs(input.refIds);
 	await prepareUsageLog();
 	const tried: string[] = [];
@@ -161,6 +165,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				cleanupModel: input.cleanupModel,
 				parentId: input.parentId ?? null,
 				workspace,
+				...(input.session ? { session: input.session } : {}),
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
 				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
 			};

@@ -32,6 +32,7 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 }
 
 export { createWorkspace, renameWorkspace, setWorkspaceCleanupModel };
+export { createSession, getSession, listSessions, renameSession, sessionResults, updateSession } from './sessions';
 
 /** Models that can clean up a prompt: they read images and return schema-checked JSON. */
 export function cleanupModels() {
