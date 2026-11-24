@@ -1,6 +1,34 @@
 export const REF_ROLES = ['edit-target', 'subject', 'style', 'composition', 'other'] as const;
 export type RefRole = (typeof REF_ROLES)[number];
 
+/** Parts of an image that can be pinned when refining, so they are kept while the rest changes. */
+export const ASPECTS = ['subject', 'pose', 'composition', 'camera', 'setting', 'lighting', 'colour', 'style', 'text'] as const;
+export type Aspect = (typeof ASPECTS)[number];
+
+/** The result being refined: its reference id, its place in its series, and the aspects pinned to keep. */
+export interface RefineState {
+	id: string;
+	seq: number;
+	/** The series' first result, so pins carry over while refining within one series. */
+	seriesId: string;
+	pins: Aspect[];
+}
+
+/** A pinned aspect and how it looks in the refined image, as described by the cleanup model. */
+export interface KeepItem {
+	aspect: Aspect;
+	detail: string;
+}
+
+/** A model that can clean up a prompt: reads images and returns schema-checked JSON. */
+export interface CleanupModelInfo {
+	id: string;
+	name: string;
+	free: boolean;
+	/** US dollars per token, from OpenRouter's listing. */
+	pricing: { prompt: number; completion: number };
+}
+
 export type ParamSpec =
 	| { type: 'enum'; values: (string | number)[] }
 	| { type: 'range'; min: number; max: number };
@@ -39,6 +67,8 @@ export interface Draft {
 	references: DraftReference[];
 	suggested: { aspect_ratio?: string; resolution?: string };
 	questions: string[];
+	/** When refining: the refined result's reference and each pinned aspect (detail is empty until described). */
+	keep?: { ref: string; items: KeepItem[] };
 }
 
 export interface UiChoices {
@@ -219,4 +249,6 @@ export interface Workspace {
 	trashedAt?: string;
 	/** Its source artwork folder, library-relative: source for Default, source/<name at creation> otherwise. */
 	sourceDir: string;
+	/** The model tried first for prompt cleanup in this workspace. Missing means the free chain. */
+	cleanupModel?: string;
 }

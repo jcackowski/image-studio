@@ -1,39 +1,40 @@
-<script lang="ts">
+<script lang="ts" generics="M extends { id: string; name: string }">
 	import { Combobox } from 'bits-ui';
 	import Icon from './Icon.svelte';
-	import type { ModelInfo } from '../types';
 
 	interface Props {
-		models: ModelInfo[];
+		/** The input's id, for its label. */
+		id: string;
+		models: M[];
 		/** Fallback chain ids, listed first in this order. */
 		chain: string[];
 		value: string;
+		/** Shown after the model id in each option, e.g. "14 refs" or "Free". */
+		detail: (m: M) => string;
+		chainHeading: string;
+		placeholder: string;
+		/** Accessible name of the button that opens the full list. */
+		listLabel: string;
 		disabled?: boolean;
 		onchange: (id: string) => void;
 	}
 
-	let { models, chain, value = $bindable(), disabled = false, onchange }: Props = $props();
+	let { id, models, chain, value = $bindable(), detail, chainHeading, placeholder, listLabel, disabled = false, onchange }: Props = $props();
 
 	let search = $state('');
 
-	const chainModels = $derived(chain.map((id) => models.find((m) => m.id === id)).filter((m): m is ModelInfo => !!m));
+	const chainModels = $derived(chain.map((cid) => models.find((m) => m.id === cid)).filter((m): m is M => !!m));
 	const otherModels = $derived(models.filter((m) => !chain.includes(m.id)));
 	const items = $derived(models.map((m) => ({ value: m.id, label: m.name })));
 	const selectedLabel = $derived(models.find((m) => m.id === value)?.name ?? '');
 
-	function matches(m: ModelInfo): boolean {
+	function matches(m: M): boolean {
 		const q = search.trim().toLowerCase();
 		return !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
 	}
 
 	const shownChain = $derived(chainModels.filter(matches));
 	const shownOther = $derived(otherModels.filter(matches));
-
-	function refs(m: ModelInfo): string {
-		const spec = m.supported_parameters.input_references;
-		const max = spec?.type === 'range' ? spec.max : 0;
-		return max ? `${max} refs` : 'no refs';
-	}
 </script>
 
 <Combobox.Root
@@ -49,18 +50,18 @@
 		if (o) return;
 		search = '';
 		// Closing without a pick leaves the typed search text; show the chosen model again.
-		const input = document.getElementById('model') as HTMLInputElement | null;
+		const input = document.getElementById(id) as HTMLInputElement | null;
 		if (input) input.value = selectedLabel;
 	}}
 >
 	<div class="control">
 		<Combobox.Input
-			id="model"
+			{id}
 			class="picker-input"
-			placeholder="Search 70+ image models"
+			{placeholder}
 			oninput={(e) => (search = e.currentTarget.value)}
 		/>
-		<Combobox.Trigger class="picker-trigger" aria-label="Show all image models">
+		<Combobox.Trigger class="picker-trigger" aria-label={listLabel}>
 			<Icon name="right" size={14} />
 		</Combobox.Trigger>
 	</div>
@@ -69,7 +70,7 @@
 			<Combobox.Viewport class="picker-viewport">
 				{#if shownChain.length}
 					<Combobox.Group>
-						<Combobox.GroupHeading class="picker-heading">Nano Banana chain (auto fallback)</Combobox.GroupHeading>
+						<Combobox.GroupHeading class="picker-heading">{chainHeading}</Combobox.GroupHeading>
 						{#each shownChain as m (m.id)}
 							{@render item(m)}
 						{/each}
@@ -91,11 +92,11 @@
 	</Combobox.Portal>
 </Combobox.Root>
 
-{#snippet item(m: ModelInfo)}
+{#snippet item(m: M)}
 	<Combobox.Item class="picker-item" value={m.id} label={m.name}>
 		{#snippet children({ selected })}
 			<span class="picker-name">{m.name}</span>
-			<span class="picker-meta">{m.id}, {refs(m)}</span>
+			<span class="picker-meta">{m.id}, {detail(m)}</span>
 			{#if selected}<span class="picker-check" aria-hidden="true">✓</span>{/if}
 		{/snippet}
 	</Combobox.Item>

@@ -11,9 +11,14 @@ interface ChatResponse {
 	usage?: { total_tokens?: number; cost?: number };
 }
 
-export async function cleanup(input: CleanupInput): Promise<CleanupResult> {
+/** The chosen model first, then the free chain without it. */
+export function cleanupChain(chosen?: string): string[] {
+	return chosen ? [chosen, ...CLEANUP_CHAIN.filter((m) => m !== chosen)] : [...CLEANUP_CHAIN];
+}
+
+export async function cleanup(input: CleanupInput, chosen?: string): Promise<CleanupResult> {
 	const attempts: Attempt[] = [];
-	for (const model of CLEANUP_CHAIN) {
+	for (const model of cleanupChain(chosen)) {
 		const key = await cacheKey(input, model);
 		const hit = await readCache<Draft>('cleanup', key);
 		if (hit) return { ok: true, draft: hit, model, cached: true, attempts };

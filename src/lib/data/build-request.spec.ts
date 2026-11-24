@@ -115,4 +115,44 @@ describe('buildRequest', () => {
 		expect(a).toBe(b);
 		expect(Object.keys(JSON.parse(a))).toEqual(['model', 'prompt', 'response_format', 'aspect_ratio', 'resolution', 'input_references']);
 	});
+
+	it('adds the Keep block, numbered by where the refined image lands after sorting', () => {
+		const refs = ['style', 'out'].map((id) => ({ id, url: id }));
+		const d: Draft = {
+			...draft,
+			references: [
+				{ id: 'style', role: 'style', note: 'grain' },
+				{ id: 'out', role: 'subject', note: 'result #2' }
+			],
+			keep: { ref: 'out', items: [{ aspect: 'subject', detail: 'pale woman with a black cybernetic jaw.' }, { aspect: 'lighting', detail: '' }] }
+		};
+		expect(buildRequest(input({ refs, draft: d })).prompt).toBe(
+			[
+				'A red fox in snow',
+				'',
+				'From image 1, keep these exactly as they are:',
+				'- Subject: pale woman with a black cybernetic jaw',
+				'- Lighting: as in image 1',
+				'Ensure these remain completely unchanged; everything else follows the description above.',
+				'',
+				'Image 1 is the subject: result #2.',
+				'Image 2 is the style reference: grain.'
+			].join('\n')
+		);
+	});
+
+	it('leaves out the Keep block when the refined image was dropped', () => {
+		const refs = ['a', 'b', 'c', 'out'].map((id) => ({ id, url: id }));
+		const d: Draft = {
+			...draft,
+			references: [
+				{ id: 'a', role: 'subject', note: '' },
+				{ id: 'b', role: 'subject', note: '' },
+				{ id: 'c', role: 'subject', note: '' },
+				{ id: 'out', role: 'other', note: '' }
+			],
+			keep: { ref: 'out', items: [{ aspect: 'subject', detail: '' }] }
+		};
+		expect(buildRequest(input({ model: flash25, refs, draft: d })).prompt).not.toContain('keep these');
+	});
 });

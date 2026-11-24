@@ -40,7 +40,7 @@ Checked 2026-11-22 and 2026-11-23. The browser-specific findings, with sources a
 - **Live catalog:**
   - `google/gemini-nano-banana-2.1`: resolution 1K/2K/4K, 14 aspect ratios, `n` = 1, up to 14 references. About $0.041 per 1K image in practice.
   - Other Gemini image models differ. For example, `gemini-2.5-flash-image` has no resolution option and takes at most 3 references.
-- **Free vision models** that support `structured_outputs` and `seed`: `nvidia/nemotron-3.5-super-vl:free`, `inclusionai/ling-3.2-flash:free`, `particle-ai/particle-1:free`.
+- **Free vision models** in the default cleanup chain, which support `structured_outputs` and `seed`: `nvidia/nemotron-3.5-super-vl:free`, `inclusionai/ling-3.2-flash:free`, `particle-ai/particle-1:free`.
 - **Free model limits:** 20 requests/min. 50/day if under 10 credits were ever purchased, 1000/day otherwise. ([limits](https://openrouter.ai/docs/api/reference/limits))
 - **Browser calls (CORS):** preflights for `/chat/completions`, `/images` and `/key` return `204` with `access-control-allow-origin: *` and allow `Authorization`, `Content-Type` and `X-Title`.
 - **Connect OpenRouter** ([OAuth PKCE](https://openrouter.ai/docs/use-cases/oauth-pkce)), checked 2026-11-23:
@@ -100,16 +100,18 @@ The steps run in this order.
 1. **References**
    - Each dropped, pasted or picked file is stored once as `refs/<sha256>.<ext>` in the folder; the type is sniffed from the bytes.
    - The browser also makes a JPEG preview of at most 1024px for the cleanup model, to save tokens. The image model gets the original.
-2. **Cleanup** (free models only)
+2. **Cleanup** (free by default)
    - A chat completion with `temperature: 0`, a fixed `seed`, a versioned system prompt, and a strict JSON schema:
      ```
      { title, prompt, references: [{ image, role: subject|style|composition|edit-target|other, note }],
-       suggested: { aspect_ratio?, resolution? }, questions: [] }
+       suggested: { aspect_ratio?, resolution? }, questions: [], keep?: [{ aspect, detail }] }
      ```
+   - `keep` is only in the schema when refining with pins: one entry per pinned aspect, describing it as it looks in the refined image. The user text names the pinned aspects and tells the model to describe the unpinned ones from the instructions, not from that image.
    - The system prompt includes the target model's allowed parameter values, so its suggestions are always legal.
-   - Drafts are cached in `cache/cleanup/` by a SHA-256 of: system-prompt version, cleanup model, idea, ref hashes, target model, instructions and previous draft. The same input returns the same draft without a new call.
-   - Model chain: nemotron, then ling, then particle. A transient error moves to the next model.
-   - If all three fail, the error is shown with a **Use my text as-is** option. Nothing paid is spent.
+   - Drafts are cached in `cache/cleanup/` by a SHA-256 of: system-prompt version, cleanup model, idea, ref hashes, target model, instructions, previous draft and pins. The same input returns the same draft without a new call.
+   - **Cleanup model per workspace:** Studio's **Prompt cleanup model** picker lists models from `GET /models?input_modalities=image&supported_parameters=structured_outputs` (`getCleanupCatalog` in `catalog.ts`), free and paid, with their per-token price. The choice is saved as `cleanupModel` in the workspace's `workspace.json`; none means the free chain.
+   - Model chain: the chosen model, then nemotron, ling and particle (`cleanupChain` in `cleanup.ts`). A transient error moves to the next model, and a status line names the model that wrote the prompt when it isn't the chosen one. A paid cleanup's cost comes from the response's `usage.cost` and is logged like other usage.
+   - If every model fails, the error is shown with a **Use my text as-is** option. No image is paid for.
 3. **Build request** (`build-request.ts`, a pure function)
    - Turns the draft, your UI choices and the catalog entry into the exact `/images` request body, with `response_format: "b64_json"`.
    - Precedence: your UI choices, then the model's suggestion, then the config default.
@@ -118,7 +120,7 @@ The steps run in this order.
    - Reference notes are added to the prompt in a fixed template ("Image 1 is the subject: …").
 4. **Review**
    - Shows the final prompt, the exact settings, the reference order and the estimated cost from endpoint pricing (or the average of past images for token-priced models).
-   - **Send** generates. **Edit** makes the prompt editable, and Send then uses your text word for word. **Revise** re-runs cleanup on the previous draft with new instructions, which can answer the model's questions.
+   - **Send** generates. **Edit** makes the prompt editable, and Send then uses your text word for word. **Revise** re-runs cleanup on the previous draft with new instructions, which can answer the model's questions. Instructions that change the angle, framing, pose, setting, lighting, colour or style replace the earlier sentences they conflict with; the rest of the draft is kept.
 5. **Generate**
    - A transient failure retries automatically down the Nano Banana chain: 2.1, then 3.1-flash, then 3-pro, then 2.5-flash. The chain is configurable.
    - Terminal errors (bad request, out of credits, budget limit) stop with a plain explanation.
@@ -131,7 +133,7 @@ Everything is in the folder you picked. An existing `library/` folder from the s
 
 - `refs/<sha256>.<ext>`: reference images.
 - `outputs/<YYYY-MM>/<title>-<yyyymmdd-hhmmss>.<ext>`: generated images, each with a `.json` record of the same name.
-  - `<title>` is the ticket title in lowercase kebab case (`src/lib/slug.ts`). The free cleanup model writes the title in the same call as the prompt; "Use my text as-is" falls back to the idea's first six words. Several images from one request get `-1`, `-2`; a clash in the same second gets `-2`.
+  - `<title>` is the ticket title in lowercase kebab case (`src/lib/slug.ts`). The cleanup model writes the title in the same call as the prompt; "Use my text as-is" falls back to the idea's first six words. Several images from one request get `-1`, `-2`; a clash in the same second gets `-2`.
   - The record holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens and timestamp; `id` (the record's own path); `uid` (a random id such as `r_` and 16 hex characters, which never changes); `sha256` (one checksum per image file, in the order of `files`); and `parentId` (the result it was refined from, or null).
   - Results are linked by their uid (`resultKey` in `src/lib/series.ts`): `parentId` and the usage log's `resultId` hold it. Records saved before uids existed have none and are linked by their path; a link that names a path still finds that result.
   - Images are checked when they're read in full (when a tile's thumbnail is first made, or the image is opened): a missing or empty file, or one that doesn't match its checksum, shows "This image is damaged or incomplete" instead of a broken image. Reuse and Refine are disabled for it; Delete still works.
@@ -161,7 +163,11 @@ Everything is in the folder you picked. An existing `library/` folder from the s
 - **Safe writes:** a file changes only once its write has finished, and a failed write is retried. Results are written images first and record last; trash and restore write only the record; restoring from the old `trash/` folder copies, writes the new record, then deletes the old files; a failed save removes what it created. All changes go through one queue, and only one tab uses the folder at a time.
 - The gallery reads the records:
   - **Reuse** loads a past result's idea, references and settings back into the form.
-  - **Refine** loads the result itself as the image to edit (copied into `refs/`), keeps its prompt with the old "Image N is…" lines stripped, and opens "What should change?". New results record it as their parent.
+  - **Refine** loads the result itself as a reference (copied into `refs/`), keeps its prompt with the old "Image N is…" lines stripped, and opens "What should change?". New results record it as their parent.
+  - **Pinned aspects** (Refining banner, `applyRefine` in `src/lib/prompt.ts`, `keepBlock` in `build-request.ts`): **Keep from #N** has a pin per aspect: subject, pose, composition, camera, setting, lighting, colour, style, text. Subject is pinned to start; pins carry over while refining within one series (matched by the series' first result) and are saved with the workspace's draft.
+    - The request gets a Keep block between the prose and the "Image N is…" lines: "From image N, keep these exactly as they are:", one line per pin with the cleanup model's description (or "as in image N" until a Revise describes it), then "Ensure these remain completely unchanged; everything else follows the description above." N is the refined image's place after references are sorted. This follows Google's image docs, which advise describing preserved details closely and referring to inputs by position.
+    - Pinning composition, camera and setting together sends the result as the image to edit; otherwise it is a subject and any other image to edit becomes a subject, so a new picture is drawn. The role is re-applied after every cleanup.
+    - An edited prompt is used as typed, so pin changes don't alter its Keep or Image lines. `stripReferenceLines` removes the Keep block along with the Image lines when a saved prompt is reused.
   - **Version history:** results linked by `parentId` form a series, numbered oldest first (`src/lib/series.ts`). Tiles show "#2 of 3"; History lists every version with "refined from #N" and a Refine button to branch from any of them. A result whose parent is in the trash starts its own series.
   - **Delete** (Library only) asks first, then moves the result to `trash/`. Reference images are kept.
   - Recent results, the Library and the Trash share one component (`ResultCollection.svelte`) that shows a grid or a list and only the actions each view passes in. Library and Trash each have a Grid/List switch, remembered per view in the browser.

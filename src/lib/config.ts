@@ -1,4 +1,4 @@
-import type { RefRole } from './types';
+import type { Aspect, RefRole } from './types';
 
 /** Dev server port. `npm run start` previews the static build on 5200. */
 export const DEV_PORT = 5198;
@@ -20,6 +20,25 @@ export const CLEANUP_CHAIN = [
 
 export const CLEANUP_SEED = 7;
 
+/** Labels and hints for the aspects that can be pinned when refining. */
+export const ASPECT_INFO: Record<Aspect, { label: string; hint: string }> = {
+	subject: { label: 'Subject', hint: 'who or what it is: face, product, building' },
+	pose: { label: 'Pose', hint: 'how the subject is posed or arranged' },
+	composition: { label: 'Composition', hint: 'crop and where things sit' },
+	camera: { label: 'Camera', hint: 'angle, distance and lens' },
+	setting: { label: 'Setting', hint: 'where it is and what is behind it' },
+	lighting: { label: 'Lighting', hint: 'direction, mood and time of day' },
+	colour: { label: 'Colour', hint: 'palette and grading' },
+	style: { label: 'Style', hint: 'medium and finish: photo, illustration, grain' },
+	text: { label: 'Text', hint: 'any lettering in the image' }
+};
+
+/** Pinned when you start refining a result from another series. */
+export const DEFAULT_PINS: readonly Aspect[] = ['subject'];
+
+/** Pinning all three of these keeps the layout, so the refined result is sent as the image to edit. */
+export const LAYOUT_ASPECTS: readonly Aspect[] = ['composition', 'camera', 'setting'];
+
 /** What a 1K Nano Banana 2.1 image costs in practice, for the "about N images" estimates on setup. */
 export const USD_PER_IMAGE_ESTIMATE = 0.041;
 
@@ -31,7 +50,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 4;
+export const CLEANUP_PROMPT_VERSION = 6;
 
 /** Used when neither you nor the cleanup model chose a value. */
 export const DEFAULTS = { aspect_ratio: '1:1', resolution: '1K' };

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -42,6 +42,8 @@
 		<path d="M12.5 4.5l3 3L7 16H4v-3l8.5-8.5zM11 6l3 3" />
 	{:else if name === 'alltrash'}
 		<path d="M3 11.5h3.5l1 2h5l1-2H17" /><path d="M5 4.5h10l2 7V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4.5l2-7z" />
+	{:else if name === 'pin'}
+		<path d="M7.5 3h5l-.8 5 2.8 3H5.5l2.8-3-.8-5zM10 11v6" />
 	{:else if name === 'menu'}
 		<path d="M3 5.5h14M3 10h14M3 14.5h14" />
 	{/if}

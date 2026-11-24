@@ -27,9 +27,11 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Progress from '#lib/components/Progress.svelte';
 	import UsageView from '#lib/components/UsageView.svelte';
-	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { applyRefine, keepsLayout, orderPins, stripReferenceLines } from '#lib/prompt.ts';
 	import { resultKey } from '#lib/series.ts';
-	import type { CleanupResult, ClientRef, Draft, DraftReference, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
+	import { ASPECT_INFO, CLEANUP_CHAIN, DEFAULT_PINS } from '#lib/config.ts';
+	import { ASPECTS } from '#lib/types.ts';
+	import type { Aspect, CleanupModelInfo, CleanupResult, ClientRef, Draft, DraftReference, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
 		folderName: string;
@@ -41,12 +43,17 @@
 
 	let models = $state<ModelInfo[]>([]);
 	let chain = $state<string[]>([]);
+	let cleanupModels = $state<CleanupModelInfo[]>([]);
 	let items = $state<LibraryItem[]>([]);
 	/** The workspace that Studio, Library and Trash act on. */
 	let workspace = $state('default');
 	/** Every workspace that isn't trashed, Default first. */
 	let workspaces = $state<Workspace[]>([{ id: 'default', name: 'Default', sourceDir: 'source' }]);
 	const currentWorkspace = $derived(workspaces.find((w) => w.id === workspace) ?? workspaces[0]);
+	/** The model tried first for cleanup in this workspace; the free chain's first model by default. */
+	const cleanupChoice = $derived(currentWorkspace.cleanupModel ?? CLEANUP_CHAIN[0]);
+	const cleanupChoiceInfo = $derived(cleanupModels.find((m) => m.id === cleanupChoice));
+	const cleanupIsFree = $derived(cleanupChoiceInfo ? cleanupChoiceInfo.free : cleanupChoice.endsWith(':free'));
 	/** Trashed results across every workspace, for All trash. */
 	let allTrash = $state<TrashedResult[]>([]);
 	/** The open New workspace or Rename dialog. */
@@ -582,8 +589,10 @@
 		}
 		sourceDir = currentWorkspace.sourceDir;
 		// The library comes from the folder and the models from OpenRouter; offline, the library still shows.
-		const [m, lib] = await Promise.allSettled([api.models(), api.library(workspace)]);
+		const [m, lib, cm] = await Promise.allSettled([api.models(), api.library(workspace), api.cleanupModels()]);
 		if (lib.status === 'fulfilled') items = lib.value.items;
+		// Without the cleanup list the picker shows only the free chain; cleanup itself still works.
+		if (cm.status === 'fulfilled') cleanupModels = cm.value;
 		if (m.status === 'fulfilled') {
 			models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
 			chain = m.value.chain;
@@ -709,29 +718,34 @@
 		c.startedAt = Date.now();
 		c.error = '';
 		c.cleanupFailure = null;
-		c.status = extra.instructions ? 'Revising the prompt with a free model…' : 'Cleaning up your idea with a free model…';
+		c.status = extra.instructions ? 'Revising the prompt…' : 'Cleaning up your idea…';
 		try {
 			// References restored from a saved draft may still be waiting for their previews.
 			for (const r of c.refs.filter((x) => !x.preview)) {
 				const preview = await makePreview(await api.readImage(r.path));
 				c.refs = c.refs.map((x) => (x.id === r.id ? { ...x, preview } : x));
 			}
+			const rs = c.refining ? c.refineState : null;
+			const chosen = cleanupChoice;
 			const res: CleanupResult = await api.cleanup({
 				idea: c.idea,
 				refs: c.refs.map((r) => ({ id: r.id, preview: r.preview })),
 				targetModel: c.target,
+				cleanupModel: chosen,
+				...(rs ? { refine: { ref: rs.id, pins: rs.pins } } : {}),
 				...extra
 			});
 			if (!res.ok) {
 				c.cleanupFailure = { message: res.message, attempts: res.attempts };
 				c.status = '';
-				c.error = `${res.message} Nothing paid was used.`;
+				c.error = `${res.message} No image was paid for.`;
 				return;
 			}
-			c.draft = res.draft;
+			c.draft = rs ? applyRefine(res.draft, rs.id, rs.seq, rs.pins) : res.draft;
 			c.cleanupModel = res.model;
 			c.override = null;
-			c.status = res.cached ? 'Prompt ready (same input as before, so the saved draft was reused).' : 'Prompt ready. Check the work ticket.';
+			const ready = res.cached ? 'Prompt ready (same input as before, so the saved draft was reused).' : 'Prompt ready. Check the work ticket.';
+			c.status = res.model !== chosen ? `${chosen} didn't answer, so ${res.model} wrote the prompt. ${ready}` : ready;
 			await refreshPreview(c, true);
 		} catch (e) {
 			c.fail((e as Error).message);
@@ -755,7 +769,7 @@
 	function revise(instructions: string) {
 		const c = cur;
 		if (!c.draft) return;
-		runCleanup({ instructions, previous: { ...c.draft, prompt: c.override ?? c.draft.prompt } });
+		runCleanup({ instructions, previous: { ...c.draft, prompt: c.override !== null ? stripReferenceLines(c.override) : c.draft.prompt } });
 	}
 
 	// ---------- Review ----------
@@ -790,6 +804,48 @@
 
 	async function onSettingChange() {
 		await refreshPreview(cur);
+	}
+
+	function refsLabel(m: ModelInfo): string {
+		const spec = m.supported_parameters.input_references;
+		const max = spec?.type === 'range' ? spec.max : 0;
+		return max ? `${max} refs` : 'no refs';
+	}
+
+	/** Dollars per million tokens, as OpenRouter lists them per token. */
+	function priceLabel(m: CleanupModelInfo): string {
+		if (m.free) return 'Free';
+		const perM = (usd: number) => `$${+(usd * 1e6).toFixed(2)}`;
+		return `${perM(m.pricing.prompt)} in, ${perM(m.pricing.completion)} out per million tokens`;
+	}
+
+	/** The free chain is always offered, even when the full list couldn't be loaded; so is a saved choice no longer listed. */
+	const cleanupOptions = $derived.by(() => {
+		const known = new Set(cleanupModels.map((m) => m.id));
+		const extra = [...CLEANUP_CHAIN, cleanupChoice]
+			.filter((id, i, all) => !known.has(id) && all.indexOf(id) === i)
+			.map((id) => ({ id, name: id, free: id.endsWith(':free'), pricing: { prompt: 0, completion: 0 } }));
+		return [...cleanupModels, ...extra];
+	});
+
+	/** Shows the new choice at once, like the image model picker, and puts the old one back if saving fails. */
+	async function setCleanupModel(id: string) {
+		const c = cur;
+		const before = workspaces;
+		const chosen = id === CLEANUP_CHAIN[0] ? '' : id;
+		workspaces = workspaces.map((w) => {
+			if (w.id !== c.workspace) return w;
+			const { cleanupModel: _old, ...rest } = w;
+			return chosen ? { ...rest, cleanupModel: chosen } : rest;
+		});
+		try {
+			await api.setWorkspaceCleanupModel(c.workspace, chosen);
+			const name = cleanupOptions.find((m) => m.id === id)?.name ?? id;
+			c.status = `Prompt cleanup in this workspace now starts with ${name}.`;
+		} catch (e) {
+			workspaces = before;
+			c.fail((e as Error).message);
+		}
 	}
 
 	async function onTargetChange() {
@@ -920,6 +976,7 @@
 			c.preview = null;
 			c.override = null;
 			c.refining = null;
+			c.refineState = null;
 			c.reviseSignal = 0;
 			c.status = 'Loaded the idea, references and settings. Clean up to make a new work ticket.';
 			if (view !== 'studio') history.pushState(null, '', '#studio');
@@ -952,16 +1009,21 @@
 			if (models.some((m) => m.id === item.model)) c.target = item.model;
 			c.aspect = item.settings.aspect_ratio ?? '';
 			c.resolution = item.settings.resolution ?? '';
-			c.draft = {
-				...(item.title ? { title: item.title } : {}),
-				prompt: stripReferenceLines(item.prompt),
-				references: [
-					{ id: out.id, role: 'edit-target', note: `result #${item.seq}, to be changed` },
-					...loaded.slice(1).map((r) => ({ id: r.id, role: 'other' as const, note: '' }))
-				],
-				suggested: {},
-				questions: []
-			};
+			// Pins carry over while you keep refining one series; another series starts from the defaults.
+			const pins = c.refineState?.seriesId === item.rootId ? c.refineState.pins : [...DEFAULT_PINS];
+			c.refineState = { id: out.id, seq: item.seq, seriesId: item.rootId, pins };
+			c.draft = applyRefine(
+				{
+					...(item.title ? { title: item.title } : {}),
+					prompt: stripReferenceLines(item.prompt),
+					references: loaded.map((r) => ({ id: r.id, role: 'other' as const, note: '' })),
+					suggested: {},
+					questions: []
+				},
+				out.id,
+				item.seq,
+				pins
+			);
 			c.cleanupModel = item.cleanupModel;
 			c.override = null;
 			c.cleanupFailure = null;
@@ -980,7 +1042,24 @@
 
 	function stopRefining() {
 		cur.refining = null;
+		cur.refineState = null;
 		cur.status = 'No longer refining. New results start their own series.';
+	}
+
+	async function togglePin(aspect: Aspect) {
+		const c = cur;
+		const rs = c.refineState;
+		if (!rs) return;
+		const pinned = rs.pins.includes(aspect);
+		const pins = orderPins(pinned ? rs.pins.filter((a) => a !== aspect) : [...rs.pins, aspect]);
+		c.refineState = { ...rs, pins };
+		if (c.draft) c.draft = applyRefine(c.draft, rs.id, rs.seq, pins);
+		const label = ASPECT_INFO[aspect].label;
+		const parts = [pinned ? `${label} unpinned.` : `${label} pinned.`];
+		if (!pinned && c.draft) parts.push(`Revise the prompt to describe it in detail${cleanupIsFree ? ' (free)' : ''}.`);
+		if (c.override !== null) parts.push("Your edited prompt is used as typed, so its Keep and Image lines weren't changed.");
+		c.status = parts.join(' ');
+		await refreshPreview(c);
 	}
 
 	async function askDelete(item: LibraryItem) {
@@ -1000,7 +1079,10 @@
 		try {
 			await api.trashResult(c.workspace, item.id);
 			forgetImages(item.files);
-			if (c.refining?.id === item.id) c.refining = null;
+			if (c.refining?.id === item.id) {
+				c.refining = null;
+				c.refineState = null;
+			}
 			await Promise.all([reloadLibrary(), loadTrash()]);
 			c.status = 'Moved to the Trash. Restore it from the Trash view.';
 			await tick();
@@ -1115,12 +1197,45 @@
 							</span>
 						</p>
 						<button class="btn small" type="button" disabled={isBusy} onclick={stopRefining}>Stop refining</button>
+						{#if cur.refineState}
+							{@const pins = cur.refineState.pins}
+							<div class="pins" role="group" aria-labelledby="pins-h" aria-describedby="pins-mode">
+								<span class="pins-h" id="pins-h">Keep from #{cur.refineState.seq}</span>
+								<span class="pin-list">
+									{#each ASPECTS as a (a)}
+										<button class="pin" type="button" aria-pressed={pins.includes(a)} title={ASPECT_INFO[a].hint} disabled={isBusy} onclick={() => togglePin(a)}>
+											{#if pins.includes(a)}<Icon name="pin" size={14} />{/if}{ASPECT_INFO[a].label}
+										</button>
+									{/each}
+								</span>
+								<span class="hint" id="pins-mode">
+									{#if keepsLayout(pins)}
+										Composition, camera and setting are pinned, so #{cur.refineState.seq} is edited in place.
+									{:else if pins.length}
+										A new picture that keeps the pinned parts; everything else follows your instructions.
+									{:else}
+										Nothing pinned: #{cur.refineState.seq} is only a loose reference.
+									{/if}
+								</span>
+							</div>
+						{/if}
 					</section>
 				{/if}
-				<section class="panel settings" aria-label="Image model settings">
+				<section class="panel settings" aria-label="Model settings">
 					<div class="field model">
 						<label for="model">Image model</label>
-						<ModelPicker {models} {chain} bind:value={cur.target} disabled={isBusy || models.length === 0} onchange={onTargetChange} />
+						<ModelPicker
+							id="model"
+							{models}
+							{chain}
+							bind:value={cur.target}
+							detail={refsLabel}
+							chainHeading="Nano Banana chain (auto fallback)"
+							placeholder="Search 70+ image models"
+							listLabel="Show all image models"
+							disabled={isBusy || models.length === 0}
+							onchange={onTargetChange}
+						/>
 					</div>
 					<label class="field" for="aspect">
 						Aspect
@@ -1145,12 +1260,34 @@
 					{#if cur.target && !chain.includes(cur.target)}
 						<p class="hint wide">This model is outside the Nano Banana chain, so it is tried on its own with no automatic fallback.</p>
 					{/if}
+					<div class="field model cleanup-field">
+						<label for="cleanup-model">Prompt cleanup model</label>
+						<ModelPicker
+							id="cleanup-model"
+							models={cleanupOptions}
+							chain={CLEANUP_CHAIN}
+							value={cleanupChoice}
+							detail={priceLabel}
+							chainHeading="Free chain (fallback when your choice fails)"
+							placeholder="Search models that read images"
+							listLabel="Show all prompt cleanup models"
+							disabled={isBusy}
+							onchange={setCleanupModel}
+						/>
+					</div>
+					<p class="hint cleanup-hint">
+						{#if cleanupIsFree}
+							Free. Used for this workspace; the free chain takes over if it fails.
+						{:else}
+							Paid: {cleanupChoiceInfo ? priceLabel(cleanupChoiceInfo) : 'price unknown'}. Each cleanup is logged in Usage; the free chain takes over if it fails.
+						{/if}
+					</p>
 				</section>
 
 				<section class="panel" aria-labelledby="idea-h">
 					<div class="panel-head">
 						<h2 id="idea-h" class="panel-title">Your idea</h2>
-						<span class="hint">Rough is fine; a free model writes the full prompt.</span>
+						<span class="hint">Rough is fine; the cleanup model writes the full prompt.</span>
 					</div>
 					<label class="visually-hidden" for="idea">Your idea</label>
 					<textarea id="idea" bind:this={ideaArea} bind:value={cur.idea} rows="4" placeholder="e.g. a red fox curled up in snow at dusk, woodblock print style"></textarea>
@@ -1158,7 +1295,7 @@
 						<button class="btn primary" type="button" disabled={isBusy} onclick={() => runCleanup()}>
 							{#if cur.busy === 'cleanup'}<Progress label={cur.draft ? 'Revising prompt' : 'Cleaning up'} seconds={elapsed} />{:else}Clean up prompt{/if}
 						</button>
-						{#if cur.busy === 'cleanup'}<span class="hint">Free models usually take 5 to 30 seconds.</span>{/if}
+						{#if cur.busy === 'cleanup'}<span class="hint">Cleanup usually takes 5 to 30 seconds.</span>{/if}
 					</div>
 
 					{#if cur.cleanupFailure}
@@ -1719,6 +1856,54 @@
 	.refining p {
 		display: grid;
 		gap: 2px;
+	}
+	.pins {
+		grid-column: 1 / -1;
+		display: grid;
+		gap: var(--s-1);
+		min-width: 0;
+	}
+	.pins-h {
+		font-size: var(--step--1);
+		font-weight: 600;
+	}
+	.pin-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-1);
+	}
+	.pin {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 28px;
+		padding: 0 var(--s-2);
+		font: 500 var(--step--1) / 1 var(--font-ui);
+		color: var(--text-2);
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.pin[aria-pressed='true'] {
+		color: var(--accent-text);
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.pin:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.pin:disabled {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.cleanup-field {
+		grid-column: 1 / -1;
+	}
+	.cleanup-hint {
+		grid-column: 1 / -1;
+		margin-top: calc(-1 * var(--s-2));
 	}
 	/* Helper text on the left, the button on the right; when the row is narrow they stack, both left-aligned. */
 	.empty-bar {
