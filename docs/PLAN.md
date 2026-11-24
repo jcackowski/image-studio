@@ -17,7 +17,7 @@ Flow (`docs/SESSIONS.md` has the plan and decisions):
 | Browsers | Chrome and Edge on a computer; others get a "use Chrome or Edge" message, because only they let a page save to a folder you pick |
 | Storage | The picked folder is the only real copy. The browser keeps only the folder handle and key (IndexedDB) and view preferences (`localStorage`) |
 | Key | Made by **Connect OpenRouter** (OAuth PKCE) with a spending limit the user picks ($5/$10/$20, default $10) and a 90-day expiry, so a leaked key can do little; or pasted under **Use my own API key**. Stored by the browser with no passphrase unless **Remember on this device** is unticked (then memory only); sent only to `openrouter.ai` |
-| Prompt cleanup | **Free** OpenRouter vision models only, called from the browser |
+| Prompt cleanup | **Clean up** in the chat, optional, free by default (any OpenRouter vision model can be chosen per session); it rewrites the message for you to check and never sends |
 | Image generation | Paid models. Nano Banana (Gemini image) first; other paid models only after you confirm |
 | References | The cleanup model sees dropped images; file names don't matter |
 | Review | Nothing is sent until you press **Send**; the message is sent word for word, with the estimate and any adjustments shown in Details first |
@@ -108,10 +108,12 @@ The steps run in this order.
    - `keep` is only in the schema when refining with pins: one entry per pinned aspect, describing it as it looks in the refined image. The user text names the pinned aspects and tells the model to describe the unpinned ones from the instructions, not from that image.
    - The system prompt includes the target model's allowed parameter values, so its suggestions are always legal.
    - Drafts are cached in `cache/cleanup/` by a SHA-256 of: system-prompt version, cleanup model, idea, ref hashes, target model, instructions, previous draft and pins. The same input returns the same draft without a new call.
-   - Not offered in the session chat yet; it returns as **Clean up** (step 5 of `docs/SESSIONS.md`).
-   - **Cleanup model per workspace:** the **Prompt cleanup model** picker lists models from `GET /models?input_modalities=image&supported_parameters=structured_outputs` (`getCleanupCatalog` in `catalog.ts`), free and paid, with their per-token price. The choice is saved as `cleanupModel` in the workspace's `workspace.json`; none means the free chain.
+   - **In the chat:** **Clean up** sends the text box, the ticked references and, when there is one, the current image as image 1 (copied into `refs/`). The reply's prompt replaces the text in the box; **Undo cleanup** puts your text back. If you type while it runs, the reply isn't used.
+   - **Edit mode** (`edit` in `CleanupInput`): with a current image, the system prompt asks for an instruction saying what to change in image 1 rather than a full prompt, and the user text is headed "Requested change to image 1". With pins, it also returns a `keep` description per pinned aspect; those and any suggested aspect ratio or resolution are used by the next Send while the current image is the same.
+   - **Title:** the first cleanup names the session unless it has been named (`named` in the session file, set by a cleanup or by Rename).
+   - **Cleanup model per session:** **Clean up model** in Details lists models from `GET /models?input_modalities=image&supported_parameters=structured_outputs` (`getCleanupCatalog` in `catalog.ts`), free and paid, with their per-token price. The choice is saved as `cleanupModel` in the session file; a new session starts from the workspace's `cleanupModel` (set before sessions existed) or the free chain's first model.
    - Model chain: the chosen model, then nemotron, ling and particle (`cleanupChain` in `cleanup.ts`). A transient error moves to the next model, and a status line names the model that wrote the prompt when it isn't the chosen one. A paid cleanup's cost comes from the response's `usage.cost` and is logged like other usage.
-   - If every model fails, the error is shown with a **Use my text as-is** option. No image is paid for.
+   - If every model fails, the error is shown and your text is left as it was. No image is paid for.
 3. **Build request** (`build-request.ts`, a pure function)
    - Turns the draft, your UI choices and the catalog entry into the exact `/images` request body, with `response_format: "b64_json"`.
    - Precedence: your UI choices, then the model's suggestion, then the config default.
@@ -120,6 +122,7 @@ The steps run in this order.
    - Reference notes are added to the prompt in a fixed template ("Image 1 is the subject: …").
 4. **A chat message** (`messageDraft` in `src/lib/session-request.ts`, a pure function)
    - The message text is the prompt, word for word. Earlier messages and prompts are not included.
+   - Aspect and resolution: your choice in Details, else a cleanup's suggestion, else the current image's own settings (so a refinement keeps its shape), else the config default.
    - With a current image, it goes first (copied into `refs/`), then the board references ticked for this message; without one, only the ticked references. The current image's role and Keep block follow the pins (`applyRefine`).
    - **Details** shows the estimated cost from endpoint pricing (or the average of past images for token-priced models), the settings that will be sent, and any adjustments or references left out, worked out with a stand-in for the current image (`preview`).
 5. **Generate**
@@ -134,7 +137,7 @@ Everything is in the folder you picked. An existing `library/` folder from the s
 
 - `refs/<sha256>.<ext>`: reference images.
 - `outputs/<YYYY-MM>/<title>-<yyyymmdd-hhmmss>.<ext>`: generated images, each with a `.json` record of the same name.
-  - `<title>` is the session's title (or, for its first image, the first six words of the message) in lowercase kebab case (`src/lib/slug.ts`). The cleanup model writes the title in the same call as the prompt; "Use my text as-is" falls back to the idea's first six words. Several images from one request get `-1`, `-2`; a clash in the same second gets `-2`.
+  - `<title>` is the session's title (or, for its first image, the first six words of the message) in lowercase kebab case (`src/lib/slug.ts`). A cleanup writes the title in the same call as the prompt. Several images from one request get `-1`, `-2`; a clash in the same second gets `-2`.
   - The record holds: title, idea and final prompt; model and settings; reference ids and cleanup model; cost, tokens and timestamp; `id` (the record's own path); `uid` (a random id such as `r_` and 16 hex characters, which never changes); `sha256` (one checksum per image file, in the order of `files`); and `parentId` (the result it was refined from, or null).
   - Results are linked by their uid (`resultKey` in `src/lib/series.ts`): `parentId` and the usage log's `resultId` hold it. Records saved before uids existed have none and are linked by their path; a link that names a path still finds that result.
   - Images are checked when they're read in full (when a tile's thumbnail is first made, or the image is opened): a missing or empty file, or one that doesn't match its checksum, shows "This image is damaged or incomplete" instead of a broken image. Continue from this and Add to references are disabled for it.

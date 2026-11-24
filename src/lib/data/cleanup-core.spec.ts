@@ -128,6 +128,21 @@ describe('buildCleanupBody', () => {
 		expect((noQuestions.messages[1].content as { text?: string }[])[0].text).not.toContain('questions');
 	});
 
+	it('asks for an instruction about image 1 when the message is about the current image', () => {
+		const body = buildCleanupBody({ ...input, edit: true, refine: { ref: 'aaa', pins: ['subject'] } }, 'm');
+		const system = body.messages[0].content as string;
+		expect(system).toContain('Image 1 is the current image, the one to change.');
+		expect(system).toContain('what to change in image 1');
+		expect(system).not.toContain('rewrite or remove the earlier sentences');
+		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
+		expect(text.startsWith('Requested change to image 1:\nfox in snow')).toBe(true);
+		expect(body.response_format.json_schema.schema.required).toContain('keep');
+
+		const plain = buildCleanupBody(input, 'm');
+		expect(plain.messages[0].content as string).not.toContain('the one to change');
+		expect((plain.messages[1].content as { text?: string }[])[0].text!.startsWith('Idea:\nfox in snow')).toBe(true);
+	});
+
 	it('limits suggestions to the target model values', () => {
 		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema;
 		expect(schema.properties.suggested.properties.aspect_ratio).toEqual({
@@ -145,6 +160,7 @@ describe('cacheKey', () => {
 		expect(await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject'] } }, 'm')).not.toBe(
 			await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm')
 		);
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, edit: true }, 'm'));
 		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
 	});
 });

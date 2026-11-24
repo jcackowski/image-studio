@@ -50,7 +50,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 6;
+export const CLEANUP_PROMPT_VERSION = 7;
 
 /** Used when neither you nor the cleanup model chose a value. */
 export const DEFAULTS = { aspect_ratio: '1:1', resolution: '1K' };

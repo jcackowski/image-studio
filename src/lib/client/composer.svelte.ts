@@ -1,4 +1,4 @@
-import type { Aspect, ChatMessage, ClientRef, FallbackOption, Preview, Session, SessionItem, UnsavedResult } from '../types';
+import type { Aspect, ChatMessage, ClientRef, Draft, FallbackOption, KeepItem, Preview, Session, SessionItem, UnsavedResult } from '../types';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'generate';
 
@@ -8,6 +8,21 @@ export interface PendingMessage {
 	refIds: string[];
 	pins: Aspect[];
 	at: string;
+	keep: KeepItem[];
+	suggested: Draft['suggested'];
+	cleanedBy?: string;
+}
+
+/** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
+export interface Cleaned {
+	/** Your text before the cleanup. */
+	original: string;
+	/** The model that wrote it. */
+	model: string;
+	keep: KeepItem[];
+	suggested: Draft['suggested'];
+	/** The current image it was written for (its uid), or null before the first image. */
+	forCurrent: string | null;
 }
 
 /**
@@ -30,6 +45,11 @@ export class Composer {
 	aspect = $state('');
 	resolution = $state('');
 	pins = $state<Aspect[]>([]);
+	/** The model tried first for Clean up in this session. */
+	cleanupModel = $state('');
+	cleaned = $state<Cleaned | null>(null);
+	/** A title from a cleanup before the session has a file; used when the file is written. */
+	newTitle = $state('');
 	preview = $state<Preview | null>(null);
 	pending = $state<PendingMessage | null>(null);
 
@@ -95,17 +115,19 @@ export class Composer {
 		this.aspect = s.aspect;
 		this.resolution = s.resolution;
 		this.pins = s.pins;
+		this.cleanupModel = s.cleanupModel || this.cleanupModel;
 	}
 
 	/** The session fields this page changes, for writing back to the file. */
-	fields(): Pick<Session, 'references' | 'refsOff' | 'target' | 'aspect' | 'resolution' | 'pins'> {
+	fields(): Pick<Session, 'references' | 'refsOff' | 'target' | 'aspect' | 'resolution' | 'pins' | 'cleanupModel'> {
 		return {
 			references: this.refs.map((r) => ({ id: r.id, path: r.path, label: r.label })),
 			refsOff: [...this.refsOff],
 			target: this.target,
 			aspect: this.aspect,
 			resolution: this.resolution,
-			pins: [...this.pins]
+			pins: [...this.pins],
+			cleanupModel: this.cleanupModel || null
 		};
 	}
 }

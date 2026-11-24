@@ -60,7 +60,8 @@ describe('sessions', () => {
 
 	it('renames, trimming the title, and refuses an empty or overlong one', async () => {
 		const s = await createSession('default');
-		expect((await renameSession('default', s.id, '  Night fox  ')).title).toBe('Night fox');
+		expect(s.named).toBe(false);
+		expect(await renameSession('default', s.id, '  Night fox  ')).toMatchObject({ title: 'Night fox', named: true });
 		await expect(renameSession('default', s.id, '   ')).rejects.toThrow(/Enter a title/);
 		await expect(renameSession('default', s.id, 'x'.repeat(101))).rejects.toThrow(/at most 100/);
 		expect((await getSession('default', s.id)).title).toBe('Night fox');
