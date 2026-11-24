@@ -86,6 +86,8 @@ svg {
 	border-radius: var(--r-control);
 	cursor: pointer;
 	white-space: nowrap;
+	/* Links styled as buttons (Download, New session) look the same as buttons. */
+	text-decoration: none;
 }
 
 .btn:hover:not(:disabled) {
@@ -109,10 +111,50 @@ svg {
 	border-color: var(--danger);
 }
 
+.btn.accent {
+	color: var(--accent);
+	border-color: var(--accent);
+}
+
 .btn.small {
 	min-height: var(--target-min);
 	padding: 0 var(--s-2);
 	font-size: var(--step--1);
+}
+
+/* Buttons side by side, wrapping when there isn't room. */
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+/* Deleted workspaces and sessions in the Trash views: name and details, then their buttons. */
+.gone-list {
+	list-style: none;
+	margin: var(--s-3) 0 0;
+	padding: 0;
+	display: grid;
+	gap: var(--s-3);
+}
+.gone-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-2) var(--s-4);
+	padding: var(--s-3);
+	background: var(--surface);
+	border: 1px solid var(--grid);
+	border-radius: var(--r-control);
+}
+.gone-list p {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 .btn:disabled {

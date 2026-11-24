@@ -1,7 +1,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { readImage, readThumb, writeThumb } from '#lib/data/api.ts';
 import { DamagedImageError } from '#lib/data/library.ts';
-import { makeThumb } from './images';
+import { makeThumb } from '#lib/client/images.ts';
 
 /** Object URLs for images in the library folder, made once per path. */
 const urls = new SvelteMap<string, string>();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest } from './data/build-request';
-import { messageDraft } from './session-request';
-import type { CatalogModel } from './types';
+import { buildRequest } from '#lib/data/build-request.ts';
+import { fromCleanup, messageDraft, tickedRefs, uiChoices } from '#lib/session-request.ts';
+import type { CatalogModel } from '#lib/types.ts';
 
 const model: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -79,5 +79,32 @@ describe('messageDraft', () => {
 	it('gives a byte-identical body for the same input', () => {
 		const input = { text: 'Make it night', current: { ref: 'cur.png', seq: 3 }, refIds: ['style.png'], pins: ['subject' as const] };
 		expect(JSON.stringify(build(input).body)).toBe(JSON.stringify(build(input).body));
+	});
+});
+
+describe('message helpers', () => {
+	it('leaves unchosen settings out of the request', () => {
+		expect(uiChoices({ aspect: '', resolution: '' })).toEqual({});
+		expect(uiChoices({ aspect: '16:9', resolution: '2K' })).toEqual({ aspect_ratio: '16:9', resolution: '2K' });
+	});
+
+	it('lists ticked references in board order', () => {
+		expect(tickedRefs([{ id: 'a' }, { id: 'b' }, { id: 'c' }], ['b'])).toEqual(['a', 'c']);
+	});
+
+	const current = { key: 'r_1', settings: { aspect_ratio: '1:1', resolution: '1K' } };
+	const cleaned = { model: 'm', keep: [{ aspect: 'subject' as const, detail: 'a fox' }], suggested: { resolution: '2K' }, forCurrent: 'r_1' };
+
+	it('keeps the current image settings without a cleanup', () => {
+		expect(fromCleanup(current, null)).toEqual({ keep: [], suggested: { aspect_ratio: '1:1', resolution: '1K' } });
+		expect(fromCleanup(null, null)).toEqual({ keep: [], suggested: {} });
+	});
+
+	it("uses a cleanup's suggestions and Keep descriptions for the image it was written for", () => {
+		expect(fromCleanup(current, cleaned)).toEqual({ keep: cleaned.keep, suggested: { aspect_ratio: '1:1', resolution: '2K' }, cleanedBy: 'm' });
+	});
+
+	it('ignores a cleanup written for another image', () => {
+		expect(fromCleanup(current, { ...cleaned, forCurrent: 'r_0' })).toEqual({ keep: [], suggested: { aspect_ratio: '1:1', resolution: '1K' } });
 	});
 });

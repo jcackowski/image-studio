@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Icon from './Icon.svelte';
-	import type { Toasts } from '../client/toasts.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import type { Toasts } from '#lib/client/toasts.svelte.ts';
 
 	interface Props {
 		toasts: Toasts;

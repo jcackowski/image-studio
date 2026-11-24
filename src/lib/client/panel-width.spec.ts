@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampWidth, readWidth, writeWidth, type WidthStore } from './panel-width';
+import { clampWidth, readWidth, writeWidth, type WidthStore } from '#lib/client/panel-width.ts';
 
 function memoryStore(): WidthStore & { map: Map<string, string> } {
 	const map = new Map<string, string>();

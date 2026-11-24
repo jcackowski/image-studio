@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest, type BuildInput } from './build-request';
-import type { CatalogModel, Draft } from '../types';
+import { buildRequest, type BuildInput } from '#lib/data/build-request.ts';
+import type { CatalogModel, Draft } from '#lib/types.ts';
 
 const nanoBanana: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -99,13 +99,6 @@ describe('buildRequest', () => {
 		const refs = ['x', 'y'].map((id) => ({ id, url: id }));
 		const r = buildRequest(input({ refs }));
 		expect(r.usedRefIds).toEqual(['x', 'y']);
-	});
-
-	it('uses an edited prompt word for word', () => {
-		const refs = [{ id: 'a', url: 'u' }];
-		const d: Draft = { ...draft, references: [{ id: 'a', role: 'subject', note: 'n' }] };
-		const r = buildRequest(input({ refs, draft: d, promptOverride: '  exactly this  ' }));
-		expect(r.body.prompt).toBe('  exactly this  ');
 	});
 
 	it('gives a byte-identical body for identical input', () => {

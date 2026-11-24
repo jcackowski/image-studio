@@ -1,5 +1,5 @@
 // Measures WCAG contrast for the token pairs the UI uses, in light and dark mode.
-// Usage: node scripts/contrast.mjs [--json]
+// Usage: node scripts/contrast.mjs [--json | --quiet]   (--quiet prints only failures; npm run check uses it)
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../src/lib/styles/tokens.css', import.meta.url), 'utf8');
@@ -9,9 +9,15 @@ function tokens(block) {
 	for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) out[m[1]] = m[2].toLowerCase();
 	return out;
 }
+const systemDarkStart = css.indexOf('@media (prefers-color-scheme: dark)');
 const darkStart = css.indexOf("[data-theme='dark']");
-const light = tokens(css.slice(0, css.indexOf('@media (prefers-color-scheme: dark)')));
+const light = tokens(css.slice(0, systemDarkStart));
 const dark = { ...light, ...tokens(css.slice(darkStart)) };
+
+// Dark mode is written twice: for the system setting and for the theme picked in the app. They must match.
+const systemDark = tokens(css.slice(systemDarkStart, darkStart));
+const pinnedDark = tokens(css.slice(darkStart));
+const drift = [...new Set([...Object.keys(systemDark), ...Object.keys(pinnedDark)])].filter((k) => systemDark[k] !== pinnedDark[k]);
 
 function lum(hex) {
 	const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -66,7 +72,9 @@ for (const [mode, t] of [['light', light], ['dark', dark]]) {
 if (process.argv.includes('--json')) {
 	console.log(JSON.stringify(rows, null, 2));
 } else {
+	const quiet = process.argv.includes('--quiet');
 	for (const r of rows) {
+		if (quiet && r.pass) continue;
 		console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.mode.padEnd(5)}  ${r.ratio.toFixed(2).padStart(5)}:1 (min ${r.min})  ${r.fg} on ${r.bg}  ${r.what}`);
 	}
 	const failed = rows.filter((r) => !r.pass).length;

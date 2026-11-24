@@ -1,5 +1,5 @@
-import { SETTINGS_LABEL } from '../labels';
-import { segments, type Folder, type FolderEntry } from './folder';
+import { SETTINGS_LABEL } from '#lib/labels.ts';
+import { segments, type Folder, type FolderEntry } from '#lib/data/folder.ts';
 
 /** How many times a write is tried when close() reports that the file changed underneath it. */
 const WRITE_ATTEMPTS = 3;

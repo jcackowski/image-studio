@@ -1,6 +1,7 @@
-import type { Workspace } from '../types';
-import { folder, queued } from './context';
-import { readText, segments } from './folder';
+import type { Workspace } from '#lib/types.ts';
+import { folder, queued } from '#lib/data/context.ts';
+import { readText, segments, writeJson } from '#lib/data/folder.ts';
+import { randomHex } from '#lib/data/hash.ts';
 
 export const DEFAULT_WORKSPACE = 'default';
 export const MAX_NAME_LENGTH = 60;
@@ -93,10 +94,7 @@ export async function knownWorkspaceIds(): Promise<Set<string>> {
 	return new Set((await listWorkspaces()).workspaces.map((w) => w.id));
 }
 
-function newId(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(3));
-	return `ws_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-}
+const newId = () => `ws_${randomHex(3)}`;
 
 /**
  * Writes a workspace's file. Not queued: callers already run inside the folder queue.
@@ -104,7 +102,7 @@ function newId(): string {
  */
 export async function writeWorkspaceFile(w: Workspace): Promise<void> {
 	const { trashedAt, ...rest } = w;
-	await folder().write(fileOf(w.id), JSON.stringify(trashedAt ? { ...rest, trashedAt } : rest, null, 2));
+	await writeJson(folder(), fileOf(w.id), trashedAt ? { ...rest, trashedAt } : rest);
 }
 
 /** Removes a workspace's own folder under workspaces/ (its file). Its source artwork folder is left alone. */
@@ -131,20 +129,8 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		const w: Workspace = { id, name: name.trim(), createdAt: new Date().toISOString(), sourceDir: `source/${dir}` };
 		await f.makeDir(w.sourceDir);
 		// The file is written last, so a workspace only appears once its source folder exists.
-		await f.write(fileOf(id), JSON.stringify(w, null, 2));
+		await writeJson(f, fileOf(id), w);
 		return w;
-	});
-}
-
-/** Sets the model tried first for prompt cleanup in a workspace; empty goes back to the free chain. */
-export function setWorkspaceCleanupModel(id: string, model: string): Promise<Workspace> {
-	return queued(async () => {
-		const w = (await listWorkspaces()).workspaces.find((x) => x.id === id);
-		if (!w) throw new Error(`There is no workspace with the id "${id}".`);
-		const { cleanupModel: _old, ...rest } = w;
-		const next: Workspace = model.trim() ? { ...rest, cleanupModel: model.trim() } : rest;
-		await folder().write(fileOf(id), JSON.stringify(next, null, 2));
-		return next;
 	});
 }
 
@@ -160,7 +146,7 @@ export function renameWorkspace(id: string, name: string): Promise<Workspace> {
 		);
 		if (problem) throw new Error(problem);
 		const next: Workspace = { ...w, name: name.trim() };
-		await folder().write(fileOf(id), JSON.stringify(next, null, 2));
+		await writeJson(folder(), fileOf(id), next);
 		return next;
 	});
 }

@@ -39,6 +39,11 @@ export async function readText(folder: Folder, path: string): Promise<string | n
 	return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
+/** Writes a value as indented JSON, the format of every record in the folder. */
+export function writeJson(folder: Folder, path: string, value: unknown): Promise<void> {
+	return folder.write(path, JSON.stringify(value, null, 2));
+}
+
 export async function exists(folder: Folder, path: string): Promise<boolean> {
 	return (await folder.size(path)) !== null;
 }

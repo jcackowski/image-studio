@@ -1,4 +1,4 @@
-import type { Aspect, RefRole } from './types';
+import type { Aspect, RefRole } from '#lib/types.ts';
 
 /** Dev server port. `npm run start` previews the static build on 5200. */
 export const DEV_PORT = 5198;
@@ -50,7 +50,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 7;
+export const CLEANUP_PROMPT_VERSION = 8;
 
 /** Used when neither you nor the cleanup model chose a value. */
 export const DEFAULTS = { aspect_ratio: '1:1', resolution: '1K' };

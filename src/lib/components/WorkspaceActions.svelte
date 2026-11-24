@@ -1,6 +1,7 @@
 <script lang="ts">
-	import Icon from './Icon.svelte';
+	import HeadButton from '#lib/components/HeadButton.svelte';
 
+	/** Rename and Delete for the current workspace, beside its name in the sidebar and the Library heading. */
 	interface Props {
 		/** The workspace's name, for the buttons' labels. */
 		name: string;
@@ -19,43 +20,12 @@
 	const defaultNote = "Default can't be deleted: there must always be one workspace";
 </script>
 
-<button class="ws-icon" type="button" {disabled} onclick={onrename} title={disabled ? busyNote : `Rename ${name}`}>
-	<Icon name="edit" size={16} /><span class="visually-hidden">Rename {name}</span>
-</button>
-<button
-	class="ws-icon"
-	type="button"
-	{disabled}
-	aria-disabled={isDefault ? 'true' : undefined}
-	onclick={ondelete}
+<HeadButton icon="edit" label={`Rename ${name}`} title={disabled ? busyNote : undefined} {disabled} onclick={onrename} />
+<HeadButton
+	icon="trash"
+	label={isDefault ? 'Delete Default (unavailable: there must always be one workspace)' : `Delete ${name}`}
 	title={disabled ? busyNote : isDefault ? defaultNote : `Delete ${name}`}
->
-	<Icon name="trash" size={16} /><span class="visually-hidden">{isDefault ? 'Delete Default (unavailable: there must always be one workspace)' : `Delete ${name}`}</span>
-</button>
-
-<style>
-	.ws-icon {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: var(--target-main);
-		height: var(--target-main);
-		color: var(--text-2);
-		background: transparent;
-		border: 0;
-		border-radius: var(--r-control);
-		cursor: pointer;
-	}
-	.ws-icon:hover:not(:disabled):not([aria-disabled='true']) {
-		color: var(--text);
-		background: var(--surface-2);
-	}
-	.ws-icon[aria-disabled='true'] {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.ws-icon:disabled {
-		cursor: not-allowed;
-		opacity: 0.6;
-	}
-</style>
+	{disabled}
+	unavailable={isDefault}
+	onclick={ondelete}
+/>

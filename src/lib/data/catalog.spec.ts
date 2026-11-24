@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { toCleanupModels } from './catalog';
-import { cleanupChain } from './cleanup';
-import { CLEANUP_CHAIN } from '../config';
+import { toCleanupModels } from '#lib/data/catalog.ts';
+import { cleanupChain } from '#lib/data/cleanup.ts';
+import { CLEANUP_CHAIN } from '#lib/config.ts';
 
 const listed = (over: Record<string, unknown>) => ({
 	id: 'vendor/model',

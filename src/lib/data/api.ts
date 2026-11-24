@@ -2,16 +2,17 @@
  * The app's data operations, as functions the page calls directly.
  * Failures throw an Error with a readable message.
  */
-import { GENERATION_CHAIN } from '../config';
-import { computeSeries, resultKey, seriesInput } from '../series';
-import { entriesForWorkspace, summarizeUsage } from '../usage-summary';
-import type { AccountUsage, Aspect, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '../types';
-import { getCatalog, getCleanupCatalog, getModel } from './catalog';
-import { cleanup as runCleanup } from './cleanup';
-import { generate as runGenerate, preview as runPreview, type GenerateInput } from './generate';
-import * as lib from './library';
-import { accountUsage, readUsage } from './usage';
-import { createWorkspace, listWorkspaces, renameWorkspace, setWorkspaceCleanupModel } from './workspaces';
+import { GENERATION_CHAIN } from '#lib/config.ts';
+import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
+import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
+import { getCatalog, getCleanupCatalog, getModel } from '#lib/data/catalog.ts';
+import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
+import { generate as runGenerate, preview as runPreview, type GenerateInput } from '#lib/data/generate.ts';
+import * as lib from '#lib/data/library.ts';
+import { accountUsage, keyInfo, readUsage, type KeyInfo } from '#lib/data/usage.ts';
+import { OpenRouterError } from '#lib/data/openrouter.ts';
+import { handleFolder } from '#lib/data/folder-fsa.ts';
+import { createWorkspace, listWorkspaces, renameWorkspace } from '#lib/data/workspaces.ts';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
 	let catalog;
@@ -31,37 +32,13 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 	return listWorkspaces();
 }
 
-export { createWorkspace, renameWorkspace, setWorkspaceCleanupModel };
-export { createSession, currentOf, deleteSessionForever, getSession, listSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from './sessions';
-import { emptyTrashedSessions, listTrashedSessions } from './sessions';
+export { createWorkspace, renameWorkspace };
+export { createSession, currentOf, deleteSessionForever, getSession, renameSession, restoreSession, sessionCards, sessionItems, trashSession, updateSession } from '#lib/data/sessions.ts';
+import { emptyTrashedSessions, listTrashedSessions } from '#lib/data/sessions.ts';
 
 /** Models that can clean up a prompt: they read images and return schema-checked JSON. */
 export function cleanupModels() {
 	return getCleanupCatalog();
-}
-
-/** A workspace's results, newest first, with references resolved for Reuse and series numbers for history. */
-export async function library(workspace: string): Promise<{ items: LibraryItem[] }> {
-	const items = await lib.listLibrary(workspace);
-	const series = computeSeries(seriesInput(items));
-	const totals = new Map<string, { cost: number; tokens: number }>();
-	for (const item of items) {
-		const root = series.get(resultKey(item))!.rootId;
-		const t = totals.get(root) ?? { cost: 0, tokens: 0 };
-		t.cost += item.costUsd ?? 0;
-		t.tokens += item.tokens ?? 0;
-		totals.set(root, t);
-	}
-	const out: LibraryItem[] = await Promise.all(
-		items.map(async (item) => ({
-			...item,
-			...series.get(resultKey(item))!,
-			seriesCost: totals.get(series.get(resultKey(item))!.rootId)!.cost,
-			seriesTokens: totals.get(series.get(resultKey(item))!.rootId)!.tokens,
-			refs: (await Promise.all(item.refIds.map((id) => lib.refInfo(id)))).filter((r) => r !== null)
-		}))
-	);
-	return { items: out };
 }
 
 /** Moves one result to the trash. */
@@ -131,8 +108,6 @@ export interface CleanupRequest {
 	idea: string;
 	refs: { id: string; preview: string }[];
 	targetModel: string;
-	instructions?: string;
-	previous?: Draft;
 	refine?: { ref: string; pins: Aspect[] };
 	/** A message about the current image (image 1): the reply is an instruction for what to change. */
 	edit?: boolean;
@@ -156,15 +131,13 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 		idea: body.idea ?? '',
 		refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
 		target,
-		instructions: body.instructions,
-		previous: body.previous,
 		refine: body.refine,
 		edit: body.edit
 	}, body.cleanupModel);
 }
 
 function checkGenerate(body: GenerateInput) {
-	if (!body.draft?.prompt && !body.promptOverride) throw new Error('There is no prompt to send.');
+	if (!body.draft?.prompt) throw new Error('There is no prompt to send.');
 	if (!body.model) throw new Error('No model chosen.');
 }
 
@@ -199,4 +172,29 @@ export async function usage(workspace: string | null = null): Promise<{ summary:
 		accountError = (e as Error).message;
 	}
 	return { summary, account, accountError };
+}
+
+export type { KeyInfo };
+
+/**
+ * A key's limit and expiry; null when OpenRouter doesn't accept the key (expired, deleted or mistyped).
+ * Any other failure, such as no network, throws.
+ */
+export async function checkKey(key: string): Promise<KeyInfo | null> {
+	try {
+		return await keyInfo(key);
+	} catch (e) {
+		if (e instanceof OpenRouterError && e.status === 401) return null;
+		throw e;
+	}
+}
+
+/** Whether a picked folder already holds a library, holds something else, or is empty. Needs read access. */
+export function folderContents(handle: FileSystemDirectoryHandle): Promise<'library' | 'other' | 'empty'> {
+	return lib.folderContents(handleFolder(handle));
+}
+
+/** Brings an older library's files up to date: results in the old trash/ folder move into the Trash. Returns how many moved. */
+export function migrateLibrary(): Promise<number> {
+	return lib.migrateOldTrash();
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authUrl, challengeFor, checkCallback, PENDING_MAX_AGE_MS, randomToken, readCallback, withoutCallback } from './oauth';
+import { authUrl, challengeFor, checkCallback, PENDING_MAX_AGE_MS, randomToken, readCallback, withoutCallback } from '#lib/client/oauth.ts';
 
 describe('challengeFor', () => {
 	it('matches the S256 example in RFC 7636', async () => {

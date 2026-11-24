@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyStatus } from './openrouter';
+import { classifyStatus } from '#lib/data/openrouter.ts';
 
 describe('classifyStatus', () => {
 	it.each([408, 429, 500, 502, 503, 504, 524, 529])('%i is transient', (s) => {

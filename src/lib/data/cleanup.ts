@@ -1,10 +1,10 @@
-import { CLEANUP_CHAIN } from '../config';
-import type { Attempt, CleanupResult, Draft } from '../types';
-import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from './cleanup-core';
-import { apiKey } from './context';
-import { readCache, writeCache } from './library';
-import { OpenRouterError, openrouter } from './openrouter';
-import { recordUsage } from './usage';
+import { CLEANUP_CHAIN } from '#lib/config.ts';
+import type { Attempt, CleanupResult, Draft } from '#lib/types.ts';
+import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from '#lib/data/cleanup-core.ts';
+import { apiKey } from '#lib/data/context.ts';
+import { readCache, writeCache } from '#lib/data/library.ts';
+import { OpenRouterError, openrouter } from '#lib/data/openrouter.ts';
+import { recordUsage } from '#lib/data/usage.ts';
 
 interface ChatResponse {
 	choices?: { message?: { content?: string | null } }[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fallbackTitle, outputBaseName, slugify } from './slug';
+import { fallbackTitle, outputBaseName, slugify } from '#lib/slug.ts';
 
 describe('slugify', () => {
 	it('makes lowercase kebab case', () => {

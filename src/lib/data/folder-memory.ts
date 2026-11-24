@@ -1,4 +1,4 @@
-import { segments, type Folder, type FolderEntry } from './folder';
+import { segments, type Folder, type FolderEntry } from '#lib/data/folder.ts';
 
 /** A Folder held in memory, for tests. Folders exist while they hold a file, or once made with makeDir. */
 export function memoryFolder(initial: Record<string, Uint8Array | string> = {}): Folder & { files: Map<string, Uint8Array>; dirs: Set<string> } {

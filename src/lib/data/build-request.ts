@@ -1,6 +1,6 @@
-import { ASPECT_INFO, ROLE_ORDER } from '../config';
-import { REF_ROLES } from '../types';
-import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices } from '../types';
+import { ASPECT_INFO, ROLE_ORDER } from '#lib/config.ts';
+import { REF_ROLES } from '#lib/types.ts';
+import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices } from '#lib/types.ts';
 
 export interface ImageRequestBody {
 	model: string;
@@ -19,8 +19,6 @@ export interface BuildInput {
 	refs: { id: string; url: string }[];
 	ui: UiChoices;
 	defaults: UiChoices;
-	/** Set when you edited the prompt: it is used word for word. */
-	promptOverride?: string;
 }
 
 export interface BuildResult {
@@ -131,7 +129,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 	const kept = ordered.slice(0, max);
 	const dropped = ordered.slice(max);
 
-	const prompt = input.promptOverride !== undefined ? input.promptOverride : composePrompt(draft.prompt, kept, draft.keep);
+	const prompt = composePrompt(draft.prompt, kept, draft.keep);
 
 	const body: ImageRequestBody = { model: model.id, prompt, response_format: 'b64_json' };
 	if (settings.aspect_ratio) body.aspect_ratio = settings.aspect_ratio;

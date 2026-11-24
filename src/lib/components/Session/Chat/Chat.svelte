@@ -1,0 +1,51 @@
+<script lang="ts">
+	import type { Composer } from '#lib/client/composer.svelte.ts';
+	import { CLEANUP_CHAIN } from '#lib/config.ts';
+	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
+	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
+	import MessageBox from './MessageBox.svelte';
+	import MessageList from './MessageList.svelte';
+
+	/**
+	 * A session's chat: its messages, oldest first, and a text box that is always there. Above the box are
+	 * the references and pins for the next message; under it, Clean up, Send and the request Details.
+	 */
+	interface Props {
+		c: Composer;
+		current: SessionItem | null;
+		maxRefs: number;
+		/** Seconds the running generation has taken. */
+		elapsed: number;
+		/** Moves focus to an image's frame in the refinement history. */
+		onshowframe: (uid: string) => void;
+	}
+
+	let { c, current, maxRefs, elapsed, onshowframe }: Props = $props();
+
+	const studio = getStudio();
+	const uid = $props.id();
+
+	/** Models Clean up can use: the loaded list, plus chain models and the session's choice when the list lacks them. */
+	const cleanupOptions = $derived.by((): CleanupModelInfo[] => {
+		const known = new Set(studio.cleanupModels.map((m) => m.id));
+		const extra = [...CLEANUP_CHAIN, c.cleanupModel ?? '']
+			.filter((id, i, all) => id && !known.has(id) && all.indexOf(id) === i)
+			.map((id) => ({ id, name: id, free: id.endsWith(':free'), pricing: { prompt: 0, completion: 0 } }));
+		return [...studio.cleanupModels, ...extra];
+	});
+</script>
+
+<section class="chat" aria-labelledby="{uid}-h">
+	<h2 id="{uid}-h" class="visually-hidden">Chat</h2>
+	<MessageList {c} {elapsed} {cleanupOptions} {onshowframe} />
+	<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} />
+</section>
+
+<style>
+	.chat {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+		min-height: 100%;
+	}
+</style>

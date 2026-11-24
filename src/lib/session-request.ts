@@ -1,5 +1,5 @@
-import { applyRefine } from './prompt';
-import type { Aspect, Draft, KeepItem } from './types';
+import { applyRefine } from '#lib/prompt.ts';
+import type { Aspect, Draft, KeepItem, UiChoices } from '#lib/types.ts';
 
 export interface MessageInput {
 	/** The message, sent word for word as the prompt. */
@@ -34,4 +34,41 @@ export function messageDraft(input: MessageInput): { draft: Draft; refIds: strin
 		...(input.current && input.keep?.length ? { keep: { ref: input.current.ref, items: input.keep } } : {})
 	};
 	return { draft: input.current ? applyRefine(draft, input.current.ref, input.current.seq, input.pins) : draft, refIds };
+}
+
+/** The aspect ratio and resolution you chose for a message, as request choices; empty ones are left out. */
+export function uiChoices(c: { aspect: string; resolution: string }): UiChoices {
+	return { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) };
+}
+
+/** The board's references ticked for the next message, in board order. */
+export function tickedRefs(refs: { id: string }[], refsOff: string[]): string[] {
+	return refs.filter((r) => !refsOff.includes(r.id)).map((r) => r.id);
+}
+
+/** What the last Clean up wrote that matters for sending: its Keep descriptions and suggestions, and the image it was written for. */
+export interface CleanupNotes {
+	model: string;
+	keep: KeepItem[];
+	suggested: Draft['suggested'];
+	/** The current image's key when the cleanup ran, or null before the first image. */
+	forCurrent: string | null;
+}
+
+/**
+ * The Keep descriptions and suggestions a message is sent with. A refinement keeps the current image's aspect and
+ * resolution unless a cleanup written for that same image suggested others; a cleanup for another image is ignored.
+ */
+export function fromCleanup(
+	current: { key: string; settings: { aspect_ratio?: string; resolution?: string } } | null,
+	cleaned: CleanupNotes | null
+): { keep: KeepItem[]; suggested: Draft['suggested']; cleanedBy?: string } {
+	const same: Draft['suggested'] = {};
+	if (current?.settings.aspect_ratio) same.aspect_ratio = current.settings.aspect_ratio;
+	if (current?.settings.resolution) same.resolution = current.settings.resolution;
+	if (!cleaned || cleaned.forCurrent !== (current?.key ?? null)) return { keep: [], suggested: same };
+	const suggested = { ...same };
+	if (cleaned.suggested.aspect_ratio) suggested.aspect_ratio = cleaned.suggested.aspect_ratio;
+	if (cleaned.suggested.resolution) suggested.resolution = cleaned.suggested.resolution;
+	return { keep: cleaned.keep, suggested, cleanedBy: cleaned.model };
 }

@@ -5,15 +5,6 @@ export type RefRole = (typeof REF_ROLES)[number];
 export const ASPECTS = ['subject', 'pose', 'composition', 'camera', 'setting', 'lighting', 'colour', 'style', 'text'] as const;
 export type Aspect = (typeof ASPECTS)[number];
 
-/** The result being refined: its reference id, its place in its series, and the aspects pinned to keep. */
-export interface RefineState {
-	id: string;
-	seq: number;
-	/** The series' first result, so pins carry over while refining within one series. */
-	seriesId: string;
-	pins: Aspect[];
-}
-
 /** A pinned aspect and how it looks in the refined image, as described by the cleanup model. */
 export interface KeepItem {
 	aspect: Aspect;
@@ -139,20 +130,6 @@ export interface UnsavedResult {
 export type CleanupResult =
 	| { ok: true; draft: Draft; model: string; cached: boolean; attempts: Attempt[] }
 	| { ok: false; attempts: Attempt[]; message: string };
-
-export interface LibraryItem extends OutputSidecar {
-	refs: RefInfo[];
-	/** Id of the first result in this item's series (itself when it was not refined from anything). */
-	rootId: string;
-	/** 1-based position in the series, oldest first. */
-	seq: number;
-	/** Position of the result this was refined from, or null. */
-	parentSeq: number | null;
-	seriesSize: number;
-	/** Sum over the series' saved results; null parts are left out. */
-	seriesCost: number;
-	seriesTokens: number;
-}
 
 /** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {
