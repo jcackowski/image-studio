@@ -1,7 +1,38 @@
 import type { CleanupNotes } from '#lib/session-request.ts';
-import type { Aspect, ChatMessage, ClientRef, Draft, FallbackOption, KeepItem, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { Aspect, ChatMessage, ClientRef, Draft, FallbackOption, KeepItem, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
-export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'generate';
+export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
+
+/** A plan in progress: what the model understood, its questions so far, your answers, and the question shown. */
+export interface Planning {
+	story: string;
+	/** The model that answered the first step. */
+	model: string;
+	summary: string;
+	assumed: string[];
+	/** The moment question first, then the rest once a moment is chosen. */
+	questions: PlanQuestion[];
+	/** One per question, starting at the model's pick. */
+	answers: PlanAnswer[];
+	/** The question on screen. */
+	step: number;
+	/** The moment answer the later questions were written for, so changing it asks again. */
+	restFor: string | null;
+}
+
+/** What Plan wrote into the box, so it can be undone. */
+export interface Planned {
+	/** Your story before the plan. */
+	original: string;
+	model: string;
+}
+
+/** A free model taking too long (or failing), with the paid model on offer. */
+export interface SlowNotice {
+	task: 'cleanup' | 'plan';
+	/** True when every free model failed, rather than just being slow. */
+	failed: boolean;
+}
 
 /** A message on its way: shown in the chat until its image is saved or it fails. */
 export interface PendingMessage {
@@ -43,6 +74,11 @@ export class Composer {
 	/** The model tried first for Clean up in this session. */
 	cleanupModel = $state('');
 	cleaned = $state<Cleaned | null>(null);
+	/** The model tried first for Plan image in this session. */
+	planModel = $state('');
+	planning = $state<Planning | null>(null);
+	planned = $state<Planned | null>(null);
+	slow = $state<SlowNotice | null>(null);
 	/** A title from a cleanup before the session has a file; used when the file is written. */
 	newTitle = $state('');
 	preview = $state<Preview | null>(null);
@@ -89,9 +125,9 @@ export class Composer {
 		this.onmessage?.('error', text);
 	}
 
-	/** True while a cleanup or generation runs: the work that continues in the background. */
+	/** True while a cleanup, plan step or generation runs: the work that continues in the background. */
 	get working(): boolean {
-		return this.busy === 'cleanup' || this.busy === 'generate';
+		return this.busy === 'cleanup' || this.busy === 'plan' || this.busy === 'generate';
 	}
 
 	fail(message: string) {
@@ -111,10 +147,11 @@ export class Composer {
 		this.resolution = s.resolution;
 		this.pins = s.pins;
 		this.cleanupModel = s.cleanupModel || this.cleanupModel;
+		this.planModel = s.planModel || this.planModel;
 	}
 
 	/** The session fields this page changes, for writing back to the file. */
-	fields(): Pick<Session, 'references' | 'refsOff' | 'target' | 'aspect' | 'resolution' | 'pins' | 'cleanupModel'> {
+	fields(): Pick<Session, 'references' | 'refsOff' | 'target' | 'aspect' | 'resolution' | 'pins' | 'cleanupModel' | 'planModel'> {
 		return {
 			references: this.refs.map((r) => ({ id: r.id, path: r.path, label: r.label })),
 			refsOff: [...this.refsOff],
@@ -122,7 +159,8 @@ export class Composer {
 			aspect: this.aspect,
 			resolution: this.resolution,
 			pins: [...this.pins],
-			cleanupModel: this.cleanupModel || null
+			cleanupModel: this.cleanupModel || null,
+			...(this.planModel ? { planModel: this.planModel } : {})
 		};
 	}
 }

@@ -21,19 +21,19 @@ interface ChatModel {
 	supported_parameters?: unknown;
 }
 
-let cleanupCache: { at: number; models: CleanupModelInfo[] } | null = null;
+let chatCache: { at: number; models: CleanupModelInfo[] } | null = null;
 
 /**
- * Keeps models that read images and return schema-checked JSON, the two things cleanup needs.
+ * Keeps models that return schema-checked JSON, which Clean up and Plan both need.
  * The listing is filtered on OpenRouter's side too; this check guards against a filter being ignored.
  * Router entries (negative prices) are left out.
  */
-export function toCleanupModels(data: ChatModel[]): CleanupModelInfo[] {
+export function toChatModels(data: ChatModel[]): CleanupModelInfo[] {
 	return data.flatMap((m) => {
 		if (typeof m.id !== 'string') return [];
 		const inputs = Array.isArray(m.architecture?.input_modalities) ? m.architecture.input_modalities : [];
-		const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
-		if (!inputs.includes('image') || !params.includes('structured_outputs')) return [];
+		const params = Array.isArray(m.supported_parameters) ? m.supported_parameters.filter((p): p is string => typeof p === 'string') : [];
+		if (!params.includes('structured_outputs')) return [];
 		const prompt = Number(m.pricing?.prompt);
 		const completion = Number(m.pricing?.completion);
 		if (!Number.isFinite(prompt) || !Number.isFinite(completion) || prompt < 0 || completion < 0) return [];
@@ -42,18 +42,30 @@ export function toCleanupModels(data: ChatModel[]): CleanupModelInfo[] {
 				id: m.id,
 				name: typeof m.name === 'string' ? m.name : m.id,
 				free: m.id.endsWith(':free') || (prompt === 0 && completion === 0),
-				pricing: { prompt, completion }
+				pricing: { prompt, completion },
+				vision: inputs.includes('image'),
+				params
 			}
 		];
 	});
 }
 
-export async function getCleanupCatalog(): Promise<CleanupModelInfo[]> {
-	if (cleanupCache && Date.now() - cleanupCache.at < TTL_MS) return cleanupCache.models;
-	const res = await openrouter<{ data: ChatModel[] }>('/models?input_modalities=image&supported_parameters=structured_outputs', { timeoutMs: 30_000 });
-	const models = toCleanupModels(res.data ?? []).sort((a, b) => a.name.localeCompare(b.name));
-	cleanupCache = { at: Date.now(), models };
+/** Every chat model that returns schema-checked JSON: the models Plan can use. */
+export async function getChatCatalog(): Promise<CleanupModelInfo[]> {
+	if (chatCache && Date.now() - chatCache.at < TTL_MS) return chatCache.models;
+	const res = await openrouter<{ data: ChatModel[] }>('/models?supported_parameters=structured_outputs', { timeoutMs: 30_000 });
+	const models = toChatModels(res.data ?? []).sort((a, b) => a.name.localeCompare(b.name));
+	chatCache = { at: Date.now(), models };
 	return models;
+}
+
+/** The request parameters a chat model accepts, or none when the listing can't be read. */
+export async function chatParams(id: string): Promise<string[]> {
+	try {
+		return (await getChatCatalog()).find((m) => m.id === id)?.params ?? [];
+	} catch {
+		return [];
+	}
 }
 
 export async function getModel(id: string): Promise<CatalogModel | undefined> {

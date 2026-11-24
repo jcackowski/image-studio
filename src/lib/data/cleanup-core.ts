@@ -3,6 +3,7 @@ import { ASPECT_INFO, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.t
 import { REF_ROLES } from '#lib/types.ts';
 import type { Aspect, CatalogModel, Draft, KeepItem, RefRole } from '#lib/types.ts';
 import { isLegal, maxReferences } from '#lib/data/build-request.ts';
+import { enumOrAuto, extractJson, jsonRequest } from '#lib/data/chat-body.ts';
 
 export interface CleanupInput {
 	idea: string;
@@ -25,7 +26,8 @@ function refineTarget(input: CleanupInput): { image: number; pins: Aspect[] } | 
 	return image > 0 ? { image, pins: input.refine.pins } : null;
 }
 
-function allowed(target: CatalogModel, name: string): string[] | null {
+/** The values an image model accepts for an enum setting, or null when it has no such setting. */
+export function allowed(target: CatalogModel, name: string): string[] | null {
 	const spec = target.supported_parameters[name];
 	return spec?.type === 'enum' ? spec.values.map(String) : null;
 }
@@ -43,8 +45,8 @@ export function systemPrompt(target: CatalogModel, edit = false): string {
 		'- Refer to reference images by what they show and what they are for, never by file names.',
 		`- For each reference image, give its role: one of ${REF_ROLES.join(', ')}. "edit-target" means the image should be changed rather than used as inspiration. Add a note of at most 12 words saying what to take from it.`,
 		`- The model accepts at most ${maxReferences(target)} reference images.`,
-		ar ? `- If the idea implies a shape, suggest aspect_ratio from: ${ar.join(', ')}. Otherwise use null.` : '- This model has no aspect_ratio option; use null.',
-		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
+		ar ? `- If the idea implies a shape, suggest aspect_ratio from: ${ar.join(', ')}. Otherwise use "auto".` : '- This model has no aspect_ratio option; use "auto".',
+		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use "auto".` : '- This model has no resolution option; use "auto".',
 		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
 		'- Reply with JSON only, matching the schema.'
@@ -62,8 +64,8 @@ function editPrompt(target: CatalogModel, ar: string[] | null, res: string[] | n
 		'- If the person asks for something from a reference image, say which image and what to take from it, by what it shows, never by file name.',
 		`- For each image, give its role: one of ${REF_ROLES.join(', ')}. Image 1 is "edit-target". Add a note of at most 12 words saying what to take from each.`,
 		`- The model accepts at most ${maxReferences(target)} reference images.`,
-		ar ? `- Suggest aspect_ratio from: ${ar.join(', ')} only if the person asks to change the shape. Otherwise use null.` : '- This model has no aspect_ratio option; use null.',
-		res ? `- Suggest resolution from: ${res.join(', ')} only if the person asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
+		ar ? `- Suggest aspect_ratio from: ${ar.join(', ')} only if the person asks to change the shape. Otherwise use "auto".` : '- This model has no aspect_ratio option; use "auto".',
+		res ? `- Suggest resolution from: ${res.join(', ')} only if the person asks for a size or level of detail. Otherwise use "auto".` : '- This model has no resolution option; use "auto".',
 		'- Give the changed image a short title of 2 to 6 plain words that names what it shows (for example "Red fox under a full moon"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
 		'- Reply with JSON only, matching the schema.'
@@ -71,8 +73,6 @@ function editPrompt(target: CatalogModel, ar: string[] | null, res: string[] | n
 }
 
 export function responseSchema(target: CatalogModel, refCount: number, pins: Aspect[] = []) {
-	const nullableEnum = (values: string[] | null) =>
-		values ? { type: ['string', 'null'], enum: [...values, null] } : { type: 'null' };
 	const keep =
 		pins.length > 0
 			? {
@@ -113,8 +113,8 @@ export function responseSchema(target: CatalogModel, refCount: number, pins: Asp
 				additionalProperties: false,
 				required: ['aspect_ratio', 'resolution'],
 				properties: {
-					aspect_ratio: nullableEnum(allowed(target, 'aspect_ratio')),
-					resolution: nullableEnum(allowed(target, 'resolution'))
+					aspect_ratio: enumOrAuto(allowed(target, 'aspect_ratio')),
+					resolution: enumOrAuto(allowed(target, 'resolution'))
 				}
 			},
 			questions: { type: 'array', items: { type: 'string' } }
@@ -148,17 +148,14 @@ function userText(input: CleanupInput): string {
 	return parts.join('\n\n');
 }
 
-export function buildCleanupBody(input: CleanupInput, model: string) {
-	return {
-		model,
+/** The cleanup request for one model; `params` are the request parameters it accepts. */
+export function buildCleanupBody(input: CleanupInput, model: string, params: readonly string[] = []) {
+	return jsonRequest(model, params, {
 		temperature: 0,
 		seed: CLEANUP_SEED,
-		max_tokens: 4000,
-		provider: { require_parameters: true },
-		response_format: {
-			type: 'json_schema',
-			json_schema: { name: 'image_prompt_draft', strict: true, schema: responseSchema(input.target, input.refs.length, refineTarget(input)?.pins) }
-		},
+		maxTokens: 4000,
+		schemaName: 'image_prompt_draft',
+		schema: responseSchema(input.target, input.refs.length, refineTarget(input)?.pins),
 		messages: [
 			{ role: 'system', content: systemPrompt(input.target, input.edit) },
 			{
@@ -169,7 +166,7 @@ export function buildCleanupBody(input: CleanupInput, model: string) {
 				]
 			}
 		]
-	};
+	});
 }
 
 export function cacheKey(input: CleanupInput, model: string): Promise<string> {
@@ -183,12 +180,6 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.edit ?? false
 	]);
 	return sha256Hex(material);
-}
-
-/** Strips a ```json fence if a model adds one despite the schema. */
-function extractJson(content: string): unknown {
-	const trimmed = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-	return JSON.parse(trimmed);
 }
 
 /** Validates the model's JSON and maps image numbers back to reference ids. Throws if unusable. */

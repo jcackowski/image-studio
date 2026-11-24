@@ -1,12 +1,13 @@
 import { computeSeries, seriesInput } from '#lib/series.ts';
 import type { UsageBucket, UsageEntry, UsageSummary } from '#lib/types.ts';
 
-const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0 });
+const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0, plans: 0 });
 
 function add(b: UsageBucket, e: UsageEntry) {
 	b.cost += e.costUsd ?? 0;
 	b.tokens += e.tokens ?? 0;
 	if (e.kind === 'image') b.images += 1;
+	else if (e.kind === 'plan') b.plans += 1;
 	else b.cleanups += 1;
 }
 
@@ -29,7 +30,7 @@ function startOfWeek(d: Date): Date {
 
 /**
  * The workspace each line's spend counts under. An image line follows its result: the workspace the
- * result is in now. A line whose result no longer exists, and a cleanup line, count under the
+ * result is in now. A line whose result no longer exists, and a cleanup or plan line, count under the
  * workspace recorded in the line, or Default when there is none.
  */
 export function workspaceOfEntry(e: UsageEntry, resultWorkspace: Map<string, string>): string {

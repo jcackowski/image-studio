@@ -66,7 +66,8 @@
 	function bucketDetail(b: UsageBucket): string {
 		const parts = [plural(b.images, 'image')];
 		if (b.tokens) parts.push(`${tokens(b.tokens)} tokens`);
-		if (b.cleanups) parts.push(plural(b.cleanups, 'free cleanup'));
+		if (b.cleanups) parts.push(plural(b.cleanups, 'cleanup'));
+		if (b.plans) parts.push(plural(b.plans, 'planning call'));
 		return parts.join(', ');
 	}
 
@@ -116,7 +117,7 @@
 			</ul>
 			<p class="hint">
 				Counted from this app's own log of OpenRouter calls (<code class="mono">usage/usage.jsonl</code> in your library folder), so deleted images still count.
-				{#if studio.usageWorkspace}Images count under the workspace they're in now; deleted images under the one they were made in. Prompt cleanups count under Default.{/if}
+				{#if studio.usageWorkspace}Images count under the workspace they're in now; deleted images under the one they were made in. Prompt cleanups and image planning count under Default.{/if}
 				{#if summary.unreported.tokens}Token counts are missing for {plural(summary.unreported.tokens, 'call')} made before tokens were recorded.{/if}
 			</p>
 		{:else}
@@ -182,7 +183,7 @@
 						{#each summary.byModel as m (m.kind + m.model)}
 							<tr>
 								<td class="mono">{m.model}</td>
-								<td>{m.kind === 'image' ? 'Images' : 'Prompt cleanup'}</td>
+								<td>{m.kind === 'image' ? 'Images' : m.kind === 'plan' ? 'Image planning' : 'Prompt cleanup'}</td>
 								<td class="num mono">{m.count}</td>
 								<td class="num mono">{tokensOrNa(m.tokens)}</td>
 								<td class="num mono">{money(m.cost)}</td>

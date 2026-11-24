@@ -1,7 +1,8 @@
 // Safe starting point for browser tests with playwright-cli: nothing touches a real folder and nothing is spent.
 // - The folder picker returns a browser-private folder (Playwright can't open the native picker).
 // - Every openrouter.ai request is answered here: a two-model catalog, prices, a 1x1 PNG for each generation
-//   ($0.041 reported), an empty cleanup catalog, key usage, and a failing cleanup.
+//   ($0.041 reported), an empty chat model catalog, key usage, a failing cleanup, and fixed Plan image replies
+//   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer).
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -28,6 +29,24 @@ async (page) => {
 		{ id: 'google/gemini-nano-banana-2.1', name: 'Nano Banana 2.1', supported_parameters: { input_references: { type: 'range', min: 0, max: 14 }, aspect_ratio: enumParam(['1:1', '16:9']), resolution: enumParam(['1K', '2K']) } },
 		{ id: 'other/test-image', name: 'Test Image Model', supported_parameters: {} }
 	];
+	const option = (label, detail) => ({ label, detail });
+	/** Plan image's three steps, by the schema each request asks for. */
+	const planReply = (schema) =>
+		({
+			plan_moment: {
+				summary: 'You want a moody picture of the cartographer in her drowned city.',
+				assumed: ['She is tall and thin, with black hair and a white streak.', 'She wears a long dark-green oilcloth coat and a red scarf.'],
+				moment: { question: 'Which moment should the image show?', options: [option('At the map table', 'She bends over the huge map in the bell tower.'), option('At the night market', 'She stands at the raft edge among lanterns.'), option('Finding the cut map', 'She kneels by the rain barrel with the strips.')], default: 0 }
+			},
+			plan_questions: {
+				questions: [
+					{ topic: 'pose', question: 'How should she be posed?', options: [option('Leaning over the map', 'Pencil in hand, close to the paper.'), option('Looking out of the arch', 'Turned away, over the city.')], default: 0 },
+					{ topic: 'lighting', question: 'What light?', options: [option('Cool daylight', 'Grey-blue light through the arches.'), option('Lamp light', 'One warm lamp on the table.')], default: 1 },
+					{ topic: 'aspect', question: 'What shape?', options: [option('16:9', 'Wide, with the city around her.'), option('1:1', 'Square and close.')], default: 0 }
+				]
+			},
+			image_prompt: { title: 'Cartographer at her map', prompt: 'A painterly fantasy illustration of a tall, thin woman with black hair and a white streak, in a long dark-green oilcloth coat and a red scarf, leaning over a huge linen map in a stone bell tower, lit by one warm lamp, the drowned city visible through tall arches.' }
+		})[schema];
 	await ctx.route('https://openrouter.ai/**', async (route) => {
 		const p = new URL(route.request().url()).pathname;
 		if (p === '/api/v1/images/models') return route.fulfill(json({ data: models }));
@@ -35,7 +54,15 @@ async (page) => {
 		if (p === '/api/v1/images') return route.fulfill(json({ data: [{ b64_json: png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
 		if (p === '/api/v1/models') return route.fulfill(json({ data: [] }));
 		if (p === '/api/v1/key') return route.fulfill(json({ data: { usage: 1.23, limit: 10, limit_remaining: 8.77 } }));
-		if (p === '/api/v1/chat/completions') return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
+		if (p === '/api/v1/chat/completions') {
+			const body = route.request().postDataJSON() ?? {};
+			const plan = planReply(body.response_format?.json_schema?.name);
+			if (!plan) return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
+			// A story containing "[slow]" keeps free models waiting past the paid-fallback offer; the paid model answers at once.
+			const text = JSON.stringify(body.messages ?? []);
+			if (text.includes('[slow]') && String(body.model).endsWith(':free')) await new Promise((r) => setTimeout(r, 25_000));
+			return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(plan) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.0004, total_tokens: 1500 } }));
+		}
 		return route.fulfill({ status: 404, body: 'not mocked' });
 	});
 	await page.goto('http://127.0.0.1:5198/?dev-key');

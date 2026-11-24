@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { CLEANUP_CHAIN } from '#lib/config.ts';
+	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import MessageBox from './MessageBox.svelte';
@@ -25,20 +25,25 @@
 	const studio = getStudio();
 	const uid = $props.id();
 
-	/** Models Clean up can use: the loaded list, plus chain models and the session's choice when the list lacks them. */
-	const cleanupOptions = $derived.by((): CleanupModelInfo[] => {
-		const known = new Set(studio.cleanupModels.map((m) => m.id));
-		const extra = [...CLEANUP_CHAIN, c.cleanupModel ?? '']
+	/** A loaded model list, plus chain models and the session's choice when the list lacks them. */
+	function withChain(loaded: CleanupModelInfo[], chain: string[], chosen: string): CleanupModelInfo[] {
+		const known = new Set(loaded.map((m) => m.id));
+		const extra = [...chain, chosen]
 			.filter((id, i, all) => id && !known.has(id) && all.indexOf(id) === i)
-			.map((id) => ({ id, name: id, free: id.endsWith(':free'), pricing: { prompt: 0, completion: 0 } }));
-		return [...studio.cleanupModels, ...extra];
-	});
+			.map((id) => ({ id, name: id, free: id.endsWith(':free'), pricing: { prompt: 0, completion: 0 }, vision: false, params: [] }));
+		return [...loaded, ...extra];
+	}
+
+	/** Models Clean up can use. */
+	const cleanupOptions = $derived(withChain(studio.cleanupModels, CLEANUP_CHAIN, c.cleanupModel));
+	/** Models Plan image can use. */
+	const planOptions = $derived(withChain(studio.chatModels, PLAN_CHAIN, c.planModel));
 </script>
 
 <section class="chat" aria-labelledby="{uid}-h">
 	<h2 id="{uid}-h" class="visually-hidden">Chat</h2>
 	<MessageList {c} {elapsed} {cleanupOptions} {onshowframe} />
-	<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} />
+	<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} />
 </section>
 
 <style>

@@ -11,13 +11,63 @@ export interface KeepItem {
 	detail: string;
 }
 
-/** A model that can clean up a prompt: reads images and returns schema-checked JSON. */
+/** A chat model that returns schema-checked JSON, for Clean up (which also needs it to read images) or Plan. */
 export interface CleanupModelInfo {
 	id: string;
 	name: string;
 	free: boolean;
 	/** US dollars per token, from OpenRouter's listing. */
 	pricing: { prompt: number; completion: number };
+	/** Whether it reads images; Clean up needs that, Plan doesn't. */
+	vision: boolean;
+	/** Request parameters it accepts, from OpenRouter's listing; seed and temperature are sent only when listed. */
+	params: string[];
+}
+
+/** What Plan asks about after the moment, broad to specific: the pin aspects in that order, then the shape. */
+export const PLAN_TOPICS = ['subject', 'pose', 'setting', 'composition', 'camera', 'lighting', 'colour', 'style', 'text', 'aspect'] as const;
+export type PlanTopic = 'moment' | (typeof PLAN_TOPICS)[number];
+
+export interface PlanOption {
+	/** At most a few words. */
+	label: string;
+	/** One sentence on how the image would look. */
+	detail: string;
+}
+
+export interface PlanQuestion {
+	topic: PlanTopic;
+	question: string;
+	options: PlanOption[];
+	/** The option the model would pick, preselected. */
+	default: number;
+}
+
+/** An answer to a plan question: one of its options, your own words, or the model's choice. */
+export type PlanAnswer = { choice: number } | { other: string } | { decide: true };
+
+/** Plan's first step: what it understood, what the story settles, and which moment to show. */
+export interface PlanStart {
+	summary: string;
+	assumed: string[];
+	moment: PlanQuestion;
+}
+
+/** Plan's last step: the prompt and a short title. */
+export interface PlanDraft {
+	title: string;
+	prompt: string;
+}
+
+/** A finished plan, kept with the session. `questions[0]` is the moment. */
+export interface SessionPlan {
+	story: string;
+	model: string;
+	summary: string;
+	assumed: string[];
+	questions: PlanQuestion[];
+	answers: PlanAnswer[];
+	prompt: string;
 }
 
 export type ParamSpec =
@@ -134,7 +184,7 @@ export type CleanupResult =
 /** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {
 	at: string;
-	kind: 'image' | 'cleanup';
+	kind: 'image' | 'cleanup' | 'plan';
 	model: string;
 	costUsd: number | null;
 	tokens: number | null;
@@ -151,6 +201,7 @@ export interface UsageBucket {
 	tokens: number;
 	images: number;
 	cleanups: number;
+	plans: number;
 }
 
 export interface UsageSummary {
@@ -159,7 +210,7 @@ export interface UsageSummary {
 	daily: ({ date: string } & UsageBucket)[];
 	/** Spend by local hour of day, 0 to 23. */
 	byHour: { hour: number; cost: number; images: number }[];
-	byModel: { model: string; kind: 'image' | 'cleanup'; count: number; tokens: number; cost: number }[];
+	byModel: { model: string; kind: UsageEntry['kind']; count: number; tokens: number; cost: number }[];
 	bySeries: { rootId: string; title: string; images: number; tokens: number; cost: number; lastAt: string }[];
 	/** Entries with no reported cost or tokens. */
 	unreported: { cost: number; tokens: number };
@@ -263,6 +314,10 @@ export interface Session {
 	resolution: string;
 	/** Model tried first for prompt cleanup; null means the free chain. */
 	cleanupModel: string | null;
+	/** Model tried first for Plan image; missing means the free chain. */
+	planModel?: string;
+	/** The plan the first prompt came from, if it was planned. */
+	plan?: SessionPlan;
 	pins: Aspect[];
 	/** Board references left out of the next message; every other board reference is sent. */
 	refsOff: string[];
