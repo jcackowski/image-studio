@@ -225,7 +225,7 @@ Sidebar → Usage, built from `usage.jsonl` (`src/lib/usage-summary.ts`, unit-te
 
 - `npm run dev` serves on `127.0.0.1:5198` (exits if taken). `npm run build` writes the static site to `build/` with the app in `index.html`; `npm run start` previews it on `127.0.0.1:5200`. The service worker is only active in the build.
 - `npm run check` type-checks the app and, separately, the service worker. `npm test` runs vitest.
-- **Deploy:** Netlify builds `main` on every push (`npm test && npm run build`, Node from `.nvmrc`) and serves `build/`. `netlify.toml` rewrites unknown paths to `index.html` and sends the headers a `<meta>` policy can't: `frame-ancestors 'none'` and a path-limited `script-src`. On the free plan Netlify injects its own script into the page, and that `script-src` blocks it.
+- **Deploy:** Netlify builds `main` on every push (`npm test && npm run build`, Node from `.nvmrc`) and serves `build/`. `netlify.toml` rewrites unknown paths to `index.html` and sends the headers a `<meta>` policy can't: `frame-ancestors 'none'`, a path-limited `script-src`, and `X-Robots-Tag: noindex, nofollow` (with a matching `<meta name="robots">` in `app.html` and a `robots.txt` that disallows everything). On the free plan Netlify injects its own script into the page, and that `script-src` blocks it.
 - **Domain:** Cloudflare CNAME `imagestudio` → `jaycackowskiimagestudio.netlify.app`, proxied; Netlify verified the subdomain with a TXT record.
 
 ## Verification

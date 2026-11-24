@@ -22,6 +22,8 @@ for = "/*"
 # - worker-src: the service worker, which script-src no longer covers by path.
 Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; script-src 'unsafe-inline' https://imagestudio.jaycackowski.com/_app/ https://imagestudio.jaycackowski.com/theme-init.js https://jaycackowskiimagestudio.netlify.app/_app/ https://jaycackowskiimagestudio.netlify.app/theme-init.js; worker-src 'self'"
 X-Content-Type-Options = "nosniff"
+# Search engines: never index the app, follow its links, or keep copies. robots.txt also disallows crawling.
+X-Robots-Tag = "noindex, nofollow, noarchive, nosnippet, noimageindex"
 
 [[headers]]
 for = "/manifest.webmanifest"
