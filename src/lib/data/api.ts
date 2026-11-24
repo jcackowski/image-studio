@@ -198,3 +198,6 @@ export function folderContents(handle: FileSystemDirectoryHandle): Promise<'libr
 export function migrateLibrary(): Promise<number> {
 	return lib.migrateOldTrash();
 }
+
+/** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */
+export { folderChanged as rereadFolder } from '#lib/data/context.ts';
