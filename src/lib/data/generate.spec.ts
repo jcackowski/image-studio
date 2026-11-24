@@ -43,6 +43,12 @@ vi.mock('./workspaces', () => ({
 		return { id, name: id, sourceDir: 'source' };
 	}
 }));
+vi.mock('./sessions', () => ({
+	getSession: async (workspace: string, id: string) => {
+		if (workspace !== 'ws_aaaaaa' || id !== 's_000000000001') throw new Error(`There is no session with the id "${id}" in this workspace.`);
+		return { id, workspace };
+	}
+}));
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ prepareUsageLog: async () => {}, recordUsage: (entry: unknown) => recordUsage(entry) }));
 
@@ -89,6 +95,24 @@ describe('generate: workspaces', () => {
 		resultWorkspaces.set('r_parent', 'ws_aaaaaa');
 		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'default', parentId: 'r_parent' });
 		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ workspace: 'ws_aaaaaa', parentId: 'r_parent' });
+	});
+
+	it('records the session on the result', async () => {
+		failFor([], transient);
+		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'ws_aaaaaa', session: 's_000000000001' });
+		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ workspace: 'ws_aaaaaa', session: 's_000000000001' });
+	});
+
+	it('leaves the session out when there is none', async () => {
+		failFor([], transient);
+		await generate(input(GENERATION_CHAIN[0]));
+		expect(saveOutputs.mock.calls[0][1]).not.toHaveProperty('session');
+	});
+
+	it('refuses a session from another workspace before anything is sent', async () => {
+		failFor([], transient);
+		await expect(generate({ ...input(GENERATION_CHAIN[0]), workspace: 'default', session: 's_000000000001' })).rejects.toThrow(/no session/);
+		expect(request).not.toHaveBeenCalled();
 	});
 
 	it('refuses an unknown workspace before anything is sent', async () => {

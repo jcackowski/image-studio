@@ -1,0 +1,166 @@
+import { ASPECTS } from '../types';
+import type { OutputSidecar, Session } from '../types';
+import { folder, queued } from './context';
+import { readText } from './folder';
+import { listAllResults } from './library';
+import { requireWorkspace } from './workspaces';
+
+export const MAX_TITLE_LENGTH = 100;
+
+const ID = /^s_[a-f0-9]{12}$/;
+const dirOf = (workspace: string) => `workspaces/${workspace}/sessions`;
+const fileOf = (workspace: string, id: string) => `${dirOf(workspace)}/${id}.json`;
+
+function newId(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(6));
+	return `s_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
+
+/** Checks a session file's fields; throws for one that is damaged or filed under the wrong workspace. */
+function parse(workspace: string, id: string, text: string): Session {
+	const s = JSON.parse(text) as Partial<Session>;
+	if (s.id !== id) throw new Error('its id does not match its file name');
+	if (s.workspace !== workspace) throw new Error('it names a different workspace');
+	if (typeof s.createdAt !== 'string' || typeof s.updatedAt !== 'string') throw new Error('missing times');
+	return {
+		id,
+		workspace,
+		title: str(s.title),
+		createdAt: s.createdAt,
+		updatedAt: s.updatedAt,
+		currentResult: typeof s.currentResult === 'string' ? s.currentResult : null,
+		references: Array.isArray(s.references) ? s.references.filter((r) => r && typeof r.id === 'string' && typeof r.path === 'string') : [],
+		target: str(s.target),
+		aspect: str(s.aspect),
+		resolution: str(s.resolution),
+		cleanupModel: typeof s.cleanupModel === 'string' && s.cleanupModel ? s.cleanupModel : null,
+		pins: Array.isArray(s.pins) ? s.pins.filter((p) => (ASPECTS as readonly string[]).includes(p)) : [],
+		messages: Array.isArray(s.messages) ? s.messages : []
+	};
+}
+
+async function write(s: Session): Promise<void> {
+	await folder().write(fileOf(s.workspace, s.id), JSON.stringify(s, null, 2));
+}
+
+/** Reads one session. Not queued, so queued callers can use it. */
+async function read(workspace: string, id: string): Promise<Session> {
+	if (!ID.test(id)) throw new Error(`There is no session with the id "${id}".`);
+	const text = await readText(folder(), fileOf(workspace, id));
+	if (text === null) throw new Error(`There is no session with the id "${id}" in this workspace.`);
+	try {
+		return parse(workspace, id, text);
+	} catch (e) {
+		throw new Error(`The session file ${fileOf(workspace, id)} could not be read: ${(e as Error).message}.`);
+	}
+}
+
+export function titleProblem(title: string): string | null {
+	const t = title.trim();
+	if (!t) return 'Enter a title for the session.';
+	if (t.length > MAX_TITLE_LENGTH) return `Use at most ${MAX_TITLE_LENGTH} characters.`;
+	return null;
+}
+
+/** What a new session starts with; everything else gets a default. */
+export type NewSession = Partial<Pick<Session, 'title' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'pins' | 'currentResult'>>;
+
+/** Creates a session in a workspace and writes its file. */
+export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		const f = folder();
+		const taken = new Set((await f.list(dirOf(workspace))).map((e) => e.name));
+		let id = newId();
+		while (taken.has(`${id}.json`)) id = newId();
+		const now = new Date().toISOString();
+		const s: Session = {
+			id,
+			workspace,
+			title: init.title?.trim().slice(0, MAX_TITLE_LENGTH) ?? '',
+			createdAt: now,
+			updatedAt: now,
+			currentResult: init.currentResult ?? null,
+			references: init.references ?? [],
+			target: init.target ?? '',
+			aspect: init.aspect ?? '',
+			resolution: init.resolution ?? '',
+			cleanupModel: init.cleanupModel ?? null,
+			pins: init.pins ?? [],
+			messages: []
+		};
+		await write(s);
+		return s;
+	});
+}
+
+/** One session; throws when it doesn't exist in this workspace or its file is damaged. */
+export async function getSession(workspace: string, id: string): Promise<Session> {
+	await requireWorkspace(workspace);
+	return read(workspace, id);
+}
+
+/**
+ * A workspace's sessions, most recently changed first. A damaged file is left out and named in
+ * `skipped`, with a console warning. Nothing is written.
+ */
+export async function listSessions(workspace: string): Promise<{ sessions: Session[]; skipped: string[] }> {
+	await requireWorkspace(workspace);
+	const f = folder();
+	const sessions: Session[] = [];
+	const skipped: string[] = [];
+	for (const entry of await f.list(dirOf(workspace))) {
+		const id = entry.name.replace(/\.json$/, '');
+		if (entry.kind !== 'file' || !entry.name.endsWith('.json') || !ID.test(id)) continue;
+		const path = fileOf(workspace, id);
+		try {
+			const text = await readText(f, path);
+			if (text !== null) sessions.push(parse(workspace, id, text));
+		} catch (e) {
+			console.warn(`Skipped the damaged session file ${path}: ${(e as Error).message}`);
+			skipped.push(path);
+		}
+	}
+	sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+	return { sessions, skipped };
+}
+
+/** The fields a caller may change; id, workspace and times are kept by the data layer. */
+export type SessionChanges = Partial<Omit<Session, 'id' | 'workspace' | 'createdAt' | 'updatedAt'>>;
+
+/** Applies changes to a session, stamps `updatedAt`, and returns the saved session. */
+export function updateSession(workspace: string, id: string, changes: SessionChanges): Promise<Session> {
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		const s = await read(workspace, id);
+		if (changes.title !== undefined) {
+			const problem = titleProblem(changes.title);
+			if (problem) throw new Error(problem);
+		}
+		const next: Session = {
+			...s,
+			...changes,
+			...(changes.title !== undefined ? { title: changes.title.trim() } : {}),
+			id: s.id,
+			workspace: s.workspace,
+			createdAt: s.createdAt,
+			updatedAt: new Date().toISOString()
+		};
+		await write(next);
+		return next;
+	});
+}
+
+export function renameSession(workspace: string, id: string, title: string): Promise<Session> {
+	return updateSession(workspace, id, { title });
+}
+
+/** A session's results that aren't in the trash, oldest first. */
+export async function sessionResults(workspace: string, id: string): Promise<OutputSidecar[]> {
+	await getSession(workspace, id);
+	return (await listAllResults())
+		.filter((r) => r.session === id && r.workspace === workspace && !r.trashedAt)
+		.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
