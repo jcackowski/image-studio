@@ -37,8 +37,19 @@ There is no back end. The browser does everything:
 | `scripts/contrast.mjs` | Checks the colour-token pairs against WCAG contrast minimums |
 | `scripts/playwright-setup.js` | Starting point for browser tests with `playwright-cli`: a browser-private folder and mocked OpenRouter calls |
 
+## Changing the models
+
+Model lists and defaults are in `src/lib/config.ts`:
+
+- `GENERATION_CHAIN`: paid image models tried in order. If one fails with a temporary error, the next is tried automatically; if all fail, the app offers other models and their prices before sending anything.
+- `CLEANUP_CHAIN`: free vision models that write the prompt, tried in order after the workspace's chosen cleanup model.
+- `ASPECT_INFO`, `DEFAULT_PINS`, `LAYOUT_ASPECTS`: the aspects you can pin when refining, which are pinned to start, and which together keep the layout.
+- `DEFAULTS`: aspect ratio and resolution used when neither you nor the cleanup model chose one.
+
+Any image model from OpenRouter's catalog can also be picked in the app's model menu. After editing the cleanup instructions in `src/lib/data/cleanup-core.ts`, bump `CLEANUP_PROMPT_VERSION` so cached drafts aren't reused.
+
 ## Development and checks
 
-`npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker and runs the contrast check, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README has the full list.
+`npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker and runs the contrast check, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README lists every command.
 
 Browser testing uses Playwright, started from `scripts/playwright-setup.js`: the folder picker is replaced by a browser-private folder and OpenRouter responses are mocked, so automated runs never spend money.

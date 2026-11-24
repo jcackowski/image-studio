@@ -18,7 +18,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 
 | Term | Meaning |
 |---|---|
-| **Library folder** | The folder you pick at setup. Holds everything the app saves; see "Where files go" in the README. |
+| **Library folder** | The folder you pick at setup. Holds everything the app saves; see "Where files go" in `docs/GUIDE.md`. |
 | **Workspace** | A project. Each has its own Library of sessions, its own Trash and its own folder of source artwork. **Default** always exists. |
 | **Session** | One image being worked on: its chat, its references board, its pinned aspects and settings, and every image made in it (the **Refinement history**). |
 | **Current image** | The image the next message changes: the latest, unless you picked an earlier one. |
@@ -28,5 +28,6 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 
 ## Where to read next
 
-- `README.md`: setup, everyday use, where files go, and how to change the models.
-- `docs/STACK.md`: the technology stack and how the code is organised.
+- `README.md`: requirements, quick start and development commands.
+- `docs/GUIDE.md`: setting up, everyday use, and where files go.
+- `docs/STACK.md`: the technology stack, how the code is organised, and how to change the models.
