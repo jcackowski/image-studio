@@ -1111,13 +1111,13 @@
 	// ---------- Bringing work into another session ----------
 
 	/** The image being put on another session's board, while the picker is open. */
-	let pickFor = $state<{ files: string[]; label: string; from: string | null } | null>(null);
+	let pickFor = $state<{ files: string[]; label: string; from: string | null; item?: SessionItem } | null>(null);
 
 	async function useElsewhere(item: SessionItem) {
 		const c = cur;
 		if (!c?.session) return;
 		await reloadCards();
-		pickFor = { files: item.files, label: `${c.title} #${item.seq}`, from: c.session.id };
+		pickFor = { files: item.files, label: `${c.title} #${item.seq}`, from: c.session.id, item };
 	}
 
 	async function useCover(card: SessionCard) {
@@ -1337,7 +1337,6 @@
 					busy={isBusy}
 					oncontinue={setCurrent}
 					onlatest={() => setCurrent(null)}
-					onaddref={addResultRef}
 					onuseelsewhere={useElsewhere}
 					ondelete={(item) => (trashAsk = { kind: 'image', item })}
 					onopen={(item) => (viewing = item)}
@@ -1541,7 +1540,8 @@
 {/snippet}
 
 {#if pickFor}
-	<SessionPickDialog label={pickFor.label} {cards} exclude={pickFor.from ?? undefined} onpick={putOnBoard} onclose={() => (pickFor = null)} />
+	{@const item = pickFor.item}
+	<SessionPickDialog label={pickFor.label} {cards} exclude={pickFor.from ?? undefined} onpick={putOnBoard} onthis={item ? () => addResultRef(item) : undefined} onclose={() => (pickFor = null)} />
 {/if}
 
 {#if wsConfirm}

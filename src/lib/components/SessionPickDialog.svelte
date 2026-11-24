@@ -4,7 +4,7 @@
 	import type { SessionCard } from '../types';
 	import Icon from './Icon.svelte';
 
-	/** Picks which session an image goes to as a reference: one of the workspace's sessions, or a new one. */
+	/** Picks which session an image goes to as a reference: the one it's in, another of the workspace's sessions, or a new one. */
 	interface Props {
 		/** What is being added, for the heading, e.g. "Fox in snow #3". */
 		label: string;
@@ -13,10 +13,12 @@
 		exclude?: string;
 		/** A session id, or null for a new session. A thrown error stays in the dialog. */
 		onpick: (id: string | null) => Promise<void>;
+		/** Puts the image on its own session's board; when given, "This session" is listed first. */
+		onthis?: () => Promise<void>;
 		onclose: () => void;
 	}
 
-	let { label, cards, exclude, onpick, onclose }: Props = $props();
+	let { label, cards, exclude, onpick, onthis, onclose }: Props = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let error = $state('');
@@ -30,11 +32,12 @@
 		dialog?.showModal();
 	});
 
-	async function pick(id: string | null) {
+	async function pick(id: string | null | 'this') {
 		working = true;
 		error = '';
 		try {
-			await onpick(id);
+			if (id === 'this') await onthis?.();
+			else await onpick(id);
 			dialog?.close();
 		} catch (e) {
 			error = (e as Error).message;
@@ -55,8 +58,16 @@
 	}}
 >
 	<h2 id="pick-h">Use {label} as a reference</h2>
-	<p class="hint" id="pick-hint">It goes on the chosen session's references board. Nothing else in either session changes.</p>
+	<p class="hint" id="pick-hint">It goes on the chosen session's references board. Nothing else changes.</p>
 	<ul>
+		{#if onthis}
+			<li>
+				<button class="choice new" type="button" disabled={working} onclick={() => pick('this')}>
+					<span class="thumb" aria-hidden="true"><Icon name="arrow" /></span>
+					<span>This session</span>
+				</button>
+			</li>
+		{/if}
 		<li>
 			<button class="choice new" type="button" disabled={working} onclick={() => pick(null)}>
 				<span class="thumb" aria-hidden="true"><Icon name="plus" /></span>
