@@ -1,4 +1,5 @@
-import type { Draft, LibraryItem } from '../types';
+import { ASPECTS } from '../types';
+import type { Aspect, Draft, LibraryItem, RefineState } from '../types';
 
 /**
  * Each workspace's work in progress, kept in browser storage (not the library folder) so it survives a
@@ -15,6 +16,8 @@ export interface SavedDraft {
 	override: string | null;
 	/** The result being refined, as it was listed. */
 	refining: LibraryItem | null;
+	/** The refined result's reference and the aspects pinned to keep from it. */
+	refineState: RefineState | null;
 }
 
 /** The part of Storage these functions use, so tests can pass a plain object. */
@@ -42,11 +45,19 @@ export function loadDraft(store: DraftStore, workspace: string): SavedDraft | nu
 			draft: d.draft ?? null,
 			cleanupModel: d.cleanupModel ?? null,
 			override: d.override ?? null,
-			refining: d.refining ?? null
+			refining: d.refining ?? null,
+			refineState: readRefineState(d.refineState)
 		};
 	} catch {
 		return null;
 	}
+}
+
+function readRefineState(v: unknown): RefineState | null {
+	const r = v as Partial<RefineState> | null | undefined;
+	if (!r || typeof r.id !== 'string' || typeof r.seq !== 'number' || typeof r.seriesId !== 'string') return null;
+	const pins = Array.isArray(r.pins) ? ASPECTS.filter((a: Aspect) => (r.pins as unknown[]).includes(a)) : [];
+	return { id: r.id, seq: r.seq, seriesId: r.seriesId, pins };
 }
 
 /** Removes every workspace's saved draft, e.g. when a different library folder is connected. */

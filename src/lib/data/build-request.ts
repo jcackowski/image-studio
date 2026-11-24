@@ -1,6 +1,6 @@
-import { ROLE_ORDER } from '../config';
+import { ASPECT_INFO, ROLE_ORDER } from '../config';
 import { REF_ROLES } from '../types';
-import type { Adjustment, CatalogModel, Draft, ParamSpec, RefRole, UiChoices } from '../types';
+import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices } from '../types';
 
 export interface ImageRequestBody {
 	model: string;
@@ -53,13 +53,34 @@ export function maxReferences(model: CatalogModel): number {
 	return spec?.type === 'range' ? spec.max : 0;
 }
 
-export function composePrompt(prompt: string, refs: { role: RefRole; note: string }[]): string {
-	if (refs.length === 0) return prompt.trim();
-	const lines = refs.map((r, i) => {
-		const note = r.note.trim().replace(/[.\s]+$/, '');
-		return `Image ${i + 1} is ${ROLE_LABEL[r.role]}${note ? `: ${note}` : ''}.`;
+/**
+ * The lines that list what to keep from the refined image, numbered by its place in the request.
+ * Google's image docs advise describing preserved details closely; an aspect not yet described points at the image.
+ */
+export function keepBlock(image: number, items: KeepItem[]): string {
+	const lines = items.map((k) => {
+		const detail = k.detail.trim().replace(/[.\s]+$/, '');
+		return `- ${ASPECT_INFO[k.aspect].label}: ${detail || `as in image ${image}`}`;
 	});
-	return `${prompt.trim()}\n\n${lines.join('\n')}`;
+	return [
+		`From image ${image}, keep these exactly as they are:`,
+		...lines,
+		'Ensure these remain completely unchanged; everything else follows the description above.'
+	].join('\n');
+}
+
+export function composePrompt(prompt: string, refs: { id?: string; role: RefRole; note: string }[], keep?: Draft['keep']): string {
+	const blocks = [prompt.trim()];
+	const image = keep ? refs.findIndex((r) => r.id === keep.ref) + 1 : 0;
+	if (keep && image > 0 && keep.items.length > 0) blocks.push(keepBlock(image, keep.items));
+	if (refs.length > 0) {
+		const lines = refs.map((r, i) => {
+			const note = r.note.trim().replace(/[.\s]+$/, '');
+			return `Image ${i + 1} is ${ROLE_LABEL[r.role]}${note ? `: ${note}` : ''}.`;
+		});
+		blocks.push(lines.join('\n'));
+	}
+	return blocks.join('\n\n');
 }
 
 /** Pure and deterministic: the same input always gives a byte-identical body. */
@@ -110,7 +131,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 	const kept = ordered.slice(0, max);
 	const dropped = ordered.slice(max);
 
-	const prompt = input.promptOverride !== undefined ? input.promptOverride : composePrompt(draft.prompt, kept);
+	const prompt = input.promptOverride !== undefined ? input.promptOverride : composePrompt(draft.prompt, kept, draft.keep);
 
 	const body: ImageRequestBody = { model: model.id, prompt, response_format: 'b64_json' };
 	if (settings.aspect_ratio) body.aspect_ratio = settings.aspect_ratio;

@@ -49,7 +49,8 @@ function parse(id: string, text: string | null): Workspace | null {
 		name: w.name,
 		sourceDir: w.sourceDir,
 		...(typeof w.createdAt === 'string' ? { createdAt: w.createdAt } : {}),
-		...(typeof w.trashedAt === 'string' ? { trashedAt: w.trashedAt } : {})
+		...(typeof w.trashedAt === 'string' ? { trashedAt: w.trashedAt } : {}),
+		...(typeof w.cleanupModel === 'string' && w.cleanupModel.trim() ? { cleanupModel: w.cleanupModel } : {})
 	};
 }
 
@@ -132,6 +133,18 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		// The file is written last, so a workspace only appears once its source folder exists.
 		await f.write(fileOf(id), JSON.stringify(w, null, 2));
 		return w;
+	});
+}
+
+/** Sets the model tried first for prompt cleanup in a workspace; empty goes back to the free chain. */
+export function setWorkspaceCleanupModel(id: string, model: string): Promise<Workspace> {
+	return queued(async () => {
+		const w = (await listWorkspaces()).workspaces.find((x) => x.id === id);
+		if (!w) throw new Error(`There is no workspace with the id "${id}".`);
+		const { cleanupModel: _old, ...rest } = w;
+		const next: Workspace = model.trim() ? { ...rest, cleanupModel: model.trim() } : rest;
+		await folder().write(fileOf(id), JSON.stringify(next, null, 2));
+		return next;
 	});
 }
 

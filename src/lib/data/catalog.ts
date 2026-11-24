@@ -1,4 +1,4 @@
-import type { CatalogModel, PriceLine, PriceSummary } from '../types';
+import type { CatalogModel, CleanupModelInfo, PriceLine, PriceSummary } from '../types';
 import { openrouter } from './openrouter';
 
 const TTL_MS = 60 * 60 * 1000;
@@ -11,6 +11,49 @@ export async function getCatalog(): Promise<CatalogModel[]> {
 	const res = await openrouter<{ data: CatalogModel[] }>('/images/models', { timeoutMs: 30_000 });
 	catalogCache = { at: Date.now(), models: res.data ?? [] };
 	return catalogCache.models;
+}
+
+interface ChatModel {
+	id?: unknown;
+	name?: unknown;
+	pricing?: { prompt?: unknown; completion?: unknown };
+	architecture?: { input_modalities?: unknown };
+	supported_parameters?: unknown;
+}
+
+let cleanupCache: { at: number; models: CleanupModelInfo[] } | null = null;
+
+/**
+ * Keeps models that read images and return schema-checked JSON, the two things cleanup needs.
+ * The listing is filtered on OpenRouter's side too; this check guards against a filter being ignored.
+ * Router entries (negative prices) are left out.
+ */
+export function toCleanupModels(data: ChatModel[]): CleanupModelInfo[] {
+	return data.flatMap((m) => {
+		if (typeof m.id !== 'string') return [];
+		const inputs = Array.isArray(m.architecture?.input_modalities) ? m.architecture.input_modalities : [];
+		const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
+		if (!inputs.includes('image') || !params.includes('structured_outputs')) return [];
+		const prompt = Number(m.pricing?.prompt);
+		const completion = Number(m.pricing?.completion);
+		if (!Number.isFinite(prompt) || !Number.isFinite(completion) || prompt < 0 || completion < 0) return [];
+		return [
+			{
+				id: m.id,
+				name: typeof m.name === 'string' ? m.name : m.id,
+				free: m.id.endsWith(':free') || (prompt === 0 && completion === 0),
+				pricing: { prompt, completion }
+			}
+		];
+	});
+}
+
+export async function getCleanupCatalog(): Promise<CleanupModelInfo[]> {
+	if (cleanupCache && Date.now() - cleanupCache.at < TTL_MS) return cleanupCache.models;
+	const res = await openrouter<{ data: ChatModel[] }>('/models?input_modalities=image&supported_parameters=structured_outputs', { timeoutMs: 30_000 });
+	const models = toCleanupModels(res.data ?? []).sort((a, b) => a.name.localeCompare(b.name));
+	cleanupCache = { at: Date.now(), models };
+	return models;
 }
 
 export async function getModel(id: string): Promise<CatalogModel | undefined> {

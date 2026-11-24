@@ -25,7 +25,8 @@ const draft = (idea: string): SavedDraft => ({
 	draft: { title: 'Fox', prompt: 'A fox.', references: [], suggested: {}, questions: [] },
 	cleanupModel: null,
 	override: 'My own prompt',
-	refining: null
+	refining: null,
+	refineState: { id: 'a'.repeat(64), seq: 2, seriesId: 'r_1', pins: ['subject', 'lighting'] }
 });
 
 describe('drafts', () => {
@@ -36,6 +37,14 @@ describe('drafts', () => {
 		expect(loadDraft(store, 'default')).toEqual(draft('fox'));
 		expect(loadDraft(store, 'ws_aaaaaa')?.idea).toBe('dragon');
 		expect(loadDraft(store, 'ws_bbbbbb')).toBeNull();
+	});
+
+	it('drops unknown pins and a refine state without a series', () => {
+		const store = memoryStore();
+		store.setItem('draft:default', JSON.stringify({ ...draft('fox'), refineState: { id: 'x', seq: 1, seriesId: 'r_1', pins: ['subject', 'mood'] } }));
+		expect(loadDraft(store, 'default')?.refineState?.pins).toEqual(['subject']);
+		store.setItem('draft:default', JSON.stringify({ ...draft('fox'), refineState: { id: 'x', seq: 1, pins: [] } }));
+		expect(loadDraft(store, 'default')?.refineState).toBeNull();
 	});
 
 	it('ignores a damaged draft', () => {

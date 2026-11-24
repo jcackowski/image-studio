@@ -1,7 +1,7 @@
 import { sha256Hex } from './hash';
-import { CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '../config';
+import { ASPECT_INFO, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '../config';
 import { REF_ROLES } from '../types';
-import type { CatalogModel, Draft, RefRole } from '../types';
+import type { Aspect, CatalogModel, Draft, KeepItem, RefRole } from '../types';
 import { isLegal, maxReferences } from './build-request';
 
 export interface CleanupInput {
@@ -11,6 +11,15 @@ export interface CleanupInput {
 	target: CatalogModel;
 	instructions?: string;
 	previous?: Draft;
+	/** When refining: the refined result's reference id and the aspects pinned to keep from it. */
+	refine?: { ref: string; pins: Aspect[] };
+}
+
+/** The refined image's number among the references, and its pins, when there is anything to describe. */
+function refineTarget(input: CleanupInput): { image: number; pins: Aspect[] } | null {
+	if (!input.refine || input.refine.pins.length === 0) return null;
+	const image = input.refs.findIndex((r) => r.id === input.refine!.ref) + 1;
+	return image > 0 ? { image, pins: input.refine.pins } : null;
 }
 
 function allowed(target: CatalogModel, name: string): string[] | null {
@@ -34,19 +43,34 @@ export function systemPrompt(target: CatalogModel): string {
 		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use null.` : '- This model has no resolution option; use null.',
 		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
 		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
-		'- When revising a previous draft, apply the new instructions to it and keep everything else unchanged. If the previous draft asked questions, the instructions may answer them; use those answers and do not ask the same questions again.',
+		'- When revising a previous draft, apply the new instructions to it. If an instruction changes the camera angle, framing, pose, setting, lighting, colour or style, rewrite or remove the earlier sentences that conflict with it, so the prompt never asks for both. Keep everything else unchanged. If the previous draft asked questions, the instructions may answer them; use those answers and do not ask the same questions again.',
 		'- Reply with JSON only, matching the schema.'
 	].join('\n');
 }
 
-export function responseSchema(target: CatalogModel, refCount: number) {
+export function responseSchema(target: CatalogModel, refCount: number, pins: Aspect[] = []) {
 	const nullableEnum = (values: string[] | null) =>
 		values ? { type: ['string', 'null'], enum: [...values, null] } : { type: 'null' };
+	const keep =
+		pins.length > 0
+			? {
+					keep: {
+						type: 'array',
+						items: {
+							type: 'object',
+							additionalProperties: false,
+							required: ['aspect', 'detail'],
+							properties: { aspect: { type: 'string', enum: [...pins] }, detail: { type: 'string' } }
+						}
+					}
+				}
+			: {};
 	return {
 		type: 'object',
 		additionalProperties: false,
-		required: ['title', 'prompt', 'references', 'suggested', 'questions'],
+		required: ['title', 'prompt', 'references', 'suggested', 'questions', ...Object.keys(keep)],
 		properties: {
+			...keep,
 			title: { type: 'string' },
 			prompt: { type: 'string' },
 			references: {
@@ -92,9 +116,25 @@ function userText(input: CleanupInput): string {
 				note: r.note
 			})),
 			suggested: input.previous.suggested,
-			...(input.previous.questions.length > 0 ? { questions: input.previous.questions } : {})
+			...(input.previous.questions.length > 0 ? { questions: input.previous.questions } : {}),
+			...(input.previous.keep?.items.some((k) => k.detail) ? { keep: input.previous.keep.items.filter((k) => k.detail) } : {})
 		};
 		parts.push(`Previous draft:\n${JSON.stringify(prev)}`);
+	}
+	const refine = refineTarget(input);
+	if (refine) {
+		const n = refine.image;
+		const pinned = refine.pins.map((a) => `${a} (${ASPECT_INFO[a].hint})`).join('; ');
+		const free = (Object.keys(ASPECT_INFO) as Aspect[]).filter((a) => !refine.pins.includes(a));
+		parts.push(
+			[
+				`Refining image ${n}. The person pinned these aspects of image ${n} to keep: ${pinned}.`,
+				`- In "keep", give one entry per pinned aspect, describing it in great detail exactly as it appears in image ${n}, so the image model can preserve it.`,
+				free.length
+					? `- These aspects are not pinned and may change: ${free.join(', ')}. Describe them in the prompt as the idea and instructions ask, stated positively and in photographic terms for camera and lighting. Do not describe them from image ${n}, and do not tell the image model to take them from image ${n}.`
+					: '- Every aspect is pinned: the prompt should describe only the changes the instructions ask for.'
+			].join('\n')
+		);
 	}
 	if (input.instructions?.trim()) parts.push(`Revision instructions:\n${input.instructions.trim()}`);
 	return parts.join('\n\n');
@@ -109,7 +149,7 @@ export function buildCleanupBody(input: CleanupInput, model: string) {
 		provider: { require_parameters: true },
 		response_format: {
 			type: 'json_schema',
-			json_schema: { name: 'image_prompt_draft', strict: true, schema: responseSchema(input.target, input.refs.length) }
+			json_schema: { name: 'image_prompt_draft', strict: true, schema: responseSchema(input.target, input.refs.length, refineTarget(input)?.pins) }
 		},
 		messages: [
 			{ role: 'system', content: systemPrompt(input.target) },
@@ -132,7 +172,8 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.refs.map((r) => r.id),
 		input.target.id,
 		input.instructions ?? '',
-		input.previous ?? null
+		input.previous ?? null,
+		input.refine ?? null
 	]);
 	return sha256Hex(material);
 }
@@ -181,5 +222,16 @@ export function parseDraft(content: string, input: CleanupInput): Draft {
 
 	const title = typeof raw.title === 'string' ? raw.title.trim().replace(/^["']+|["'.!]+$/g, '').slice(0, 80) : '';
 
-	return { ...(title ? { title } : {}), prompt: raw.prompt.trim(), references, suggested, questions };
+	const pins = input.refine?.pins ?? [];
+	const described = new Map<Aspect, string>();
+	for (const k of Array.isArray(raw.keep) ? raw.keep : []) {
+		const { aspect, detail } = (k ?? {}) as { aspect?: unknown; detail?: unknown };
+		if (pins.includes(aspect as Aspect) && typeof detail === 'string' && detail.trim() && !described.has(aspect as Aspect)) {
+			described.set(aspect as Aspect, detail.trim());
+		}
+	}
+	const items: KeepItem[] = pins.map((aspect) => ({ aspect, detail: described.get(aspect) ?? '' }));
+	const keep = input.refine && items.length > 0 ? { keep: { ref: input.refine.ref, items } } : {};
+
+	return { ...(title ? { title } : {}), prompt: raw.prompt.trim(), references, suggested, questions, ...keep };
 }

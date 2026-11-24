@@ -5,13 +5,13 @@
 import { GENERATION_CHAIN } from '../config';
 import { computeSeries, resultKey, seriesInput } from '../series';
 import { entriesForWorkspace, summarizeUsage } from '../usage-summary';
-import type { AccountUsage, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, UnsavedResult, UsageSummary, Workspace } from '../types';
-import { getCatalog, getModel } from './catalog';
+import type { AccountUsage, Aspect, CleanupResult, Draft, GenerateResult, LibraryItem, ModelInfo, OutputSidecar, Preview, RefInfo, TrashedResult, UnsavedResult, UsageSummary, Workspace } from '../types';
+import { getCatalog, getCleanupCatalog, getModel } from './catalog';
 import { cleanup as runCleanup } from './cleanup';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from './generate';
 import * as lib from './library';
 import { accountUsage, readUsage } from './usage';
-import { createWorkspace, listWorkspaces, renameWorkspace } from './workspaces';
+import { createWorkspace, listWorkspaces, renameWorkspace, setWorkspaceCleanupModel } from './workspaces';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
 	let catalog;
@@ -31,7 +31,12 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 	return listWorkspaces();
 }
 
-export { createWorkspace, renameWorkspace };
+export { createWorkspace, renameWorkspace, setWorkspaceCleanupModel };
+
+/** Models that can clean up a prompt: they read images and return schema-checked JSON. */
+export function cleanupModels() {
+	return getCleanupCatalog();
+}
 
 /** A workspace's results, newest first, with references resolved for Reuse and series numbers for history. */
 export async function library(workspace: string): Promise<{ items: LibraryItem[] }> {
@@ -106,6 +111,9 @@ export interface CleanupRequest {
 	targetModel: string;
 	instructions?: string;
 	previous?: Draft;
+	refine?: { ref: string; pins: Aspect[] };
+	/** Tried first; the free chain follows. */
+	cleanupModel?: string;
 }
 
 export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
@@ -125,8 +133,9 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 		refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
 		target,
 		instructions: body.instructions,
-		previous: body.previous
-	});
+		previous: body.previous,
+		refine: body.refine
+	}, body.cleanupModel);
 }
 
 function checkGenerate(body: GenerateInput) {

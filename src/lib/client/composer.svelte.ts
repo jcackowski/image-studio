@@ -1,4 +1,4 @@
-import type { Attempt, ClientRef, Draft, FallbackOption, LibraryItem, Preview, UnsavedResult } from '../types';
+import type { Attempt, ClientRef, Draft, FallbackOption, LibraryItem, Preview, RefineState, UnsavedResult } from '../types';
 import type { SavedDraft } from './drafts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'preview' | 'generate';
@@ -19,6 +19,8 @@ export class Composer {
 	preview = $state<Preview | null>(null);
 	/** The result being refined; new results record it as their parent. */
 	refining = $state<LibraryItem | null>(null);
+	/** The refined result's reference and the aspects pinned to keep; set together with `refining`. */
+	refineState = $state<RefineState | null>(null);
 	reviseSignal = $state(0);
 
 	busy = $state<Busy>('');
@@ -74,7 +76,8 @@ export class Composer {
 			draft: $state.snapshot(this.draft),
 			cleanupModel: this.cleanupModel,
 			override: this.override,
-			refining: $state.snapshot(this.refining)
+			refining: $state.snapshot(this.refining),
+			refineState: $state.snapshot(this.refineState)
 		};
 	}
 
@@ -89,5 +92,6 @@ export class Composer {
 		this.cleanupModel = d.cleanupModel;
 		this.override = d.override;
 		this.refining = d.refining;
+		this.refineState = d.refining ? d.refineState : null;
 	}
 }

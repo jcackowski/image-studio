@@ -40,6 +40,29 @@ describe('parseDraft', () => {
 		});
 	});
 
+	it('keeps one Keep detail per pinned aspect and ignores the rest', () => {
+		const content = JSON.stringify({
+			prompt: 'p',
+			references: [],
+			suggested: {},
+			questions: [],
+			keep: [
+				{ aspect: 'lighting', detail: ' hard neon from the left ' },
+				{ aspect: 'pose', detail: 'not pinned' },
+				{ aspect: 'lighting', detail: 'second answer' }
+			]
+		});
+		const d = parseDraft(content, { ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } });
+		expect(d.keep).toEqual({
+			ref: 'bbb',
+			items: [
+				{ aspect: 'subject', detail: '' },
+				{ aspect: 'lighting', detail: 'hard neon from the left' }
+			]
+		});
+		expect(parseDraft(content, input).keep).toBeUndefined();
+	});
+
 	it('keeps a tidied title and omits an empty one', () => {
 		const withTitle = JSON.stringify({ title: ' "Red fox asleep in snow." ', prompt: 'p', references: [], suggested: {}, questions: [] });
 		expect(parseDraft(withTitle, { ...input, refs: [] }).title).toBe('Red fox asleep in snow');
@@ -65,6 +88,28 @@ describe('buildCleanupBody', () => {
 		expect(body.provider).toEqual({ require_parameters: true });
 		const content = body.messages[1].content as { type: string }[];
 		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
+	});
+
+	it('tells the model to replace conflicting sentences when revising', () => {
+		const system = buildCleanupBody(input, 'm').messages[0].content as string;
+		expect(system).toContain('rewrite or remove the earlier sentences that conflict with it');
+	});
+
+	it('asks for a Keep entry per pinned aspect only when refining with pins', () => {
+		const plain = buildCleanupBody(input, 'm').response_format.json_schema.schema;
+		expect(plain.required).not.toContain('keep');
+		expect('keep' in plain.properties).toBe(false);
+
+		const refining = buildCleanupBody({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm');
+		const schema = refining.response_format.json_schema.schema as { required: string[]; properties: { keep: { items: { properties: { aspect: { enum: string[] } } } } } };
+		expect(schema.required).toContain('keep');
+		expect(schema.properties.keep.items.properties.aspect.enum).toEqual(['subject', 'lighting']);
+		const text = (refining.messages[1].content as { type: string; text?: string }[])[0].text!;
+		expect(text).toContain('Refining image 2. The person pinned these aspects of image 2 to keep: subject (');
+		expect(text).toContain('These aspects are not pinned and may change: pose, composition, camera, setting, colour, style, text.');
+
+		const unpinned = buildCleanupBody({ ...input, refine: { ref: 'bbb', pins: [] } }, 'm');
+		expect(unpinned.response_format.json_schema.schema.required).not.toContain('keep');
 	});
 
 	it('includes the previous draft and its questions when revising', () => {
@@ -97,6 +142,9 @@ describe('cacheKey', () => {
 		expect(await cacheKey(input, 'm')).toBe(await cacheKey(input, 'm'));
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey(input, 'other'));
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, instructions: 'brighter' }, 'm'));
+		expect(await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject'] } }, 'm')).not.toBe(
+			await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm')
+		);
 		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
 	});
 });

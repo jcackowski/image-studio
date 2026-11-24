@@ -47,15 +47,15 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 
 - **Workspaces:** keep projects apart. Each workspace has its own Studio, Library, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current, **New workspace…** to add one, and the pencil or trash on the current one, also at the right of the Studio and Library headings, to rename or delete it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
 - **Work in progress:** each workspace keeps its own idea, references, settings and work ticket, in this browser, through a reload or restart. You can switch while a cleanup or image is running: it finishes in its own workspace, and a dot on that workspace's tile shows it's still working.
-- **Studio:** pick the image model, add references (Add images, paste, drag and drop, or the workspace's source folder, listed below the references with its path) and type your idea, then **Clean up prompt**. The free model writes the prompt and a title, labels each reference (subject, style, image to edit, …), and may suggest an aspect ratio or resolution. Review the work ticket, then **Send**, **Edit** (your text is sent word for word) or **Revise** (tell the model what to change).
-- **Refine:** on any result, loads that image as the image to edit, keeps its prompt and settings, and asks what should change. New images join its series as versions; **History** shows every version and lets you branch from any of them.
+- **Studio:** pick the image model and the prompt cleanup model (free by default; any OpenRouter model that reads images can be chosen per workspace), add references (Add images, paste, drag and drop, or the workspace's source folder, listed below the references with its path) and type your idea, then **Clean up prompt**. The free model writes the prompt and a title, labels each reference (subject, style, image to edit, …), and may suggest an aspect ratio or resolution. Review the work ticket, then **Send**, **Edit** (your text is sent word for word) or **Revise** (tell the model what to change).
+- **Refine:** on any result, loads that image, keeps its prompt and settings, and asks what should change. **Keep from #N** has a pin for each part of the image (subject, pose, composition, camera, setting, lighting, colour, style, text); pinned parts are kept and everything else follows your instructions. Subject is pinned to start, and pins stay set while you refine within one series. Pinning composition, camera and setting together edits the image in place; otherwise a new picture is drawn. New images join its series as versions; **History** shows every version and lets you branch from any of them.
 - **Library:** every result with its settings and cost, as a grid or a list. **Reuse** loads an old idea, references and settings; **Delete** moves a result to the Trash.
 - **Trash:** the current workspace's deleted results, most recently deleted first, as a grid or a list. **Restore** puts one back in the Library; **Delete forever** removes its files from the folder; **Empty trash**, in a row above the list, removes them all. Both ask first.
 - **All trash:** deleted results from every workspace, each labelled with its workspace. **Restore** puts a result back in its own workspace. **Empty trash** permanently deletes every trashed result and every deleted workspace, after a warning that lists what will go; source folders stay on disk.
 - **Deleting a workspace:** the trash button beside the current workspace's name, or at the right of the Studio or Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
 - **Usage:** what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key. The **Workspace** filter shows one workspace's spend.
 
-Free cleanup models don't cost anything. Paid generations show an estimate on the ticket before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.
+Free cleanup models don't cost anything; a paid cleanup model's cost is logged in Usage. Paid generations show an estimate on the ticket before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.
 
 ## Where files go
 
@@ -76,7 +76,8 @@ Everything is in the folder you picked.
 Model lists and defaults are in `src/lib/config.ts`:
 
 - `GENERATION_CHAIN`: paid image models tried in order. If one fails with a temporary error, the next is tried automatically; if all fail, the app offers other models and their prices before sending anything.
-- `CLEANUP_CHAIN`: free vision models that write the prompt, tried in order.
+- `CLEANUP_CHAIN`: free vision models that write the prompt, tried in order after the workspace's chosen cleanup model.
+- `ASPECT_INFO`, `DEFAULT_PINS`, `LAYOUT_ASPECTS`: the aspects you can pin when refining, which are pinned to start, and which together keep the layout.
 - `DEFAULTS`: aspect ratio and resolution used when neither you nor the cleanup model chose one.
 
 Any image model from OpenRouter's catalog can also be picked in the app's model menu. After editing the cleanup instructions in `src/lib/data/cleanup-core.ts`, bump `CLEANUP_PROMPT_VERSION` so cached drafts aren't reused.

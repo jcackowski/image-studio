@@ -5,7 +5,7 @@ import { walk } from './folder';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
 import { readUsage } from './usage';
-import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace } from './workspaces';
+import { createWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace, setWorkspaceCleanupModel } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -99,6 +99,16 @@ describe('workspaces', () => {
 		// The record itself is unchanged, so the result returns to its workspace once the file is fixed.
 		expect(JSON.parse(new TextDecoder().decode((await folder.read(r.id))!)).workspace).toBe(w.id);
 		warn.mockRestore();
+	});
+});
+
+describe('cleanup model', () => {
+	it('is saved in the workspace file and cleared with an empty choice', async () => {
+		const w = await createWorkspace('Products');
+		expect((await setWorkspaceCleanupModel(w.id, 'openai/some-vision-model')).cleanupModel).toBe('openai/some-vision-model');
+		expect((await requireWorkspace(w.id)).cleanupModel).toBe('openai/some-vision-model');
+		expect(await setWorkspaceCleanupModel(w.id, '')).toEqual(w);
+		expect((await requireWorkspace(w.id)).cleanupModel).toBeUndefined();
 	});
 });
 
