@@ -1,23 +1,18 @@
 <script lang="ts">
 	import { formatUsd } from '../client/api';
-	import type { Attachment } from 'svelte/attachments';
-	import { SvelteSet } from 'svelte/reactivity';
 	import { isDamaged, knownUrl, openImage, thumbUrl } from '../client/library-image';
+	import { nearTracker } from '../client/near.svelte';
 	import type { LibraryItem } from '../types';
 
 	/**
-	 * Results as a grid of tiles or a list of rows. Shared by Recent results, the Library and the Trash:
-	 * each passes only the actions it offers.
+	 * Results as a grid of tiles or a list of rows, for the Trash and All trash: each passes only the actions it offers.
 	 */
 	interface Props {
 		items: LibraryItem[];
 		busy: boolean;
 		layout?: 'grid' | 'list';
-		/** Wider tiles (Library and Trash). */
+		/** Wider tiles. */
 		large?: boolean;
-		onrefine?: (item: LibraryItem) => void;
-		onreuse?: (item: LibraryItem) => void;
-		onhistory?: (item: LibraryItem) => void;
 		ondelete?: (item: LibraryItem) => void;
 		onrestore?: (item: LibraryItem) => void;
 		ondeleteforever?: (item: LibraryItem) => void;
@@ -30,9 +25,6 @@
 		busy,
 		layout = 'grid',
 		large = false,
-		onrefine,
-		onreuse,
-		onhistory,
 		ondelete,
 		onrestore,
 		ondeleteforever,
@@ -43,50 +35,7 @@
 		return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 
-	/** Items whose tile has come near the visible area; nothing is read for the others. */
-	const near = new SvelteSet<string>();
-
-	/** The element this tile scrolls in, when that isn't the page; it lets loading start a screen ahead. */
-	function scroller(node: Element): Element | null {
-		for (let el = node.parentElement; el; el = el.parentElement) {
-			if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0) return el;
-		}
-		return null;
-	}
-
-	const observers = new Map<Element | null, IntersectionObserver>();
-
-	function observer(root: Element | null): IntersectionObserver {
-		let io = observers.get(root);
-		if (!io) {
-			io = new IntersectionObserver(
-				(entries) => {
-					for (const e of entries) {
-						if (!e.isIntersecting) continue;
-						near.add((e.target as HTMLElement).dataset.nearId!);
-						io!.unobserve(e.target);
-					}
-				},
-				{ root, rootMargin: '100% 0px' }
-			);
-			observers.set(root, io);
-		}
-		return io;
-	}
-
-	/**
-	 * Marks the tile as near once it comes within a screen of view. The page itself is always watched
-	 * as well, so tiles still load when the layout changes (for example, narrowing to phone width).
-	 */
-	function whenNear(id: string): Attachment<HTMLElement> {
-		return (node) => {
-			if (near.has(id)) return;
-			node.dataset.nearId = id;
-			const watching = [...new Set([observer(null), observer(scroller(node))])];
-			for (const io of watching) io.observe(node);
-			return () => watching.forEach((io) => io.unobserve(node));
-		};
-	}
+	const { near, whenNear } = nearTracker();
 
 	/** Left, middle and modified clicks all open the full image, read only now. */
 	function open(e: MouseEvent, item: LibraryItem) {
@@ -99,17 +48,7 @@
 </script>
 
 {#snippet actions(item: LibraryItem, name: string)}
-	{@const damaged = isDamaged(item.files[0])}
 	<div class="actions">
-		{#if onrefine}
-			<button class="btn small accent" type="button" disabled={busy || damaged} onclick={() => onrefine(item)} aria-label={`Refine ${name}`}>Refine</button>
-		{/if}
-		{#if onreuse}
-			<button class="btn small" type="button" disabled={busy || damaged} onclick={() => onreuse(item)} aria-label={`Reuse the idea, references and settings of ${name}`}>Reuse</button>
-		{/if}
-		{#if onhistory && item.seriesSize > 1}
-			<button class="btn small" type="button" onclick={() => onhistory(item)} aria-label={`Version history of ${name}`}>History</button>
-		{/if}
 		{#if onrestore}
 			<button class="btn small accent" type="button" disabled={busy} onclick={() => onrestore(item)} aria-label={`Restore ${name} to the Library`}>Restore</button>
 		{/if}

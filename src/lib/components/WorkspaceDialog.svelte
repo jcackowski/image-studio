@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 
-	/** One dialog for naming a new workspace or renaming one: a name field, Save and Cancel, and inline errors. */
+	/**
+	 * One dialog for naming a new workspace or renaming one (or, with `heading` and `hint`, renaming a session):
+	 * a name field, Save and Cancel, and inline errors.
+	 */
 	interface Props {
 		mode: 'create' | 'rename';
+		/** Replaces the workspace heading and hint, for renaming something else. */
+		heading?: string;
+		hint?: string;
 		/** The current name when renaming. */
 		initial?: string;
 		/** Saves the name; a thrown error is shown under the field and the dialog stays open. */
@@ -11,7 +17,7 @@
 		onclose: () => void;
 	}
 
-	let { mode, initial = '', onsave, onclose }: Props = $props();
+	let { mode, heading, hint, initial = '', onsave, onclose }: Props = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let input = $state<HTMLInputElement>();
@@ -57,7 +63,7 @@
 		returnFocus?.focus();
 	}}
 >
-	<h2 id="ws-dialog-h">{mode === 'create' ? 'New workspace' : 'Rename workspace'}</h2>
+	<h2 id="ws-dialog-h">{heading ?? (mode === 'create' ? 'New workspace' : 'Rename workspace')}</h2>
 	<form onsubmit={submit} novalidate>
 		<label class="field" for="ws-name">
 			Name
@@ -66,7 +72,7 @@
 				id="ws-name"
 				type="text"
 				autocomplete="off"
-				maxlength="80"
+				maxlength="120"
 				bind:value={name}
 				disabled={saving}
 				aria-invalid={error ? 'true' : undefined}
@@ -74,7 +80,7 @@
 			/>
 		</label>
 		<p class="hint" id="ws-name-hint">
-			{#if mode === 'create'}Up to 60 characters. Its source artwork folder is named after it.{:else}Up to 60 characters. Its results and source folder stay where they are.{/if}
+			{#if hint}{hint}{:else if mode === 'create'}Up to 60 characters. Its source artwork folder is named after it.{:else}Up to 60 characters. Its results and source folder stay where they are.{/if}
 		</p>
 		{#if error}<p class="error" id="ws-name-error">{error}</p>{/if}
 		<div class="row">

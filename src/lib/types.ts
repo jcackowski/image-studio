@@ -281,7 +281,25 @@ export interface Session {
 	/** Model tried first for prompt cleanup; null means the free chain. */
 	cleanupModel: string | null;
 	pins: Aspect[];
+	/** Board references left out of the next message; every other board reference is sent. */
+	refsOff: string[];
 	messages: ChatMessage[];
+}
+
+/** A result in a session, numbered oldest first. */
+export interface SessionItem extends OutputSidecar {
+	seq: number;
+	/** The number of the image it was made from, or null. */
+	parentSeq: number | null;
+}
+
+/** A session as the Library lists it. */
+export interface SessionCard {
+	session: Session;
+	/** The image shown on its tile: its current image, else its latest; null before the first image. */
+	cover: OutputSidecar | null;
+	images: number;
+	cost: number;
 }
 
 /** A trashed result in All trash, with the name of its workspace. */

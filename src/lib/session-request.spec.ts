@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { buildRequest } from './data/build-request';
+import { messageDraft } from './session-request';
+import type { CatalogModel } from './types';
+
+const model: CatalogModel = {
+	id: 'google/gemini-nano-banana-2.1',
+	name: 'Nano Banana 2.1',
+	supported_parameters: { input_references: { type: 'range', min: 0, max: 14 } }
+};
+const build = (input: Parameters<typeof messageDraft>[0]) => {
+	const { draft, refIds } = messageDraft(input);
+	return buildRequest({ model, draft, refs: refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {} });
+};
+
+describe('messageDraft', () => {
+	it('sends a first message as text alone when there are no references', () => {
+		const r = build({ text: '  A red fox asleep in snow ', current: null, refIds: [], pins: ['subject'] });
+		expect(r.prompt).toBe('A red fox asleep in snow');
+		expect(r.body.input_references).toBeUndefined();
+	});
+
+	it('sends a first message with the ticked references', () => {
+		const r = build({ text: 'A fox in this style', current: null, refIds: ['style.png'], pins: [] });
+		expect(r.usedRefIds).toEqual(['style.png']);
+		expect(r.prompt).toBe('A fox in this style\n\nImage 1 is a reference.');
+	});
+
+	it('puts the current image first, as a subject with a Keep block for the pins', () => {
+		const r = build({ text: 'Make it night', current: { ref: 'cur.png', seq: 3 }, refIds: ['style.png'], pins: ['subject', 'pose'] });
+		expect(r.usedRefIds).toEqual(['cur.png', 'style.png']);
+		expect(r.prompt).toBe(
+			[
+				'Make it night',
+				'From image 1, keep these exactly as they are:\n- Subject: as in image 1\n- Pose: as in image 1\nEnsure these remain completely unchanged; everything else follows the description above.',
+				'Image 1 is the subject: result #3; keep only what the Keep lines list.\nImage 2 is a reference.'
+			].join('\n\n')
+		);
+	});
+
+	it('sends the current image as the image to edit when composition, camera and setting are pinned', () => {
+		const r = build({ text: 'Add a moon', current: { ref: 'cur.png', seq: 1 }, refIds: [], pins: ['composition', 'camera', 'setting'] });
+		expect(r.prompt).toContain('Image 1 is the image to edit: result #1, to be changed.');
+	});
+
+	it('includes no earlier prompt text, and no Keep block with nothing pinned', () => {
+		const r = build({ text: 'Warmer light', current: { ref: 'cur.png', seq: 2 }, refIds: [], pins: [] });
+		expect(r.prompt).toBe('Warmer light\n\nImage 1 is the subject: result #2, for reference.');
+	});
+
+	it('leaves out unticked references and does not repeat the current image', () => {
+		const { refIds } = messageDraft({ text: 'x', current: { ref: 'cur.png', seq: 1 }, refIds: ['a.png', 'cur.png', 'a.png'], pins: [] });
+		expect(refIds).toEqual(['cur.png', 'a.png']);
+	});
+
+	it('gives a byte-identical body for the same input', () => {
+		const input = { text: 'Make it night', current: { ref: 'cur.png', seq: 3 }, refIds: ['style.png'], pins: ['subject' as const] };
+		expect(JSON.stringify(build(input).body)).toBe(JSON.stringify(build(input).body));
+	});
+});

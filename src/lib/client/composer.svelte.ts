@@ -1,41 +1,60 @@
-import type { Attempt, ClientRef, Draft, FallbackOption, LibraryItem, Preview, RefineState, UnsavedResult } from '../types';
-import type { SavedDraft } from './drafts';
+import type { Aspect, ChatMessage, ClientRef, FallbackOption, Preview, Session, SessionItem, UnsavedResult } from '../types';
 
-export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'preview' | 'generate';
+export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'generate';
+
+/** A message on its way: shown in the chat until its image is saved or it fails. */
+export interface PendingMessage {
+	text: string;
+	refIds: string[];
+	pins: Aspect[];
+	at: string;
+}
 
 /**
- * One workspace's Studio: its work in progress, the task running in it, and its messages.
- * A task keeps a reference to the composer it started in, so it finishes there even after a switch.
+ * One session's work in the page: what the session file holds, the text being written, the task running,
+ * and its messages. A new session has no file (`session` is null) until its first message or reference.
+ * A task keeps a reference to the composer it started in, so it finishes there after you move away.
  */
 export class Composer {
-	target = $state('');
+	/** The session id, or `new:<workspace>` before the file exists. */
+	key = $state('');
+	session = $state<Session | null>(null);
+	/** The session's results, oldest first. */
+	items = $state<SessionItem[]>([]);
+	/** The references board. */
 	refs = $state<ClientRef[]>([]);
-	idea = $state('');
+	/** Board references left out of the next message. */
+	refsOff = $state<string[]>([]);
+	text = $state('');
+	target = $state('');
 	aspect = $state('');
 	resolution = $state('');
-	draft = $state<Draft | null>(null);
-	cleanupModel = $state<string | null>(null);
-	override = $state<string | null>(null);
+	pins = $state<Aspect[]>([]);
 	preview = $state<Preview | null>(null);
-	/** The result being refined; new results record it as their parent. */
-	refining = $state<LibraryItem | null>(null);
-	/** The refined result's reference and the aspects pinned to keep; set together with `refining`. */
-	refineState = $state<RefineState | null>(null);
-	reviseSignal = $state(0);
+	pending = $state<PendingMessage | null>(null);
 
 	busy = $state<Busy>('');
-	/** When the current cleanup or generation started, for the elapsed-time display. */
+	/** When the current generation started, for the elapsed-time display. */
 	startedAt = $state<number | null>(null);
 	#status = $state('');
 	#error = $state('');
 	/** Told about every status and error change, to show it as a toast. */
 	onmessage?: (kind: 'status' | 'error', text: string) => void;
-	cleanupFailure = $state<{ message: string; attempts: Attempt[] } | null>(null);
 	fallback = $state<{ options: FallbackOption[]; failures: string[] } | null>(null);
 	/** A paid image that couldn't be saved; $state.raw so the image bytes aren't wrapped. */
 	unsaved = $state.raw<{ result: UnsavedResult; message: string; images: { url: string; name: string }[] } | null>(null);
 
-	constructor(readonly workspace: string) {}
+	constructor(readonly workspace: string) {
+		this.key = `new:${workspace}`;
+	}
+
+	get messages(): ChatMessage[] {
+		return this.session?.messages ?? [];
+	}
+
+	get title(): string {
+		return this.session?.title || 'New session';
+	}
 
 	/** What is happening or just happened. Empty clears it. */
 	get status(): string {
@@ -65,33 +84,28 @@ export class Composer {
 		this.status = '';
 	}
 
-	/** What is saved in browser storage. */
-	snapshot(): SavedDraft {
-		return {
-			target: this.target,
-			idea: this.idea,
-			aspect: this.aspect,
-			resolution: this.resolution,
-			refs: this.refs.map((r) => ({ id: r.id, path: r.path, label: r.label })),
-			draft: $state.snapshot(this.draft),
-			cleanupModel: this.cleanupModel,
-			override: this.override,
-			refining: $state.snapshot(this.refining),
-			refineState: $state.snapshot(this.refineState)
-		};
+	/** Fills in a session read from its file. Board previews start empty; the board shows the files. */
+	load(s: Session, items: SessionItem[]) {
+		this.key = s.id;
+		this.session = s;
+		this.items = items;
+		this.refs = s.references.map((r) => ({ ...r, preview: '' }));
+		this.refsOff = s.refsOff;
+		this.target = s.target || this.target;
+		this.aspect = s.aspect;
+		this.resolution = s.resolution;
+		this.pins = s.pins;
 	}
 
-	/** Fills in a saved draft. Reference previews start empty and are rebuilt from the files by the caller. */
-	restore(d: SavedDraft) {
-		this.target = d.target;
-		this.idea = d.idea;
-		this.aspect = d.aspect;
-		this.resolution = d.resolution;
-		this.refs = d.refs.map((r) => ({ ...r, preview: '' }));
-		this.draft = d.draft;
-		this.cleanupModel = d.cleanupModel;
-		this.override = d.override;
-		this.refining = d.refining;
-		this.refineState = d.refining ? d.refineState : null;
+	/** The session fields this page changes, for writing back to the file. */
+	fields(): Pick<Session, 'references' | 'refsOff' | 'target' | 'aspect' | 'resolution' | 'pins'> {
+		return {
+			references: this.refs.map((r) => ({ id: r.id, path: r.path, label: r.label })),
+			refsOff: [...this.refsOff],
+			target: this.target,
+			aspect: this.aspect,
+			resolution: this.resolution,
+			pins: [...this.pins]
+		};
 	}
 }

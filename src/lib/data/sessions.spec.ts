@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFolder } from './context';
 import { memoryFolder } from './folder-memory';
 import * as lib from './library';
-import { createSession, getSession, listSessions, renameSession, sessionResults, updateSession } from './sessions';
+import { createSession, currentOf, getSession, listSessions, renameSession, sessionCards, sessionItems, sessionResults, updateSession } from './sessions';
 import { createWorkspace } from './workspaces';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -109,6 +109,51 @@ describe('sessions', () => {
 
 		expect(first.session).toBe(s.id);
 		expect((await sessionResults('default', s.id)).map((r) => r.uid)).toEqual([first.uid, second.uid]);
+	});
+
+	it('numbers results oldest first and links each to the image it was made from', async () => {
+		vi.useFakeTimers();
+		const s = await createSession('default');
+		vi.setSystemTime(new Date('2026-11-24T10:00:00Z'));
+		const one = await lib.saveOutputs([{ bytes: PNG }], meta('one', 'default', s.id));
+		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
+		await lib.saveOutputs([{ bytes: PNG }], { ...meta('two', 'default', s.id), parentId: one.uid! });
+		vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
+		await lib.saveOutputs([{ bytes: PNG }], { ...meta('three', 'default', s.id), parentId: one.uid! });
+		const items = await sessionItems('default', s.id);
+		expect(items.map((i) => [i.title, i.seq, i.parentSeq])).toEqual([
+			['one', 1, null],
+			['two', 2, 1],
+			['three', 3, 1]
+		]);
+	});
+
+	it('uses the current image when it exists, else the latest', () => {
+		const results = [{ id: 'a', uid: 'r_a' }, { id: 'b', uid: 'r_b' }] as never[];
+		expect(currentOf({ currentResult: 'r_a' }, results)).toBe(results[0]);
+		expect(currentOf({ currentResult: 'r_gone' }, results)).toBe(results[1]);
+		expect(currentOf({ currentResult: null }, [])).toBeNull();
+	});
+
+	it('lists Library cards with cover, image count and cost, and counts every live result', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-11-24T09:00:00Z'));
+		const empty = await createSession('default', { title: 'Empty' });
+		const s = await createSession('default', { title: 'Fox' });
+		vi.setSystemTime(new Date('2026-11-24T10:00:00Z'));
+		const first = await lib.saveOutputs([{ bytes: PNG }], meta('first', 'default', s.id));
+		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
+		await lib.saveOutputs([{ bytes: PNG }], meta('second', 'default', s.id));
+		await lib.saveOutputs([{ bytes: PNG }], meta('no session'));
+		await updateSession('default', s.id, { currentResult: first.uid! });
+
+		const { cards, results } = await sessionCards('default');
+		expect(cards.map((c) => [c.session.title, c.cover?.title ?? null, c.images, +c.cost.toFixed(2)])).toEqual([
+			['Fox', 'first', 2, 0.08],
+			['Empty', null, 0, 0]
+		]);
+		expect(cards[1].session.id).toBe(empty.id);
+		expect(results).toBe(3);
 	});
 
 	it("doesn't disturb the workspace list", async () => {
