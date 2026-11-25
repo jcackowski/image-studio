@@ -1,5 +1,5 @@
 import type { CleanupNotes } from '#lib/session-request.ts';
-import type { Aspect, ChatMessage, ClientRef, Draft, FallbackOption, KeepItem, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
 
@@ -37,12 +37,9 @@ export interface SlowNotice {
 /** A message on its way: shown in the chat until its image is saved or it fails. */
 export interface PendingMessage {
 	text: string;
-	refIds: string[];
-	pins: Aspect[];
 	at: string;
-	keep: KeepItem[];
-	suggested: Draft['suggested'];
-	cleanedBy?: string;
+	/** The cleanup it was sent with, so a retry with another model sends the same Keep descriptions and suggestions. */
+	cleaned: CleanupNotes | null;
 }
 
 /** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
@@ -52,35 +49,30 @@ export interface Cleaned extends CleanupNotes {
 }
 
 /**
- * One session's work in the page: what the session file holds, the text being written, the task running,
- * and its messages. A new session has no file (`session` is null) until its first message or reference.
+ * One session's work in the page: the session itself, and beside it what only the page has (the text being
+ * written, previews, the task running and its progress). A new session lives only in the page (`saved` is
+ * false) until its first message or reference writes its file.
  * A task keeps a reference to the composer it started in, so it finishes there after you move away.
  */
 export class Composer {
 	/** The session id, or `new:<workspace>` before the file exists. */
 	key = $state('');
-	session = $state<Session | null>(null);
+	/**
+	 * The one copy of the session in the page. It is never changed in place: each change replaces it with what a
+	 * function from session-changes.ts returns (StudioState.change), so it is kept raw rather than deeply reactive.
+	 */
+	session: Session = $state.raw(undefined as unknown as Session);
+	/** True once the session's file exists; until then changes stay in the page. */
+	saved = $state(false);
 	/** The session's results, oldest first. */
 	items = $state<SessionItem[]>([]);
-	/** The references board. */
-	refs = $state<ClientRef[]>([]);
-	/** Board references left out of the next message. */
-	refsOff = $state<string[]>([]);
+	/** Small previews of board references added in this visit, by reference id; the others show their file. */
+	previews = $state<Record<string, string>>({});
 	text = $state('');
-	target = $state('');
-	aspect = $state('');
-	resolution = $state('');
-	pins = $state<Aspect[]>([]);
-	/** The model tried first for Clean up in this session. */
-	cleanupModel = $state('');
 	cleaned = $state<Cleaned | null>(null);
-	/** The model tried first for Plan image in this session. */
-	planModel = $state('');
 	planning = $state<Planning | null>(null);
 	planned = $state<Planned | null>(null);
 	slow = $state<SlowNotice | null>(null);
-	/** A title from a cleanup before the session has a file; used when the file is written. */
-	newTitle = $state('');
 	preview = $state<Preview | null>(null);
 	pending = $state<PendingMessage | null>(null);
 
@@ -95,16 +87,26 @@ export class Composer {
 	/** A paid image that couldn't be saved; $state.raw so the image bytes aren't wrapped. */
 	unsaved = $state.raw<{ result: UnsavedResult; message: string; messageId: string; images: { url: string; name: string }[] } | null>(null);
 
-	constructor(readonly workspace: string) {
+	/** `session` is a new session not yet written (see blankSession). */
+	constructor(
+		readonly workspace: string,
+		session: Session
+	) {
 		this.key = `new:${workspace}`;
+		this.session = session;
 	}
 
-	get messages(): ChatMessage[] {
-		return this.session?.messages ?? [];
+	get chat(): ChatEntry[] {
+		return this.session.chat;
 	}
 
 	get title(): string {
-		return this.session?.title || 'New session';
+		return this.session.title || 'New session';
+	}
+
+	/** The references board, with the previews the page has. */
+	get boardRefs(): ClientRef[] {
+		return this.session.references.map((r) => ({ id: r.id, path: r.path, label: r.label, role: r.role, preview: this.previews[r.id] ?? '' }));
 	}
 
 	/** What is happening or just happened. Empty clears it. */
@@ -139,28 +141,7 @@ export class Composer {
 	load(s: Session, items: SessionItem[]) {
 		this.key = s.id;
 		this.session = s;
+		this.saved = true;
 		this.items = items;
-		this.refs = s.references.map((r) => ({ ...r, preview: '' }));
-		this.refsOff = s.refsOff;
-		this.target = s.target || this.target;
-		this.aspect = s.aspect;
-		this.resolution = s.resolution;
-		this.pins = s.pins;
-		this.cleanupModel = s.cleanupModel || this.cleanupModel;
-		this.planModel = s.planModel || this.planModel;
-	}
-
-	/** The session fields this page changes, for writing back to the file. */
-	fields(): Pick<Session, 'references' | 'refsOff' | 'target' | 'aspect' | 'resolution' | 'pins' | 'cleanupModel' | 'planModel'> {
-		return {
-			references: this.refs.map((r) => ({ id: r.id, path: r.path, label: r.label })),
-			refsOff: [...this.refsOff],
-			target: this.target,
-			aspect: this.aspect,
-			resolution: this.resolution,
-			pins: [...this.pins],
-			cleanupModel: this.cleanupModel || null,
-			...(this.planModel ? { planModel: this.planModel } : {})
-		};
 	}
 }

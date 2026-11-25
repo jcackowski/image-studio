@@ -35,9 +35,9 @@
 	}
 
 	/** Models Clean up can use. */
-	const cleanupOptions = $derived(withChain(studio.cleanupModels, CLEANUP_CHAIN, c.cleanupModel));
+	const cleanupOptions = $derived(withChain(studio.cleanupModels, CLEANUP_CHAIN, c.session.cleanupModel ?? ''));
 	/** Models Plan image can use. */
-	const planOptions = $derived(withChain(studio.chatModels, PLAN_CHAIN, c.planModel));
+	const planOptions = $derived(withChain(studio.chatModels, PLAN_CHAIN, c.session.planModel ?? ''));
 </script>
 
 <section class="chat" aria-labelledby="{uid}-h">

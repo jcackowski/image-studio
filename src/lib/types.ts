@@ -225,6 +225,7 @@ export interface ClientRef {
 	path: string;
 	preview: string;
 	label: string;
+	role: RefRole;
 }
 
 export interface Attempt {
@@ -364,34 +365,9 @@ export interface OutputSidecar {
 	trashedWithSession: boolean;
 }
 
-/** One message sent in a session's chat. */
-export interface ChatMessage {
-	id: string;
-	at: string;
-	/** The text as sent. */
-	text: string;
-	/** The model that cleaned the text up before it was sent, if any. */
-	cleanedBy?: string;
-	/** References from the board that were ticked for this message. */
-	refIds: string[];
-	pins: Aspect[];
-	settings: Record<string, string>;
-	model: string;
-	/** The result this message made (its uid), once saved. */
-	result?: string;
-	costUsd?: number | null;
-	error?: string;
-}
-
-/** A reference on a session's board, as stored: its id, library path and label. */
-export interface BoardRef {
-	id: string;
-	path: string;
-	label: string;
-}
-
 /** One image being worked on. Stored in workspaces/<workspace id>/sessions/<id>.json. */
 export interface Session {
+	format: typeof FORMAT;
 	/** s_ plus 12 hex characters; never changes. */
 	id: string;
 	workspace: string;
@@ -401,26 +377,28 @@ export interface Session {
 	createdAt: string;
 	/** The last change to the session; the Library lists sessions by it, newest first. */
 	updatedAt: string;
-	/** The image you picked to refine (its uid); null means the latest image. */
-	currentResult: string | null;
-	/** Set while the session is in the trash: when it was deleted. */
-	trashedAt?: string;
-	/** The references board: only images the person added. */
-	references: BoardRef[];
+	/** When it went to the trash, or null. */
+	trashedAt: string | null;
+	/** What the next message works on. A new session starts with { kind: 'new-shot' }. */
+	working: Working;
+	/** The references board: only images you added. */
+	references: Ref[];
+	/** Reference ids (board or recipe) left out of the next message. */
+	refsOff: string[];
+	recipes: SessionRecipe[];
+	/** Aspects kept for the next message, and where from; see keep.ts for the rule they follow. */
+	keep: KeepEntry[];
 	/** Image model. */
 	target: string;
 	aspect: string;
 	resolution: string;
-	/** Model tried first for prompt cleanup; null means the free chain. */
+	/** Model tried first for prompt cleanup, or null for the free chain. */
 	cleanupModel: string | null;
-	/** Model tried first for Plan image; missing means the free chain. */
-	planModel?: string;
-	/** The plan the first prompt came from, if it was planned. */
-	plan?: SessionPlan;
-	pins: Aspect[];
-	/** Board references left out of the next message; every other board reference is sent. */
-	refsOff: string[];
-	messages: ChatMessage[];
+	/** Model tried first for Plan image, or null for the free chain. */
+	planModel: string | null;
+	/** The plan the first prompt came from, or null. */
+	plan: SessionPlan | null;
+	chat: ChatEntry[];
 }
 
 /** A result in a session, numbered oldest first. */

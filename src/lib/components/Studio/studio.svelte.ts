@@ -7,10 +7,11 @@ import { plural } from '#lib/client/format.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
 import { Toasts } from '#lib/client/toasts.svelte.ts';
-import { CLEANUP_CHAIN, DEFAULT_PINS, PLAN_CHAIN } from '#lib/config.ts';
+import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
+import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMAT } from '#lib/types.ts';
-import type { CleanupModelInfo, ModelInfo, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
+import type { CleanupModelInfo, ModelInfo, Session, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
@@ -149,19 +150,31 @@ export class StudioState {
 		return spec?.type === 'enum' ? spec.values.map(String) : [];
 	}
 
+	/** The aspect ratios and resolutions a model offers, as setTarget takes them. */
+	offers(modelId: string): { aspect: string[]; resolution: string[] } {
+		return { aspect: this.enumValues('aspect_ratio', modelId), resolution: this.enumValues('resolution', modelId) };
+	}
+
+	/** The most reference images a model takes; 0 when it takes none or isn't in the catalog. */
+	maxRefs(modelId: string): number {
+		const spec = this.models.find((m) => m.id === modelId)?.supported_parameters.input_references;
+		return spec?.type === 'range' ? spec.max : 0;
+	}
+
 	// ---------- Sessions ----------
 
+	/** A composer for a new session in a workspace, not yet written: the first image model, and the workspace's Clean up model. */
 	makeComposer(ws: string): Composer {
-		const c = new Composer(ws);
+		const draft = blankSession(ws, '', new Date().toISOString(), {
+			target: this.chain[0] ?? '',
+			cleanupModel: this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? null
+		});
+		const c = new Composer(ws, draft);
 		// Messages show as toasts, one status and one error per session; another session's are named.
 		c.onmessage = (kind, text) => {
 			const shown = text && c !== this.cur ? `${c.title}: ${text}` : text;
 			this.toasts.set(`${c.key}:${kind}`, kind, shown, () => c.working);
 		};
-		c.target = this.chain[0] ?? '';
-		c.pins = [...DEFAULT_PINS];
-		c.cleanupModel = this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? CLEANUP_CHAIN[0];
-		c.planModel = PLAN_CHAIN[0];
 		return c;
 	}
 
@@ -187,7 +200,10 @@ export class StudioState {
 			const s = await api.getSession(this.workspace, id);
 			const c = this.makeComposer(this.workspace);
 			c.load(s, await api.sessionItems(this.workspace, id));
-			if (!c.target) c.target = this.chain[0] ?? '';
+			// Filled in the page only, as for a new session; saved with the session's next change.
+			if (!c.session.target && this.chain[0]) c.session = setTarget(c.session, this.chain[0], this.offers(this.chain[0]));
+			const wsModel = this.currentWorkspace.cleanupModel;
+			if (!c.session.cleanupModel && wsModel) c.session = setCleanupModel(c.session, wsModel);
 			this.composers.set(id, c);
 			this.cur = c;
 			return c;
@@ -206,37 +222,81 @@ export class StudioState {
 		this.cur = null;
 	}
 
-	/** Writes a new session's file the first time it has something in it: a message or a reference. */
-	async ensureSession(c: Composer) {
-		if (c.session) return;
-		const s = await api.createSession(c.workspace, { ...c.fields(), ...(c.newTitle ? { title: c.newTitle, named: true } : {}) });
-		c.newTitle = '';
-		c.session = s;
+	/** Writes a new session's file the first time it has something in it: a message or a reference. Calls made while it is being written wait for it. */
+	ensureSession(c: Composer): Promise<void> {
+		if (c.saved) return Promise.resolve();
+		let run = creating.get(c);
+		if (!run) {
+			run = this.#create(c).finally(() => creating.delete(c));
+			creating.set(c, run);
+		}
+		return run;
+	}
+
+	async #create(c: Composer) {
+		const draft = c.session;
+		const s = await api.createSession(c.workspace, draft);
+		// A change made while the file was being written is kept, and saved under the new id.
+		const changed = c.session !== draft;
+		c.session = changed ? { ...c.session, id: s.id, createdAt: s.createdAt, updatedAt: s.updatedAt } : s;
+		c.saved = true;
 		this.composers.delete(c.key);
 		c.key = s.id;
 		this.composers.set(s.id, c);
+		if (changed) await this.persist(c);
 		// The new session gets its own address; the same page stays, so nothing on it moves.
 		if (this.cur === c) await goto(routes.session(s.id), { replace: true, reset: false });
 		if (c.workspace === this.workspace) await this.reloadCards();
 	}
 
-	/** Saves the board, toggles, pins and settings to the session file. */
-	async persist(c: Composer) {
-		if (!c.session) return;
+	/**
+	 * Applies a change from session-changes.ts to a session's page copy, and saves it once the session has a file.
+	 * A change that can't be made, or a save that fails, shows as the session's error; it returns false then.
+	 */
+	async change(c: Composer, fn: (s: Session) => Session): Promise<boolean> {
+		let next: Session;
 		try {
-			c.session = await api.updateSession(c.workspace, c.session.id, c.fields());
+			next = fn(c.session);
+		} catch (e) {
+			c.fail((e as Error).message);
+			return false;
+		}
+		if (next === c.session) return true;
+		c.session = next;
+		return this.persist(c);
+	}
+
+	/** Writes the session's page copy to its file, once it has one. A change made meanwhile is kept; its own save follows. */
+	async persist(c: Composer): Promise<boolean> {
+		if (!c.saved) return true;
+		const sent = c.session;
+		try {
+			const saved = await api.saveSession(sent);
+			if (c.session === sent) c.session = saved;
+			return true;
 		} catch (e) {
 			c.fail(`Couldn't save the session: ${(e as Error).message}`);
+			return false;
 		}
 	}
 
 	async reloadItems(c: Composer) {
-		if (c.session) c.items = await api.sessionItems(c.workspace, c.session.id);
+		if (c.saved) c.items = await api.sessionItems(c.workspace, c.session.id);
 	}
 
-	/** The image a session refines: the one you picked, else its latest. */
-	currentItem(c: Composer): SessionItem | null {
-		return api.currentOf(c.session ?? { currentResult: null }, c.items);
+	/** The image a session's next message works on; null for a new shot or when that image is gone. */
+	workingItem(c: Composer): SessionItem | null {
+		return api.workingOf(c.session, c.items);
+	}
+
+	/**
+	 * The next message's plan for a session (nextMessage in session-request.ts): what it works on and whether that
+	 * is edited in place or redrawn, the references sent (with badge numbers) and dropped for the image model
+	 * (`modelId`, the session's by default), and the Keep lines with their sources. It reads only reactive state,
+	 * so views can use it in $derived. `cleaned` is the cleanup it is sent with (the session's last one by default).
+	 */
+	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
+		return nextMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned });
 	}
 
 	/** Frees a paid image that couldn't be saved. */
@@ -349,6 +409,9 @@ export class StudioState {
 		this.say(`Permanently deleted "${w.name}" and its ${plural(results, 'result')}. Its source folder, ${sourceDir}, was left in your library folder.`);
 	}
 }
+
+/** A new session's file being written, per composer. */
+const creating = new WeakMap<Composer, Promise<void>>();
 
 function describe(c: Composer): string {
 	return c.busy === 'generate' ? 'generating' : c.busy === 'plan' ? 'planning' : 'cleaning up';

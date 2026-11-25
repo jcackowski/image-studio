@@ -1,69 +1,28 @@
-import { applyRefine } from '#lib/prompt.ts';
+import { ASPECT_INFO } from '#lib/config.ts';
+import { fromImage, newShot } from '#lib/keep.ts';
+import { keepsLayout } from '#lib/prompt.ts';
+import { candidates, keepPlan, sendOrder, type Candidate, type KeepLine, type KeepPlan } from '#lib/request-plan.ts';
 import { refLabel } from '#lib/slug.ts';
-import type { Aspect, Draft, KeepItem, UiChoices } from '#lib/types.ts';
+import type { Aspect, Draft, DraftReference, KeepEntry, KeepItem, RecipeUse, Session, SessionItem, Setup, UiChoices, Working } from '#lib/types.ts';
 
-export interface MessageInput {
-	/** The message, sent word for word as the prompt. */
-	text: string;
-	title?: string;
-	/** The current image as a reference (its ref id) and its number in the session, or null before the first image. */
-	current: { ref: string; seq: number } | null;
-	/** Board references ticked for this message, in board order. */
-	refIds: string[];
-	/** Board labels by reference id, named in the prompt in kebab case. */
-	labels?: Record<string, string>;
-	/** Aspects of the current image to keep; ignored without a current image. */
-	pins: Aspect[];
-	/** Descriptions of pinned aspects written by a cleanup; a pin without one points at the image. */
-	keep?: KeepItem[];
-	/** Aspect ratio and resolution a cleanup suggested; your own choices still win. */
-	suggested?: Draft['suggested'];
-}
-
-/**
- * The draft a chat message is sent as. The message is the prompt; earlier messages and prompts are not
- * included. With a current image, it goes first and its role and Keep block follow the pins (applyRefine).
- * Returns the draft and the reference ids in request order.
+/*
+ * The next message of a session, worked out from the session alone: what it works on, which references it
+ * sends and in what order, and its Keep lines. The UI shows it (badges, the Working on header), and Send,
+ * the estimate, Clean up and Plan all build what they send from it, so what is shown is what is sent.
  */
-export function messageDraft(input: MessageInput): { draft: Draft; refIds: string[] } {
-	const board = input.refIds.filter((id, i, all) => all.indexOf(id) === i && id !== input.current?.ref);
-	const refIds = input.current ? [input.current.ref, ...board] : board;
-	const draft: Draft = {
-		...(input.title ? { title: input.title } : {}),
-		prompt: input.text.trim(),
-		references: refIds.map((id) => {
-			const label = id === input.current?.ref ? '' : refLabel(input.labels?.[id] ?? '');
-			return { id, role: 'other' as const, note: '', ...(label ? { label } : {}) };
-		}),
-		suggested: input.suggested ?? {},
-		questions: [],
-		...(input.current && input.keep?.length ? { keep: { ref: input.current.ref, items: input.keep } } : {})
-	};
-	return { draft: input.current ? applyRefine(draft, input.current.ref, input.current.seq, input.pins) : draft, refIds };
-}
-
-/** The aspect ratio and resolution you chose for a message, as request choices; empty ones are left out. */
-export function uiChoices(c: { aspect: string; resolution: string }): UiChoices {
-	return { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) };
-}
-
-/** The board's references ticked for the next message, in board order. */
-export function tickedRefs(refs: { id: string }[], refsOff: string[]): string[] {
-	return refs.filter((r) => !refsOff.includes(r.id)).map((r) => r.id);
-}
 
 /** What the last Clean up wrote that matters for sending: its Keep descriptions and suggestions, and the image it was written for. */
 export interface CleanupNotes {
 	model: string;
 	keep: KeepItem[];
 	suggested: Draft['suggested'];
-	/** The current image's key when the cleanup ran, or null before the first image. */
+	/** The working image's uid when the cleanup ran, or null when there was none. */
 	forCurrent: string | null;
 }
 
 /**
- * The Keep descriptions and suggestions a message is sent with. A refinement keeps the current image's aspect and
- * resolution unless a cleanup written for that same image suggested others; a cleanup for another image is ignored.
+ * The Keep descriptions and suggestions a message is sent with. A message about an image keeps that image's aspect
+ * and resolution unless a cleanup written for that same image suggested others; a cleanup for another image is ignored.
  */
 export function fromCleanup(
 	current: { key: string; settings: { aspect_ratio?: string; resolution?: string } } | null,
@@ -77,4 +36,165 @@ export function fromCleanup(
 	if (cleaned.suggested.aspect_ratio) suggested.aspect_ratio = cleaned.suggested.aspect_ratio;
 	if (cleaned.suggested.resolution) suggested.resolution = cleaned.suggested.resolution;
 	return { keep: cleaned.keep, suggested, cleanedBy: cleaned.model };
+}
+
+/** The aspect ratio and resolution you chose for a message, as request choices; empty ones are left out. */
+export function uiChoices(c: { aspect: string; resolution: string }): UiChoices {
+	return { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) };
+}
+
+/** A reference the next message may send, with what the UI needs to show it. */
+export interface PlannedRef extends Candidate {
+	/** How the UI names it: "#4" for the working image, otherwise its label. */
+	name: string;
+	/** The recipe it comes from, by name; null for the working image and board references. */
+	recipeName: string | null;
+	/** Its image in the library folder: the working image's own file, or the reference's file in refs/. */
+	path: string;
+	/** The checksum the working image's file must match; null for references. */
+	sha256: string | null;
+}
+
+/** A reference that is sent: `badge` is its number in the request ("Image 2"), which the prompt uses too. */
+export type SentRef = PlannedRef & { badge: number };
+
+/** A Keep line as the UI shows it: the aspect's label and where it is kept from, by name. */
+export interface PlannedKeepLine extends KeepLine {
+	label: string;
+	/** "#4" for the working image, otherwise the recipe's name. */
+	sourceName: string;
+}
+
+export interface NextMessageInput {
+	session: Pick<Session, 'working' | 'keep' | 'references' | 'refsOff' | 'recipes'>;
+	/** The session's live images, numbered (sessionItems). */
+	items: readonly SessionItem[];
+	/** The most references the image model takes (0 when it takes none or isn't known). */
+	maxRefs: number;
+	/** The last Clean up, whose Keep descriptions and suggestions are used when it was written for the working image. */
+	cleaned: CleanupNotes | null;
+}
+
+/** The next message's plan: see nextMessage. */
+export interface NextMessage {
+	/**
+	 * The image it works on, its reference id (the SHA-256 of its file, as refs/ stores it), and whether it is
+	 * edited in place (composition, camera and setting are all kept from it; see keepsLayout) or redrawn.
+	 * Null for a new shot, or when the image it named is no longer in the session.
+	 */
+	working: { item: SessionItem; ref: string; inPlace: boolean } | null;
+	/** True when the session works on an image that isn't among its live images; the message then starts a new shot. */
+	missing: boolean;
+	/** Every reference it could send, in the fixed order (working image, recipe references, board); see candidates. */
+	order: PlannedRef[];
+	/** What is sent, in request order, numbered by badge. */
+	sent: SentRef[];
+	/** What the image model's limit leaves out, from the end of the fixed order. */
+	dropped: PlannedRef[];
+	/** The Keep list as sent: without a working image, nothing is kept from one. */
+	keep: KeepEntry[];
+	/** The Keep lines in aspect order, each with its source's name. */
+	lines: PlannedKeepLine[];
+	/** The Keep block as the request builder takes it. */
+	keepPlan: KeepPlan;
+	/** The recipes that are on, as records store them. */
+	recipes: RecipeUse[];
+	/** Aspect ratio and resolution the message suggests (your own choices still win); see fromCleanup. */
+	suggested: Draft['suggested'];
+	/** The model whose cleanup is used, or null. */
+	cleanedBy: string | null;
+}
+
+/**
+ * Works out the next message from a session: its working image (looked up among `items`), the references in
+ * the fixed order cut at `maxRefs` and sorted by role (request-plan.ts), and the Keep lines, with the
+ * cleanup's descriptions for aspects kept from the image.
+ */
+export function nextMessage(input: NextMessageInput): NextMessage {
+	const { session } = input;
+	const w = session.working;
+	const item = w.kind === 'image' ? (input.items.find((i) => i.uid === w.result) ?? null) : null;
+	const ref = item ? item.sha256[0] : null;
+	const keep = item ? [...session.keep] : newShot(session.keep);
+	const notes = fromCleanup(item ? { key: item.uid, settings: item.settings } : null, input.cleaned);
+	const names = new Map(session.recipes.map((r) => [r.id, r.name]));
+	const paths = new Map([...session.recipes.flatMap((r) => r.references), ...session.references].map((r) => [r.id, r.path]));
+
+	const order: PlannedRef[] = candidates({
+		working: item && ref ? { ref, seq: item.seq } : null,
+		keep,
+		recipes: session.recipes,
+		board: session.references,
+		refsOff: session.refsOff
+	}).map((c) => {
+		if (c.source === 'working') return { ...c, name: `#${item!.seq}`, recipeName: null, path: item!.files[0], sha256: ref };
+		const recipeName = typeof c.source === 'object' ? (names.get(c.source.recipe) ?? null) : null;
+		return { ...c, name: c.label, recipeName, path: paths.get(c.id) ?? '', sha256: null };
+	});
+	const { sent, dropped } = sendOrder(order, input.maxRefs);
+
+	const plan = keepPlan({ working: ref, keep, described: notes.keep, recipes: session.recipes });
+	const lines = plan.lines.map((l) => ({
+		...l,
+		label: ASPECT_INFO[l.aspect].label,
+		sourceName: l.from.kind === 'recipe' ? l.from.name : `#${item!.seq}`
+	}));
+
+	return {
+		working: item && ref ? { item, ref, inPlace: keepsLayout(fromImage(keep)) } : null,
+		missing: w.kind === 'image' && !item,
+		order,
+		sent,
+		dropped,
+		keep,
+		lines,
+		keepPlan: plan,
+		recipes: session.recipes.filter((r) => r.on).map((r) => ({ id: r.id, version: r.version })),
+		suggested: notes.suggested,
+		cleanedBy: notes.cleanedBy ?? null
+	};
+}
+
+/** What the next message works on, as a Setup records it. */
+export function sentWorking(plan: NextMessage): Working {
+	return plan.working ? { kind: 'image', result: plan.working.item.uid } : { kind: 'new-shot' };
+}
+
+/**
+ * The image request for a message: the draft (its prompt is the text, word for word; earlier messages are not
+ * included), every reference in the fixed order, and what records store. References are named by their labels in
+ * kebab case (the working image is not named), and a recipe reference without a note gets its recipe's name.
+ * The request builder cuts and sorts the references for the model it sends to, as nextMessage did for the UI.
+ */
+export function messageRequest(plan: NextMessage, text: string, title?: string) {
+	const references: DraftReference[] = plan.order.map((r) => {
+		const label = r.source === 'working' ? '' : refLabel(r.label);
+		return { id: r.id, role: r.role, note: r.note.trim() || (r.recipeName ?? ''), ...(label ? { label } : {}) };
+	});
+	const draft: Draft = { ...(title ? { title } : {}), prompt: text.trim(), references, suggested: plan.suggested, questions: [] };
+	return {
+		draft,
+		refIds: plan.order.map((r) => r.id),
+		keepPlan: plan.keepPlan,
+		keep: plan.keep,
+		recipes: plan.recipes,
+		parentId: plan.working?.item.uid ?? null
+	};
+}
+
+/** What a sent message records: the plan's working image, Keep and recipes, and what the image request actually used. */
+export function messageSetup(plan: NextMessage, sent: { refIds: string[]; model: string; settings: Record<string, string> }): Setup {
+	return { working: sentWorking(plan), keep: plan.keep, refIds: [...sent.refIds], recipes: plan.recipes, model: sent.model, settings: { ...sent.settings } };
+}
+
+/**
+ * What Clean up is sent: the same images as the image request, in the same order, so "image N" means the same
+ * image to both. With a working image that is sent, the reply is an instruction for what to change in it
+ * (`edit`), and the aspects kept from it are described (`refine`).
+ */
+export function cleanupInput(plan: NextMessage): { refs: SentRef[]; edit: boolean; refine?: { ref: string; pins: Aspect[] } } {
+	const ref = plan.working?.ref;
+	const sendsWorking = ref !== undefined && plan.sent.some((r) => r.id === ref);
+	const pins = fromImage(plan.keep);
+	return { refs: plan.sent, edit: sendsWorking, ...(sendsWorking && pins.length ? { refine: { ref, pins } } : {}) };
 }

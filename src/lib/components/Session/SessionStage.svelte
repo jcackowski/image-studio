@@ -8,22 +8,19 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import type { SessionItem } from '#lib/types.ts';
+	import WorkOnButton from './WorkOnButton.svelte';
 
 	/**
 	 * A session's current image, large; then its refinement history as numbered frames, newest first;
-	 * then `children` (the references board). Without a picked image the latest one is current and has a strong edge;
-	 * a picked one has the accent edge and its eye button pressed.
+	 * then `children` (the references board). The image the next message works on has the accent edge and its
+	 * Work on this button pressed.
 	 */
 	interface Props {
 		items: SessionItem[];
 		current: SessionItem | null;
-		/** True when you picked the current image; false when it is simply the latest. */
-		picked: boolean;
 		busy: boolean;
-		/** Makes an image the current one; the next message refines it. */
-		oncontinue: (item: SessionItem) => void;
-		/** Goes back to refining the latest image. */
-		onlatest: () => void;
+		/** Makes an image the one the next message works on. */
+		onworkon: (item: SessionItem) => void;
 		/** Puts an image on a references board: this session's, another's or a new one's. */
 		onuseelsewhere: (item: SessionItem) => void;
 		/** Moves an image to the trash, after asking. */
@@ -33,12 +30,11 @@
 		children?: Snippet;
 	}
 
-	let { items, current, picked, busy, oncontinue, onlatest, onuseelsewhere, ondelete, onopen, children }: Props = $props();
+	let { items, current, busy, onworkon, onuseelsewhere, ondelete, onopen, children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
 
-	const latest = $derived(items.at(-1) ?? null);
 	/** Newest first, so the latest image is leftmost. */
 	const newestFirst = $derived([...items].reverse());
 
@@ -63,7 +59,6 @@
 		{/if}
 		<p class="caption">
 			<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>
-			{#if picked && current !== latest}<span>Picked to refine</span>{/if}
 			<span class="mono">{shortModel(current.model)}</span>
 			<span class="mono">{settingsLabel(current.settings)}</span>
 			<span class="mono">{costLabel(current.costUsd)}</span>
@@ -82,24 +77,24 @@
 			<IconButton icon={history.hidden ? 'down' : 'up'} label={history.hidden ? 'Show Refinement history' : 'Hide Refinement history'} expanded={!history.hidden} controls="{uid}-history-body" onclick={() => history.toggle()} />
 		</div>
 		<div class="collapsible history-body" id="{uid}-history-body" hidden={history.hidden}>
-			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References below to add it.</span>
+			<span class="hint">Newest first. The next message works on the image marked Current; press Work on this to choose another. Drag an image to References below to add it.</span>
 			<ol class="frames">
 				{#each newestFirst as item (item.id)}
 					{@const isCurrent = current !== null && item.uid === current.uid}
-					{@const selected = picked && isCurrent}
-					{@const isLatest = !picked && item === latest}
 					{@const url = thumbUrl(item.files[0], item.sha256[0])}
 					{@const damaged = isDamaged(item.files[0])}
-					<li class={["frame", { selected, latest: isLatest }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
+					<li class={["frame", { selected: isCurrent }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
 						<button class="thumb" id={`frame-${item.uid}`} type="button" draggable="false" onclick={() => onopen(item)}>
 							{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
-							<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}{isLatest ? ', latest' : ''}, opens full size</span>
+							<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}, opens full size</span>
 						</button>
 						<p class="label">
 							<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Current</span>{/if}
 						</p>
+						<div class="work">
+							<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
+						</div>
 						<div class="actions">
-							<IconButton icon="eye" label="Continue from this" detail={`(#${item.seq})`} pressed={selected} disabled={busy || damaged} onclick={() => (selected ? onlatest() : oncontinue(item))} />
 							<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
 							<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
 						</div>
@@ -206,10 +201,6 @@
 	.frame[draggable='true'] {
 		cursor: grab;
 	}
-	.frame.latest {
-		border-color: var(--latest);
-		box-shadow: inset 0 0 0 1px var(--latest);
-	}
 	.frame.selected {
 		border-color: var(--accent);
 		box-shadow: inset 0 0 0 1px var(--accent);
@@ -243,6 +234,10 @@
 		font-size: var(--step--2);
 		font-weight: 600;
 		color: var(--accent);
+	}
+	/* Its own row, the full width of the card, so every card's buttons line up the same way. */
+	.work {
+		display: grid;
 	}
 	.actions {
 		display: flex;

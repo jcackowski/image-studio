@@ -38,7 +38,7 @@ export interface CandidatesInput {
  * The references a message could send, in the fixed order: the working image, then the references of the
  * recipes that are on (in recipe order), then the board (in board order). References in `refsOff` are left out,
  * except the working image, and a reference that appears twice is kept where it first appears. With a working
- * image, its role follows the aspects kept from it (as applyRefine gives it), and unless it is edited in place
+ * image, its role follows the aspects kept from it (see refinedRef), and unless it is edited in place
  * no other reference is the image to edit.
  */
 export function candidates(input: CandidatesInput): Candidate[] {
