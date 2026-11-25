@@ -9,8 +9,11 @@ export interface Folder {
 	write(path: string, data: Uint8Array | string): Promise<void>;
 	/** Adds text to the end of a file, creating it if needed. */
 	append(path: string, text: string): Promise<void>;
-	/** Entries directly inside a folder ('' for the root); empty when the folder doesn't exist. */
-	list(dir: string): Promise<FolderEntry[]>;
+	/**
+	 * Entries directly inside a folder ('' for the root); empty when the folder doesn't exist. With `modified`,
+	 * each file also has its last-modified time, which costs a little more per file.
+	 */
+	list(dir: string, opts?: { modified?: boolean }): Promise<FolderEntry[]>;
 	/** Removes a file, or a folder with `recursive`. Does nothing when it doesn't exist. */
 	remove(path: string, opts?: { recursive?: boolean }): Promise<void>;
 	/** The file's size, or null when it doesn't exist. */
@@ -22,6 +25,8 @@ export interface Folder {
 export interface FolderEntry {
 	name: string;
 	kind: 'file' | 'directory';
+	/** When the file last changed, as a number that grows with each change; only on files listed with `modified`. */
+	modified?: number;
 }
 
 /** Splits a relative path into checked segments. */

@@ -6,6 +6,7 @@ import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as api from '#lib/data/api.ts';
 import { sha256Hex } from '#lib/data/hash.ts';
 import * as lib from '#lib/data/library.ts';
+import { createSession, updateSession } from '#lib/data/sessions.ts';
 import { readUsage, recordUsage } from '#lib/data/usage.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -347,7 +348,90 @@ describe('record cache', () => {
 	it("doesn't let a caller change the cached records", async () => {
 		await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
 		const [first] = await lib.listAllResults();
-		first.files.push('outputs/x.png');
+		expect(() => first.files.push('outputs/x.png')).toThrow(TypeError);
 		expect((await lib.listAllResults())[0].files).toHaveLength(1);
+	});
+
+	it('reads each record once, however many sessions and caches are written', async () => {
+		await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		await lib.saveOutputs([{ bytes: PNG }], meta('Owl'));
+		api.rereadFolder();
+		await lib.listAllResults();
+		const reads: string[] = [];
+		const realRead = folder.read;
+		folder.read = async (path) => {
+			reads.push(path);
+			return realRead(path);
+		};
+		const s = await createSession('default');
+		await updateSession('default', s.id, { title: 'Changed' });
+		await lib.writeThumb('outputs/2026-11/x.png', undefined, PNG);
+		await lib.listAllResults();
+		expect(reads.filter((p) => p.startsWith('outputs/'))).toEqual([]);
+		folder.read = realRead;
+	});
+
+	it('follows the app’s own record changes without reading them again', async () => {
+		const saved = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		await lib.listAllResults();
+		const reads: string[] = [];
+		const realRead = folder.read;
+		folder.read = async (path) => {
+			reads.push(path);
+			return realRead(path);
+		};
+		await lib.trashResult('default', saved.id);
+		expect((await lib.listAllResults())[0].trashedAt).toBeTruthy();
+		await lib.deleteForever('default', saved.id);
+		expect(await lib.listAllResults()).toEqual([]);
+		// trashResult and deleteForever read the record they change; the list is never re-read.
+		expect(reads.filter((p) => p.startsWith('outputs/') && p !== saved.id)).toEqual([]);
+		folder.read = realRead;
+	});
+
+	it('re-reads only the records that changed outside the app', async () => {
+		const fox = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		const owl = await lib.saveOutputs([{ bytes: PNG }], meta('Owl'));
+		api.rereadFolder();
+		await lib.listAllResults();
+		await folder.write(owl.id, JSON.stringify({ ...owl, title: 'Owl, renamed outside' }));
+		const added = `${fox.id.slice(0, fox.id.lastIndexOf('/'))}/added-outside.json`;
+		await folder.write(added, JSON.stringify({ ...fox, uid: 'r_0000000000000001', title: 'Added outside' }));
+		const reads: string[] = [];
+		const realRead = folder.read;
+		folder.read = async (path) => {
+			reads.push(path);
+			return realRead(path);
+		};
+		api.rereadFolder();
+		const titles = (await lib.listAllResults()).map((r) => r.title).sort();
+		expect(titles).toEqual(['Added outside', 'Fox', 'Owl, renamed outside']);
+		expect(reads.sort()).toEqual([added, owl.id].sort());
+		folder.read = realRead;
+	});
+
+	it('drops records deleted outside the app on the next re-read', async () => {
+		const fox = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		await lib.listAllResults();
+		await folder.remove(fox.id);
+		api.rereadFolder();
+		expect(await lib.listAllResults()).toEqual([]);
+	});
+
+	it('reads a record again when a change to it failed partway', async () => {
+		const fox = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		await lib.listAllResults();
+		const realWrite = folder.write;
+		folder.write = async (path, data) => {
+			if (path === fox.id) {
+				await realWrite(path, '{"half": ');
+				throw new Error('disk full');
+			}
+			return realWrite(path, data);
+		};
+		await expect(lib.trashResult('default', fox.id)).rejects.toThrow('disk full');
+		folder.write = realWrite;
+		// The half-written record is damaged on disk, so it is left out, as on any read.
+		expect(await lib.listAllResults()).toEqual([]);
 	});
 });

@@ -4,41 +4,63 @@ import { serial, type Folder } from '#lib/data/folder.ts';
 let current: Folder | null = null;
 let key = '';
 
-const changeListeners = new Set<() => void>();
+/** A change to the folder, as the rest of the page hears about it. */
+export type FolderChange =
+	| { kind: 'write'; path: string; data: Uint8Array | string }
+	| { kind: 'append'; path: string }
+	| { kind: 'remove'; path: string }
+	| { kind: 'makeDir'; path: string }
+	/** A change to this path failed partway, so what it now holds isn't known. */
+	| { kind: 'stale'; path: string }
+	/** Files may have been changed outside the app (e.g. in Explorer): check what changed. */
+	| { kind: 'reread' }
+	/** Another folder, or none, is connected: anything kept from the old one is gone. */
+	| { kind: 'reset' };
 
-/** Runs `listener` whenever the folder is written to or another folder is connected, so caches of its contents can be dropped. */
-export function onFolderChange(listener: () => void): void {
+const changeListeners = new Set<(change: FolderChange) => void>();
+
+/** Runs `listener` for every change to the folder, so caches of its contents can follow it. */
+export function onFolderChange(listener: (change: FolderChange) => void): void {
 	changeListeners.add(listener);
 }
 
-/** Tells every cache that the folder may have changed, e.g. after edits made outside the app. */
-export function folderChanged(): void {
-	for (const listener of changeListeners) listener();
+function announce(change: FolderChange): void {
+	for (const listener of changeListeners) listener(change);
 }
 
-/** The folder, with every change announced to onFolderChange listeners as it happens. */
+/** Asks every cache to check the folder for changes made outside the app. The shell calls it when the window regains focus. */
+export function rereadFolder(): void {
+	announce({ kind: 'reread' });
+}
+
+/**
+ * The folder, with every change announced to onFolderChange listeners once it has been made. A change that
+ * fails is announced as `stale`, since it may have left the file changed partway.
+ */
 function announcing(folder: Folder): Folder {
-	const after = <A extends unknown[]>(fn: (...args: A) => Promise<void>) => async (...args: A) => {
+	const announced = async (path: string, change: () => Promise<void>, done: FolderChange) => {
 		try {
-			await fn(...args);
-		} finally {
-			folderChanged();
+			await change();
+		} catch (e) {
+			announce({ kind: 'stale', path });
+			throw e;
 		}
+		announce(done);
 	};
 	return {
 		read: (path) => folder.read(path),
-		list: (dir) => folder.list(dir),
+		list: (dir, opts) => folder.list(dir, opts),
 		size: (path) => folder.size(path),
-		write: after((path: string, data: Uint8Array | string) => folder.write(path, data)),
-		append: after((path: string, text: string) => folder.append(path, text)),
-		remove: after((path: string, opts?: { recursive?: boolean }) => folder.remove(path, opts)),
-		makeDir: after((path: string) => folder.makeDir(path))
+		write: (path, data) => announced(path, () => folder.write(path, data), { kind: 'write', path, data }),
+		append: (path, text) => announced(path, () => folder.append(path, text), { kind: 'append', path }),
+		remove: (path, opts) => announced(path, () => folder.remove(path, opts), { kind: 'remove', path }),
+		makeDir: (path) => announced(path, () => folder.makeDir(path), { kind: 'makeDir', path })
 	};
 }
 
 export function useFolder(folder: Folder | null): void {
 	current = folder && announcing(folder);
-	folderChanged();
+	announce({ kind: 'reset' });
 }
 
 export function folder(): Folder {
