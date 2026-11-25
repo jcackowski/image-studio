@@ -20,10 +20,11 @@
 		onsource: (name: string) => void;
 		/** A Refinement history image dropped on the drop area, by its uid. */
 		onresult: (key: string) => void;
+		onrename: (index: number) => void;
 		onremove: (index: number) => void;
 	}
 
-	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onremove }: Props = $props();
+	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
 
@@ -85,7 +86,10 @@
 					<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
 					<div class="meta">
 						<span class="role">{ref.label}</span>
-						<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
+						<span class="tools">
+							<IconButton icon="edit" label="Rename" detail={ref.label} disabled={busy} onclick={() => onrename(i)} />
+							<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
+						</span>
 					</div>
 				</li>
 			{/each}
@@ -173,6 +177,10 @@
 		justify-content: space-between;
 		gap: var(--s-2);
 		min-width: 0;
+	}
+	.tools {
+		display: flex;
+		flex: none;
 	}
 	.role {
 		min-width: 0;

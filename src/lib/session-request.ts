@@ -1,4 +1,5 @@
 import { applyRefine } from '#lib/prompt.ts';
+import { refLabel } from '#lib/slug.ts';
 import type { Aspect, Draft, KeepItem, UiChoices } from '#lib/types.ts';
 
 export interface MessageInput {
@@ -9,6 +10,8 @@ export interface MessageInput {
 	current: { ref: string; seq: number } | null;
 	/** Board references ticked for this message, in board order. */
 	refIds: string[];
+	/** Board labels by reference id, named in the prompt in kebab case. */
+	labels?: Record<string, string>;
 	/** Aspects of the current image to keep; ignored without a current image. */
 	pins: Aspect[];
 	/** Descriptions of pinned aspects written by a cleanup; a pin without one points at the image. */
@@ -28,7 +31,10 @@ export function messageDraft(input: MessageInput): { draft: Draft; refIds: strin
 	const draft: Draft = {
 		...(input.title ? { title: input.title } : {}),
 		prompt: input.text.trim(),
-		references: refIds.map((id) => ({ id, role: 'other' as const, note: '' })),
+		references: refIds.map((id) => {
+			const label = id === input.current?.ref ? '' : refLabel(input.labels?.[id] ?? '');
+			return { id, role: 'other' as const, note: '', ...(label ? { label } : {}) };
+		}),
 		suggested: input.suggested ?? {},
 		questions: [],
 		...(input.current && input.keep?.length ? { keep: { ref: input.current.ref, items: input.keep } } : {})

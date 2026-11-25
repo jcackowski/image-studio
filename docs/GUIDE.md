@@ -58,6 +58,8 @@ Click an image, or the large current image, to open it full size in a dialog wit
 
 Only images you add: click the **Add, paste or drop images** box to pick files, drop files or history images on it, paste, pick from the workspace's source folder (listed with its path), or **Use as reference in…** → **This session** from the history. They stay in the order you added them; **×** removes one. New images are never added on their own.
 
+Each reference has a label: the file's name, or for a history image `Image #N`. A pasted image starts as `pasted-image`, and a free vision model then names it after what it shows (for example `red-fox-sketch`). If that fails, the label stays `pasted-image`. The pencil on a tile renames it, in kebab case, for this session only; a rename made while the model is still naming it is kept. Prompts name each reference by its label next to its number, e.g. `Image 2 (red-fox-sketch) is a reference.`, and the prompt saved with each image keeps those lines. A history image's `Image #N` appears there as `result-N`.
+
 ### Naming, deleting and leaving a session
 
 The session is named by its first cleanup, or after its first message; the pencil by its heading renames it, and the trash button beside it deletes it (it asks first): the session and all its images go to the Trash together, and the Library opens. You can leave a session while it's generating: the image lands in that session, and a dot on the workspace's tile shows it's still working.
@@ -87,4 +89,4 @@ Everything is in the folder you picked.
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, and its source folder |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, current image, references board, settings, pins, chat messages, and the plan its first prompt came from |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
-| `cache/` | Saved cleanup drafts, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |
+| `cache/` | Saved cleanup drafts and reference names, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

@@ -11,6 +11,10 @@ describe('stripReferenceLines', () => {
 		expect(stripReferenceLines('A fox.\n\nImage 1 is the style reference: flat.\n\nImage 1 is the image to edit: result #1.')).toBe('A fox.');
 	});
 
+	it('removes reference lines that name their labels', () => {
+		expect(stripReferenceLines('A fox.\n\nImage 1 (red-fox) is the subject: the fox.\nImage 2 (result-3) is a reference.')).toBe('A fox.');
+	});
+
 	it('keeps a prompt with no reference lines', () => {
 		expect(stripReferenceLines('A fox.\n\nSecond paragraph.')).toBe('A fox.\n\nSecond paragraph.');
 	});

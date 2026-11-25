@@ -12,6 +12,16 @@ export function slugify(text: string, max = 60): string {
 	return (lastHyphen > max / 2 ? cut.slice(0, lastHyphen) : slug.slice(0, max)).replace(/-+$/, '');
 }
 
+/**
+ * A reference's label in kebab case, as it is saved after a rename and named in prompts: no image extension,
+ * and the app's own "Image #3" (a session image put on the board) becomes "result-3". Empty when nothing usable is left.
+ */
+export function refLabel(label: string): string {
+	const text = label.trim().replace(/\.(png|jpe?g|webp|gif)$/i, '');
+	const result = /^image #(\d+)$/i.exec(text);
+	return result ? `result-${result[1]}` : slugify(text);
+}
+
 /** Local time as yyyymmdd-hhmmss. */
 export function timestamp(d: Date): string {
 	const p = (n: number) => String(n).padStart(2, '0');

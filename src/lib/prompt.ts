@@ -13,7 +13,7 @@ export function stripReferenceLines(prompt: string): string {
 	while (blocks.length > 1) {
 		const last = blocks[blocks.length - 1];
 		const lines = last.split('\n').filter((l) => l.trim() !== '');
-		const refLines = lines.length > 0 && lines.every((l) => /^Image \d+ is /.test(l));
+		const refLines = lines.length > 0 && lines.every((l) => /^Image \d+ (\([^)]*\) )?is /.test(l));
 		const keepBlock = lines.length > 0 && KEEP_HEADING.test(lines[0]);
 		if (!refLines && !keepBlock) break;
 		blocks.pop();

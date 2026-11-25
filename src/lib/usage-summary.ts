@@ -8,7 +8,7 @@ function add(b: UsageBucket, e: UsageEntry) {
 	b.tokens += e.tokens ?? 0;
 	if (e.kind === 'image') b.images += 1;
 	else if (e.kind === 'plan') b.plans += 1;
-	else b.cleanups += 1;
+	else if (e.kind === 'cleanup') b.cleanups += 1;
 }
 
 /** Local calendar date as yyyy-mm-dd. */

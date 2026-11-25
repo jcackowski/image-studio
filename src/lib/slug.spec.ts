@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { fallbackTitle, outputBaseName, slugify } from '#lib/slug.ts';
+import { fallbackTitle, outputBaseName, refLabel, slugify } from '#lib/slug.ts';
+
+describe('refLabel', () => {
+	it('makes kebab case without an image extension', () => {
+		expect(refLabel('  Red Fox Sketch.PNG ')).toBe('red-fox-sketch');
+		expect(refLabel('my.photo.jpeg')).toBe('my-photo');
+	});
+
+	it("names the app's own session-image labels as results", () => {
+		expect(refLabel('Image #3')).toBe('result-3');
+	});
+
+	it('is empty when nothing usable is left', () => {
+		expect(refLabel('  ?!  ')).toBe('');
+		expect(refLabel('.png')).toBe('');
+	});
+
+	it('caps the length at a word', () => {
+		const label = refLabel('word '.repeat(30));
+		expect(label.length).toBeLessThanOrEqual(60);
+		expect(label.endsWith('-')).toBe(false);
+	});
+});
 
 describe('slugify', () => {
 	it('makes lowercase kebab case', () => {

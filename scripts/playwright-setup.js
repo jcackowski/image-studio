@@ -2,7 +2,8 @@
 // - The folder picker returns a browser-private folder (Playwright can't open the native picker).
 // - Every openrouter.ai request is answered here: a two-model catalog, prices, a 1x1 PNG for each generation
 //   ($0.041 reported), an empty chat model catalog, key usage, a failing cleanup, and fixed Plan image replies
-//   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer).
+//   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
+//   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -45,6 +46,7 @@ async (page) => {
 					{ topic: 'aspect', question: 'What shape?', options: [option('16:9', 'Wide, with the city around her.'), option('1:1', 'Square and close.')], default: 0 }
 				]
 			},
+			reference_name: { name: 'Red Fox Sketch' },
 			image_prompt: { title: 'Cartographer at her map', prompt: 'A painterly fantasy illustration of a tall, thin woman with black hair and a white streak, in a long dark-green oilcloth coat and a red scarf, leaning over a huge linen map in a stone bell tower, lit by one warm lamp, the drowned city visible through tall arches.' }
 		})[schema];
 	await ctx.route('https://openrouter.ai/**', async (route) => {
@@ -60,6 +62,7 @@ async (page) => {
 			if (!plan) return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
 			// A story containing "[slow]" keeps free models waiting past the paid-fallback offer; the paid model answers at once.
 			const text = JSON.stringify(body.messages ?? []);
+			if (body.response_format?.json_schema?.name === 'reference_name') await new Promise((r) => setTimeout(r, 4_000));
 			if (text.includes('[slow]') && String(body.model).endsWith(':free')) await new Promise((r) => setTimeout(r, 25_000));
 			return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(plan) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.0004, total_tokens: 1500 } }));
 		}
