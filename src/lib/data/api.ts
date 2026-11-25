@@ -4,12 +4,13 @@
  */
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
-import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
+import type { AccountUsage, Aspect, CleanupResult, KeepItem, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
 import type { RecipeLines } from '#lib/request-plan.ts';
 import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
 import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
+import { draftRecipeLines as runDraftRecipeLines } from '#lib/data/recipe-lines.ts';
 import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
 import { generate as runGenerate, preview as runPreview, type GenerateInput, type PreviewInput } from '#lib/data/generate.ts';
 import * as lib from '#lib/data/library.ts';
@@ -108,6 +109,16 @@ export function sourceFiles(workspace: string): Promise<{ dir: string; files: { 
 export async function nameRef(ref: { id: string; preview: string }, workspace: string): Promise<ChainResult<string>> {
 	if (!/^data:image\/(jpeg|png|webp);base64,/.test(ref.preview)) throw new Error('The preview must be an image data URL.');
 	return runNameRef({ id: ref.id, url: ref.preview }, workspace);
+}
+
+/**
+ * Drafts a recipe's Always lines for `aspects` from one image with a free vision model; `preview` is a small image
+ * data URL and `id` the image's id, which the drafts are saved under. Logged for `workspace` as recipe drafting.
+ */
+export async function draftRecipeLines(image: { id: string; preview: string }, aspects: Aspect[], workspace: string): Promise<ChainResult<KeepItem[]>> {
+	if (!/^data:image\/(jpeg|png|webp);base64,/.test(image.preview)) throw new Error('The preview must be an image data URL.');
+	if (!aspects.length) throw new Error('Choose at least one aspect to describe.');
+	return runDraftRecipeLines({ id: image.id, url: image.preview }, aspects, workspace);
 }
 
 export async function addRefFile(file: Blob): Promise<RefInfo> {

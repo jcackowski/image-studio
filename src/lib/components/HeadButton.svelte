@@ -3,7 +3,7 @@
 
 	/** A quiet icon button for a heading's actions (Rename, Delete), named for screen readers by `label`. */
 	interface Props {
-		icon: 'edit' | 'trash';
+		icon: 'edit' | 'trash' | 'recipe';
 		label: string;
 		/** The tooltip; the label when not given. */
 		title?: string;

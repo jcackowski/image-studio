@@ -164,7 +164,7 @@ export function checkRecord(value: unknown, path: string): OutputSidecar {
 }
 
 /** Every kind of usage line; a Record so a kind added to the type must be added here too. */
-const USAGE_KINDS: Record<UsageEntry['kind'], true> = { image: true, cleanup: true, plan: true, naming: true };
+const USAGE_KINDS: Record<UsageEntry['kind'], true> = { image: true, cleanup: true, plan: true, naming: true, recipe: true };
 
 /** One line of usage/usage.jsonl. */
 export function checkUsageLine(value: unknown): UsageEntry {

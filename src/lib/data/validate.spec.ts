@@ -70,6 +70,8 @@ describe('checkUsageLine', () => {
 	it('returns a valid line with exactly its fields', () => {
 		expect(checkUsageLine(image)).toEqual(image);
 		expect(checkUsageLine({ ...usageLine(), extra: 1 })).toEqual(usageLine());
+		expect(checkUsageLine(usageLine({ kind: 'recipe' }))).toEqual(usageLine({ kind: 'recipe' }));
+		expect(() => checkUsageLine(usageLine({ kind: 'drafting' as never }))).toThrow(/"kind"/);
 	});
 
 	it('says a line with another format was made by another version of the app', () => {

@@ -3,7 +3,8 @@
 // - Every openrouter.ai request is answered here: a two-model catalog, prices, a 1x1 PNG for each generation
 //   ($0.041 reported), an empty chat model catalog, key usage, a failing cleanup, and fixed Plan image replies
 //   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
-//   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first.
+//   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
+//   recipe Always lines for whichever aspects are asked for, after 1 s.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -49,6 +50,18 @@ async (page) => {
 			reference_name: { name: 'Red Fox Sketch' },
 			image_prompt: { title: 'Cartographer at her map', prompt: 'A painterly fantasy illustration of a tall, thin woman with black hair and a white streak, in a long dark-green oilcloth coat and a red scarf, leaning over a huge linen map in a stone bell tower, lit by one warm lamp, the drowned city visible through tall arches.' }
 		})[schema];
+	/** Recipe drafting: one line per aspect the request's schema asks for. */
+	const recipeLines = {
+		subject: 'A tall, thin woman in her thirties with black hair and a white streak, a narrow face, grey eyes and a small scar over her left brow, in a long dark-green oilcloth coat and a red scarf.',
+		pose: 'Leaning forward over a table, weight on her left hand, pencil raised in her right.',
+		composition: 'Figure in the left third, cut at the hips, with open space to the right.',
+		camera: 'Eye level, medium shot, slightly wide lens.',
+		setting: 'A stone bell tower with tall arches over a flooded city.',
+		lighting: 'One warm lamp from the left, cool blue daylight from behind, deep soft shadows.',
+		colour: 'Muted greens and slate blues with a single red accent.',
+		style: 'Painterly digital illustration with visible brush strokes and fine paper grain.',
+		text: 'No lettering.'
+	};
 	await ctx.route('https://openrouter.ai/**', async (route) => {
 		const p = new URL(route.request().url()).pathname;
 		if (p === '/api/v1/images/models') return route.fulfill(json({ data: models }));
@@ -58,6 +71,12 @@ async (page) => {
 		if (p === '/api/v1/key') return route.fulfill(json({ data: { usage: 1.23, limit: 10, limit_remaining: 8.77 } }));
 		if (p === '/api/v1/chat/completions') {
 			const body = route.request().postDataJSON() ?? {};
+			if (body.response_format?.json_schema?.name === 'recipe_lines') {
+				const asked = body.response_format.json_schema.schema?.required ?? [];
+				await new Promise((r) => setTimeout(r, 1_000));
+				const reply = Object.fromEntries(asked.map((a) => [a, recipeLines[a] ?? '']));
+				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(reply) } }], usage: { cost: 0, total_tokens: 900 } }));
+			}
 			const plan = planReply(body.response_format?.json_schema?.name);
 			if (!plan) return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
 			// A story containing "[slow]" keeps free models waiting past the paid-fallback offer; the paid model answers at once.
