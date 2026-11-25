@@ -26,6 +26,19 @@ describe('messageDraft', () => {
 		expect(r.prompt).toBe('A fox in this style\n\nImage 1 is a reference.');
 	});
 
+	it('names board references by their labels in kebab case, but not the current image', () => {
+		const r = build({
+			text: 'Make it night',
+			current: { ref: 'cur', seq: 3 },
+			refIds: ['fox', 'res', 'plain', 'cur'],
+			labels: { fox: 'Red Fox.png', res: 'Image #2', plain: '', cur: 'Image #3' },
+			pins: []
+		});
+		expect(r.prompt.split('\n\n').pop()).toBe(
+			['Image 1 is the subject: result #3, for reference.', 'Image 2 (red-fox) is a reference.', 'Image 3 (result-2) is a reference.', 'Image 4 is a reference.'].join('\n')
+		);
+	});
+
 	it('puts the current image first, as a subject with a Keep block for the pins', () => {
 		const r = build({ text: 'Make it night', current: { ref: 'cur.png', seq: 3 }, refIds: ['style.png'], pins: ['subject', 'pose'] });
 		expect(r.usedRefIds).toEqual(['cur.png', 'style.png']);

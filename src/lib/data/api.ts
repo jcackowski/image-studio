@@ -8,6 +8,7 @@ import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, Ou
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
 import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
+import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
 import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
 import { generate as runGenerate, preview as runPreview, type GenerateInput } from '#lib/data/generate.ts';
 import * as lib from '#lib/data/library.ts';
@@ -84,6 +85,12 @@ export const deleteWorkspaceForever = lib.deleteWorkspaceForever;
 /** Images in a workspace's source folder, to add without dragging from Explorer. */
 export function sourceFiles(workspace: string): Promise<{ dir: string; files: { name: string; path: string }[] }> {
 	return lib.listSource(workspace);
+}
+
+/** A kebab-case name for a reference image from a free vision model; `preview` is a small image data URL. */
+export async function nameRef(ref: { id: string; preview: string }): Promise<ChainResult<string>> {
+	if (!/^data:image\/(jpeg|png|webp);base64,/.test(ref.preview)) throw new Error('The preview must be an image data URL.');
+	return runNameRef({ id: ref.id, url: ref.preview });
 }
 
 export async function addRefFile(file: Blob): Promise<RefInfo> {

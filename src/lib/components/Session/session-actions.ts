@@ -16,7 +16,7 @@ import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import { orderPins } from '#lib/prompt.ts';
 import { resultKey } from '#lib/series.ts';
-import { outputBaseName } from '#lib/slug.ts';
+import { outputBaseName, refLabel } from '#lib/slug.ts';
 import { fromCleanup, messageDraft, tickedRefs, uiChoices } from '#lib/session-request.ts';
 import type { Aspect, ChatMessage, RefInfo, SessionItem, UnsavedResult } from '#lib/types.ts';
 
@@ -32,6 +32,11 @@ export function sayPaidSwitch(s: S, c: Composer, why: 'slow' | 'failed', auto: b
 	const name = s.chatModels.find((m) => m.id === PAID_FALLBACK)?.name ?? shortModel(PAID_FALLBACK);
 	const reason = why === 'slow' ? 'free models were slow' : 'free models failed';
 	c.status = auto ? `Switched to ${name} (paid): ${reason}.` : `Trying ${name} (paid)…`;
+}
+
+/** The board's labels by reference id, for naming references in the prompt. */
+function boardLabels(c: Composer): Record<string, string> {
+	return Object.fromEntries(c.refs.map((r) => [r.id, r.label]));
 }
 
 /** The current image and the last cleanup, as fromCleanup needs them. */
@@ -55,6 +60,7 @@ export async function refreshPreview(s: S, c: Composer) {
 		text: c.text.trim() || 'Your message',
 		current: item ? { ref: 'current', seq: item.seq } : null,
 		refIds: tickedRefs(c.refs, c.refsOff),
+		labels: boardLabels(c),
 		pins: c.pins,
 		...cleanupNotes(s, c)
 	});
@@ -98,22 +104,53 @@ async function uploading(c: Composer, task: () => Promise<void>) {
 	}
 }
 
-export async function addFiles(s: S, c: Composer, files: File[]) {
+/** The label a pasted image has until a model names it; a rename before then is kept. */
+const PASTED_LABEL = 'pasted-image';
+
+/** Asks a free vision model to name a pasted reference, and uses the name if the label is still the placeholder. */
+async function nameRefInBackground(s: S, c: Composer, ref: { id: string; preview: string }) {
+	const say = (text: string) => {
+		if (!c.busy) c.status = text;
+	};
+	try {
+		const res = await api.nameRef(ref);
+		if (!res.ok) {
+			say(`Couldn't name the pasted image (${res.message}) Use its Rename button to name it.`);
+			return;
+		}
+		if (c.refs.find((r) => r.id === ref.id)?.label !== PASTED_LABEL) return;
+		c.refs = c.refs.map((r) => (r.id === ref.id ? { ...r, label: res.value } : r));
+		await s.persist(c);
+		say(`Named the pasted image ${res.value}.`);
+		await refreshPreview(s, c);
+	} catch (e) {
+		say(`Couldn't name the pasted image: ${(e as Error).message}`);
+	}
+}
+
+/** Adds image files to the board. Pasted images (`autoName`) are named afterwards by a free vision model. */
+export async function addFiles(s: S, c: Composer, files: File[], opts: { autoName?: boolean } = {}) {
 	const images = files.filter(isImageFile);
 	const skipped = files.length - images.length;
 	if (images.length === 0) {
 		c.fail('Those files are not PNG, JPEG, WebP or GIF images.');
 		return;
 	}
+	const toName: { id: string; preview: string }[] = [];
 	await uploading(c, async () => {
 		c.status = `Adding ${plural(images.length, 'image')}…`;
 		for (const file of images) {
 			const info = await api.addRefFile(file);
-			await addRef(s, c, info, await makePreview(file), file.name);
+			const preview = await makePreview(file);
+			const added = await addRef(s, c, info, preview, opts.autoName ? PASTED_LABEL : file.name);
+			if (added && opts.autoName) toName.push({ id: info.id, preview });
 		}
-		c.status = `Added ${plural(images.length, 'image')}.${skipped ? ` Skipped ${plural(skipped, 'file')} that were not images.` : ''}`;
+		const naming = toName.length ? ` Naming ${toName.length === 1 ? 'it' : 'them'}…` : '';
+		c.status = `Added ${plural(images.length, 'image')}.${skipped ? ` Skipped ${plural(skipped, 'file')} that were not images.` : ''}${naming}`;
 		await refreshPreview(s, c);
 	});
+	// Naming runs after the upload finishes, so the board is usable while the model looks at the images.
+	for (const ref of toName) void nameRefInBackground(s, c, ref);
 }
 
 export async function addSource(s: S, c: Composer, name: string) {
@@ -134,6 +171,17 @@ export async function addResultRef(s: S, c: Composer, item: SessionItem) {
 		c.status = added ? `Added image #${item.seq} to the references.` : `Image #${item.seq} is already in the references.`;
 		await refreshPreview(s, c);
 	});
+}
+
+/** Renames a reference on this session's board; the name is saved in kebab case and named in prompts. */
+export async function renameRef(s: S, c: Composer, i: number, name: string) {
+	const label = refLabel(name);
+	if (!label) throw new Error('Use at least one letter or digit.');
+	const id = c.refs[i].id;
+	c.refs = c.refs.map((r) => (r.id === id ? { ...r, label } : r));
+	await s.persist(c);
+	c.status = `Renamed the reference to ${label}.`;
+	await refreshPreview(s, c);
 }
 
 export async function removeRef(s: S, c: Composer, i: number) {
@@ -235,6 +283,7 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 			title: session.title || undefined,
 			current: currentRef && item ? { ref: currentRef.id, seq: item.seq } : null,
 			refIds: pending.refIds,
+			labels: boardLabels(c),
 			pins: pending.pins,
 			keep: pending.keep,
 			suggested: pending.suggested

@@ -99,6 +99,8 @@ export interface DraftReference {
 	id: string;
 	role: RefRole;
 	note: string;
+	/** Its board label in kebab case, named next to its number in the prompt. */
+	label?: string;
 }
 
 export interface Draft {
@@ -184,7 +186,7 @@ export type CleanupResult =
 /** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {
 	at: string;
-	kind: 'image' | 'cleanup' | 'plan';
+	kind: 'image' | 'cleanup' | 'plan' | 'naming';
 	model: string;
 	costUsd: number | null;
 	tokens: number | null;

@@ -4,6 +4,7 @@
 	import { isImageFile } from '#lib/client/images.ts';
 	import { Clock } from '#lib/client/clock.svelte.ts';
 	import { MAX_TITLE_LENGTH } from '#lib/data/sessions.ts';
+	import { MAX_NAME_LENGTH } from '#lib/data/workspaces.ts';
 	import { resultKey } from '#lib/series.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import HeadButton from '#lib/components/HeadButton.svelte';
@@ -56,6 +57,8 @@
 
 	/** The open dialogs. */
 	let renaming = $state(false);
+	/** The board reference being renamed, by its place on the board. */
+	let renamingRef = $state<number | null>(null);
 	let trashAsk = $state<{ kind: 'session' } | { kind: 'image'; item: SessionItem } | null>(null);
 	let viewing = $state<SessionItem | null>(null);
 	let pickFor = $state<SessionItem | null>(null);
@@ -65,7 +68,7 @@
 		const files = [...(e.clipboardData?.files ?? [])].filter(isImageFile);
 		if (files.length === 0) return;
 		e.preventDefault();
-		act.addFiles(studio, c, files);
+		act.addFiles(studio, c, files, { autoName: true });
 	}
 
 	async function useElsewhere(item: SessionItem) {
@@ -119,6 +122,7 @@
 					const item = c.items.find((i) => resultKey(i) === key);
 					if (item) act.addResultRef(studio, c, item);
 				}}
+				onrename={(i) => (renamingRef = i)}
 				onremove={(i) => act.removeRef(studio, c, i)}
 			/>
 		</SessionStage>
@@ -136,6 +140,18 @@
 			initial={c.session.title}
 			onsave={(title) => act.renameSession(studio, c, title)}
 			onclose={() => (renaming = false)}
+		/>
+	{/if}
+
+	{#if renamingRef !== null && c.refs[renamingRef]}
+		{@const i = renamingRef}
+		<NameDialog
+			heading="Rename reference"
+			hint={`Up to ${MAX_NAME_LENGTH} characters, saved in kebab case (red-fox-sketch). Prompts name the image by it.`}
+			maxLength={MAX_NAME_LENGTH}
+			initial={c.refs[i].label}
+			onsave={(name) => act.renameRef(studio, c, i, name)}
+			onclose={() => (renamingRef = null)}
 		/>
 	{/if}
 

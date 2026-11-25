@@ -67,14 +67,14 @@ export function keepBlock(image: number, items: KeepItem[]): string {
 	].join('\n');
 }
 
-export function composePrompt(prompt: string, refs: { id?: string; role: RefRole; note: string }[], keep?: Draft['keep']): string {
+export function composePrompt(prompt: string, refs: { id?: string; role: RefRole; note: string; label?: string }[], keep?: Draft['keep']): string {
 	const blocks = [prompt.trim()];
 	const image = keep ? refs.findIndex((r) => r.id === keep.ref) + 1 : 0;
 	if (keep && image > 0 && keep.items.length > 0) blocks.push(keepBlock(image, keep.items));
 	if (refs.length > 0) {
 		const lines = refs.map((r, i) => {
 			const note = r.note.trim().replace(/[.\s]+$/, '');
-			return `Image ${i + 1} is ${ROLE_LABEL[r.role]}${note ? `: ${note}` : ''}.`;
+			return `Image ${i + 1}${r.label ? ` (${r.label})` : ''} is ${ROLE_LABEL[r.role]}${note ? `: ${note}` : ''}.`;
 		});
 		blocks.push(lines.join('\n'));
 	}
@@ -121,7 +121,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 		.map((r, index) => {
 			const d = byId.get(r.id);
 			const role: RefRole = d && (REF_ROLES as readonly string[]).includes(d.role) ? d.role : 'other';
-			return { ...r, index, role, note: d?.note ?? '' };
+			return { ...r, index, role, note: d?.note ?? '', label: d?.label };
 		})
 		.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.index - b.index);
 

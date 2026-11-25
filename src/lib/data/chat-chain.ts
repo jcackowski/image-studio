@@ -15,7 +15,7 @@ export type ChainResult<T> =
 
 export interface ChainCall<T> {
 	/** The usage log's name for the call. */
-	kind: Extract<UsageEntry['kind'], 'cleanup' | 'plan'>;
+	kind: Exclude<UsageEntry['kind'], 'image'>;
 	/** The request for one model, given the parameters it accepts. */
 	body: (model: string, params: string[]) => unknown;
 	/** Turns the reply into a value; throwing moves on to the next model. */
