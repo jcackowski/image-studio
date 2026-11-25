@@ -17,7 +17,7 @@
 
 There is no back end. The browser does everything:
 
-- **Storage: the File System Access API.** At setup you pick a folder with `showDirectoryPicker`. The app reads and writes images and JSON records there directly. The folder handle and the OpenRouter key are kept in IndexedDB so the app can reopen them on a later visit. Result records are read once and kept in memory until the folder changes: any write by the app, or the window regaining focus (in case files were edited outside it).
+- **Storage: the File System Access API.** At setup you pick a folder with `showDirectoryPicker`. The app reads and writes images and JSON records there directly. The folder handle and the OpenRouter key are kept in IndexedDB so the app can reopen them on a later visit. Result records are read once and kept in memory (`src/lib/data/records.ts`). The app's own changes to a record update the copy in memory as they are made, and other writes don't touch it. When the window regains focus, only records whose last-modified time changed are read again, in case files were edited outside the app.
 - **Models: OpenRouter.** Calls go straight from the browser to `https://openrouter.ai/api/v1`: the image model catalog and prices, image generation, chat completions for prompt cleanup, and key usage. Connecting uses OpenRouter's OAuth PKCE flow, which creates a key with a spending limit. A key can also be pasted in.
 - **Offline shell: a service worker.** It caches the app's own files per build, so the installed app opens without a network. Library images never pass through it, and calls to other sites are left to the browser.
 - **One tab at a time.** Web Locks and a BroadcastChannel make sure only one tab or window uses the folder. Opening the app again offers to move it.

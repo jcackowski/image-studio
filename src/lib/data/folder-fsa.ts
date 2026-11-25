@@ -104,12 +104,17 @@ export function handleFolder(root: FileSystemDirectoryHandle): Folder {
 				await w.write(text);
 			});
 		},
-		async list(path) {
+		async list(path, opts = {}) {
 			const d = await dir(segments(path), false);
 			if (!d) return [];
-			const out: FolderEntry[] = [];
-			for await (const [name, h] of d.entries()) out.push({ name, kind: h.kind });
-			return out;
+			const handles: [string, FileSystemHandle][] = [];
+			for await (const entry of d.entries()) handles.push(entry);
+			// Reading each file's time is a separate call per file; done side by side, it costs a fraction of reading them.
+			return Promise.all(
+				handles.map(async ([name, h]): Promise<FolderEntry> =>
+					opts.modified && h.kind === 'file' ? { name, kind: 'file', modified: (await (h as FileSystemFileHandle).getFile()).lastModified } : { name, kind: h.kind }
+				)
+			);
 		},
 		async remove(path, opts = {}) {
 			const parts = segments(path);

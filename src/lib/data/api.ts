@@ -247,4 +247,4 @@ export function migrateLibrary(): Promise<number> {
 }
 
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */
-export { folderChanged as rereadFolder } from '#lib/data/context.ts';
+export { rereadFolder } from '#lib/data/context.ts';
