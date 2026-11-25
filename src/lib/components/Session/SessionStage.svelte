@@ -7,12 +7,13 @@
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import { shotGroups } from '#lib/series.ts';
 	import type { SessionItem } from '#lib/types.ts';
 	import WorkOnButton from './WorkOnButton.svelte';
 
 	/**
-	 * A session's current image, large; then its refinement history as numbered frames, newest first;
-	 * then `children` (the references board). The image the next message works on has the accent edge and its
+	 * A session's current image, large; then its refinement history as numbered frames, newest first, grouped by
+	 * shot once there is more than one (the working image's shot first); then `children` (the references board). The image the next message works on has the accent edge and its
 	 * Work on this button pressed.
 	 */
 	interface Props {
@@ -35,8 +36,8 @@
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
 
-	/** Newest first, so the latest image is leftmost. */
-	const newestFirst = $derived([...items].reverse());
+	/** Newest first within each shot, so the latest image is leftmost. */
+	const shots = $derived(shotGroups(items, current?.uid ?? null));
 
 	function dragStart(e: DragEvent, item: SessionItem) {
 		if (!e.dataTransfer) return;
@@ -77,33 +78,46 @@
 			<IconButton icon={history.hidden ? 'down' : 'up'} label={history.hidden ? 'Show Refinement history' : 'Hide Refinement history'} expanded={!history.hidden} controls="{uid}-history-body" onclick={() => history.toggle()} />
 		</div>
 		<div class="collapsible history-body" id="{uid}-history-body" hidden={history.hidden}>
-			<span class="hint">Newest first. The next message works on the image marked Current; press Work on this to choose another. Drag an image to References below to add it.</span>
-			<ol class="frames">
-				{#each newestFirst as item (item.id)}
-					{@const isCurrent = current !== null && item.uid === current.uid}
-					{@const url = thumbUrl(item.files[0], item.sha256[0])}
-					{@const damaged = isDamaged(item.files[0])}
-					<li class={["frame", { selected: isCurrent }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-						<button class="thumb" id={`frame-${item.uid}`} type="button" draggable="false" onclick={() => onopen(item)}>
-							{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
-							<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}, opens full size</span>
-						</button>
-						<p class="label">
-							<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Current</span>{/if}
-						</p>
-						<div class="work">
-							<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
-						</div>
-						<div class="actions">
-							<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
-							<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
-						</div>
-					</li>
+			<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. The next message works on the image marked Current; press Work on this to choose another. Drag an image to References below to add it.</span>
+			{#if shots.length > 1}
+				{#each shots as shot (shot.shot)}
+					<section class="shot" aria-labelledby="{uid}-{shot.shot}">
+						<h3 class="shot-h" id="{uid}-{shot.shot}">Shot {shot.number} <span class="hint">{shot.items.length} {shot.items.length === 1 ? 'image' : 'images'}{shot.current ? ', working on' : ''}</span></h3>
+						{@render frames(shot.items)}
+					</section>
 				{/each}
-			</ol>
+			{:else}
+				{@render frames(shots[0]?.items ?? [])}
+			{/if}
 		</div>
 	</section>
 {/if}
+
+{#snippet frames(list: SessionItem[])}
+	<ol class="frames">
+		{#each list as item (item.id)}
+			{@const isCurrent = current !== null && item.uid === current.uid}
+			{@const url = thumbUrl(item.files[0], item.sha256[0])}
+			{@const damaged = isDamaged(item.files[0])}
+			<li class={["frame", { selected: isCurrent }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
+				<button class="thumb" id={`frame-${item.uid}`} type="button" draggable="false" onclick={() => onopen(item)}>
+					{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
+					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}, opens full size</span>
+				</button>
+				<p class="label">
+					<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Current</span>{/if}
+				</p>
+				<div class="work">
+					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
+				</div>
+				<div class="actions">
+					<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
+					<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
+				</div>
+			</li>
+		{/each}
+	</ol>
+{/snippet}
 
 {@render children?.()}
 
@@ -178,6 +192,18 @@
 		gap: var(--s-3);
 	}
 	.titled .hint {
+		font-weight: 400;
+	}
+	.shot {
+		display: grid;
+		gap: var(--s-2);
+	}
+	.shot-h {
+		margin: 0;
+		font-size: var(--step--1);
+		font-weight: 600;
+	}
+	.shot-h .hint {
 		font-weight: 400;
 	}
 	.frames {

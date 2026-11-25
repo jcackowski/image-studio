@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSeries } from '#lib/series.ts';
+import { computeSeries, shotGroups } from '#lib/series.ts';
 
 const item = (id: string, parentId: string | null, minute: number) => ({
 	id,
@@ -37,3 +37,25 @@ describe('computeSeries', () => {
 	});
 });
 
+
+describe('shotGroups', () => {
+	const img = (uid: string, shot: string, minute: number) => ({ uid, shot, createdAt: `2026-11-25T10:${String(minute).padStart(2, '0')}:00.000Z` });
+	const items = [img('a', 'sh_1', 1), img('b', 'sh_1', 2), img('c', 'sh_2', 3), img('d', 'sh_1', 4), img('e', 'sh_3', 5)];
+	const shape = (current: string | null) => shotGroups(items, current).map((g) => [g.number, g.items.map((i) => i.uid).join(''), g.current]);
+
+	it('numbers shots by their first image and lists each newest first', () => {
+		expect(shape(null)).toEqual([
+			[3, 'e', false],
+			[1, 'dba', false],
+			[2, 'c', false]
+		]);
+	});
+
+	it('puts the shot with the working image first', () => {
+		expect(shape('c')).toEqual([
+			[2, 'c', true],
+			[3, 'e', false],
+			[1, 'dba', false]
+		]);
+	});
+});

@@ -14,10 +14,17 @@
 		thumb: string | null;
 	}
 
+	/** A group of the Change list: one shot, or every image when the session has one shot. */
+	export interface WorkGroup {
+		heading: string;
+		/** Newest first. */
+		items: WorkItem[];
+	}
+
 	export interface Props {
 		working: WorkingImage | null;
-		/** The session's images, newest first. */
-		items: WorkItem[];
+		/** The session's images in groups, in the order listed. */
+		groups: WorkGroup[];
 		/** The uid of the working image, marked in the Change list. */
 		current: string | null;
 		/** Kept aspects and where each comes from: `#4` for the image, or a recipe's name. */
@@ -42,7 +49,9 @@
 	 * The top of the message box: what the next message works on, Change to pick another image, and New shot;
 	 * then what is kept and which references go with it, in brief.
 	 */
-	let { working, items, current, keep, refs, dropped, disabled, onwork, onnewshot }: Props = $props();
+	let { working, groups, current, keep, refs, dropped, disabled, onwork, onnewshot }: Props = $props();
+
+	const hasItems = $derived(groups.some((g) => g.items.length > 0));
 
 	const uid = $props.id();
 
@@ -70,18 +79,20 @@
 				<span class="name">New image</span>
 			{/if}
 		</p>
-		{#if items.length || onnewshot}
+		{#if hasItems || onnewshot}
 			<span class="actions">
-				{#if items.length}
+				{#if hasItems}
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger class="btn small" {disabled} aria-describedby="{uid}-what">
 							Change<span class="visually-hidden"> working image</span><Icon name="down" size={14} />
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Portal>
 							<DropdownMenu.Content class="work-menu" align="end" sideOffset={4}>
-								<DropdownMenu.RadioGroup value={current ?? ''} onValueChange={(v) => v && onwork(v)}>
-									<DropdownMenu.GroupHeading class="work-menu-h">Work on, newest first</DropdownMenu.GroupHeading>
-									{#each items as item (item.uid)}
+								{#each groups as group, g (g)}
+								{#if g}<DropdownMenu.Separator class="work-menu-sep" />{/if}
+								<DropdownMenu.RadioGroup value={group.items.some((i) => i.uid === current) ? (current ?? '') : ''} onValueChange={(v) => v && onwork(v)}>
+									<DropdownMenu.GroupHeading class="work-menu-h">{group.heading}</DropdownMenu.GroupHeading>
+									{#each group.items as item (item.uid)}
 										<DropdownMenu.RadioItem class="work-menu-item" value={item.uid}>
 											{#snippet children({ checked })}
 												<span class={['work-menu-dot', { checked }]} aria-hidden="true"></span>
@@ -95,6 +106,7 @@
 										</DropdownMenu.RadioItem>
 									{/each}
 								</DropdownMenu.RadioGroup>
+								{/each}
 							</DropdownMenu.Content>
 						</DropdownMenu.Portal>
 					</DropdownMenu.Root>
@@ -286,6 +298,11 @@
 		font-size: var(--step--2);
 		font-weight: 600;
 		color: var(--text-2);
+	}
+	:global(.work-menu-sep) {
+		height: 1px;
+		margin: var(--s-1) 0;
+		background: var(--grid);
 	}
 	:global(.work-menu-item) {
 		display: flex;

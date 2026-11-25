@@ -68,8 +68,12 @@
 				const item = m.result ? byKey.get(m.result) : undefined;
 				return item ? `Back to #${item.seq}` : 'Back to an image no longer in this session';
 			}
-			case 'applied':
-				return `Applied ${recipe}${m.recipe ? ` v${m.recipe.version}` : ''}`;
+			case 'applied': {
+				const name = `${recipe}${m.recipe ? ` v${m.recipe.version}` : ''}`;
+				if (!m.result) return `Applied ${name} in a new shot`;
+				const item = byKey.get(m.result);
+				return item ? `Applied ${name} to #${item.seq}` : `Applied ${name}`;
+			}
 			case 'recipe-on':
 				return `${recipe} on`;
 			case 'recipe-off':
