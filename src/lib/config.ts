@@ -50,7 +50,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 9;
+export const CLEANUP_PROMPT_VERSION = 10;
 
 /** Free text models tried in order to plan an image from a long story. They read text only, which is all Plan sends. */
 export const PLAN_CHAIN = [

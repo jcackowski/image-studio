@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { blankSession } from '#lib/session-changes.ts';
 import type { OutputSidecar, Session } from '#lib/types.ts';
-import { DEFAULT_WORKSPACE_FILE, resultMeta, usageLine } from '#lib/data/test-library.ts';
-import { checkRecord, checkSession, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
+import { DEFAULT_WORKSPACE_FILE, recipeFile, resultMeta, usageLine } from '#lib/data/test-library.ts';
+import { checkRecipe, checkRecord, checkSession, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
 
 const PATH = 'outputs/2026-11/fox-20261123-120000.json';
 const record: OutputSidecar = {
@@ -122,6 +122,7 @@ describe('checkSession', () => {
 		always: [{ aspect: 'subject' as const, detail: 'red hair' }],
 		notes: 'Calm.',
 		references: [{ ...board, id: 'b'.repeat(64), path: `refs/${'b'.repeat(64)}.jpg`, role: 'subject' as const }],
+		keepFromImage: [],
 		on: true
 	};
 	const session: Session = {
@@ -242,5 +243,71 @@ describe('checkSession', () => {
 		expect(() => check({ ...session, chat: [{ ...marker, marker: 'jump' }] })).toThrow(/"marker"/);
 		expect(() => check({ ...session, chat: [{ ...marker, recipe: { id: 'rc_x', version: 1, name: 'x' } }] })).toThrow(/"id"/);
 		expect(() => check({ ...session, chat: [message, { ...marker, id: message.id }] })).toThrow(/same id/);
+	});
+});
+
+describe('checkRecipe', () => {
+	const ID = 'rc_0123456789ab';
+	const mara = { id: 'b'.repeat(64), path: `refs/${'b'.repeat(64)}.png`, label: 'mara-face', role: 'subject' as const, note: '' };
+	const content = {
+		always: [{ aspect: 'subject' as const, detail: 'red hair, scar over the left brow' }],
+		notes: 'Always barefoot.',
+		references: [mara],
+		starter: 'Mara at the market',
+		defaults: { target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '1K', keepFromImage: ['pose' as const] }
+	};
+	const recipe = recipeFile('Mara', {
+		id: ID,
+		summary: 'A red-haired woman',
+		version: 3,
+		...content,
+		history: [
+			{ ...content, notes: '', version: 2, at: '2026-11-24T10:00:00.000Z' },
+			{ ...content, always: [], version: 1, at: '2026-11-23T10:00:00.000Z' }
+		],
+		from: { workspace: 'default', session: 's_0123456789ab' }
+	});
+
+	it('returns a valid recipe with exactly its fields', () => {
+		expect(checkRecipe(recipe, ID)).toEqual(recipe);
+		expect(checkRecipe({ ...recipe, extra: 1, defaults: { ...recipe.defaults, extra: 1 } }, ID)).toEqual(recipe);
+		expect(checkRecipe(recipeFile('Plain'), ID)).toEqual(recipeFile('Plain'));
+	});
+
+	it('says a recipe with another format was made by another version of the app', () => {
+		expect(() => checkRecipe({ ...recipe, format: 2 }, ID)).toThrow(OTHER_VERSION);
+	});
+
+	it.each(['id', 'name', 'summary', 'createdAt', 'updatedAt', 'trashedAt', 'version', 'always', 'notes', 'references', 'starter', 'defaults', 'history', 'from'])('refuses a recipe without %s', (key) => {
+		expect(() => checkRecipe(without(recipe, key), ID)).toThrow();
+	});
+
+	it('refuses malformed fields', () => {
+		const bad: Record<string, unknown>[] = [
+			{ id: 'rc_1' },
+			{ name: '  ' },
+			{ name: 'x'.repeat(61) },
+			{ version: 0 },
+			{ trashedAt: 'soon' },
+			{ from: { workspace: 'default' } },
+			{ from: { workspace: 'Logo', session: 's_0123456789ab' } },
+			{ always: [{ aspect: 'mood', detail: 'x' }] },
+			{ always: [{ aspect: 'subject', detail: 'a' }, { aspect: 'subject', detail: 'b' }] },
+			{ always: [{ aspect: 'subject', detail: ' ' }] },
+			{ references: [mara, mara] },
+			{ references: [{ ...mara, path: 'refs/other.png' }] },
+			{ defaults: { ...recipe.defaults, keepFromImage: ['mood'] } },
+			{ defaults: { ...recipe.defaults, resolution: 2 } },
+			{ history: [{ ...recipe.history[0], version: 3 }] },
+			{ history: [recipe.history[1], recipe.history[0]] },
+			{ history: [{ ...recipe.history[0], at: 'yesterday' }] },
+			{ history: [{ ...recipe.history[0], always: [{ aspect: 'pose', detail: '' }] }] }
+		];
+		for (const change of bad) expect(() => checkRecipe({ ...recipe, ...change }, ID), JSON.stringify(change)).toThrow();
+	});
+
+	it('refuses a recipe filed under another id, and names the version of a bad earlier one', () => {
+		expect(() => checkRecipe(recipe, 'rc_ffffffffffff')).toThrow(/does not match its file name/);
+		expect(() => checkRecipe({ ...recipe, history: [{ ...recipe.history[0], references: [mara, mara] }] }, ID)).toThrow(/^version 2: /);
 	});
 });

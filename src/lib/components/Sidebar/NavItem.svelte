@@ -4,7 +4,7 @@
 	/** One link in the sidebar's navigation, with an optional count. */
 	interface Props {
 		href: string;
-		icon: 'library' | 'trash' | 'usage' | 'alltrash';
+		icon: 'library' | 'trash' | 'usage' | 'alltrash' | 'recipe';
 		label: string;
 		current?: 'page' | 'true';
 		/** Shown after the label; nothing is shown when it's undefined or 0. */

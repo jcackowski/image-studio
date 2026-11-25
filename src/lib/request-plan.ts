@@ -1,4 +1,4 @@
-import { ROLE_ORDER } from '#lib/config.ts';
+import { ASPECT_INFO, ROLE_ORDER } from '#lib/config.ts';
 import { fromImage } from '#lib/keep.ts';
 import { refinedRef } from '#lib/prompt.ts';
 import { ASPECTS } from '#lib/types.ts';
@@ -140,6 +140,34 @@ export function keepPlan(input: KeepPlanInput): KeepPlan {
 		.filter((r) => used.has(r.id) && r.notes.trim() !== '')
 		.map((r) => ({ recipe: r.id, name: r.name, text: r.notes }));
 	return { ref: input.working, lines, notes };
+}
+
+/** The recipe lines a message is sent with, as Clean up and Plan are told them so they don't contradict them. */
+export interface RecipeLines {
+	/** The Keep lines that come from recipes, in aspect order; `recipe` is the recipe's name. */
+	lines: { aspect: Aspect; detail: string; recipe: string }[];
+	/** The notes of the recipes those lines come from. */
+	notes: { recipe: string; text: string }[];
+}
+
+/** The recipe lines of a Keep plan: what the Keep block will say from recipes. */
+export function recipeLines(plan: KeepPlan): RecipeLines {
+	return {
+		lines: plan.lines.flatMap((l) => (l.from.kind === 'recipe' ? [{ aspect: l.aspect, detail: l.detail, recipe: l.from.name }] : [])),
+		notes: plan.notes.map((n) => ({ recipe: n.name, text: n.text }))
+	};
+}
+
+/** Recipe lines as text for a chat model: "- Subject (Mara): …" per line, then "Mara: …" per note. */
+export function recipeLinesText(r: RecipeLines): string[] {
+	const sentence = (t: string) => {
+		const s = t.trim().replace(/\s+/g, ' ');
+		return /[.!?]$/.test(s) ? s : `${s}.`;
+	};
+	return [
+		...r.lines.map((l) => `- ${ASPECT_INFO[l.aspect].label} (${l.recipe}): ${l.detail.trim().replace(/[.\s]+$/, '')}`),
+		...r.notes.filter((n) => n.text.trim() !== '').map((n) => `${n.recipe}: ${sentence(n.text)}`)
+	];
 }
 
 /** True when a Keep line comes from a recipe, so the merged block is used instead of today's image-only one. */

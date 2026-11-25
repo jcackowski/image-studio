@@ -7,6 +7,7 @@ import { PLAN_TOPICS } from '#lib/types.ts';
 import type { CatalogModel, PlanAnswer, PlanDraft, PlanOption, PlanQuestion, PlanStart, PlanTopic } from '#lib/types.ts';
 import { allowed } from '#lib/data/cleanup-core.ts';
 import { extractJson, jsonRequest } from '#lib/data/chat-body.ts';
+import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
 
 const SAMPLING = { temperature: 0.3, seed: 7, maxTokens: 16_000 };
 const MAX_OPTIONS = 4;
@@ -128,6 +129,13 @@ function settled(assumed: string[]): string {
 	return assumed.length ? `\n\nSettled by the story:\n${assumed.map((a) => `- ${a}`).join('\n')}` : '';
 }
 
+/** The recipe lines the image is sent with, which every question, option and the prompt must fit; empty without any. */
+function fixed(recipes: RecipeLines | undefined): string {
+	if (!recipes || recipes.lines.length === 0) return '';
+	const intro = 'Set by recipes: these lines are sent to the image model with the prompt, and the image must match them. Nothing you write may contradict them.';
+	return `\n\n${[intro, ...recipeLinesText(recipes)].join('\n')}`;
+}
+
 function user(text: string) {
 	return [{ role: 'user', content: text }];
 }
@@ -135,6 +143,8 @@ function user(text: string) {
 export interface PlanStartInput {
 	story: string;
 	target: CatalogModel;
+	/** The Keep lines and notes from recipes that are on. */
+	recipes: RecipeLines;
 }
 
 export interface PlanQuestionsInput extends PlanStartInput {
@@ -154,7 +164,7 @@ export function startBody(input: PlanStartInput, model: string, params: readonly
 		...SAMPLING,
 		schemaName: 'plan_moment',
 		schema: START_SCHEMA,
-		messages: [{ role: 'system', content: startSystem(input.target) }, ...user(`Story:\n\n${input.story.trim()}`)]
+		messages: [{ role: 'system', content: startSystem(input.target) }, ...user(`Story:\n\n${input.story.trim()}${fixed(input.recipes)}`)]
 	});
 }
 
@@ -165,7 +175,7 @@ export function questionsBody(input: PlanQuestionsInput, model: string, params: 
 		schema: questionsSchema(input.target),
 		messages: [
 			{ role: 'system', content: questionsSystem(input.target) },
-			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}\n\nChosen moment: ${answerText(input.moment, input.answer)}`)
+			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}${fixed(input.recipes)}\n\nChosen moment: ${answerText(input.moment, input.answer)}`)
 		]
 	});
 }
@@ -180,7 +190,7 @@ export function promptBody(input: PlanPromptInput, model: string, params: readon
 		schema: PROMPT_SCHEMA,
 		messages: [
 			{ role: 'system', content: promptSystem(input.target) },
-			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}\n\nAnswers about the image:\n\n${qa}`)
+			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}${fixed(input.recipes)}\n\nAnswers about the image:\n\n${qa}`)
 		]
 	});
 }

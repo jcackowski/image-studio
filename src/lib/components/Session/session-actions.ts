@@ -17,7 +17,7 @@ import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
 import { cleanupInput, messageRequest, messageSetup, uiChoices, type NextMessage } from '#lib/session-request.ts';
 import { outputBaseName } from '#lib/slug.ts';
-import type { Aspect, ChatMessageEntry, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { Aspect, ChatMessageEntry, KeepSource, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
 
@@ -211,6 +211,42 @@ export async function setRefRole(s: S, c: Composer, id: string, role: Parameters
 export async function togglePin(s: S, c: Composer, aspect: Aspect) {
 	const kept = c.session.keep.some((e) => e.aspect === aspect && e.from.kind === 'image');
 	if (await changed(s, c, (x) => change.toggleKeepFromImage(x, aspect))) c.status = `${ASPECT_INFO[aspect].label} ${kept ? 'unpinned' : 'pinned'}.`;
+}
+
+/** Sets where an aspect is kept from (the working image or a recipe in the session); null turns it off. */
+export async function setKeep(s: S, c: Composer, aspect: Aspect, source: KeepSource | null) {
+	if (!(await changed(s, c, (x) => change.setKeepSource(x, aspect, source)))) return;
+	const label = ASPECT_INFO[aspect].label;
+	c.status = source === null ? `${label} is off.` : `${label} is kept from ${keepSourceName(c, source)}.`;
+}
+
+/** Stops keeping an aspect from one source, such as one of several recipes keeping the subject. */
+export async function removeKeep(s: S, c: Composer, aspect: Aspect, source: KeepSource) {
+	if (await changed(s, c, (x) => change.removeKeepSource(x, aspect, source))) {
+		c.status = `${ASPECT_INFO[aspect].label} is no longer kept from ${keepSourceName(c, source)}.`;
+	}
+}
+
+function keepSourceName(c: Composer, source: KeepSource): string {
+	if (source.kind === 'recipe') return c.session.recipes.find((r) => r.id === source.id)?.name ?? 'the recipe';
+	const w = c.session.working;
+	const item = w.kind === 'image' ? c.items.find((i) => i.uid === w.result) : undefined;
+	return item ? `#${item.seq}` : 'the image';
+}
+
+/** Turns a recipe in the session on (its aspects switch to it) or off (its aspects become off; nothing is restored). */
+export async function setRecipeOn(s: S, c: Composer, id: string, on: boolean) {
+	const name = c.session.recipes.find((r) => r.id === id)?.name ?? 'The recipe';
+	if (!(await changed(s, c, (x) => change.setRecipeOn(x, id, on)))) return;
+	c.status = on
+		? `${name} is on: its Always lines and references go with the next message.`
+		: `${name} is off: its aspects are no longer kept and its references are left out. Keep any of them from the image if you want.`;
+}
+
+/** Takes a recipe and its references out of the session; the recipe itself is unchanged. */
+export async function removeRecipe(s: S, c: Composer, id: string) {
+	const name = c.session.recipes.find((r) => r.id === id)?.name ?? 'the recipe';
+	if (await changed(s, c, (x) => change.removeRecipe(x, id))) c.status = `Removed ${name} and its references from this session.`;
 }
 
 /** Empty means automatic. */
@@ -423,6 +459,7 @@ export async function cleanUp(s: S, c: Composer) {
 					cleanupModel: chosen,
 					edit: input.edit,
 					...(input.refine ? { refine: input.refine } : {}),
+					recipes: input.recipes,
 					workspace: c.workspace,
 					...o
 				}),
@@ -500,6 +537,22 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	await Promise.all([s.reloadCards(), s.trash.load()]);
 	c.status = `Moved image #${item.seq} to the trash.`;
 	await refreshPreview(s, c);
+}
+
+/**
+ * Starts a session in the current workspace from a recipe: a copy of the recipe, turned on, with its defaults
+ * and Keep, and its starter message in the message box. The session's file is written straight away. Throws for
+ * the dialog that started it.
+ */
+export async function startFromRecipe(s: S, recipe: Recipe) {
+	const c = s.makeComposer(s.workspace);
+	const created = await api.createSession(s.workspace, change.sessionFromRecipe(c.session, recipe));
+	c.load(created, []);
+	c.text = recipe.starter;
+	s.composers.set(created.id, c);
+	await goto(routes.session(created.id));
+	await s.reloadCards();
+	s.say(`Started a session from ${recipe.name} v${recipe.version} in ${s.currentWorkspace.name}.${recipe.starter.trim() ? ' Its starter message is in the message box.' : ''}`);
 }
 
 /** Adds an image to a session's board: the open one's page copy when it is open, else its file; null starts a new session. */

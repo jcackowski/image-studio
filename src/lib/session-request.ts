@@ -1,7 +1,7 @@
 import { ASPECT_INFO } from '#lib/config.ts';
 import { fromImage, newShot } from '#lib/keep.ts';
 import { keepsLayout } from '#lib/prompt.ts';
-import { candidates, keepPlan, sendOrder, type Candidate, type KeepLine, type KeepPlan } from '#lib/request-plan.ts';
+import { candidates, keepPlan, recipeLines, sendOrder, type Candidate, type KeepLine, type KeepPlan, type RecipeLines } from '#lib/request-plan.ts';
 import { refLabel } from '#lib/slug.ts';
 import type { Aspect, Draft, DraftReference, KeepEntry, KeepItem, RecipeUse, Session, SessionItem, Setup, UiChoices, Working } from '#lib/types.ts';
 
@@ -190,11 +190,12 @@ export function messageSetup(plan: NextMessage, sent: { refIds: string[]; model:
 /**
  * What Clean up is sent: the same images as the image request, in the same order, so "image N" means the same
  * image to both. With a working image that is sent, the reply is an instruction for what to change in it
- * (`edit`), and the aspects kept from it are described (`refine`).
+ * (`edit`), and the aspects kept from it are described (`refine`). `recipes` are the Keep lines and notes that
+ * come from recipes, which the rewrite must not contradict.
  */
-export function cleanupInput(plan: NextMessage): { refs: SentRef[]; edit: boolean; refine?: { ref: string; pins: Aspect[] } } {
+export function cleanupInput(plan: NextMessage): { refs: SentRef[]; edit: boolean; refine?: { ref: string; pins: Aspect[] }; recipes: RecipeLines } {
 	const ref = plan.working?.ref;
 	const sendsWorking = ref !== undefined && plan.sent.some((r) => r.id === ref);
 	const pins = fromImage(plan.keep);
-	return { refs: plan.sent, edit: sendsWorking, ...(sendsWorking && pins.length ? { refine: { ref, pins } } : {}) };
+	return { refs: plan.sent, edit: sendsWorking, ...(sendsWorking && pins.length ? { refine: { ref, pins } } : {}), recipes: recipeLines(plan.keepPlan) };
 }

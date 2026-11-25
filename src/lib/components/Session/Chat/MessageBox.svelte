@@ -4,23 +4,35 @@
 	import { shortModel } from '#lib/client/format.ts';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { DropdownMenu } from 'bits-ui';
-	import { ASPECT_INFO, CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
-	import { fromImage } from '#lib/keep.ts';
-	import { keepsLayout } from '#lib/prompt.ts';
-	import { ASPECTS } from '#lib/types.ts';
+	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
+	import type { CandidateSource } from '#lib/request-plan.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { cleanUp, schedulePreview, send, togglePin, toggleRef, undoCleanup, workOn } from '#lib/components/Session/session-actions.ts';
+	import {
+		cleanUp,
+		removeKeep,
+		removeRecipe,
+		schedulePreview,
+		send,
+		setKeep,
+		setRecipeOn,
+		togglePin,
+		toggleRef,
+		undoCleanup,
+		workOn
+	} from '#lib/components/Session/session-actions.ts';
 	import FallbackNotice from './FallbackNotice.svelte';
+	import KeepControl from './KeepControl.svelte';
 	import Plan from './Plan';
 	import { startPlan, undoPlan } from './Plan/plan-actions.ts';
 	import Progress from './Progress.svelte';
+	import RecipeChip from './RecipeChip.svelte';
 	import RequestDetails from './RequestDetails.svelte';
 	import WorkingOn from './WorkingOn.svelte';
 
-	/** The box for the next message: its references and pins, the text, Clean up (or Plan image) and Send, then the Details. */
+	/** The box for the next message: its recipes, references and Keep, the text, Clean up (or Plan image) and Send, then the Details. */
 	interface Props {
 		c: Composer;
 		current: SessionItem | null;
@@ -44,8 +56,6 @@
 	const busy = $derived(studio.isBusy);
 	const refs = $derived(c.boardRefs);
 	const ticked = $derived(refs.filter((r) => !c.session.refsOff.includes(r.id)).length);
-	/** The aspects kept from the image the message works on. */
-	const pins = $derived(fromImage(c.session.keep));
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
 	/**
 	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
@@ -63,6 +73,23 @@
 	const next = $derived(studio.nextMessage(c));
 	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
 	const workItems = $derived([...c.items].reverse().map((i) => ({ uid: i.uid, seq: i.seq, parentSeq: i.parentSeq, thumb: thumbOf(i) })));
+	/** Each recipe in the session with its references as the next message treats them: ticked, numbered, or over the limit. */
+	const recipeChips = $derived(
+		c.session.recipes.map((r) => {
+			const mine = (x: { source: CandidateSource }) => typeof x.source === 'object' && x.source.recipe === r.id;
+			return {
+				recipe: r,
+				refs: r.references.map((x) => ({
+					id: x.id,
+					label: x.label,
+					path: x.path,
+					on: !c.session.refsOff.includes(x.id),
+					badge: next.sent.find((s) => s.id === x.id && mine(s))?.badge ?? null,
+					dropped: next.dropped.some((d) => d.id === x.id && mine(d))
+				}))
+			};
+		})
+	);
 	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
 	function onkeydown(e: KeyboardEvent) {
@@ -100,6 +127,21 @@
 				}}
 			/>
 		{/if}
+		{#if recipeChips.length}
+			<div class="recipes" role="group" aria-label="Recipes in this session">
+				{#each recipeChips as rc (rc.recipe.id)}
+					<RecipeChip
+						recipe={rc.recipe}
+						refs={rc.refs}
+						max={maxRefs}
+						disabled={busy}
+						ontoggle={(on) => setRecipeOn(studio, c, rc.recipe.id, on)}
+						onremove={() => removeRecipe(studio, c, rc.recipe.id)}
+						onref={(id) => toggleRef(studio, c, id)}
+					/>
+				{/each}
+			</div>
+		{/if}
 		{#if refs.length}
 			<div class="chips" role="group" aria-labelledby="{uid}-refs-h">
 				<span class="chips-h" id="{uid}-refs-h">References for this message <span class="mono hint">{ticked}/{refs.length}</span></span>
@@ -113,27 +155,15 @@
 				</span>
 			</div>
 		{/if}
-		{#if current}
-			<div class="chips" role="group" aria-labelledby="{uid}-pins-h" aria-describedby="{uid}-pins-mode">
-				<span class="chips-h" id="{uid}-pins-h">Keep from #{current.seq}</span>
-				<span class="chip-list">
-					{#each ASPECTS as a (a)}
-						<button class="chip" type="button" aria-pressed={pins.includes(a)} title={ASPECT_INFO[a].hint} disabled={busy} onclick={() => togglePin(studio, c, a)}>
-							{#if pins.includes(a)}<Icon name="pin" size={14} />{/if}{ASPECT_INFO[a].label}
-						</button>
-					{/each}
-				</span>
-				<span class="hint" id="{uid}-pins-mode">
-					{#if keepsLayout(pins)}
-						Composition, camera and setting are pinned, so #{current.seq} is edited in place.
-					{:else if pins.length}
-						A new picture that keeps the pinned parts; everything else follows your message.
-					{:else}
-						Nothing pinned: #{current.seq} is only a loose reference.
-					{/if}
-				</span>
-			</div>
-		{/if}
+		<KeepControl
+			keep={c.session.keep}
+			working={current ? { seq: current.seq } : null}
+			recipes={c.session.recipes}
+			disabled={busy}
+			ontoggle={(a) => togglePin(studio, c, a)}
+			onset={(a, source) => setKeep(studio, c, a, source)}
+			onremove={(a, source) => removeKeep(studio, c, a, source)}
+		/>
 
 		{#if c.planning}
 			<Plan {c} plan={c.planning} {elapsed} />
@@ -340,6 +370,11 @@
 	.link:disabled {
 		cursor: not-allowed;
 		opacity: 0.6;
+	}
+	.recipes {
+		display: grid;
+		gap: var(--s-2);
+		min-width: 0;
 	}
 	.chips {
 		display: grid;

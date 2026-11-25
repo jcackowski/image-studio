@@ -1,5 +1,5 @@
 import { FORMAT } from '#lib/types.ts';
-import type { UsageEntry, Workspace } from '#lib/types.ts';
+import type { Recipe, UsageEntry, Workspace } from '#lib/types.ts';
 import { useFolder } from '#lib/data/context.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import type { ResultMeta } from '#lib/data/library.ts';
@@ -65,6 +65,28 @@ export function usageLine(changes: Partial<UsageEntry> = {}): UsageEntry {
 		resultId: null,
 		parentId: null,
 		title: null,
+		...changes
+	};
+}
+
+/** A valid recipe file's contents, named `name`, unless `changes` say otherwise. */
+export function recipeFile(name: string, changes: Partial<Recipe> = {}): Recipe {
+	return {
+		format: FORMAT,
+		id: 'rc_0123456789ab',
+		name,
+		summary: '',
+		createdAt: '2026-11-25T10:00:00.000Z',
+		updatedAt: '2026-11-25T10:00:00.000Z',
+		trashedAt: null,
+		version: 1,
+		always: [],
+		notes: '',
+		references: [],
+		starter: '',
+		defaults: { target: '', aspect: '', resolution: '', keepFromImage: [] },
+		history: [],
+		from: null,
 		...changes
 	};
 }

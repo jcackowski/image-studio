@@ -164,6 +164,26 @@ export async function storedRecords(): Promise<StoredRecord[]> {
 	return listed.records;
 }
 
+let byRecipe: { records: StoredRecord[]; map: Map<string, OutputSidecar[]> } | null = null;
+
+/** Every record (trashed or not) made while a recipe was on, newest first; worked out once per change to the records. */
+export async function recordsWithRecipe(id: string): Promise<readonly OutputSidecar[]> {
+	const records = await storedRecords();
+	if (byRecipe?.records !== records) {
+		const map = new Map<string, OutputSidecar[]>();
+		for (const { record } of records) {
+			for (const recipe of new Set(record.recipes.map((r) => r.id))) {
+				const list = map.get(recipe) ?? [];
+				list.push(record);
+				map.set(recipe, list);
+			}
+		}
+		for (const list of map.values()) list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+		byRecipe = { records, map };
+	}
+	return byRecipe.map.get(id) ?? [];
+}
+
 /** A number that changes whenever the records do, for callers that keep something worked out from them. */
 export function recordsVersion(): number {
 	return version;

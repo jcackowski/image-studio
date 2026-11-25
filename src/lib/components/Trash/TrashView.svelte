@@ -7,8 +7,9 @@
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import type { OutputSidecar, TrashedSession } from '#lib/types.ts';
+	import type { OutputSidecar, Recipe, TrashedSession } from '#lib/types.ts';
 	import type { AllTrashSummary } from './trash.svelte.ts';
+	import DeletedRecipes from './DeletedRecipes.svelte';
 	import DeletedSessions from './DeletedSessions.svelte';
 	import ResultCollection from './ResultCollection.svelte';
 
@@ -27,11 +28,14 @@
 
 	const sessions = $derived(all ? trash.allSessions : trash.current.sessions);
 	const results = $derived<OutputSidecar[]>(all ? trash.all : trash.current.items);
-	const hasAnything = $derived(all ? trash.all.length > 0 || trash.workspaces.length > 0 || sessions.length > 0 : trash.current.files > 0 || sessions.length > 0);
+	const hasAnything = $derived(
+		all ? trash.all.length > 0 || trash.workspaces.length > 0 || sessions.length > 0 || trash.recipes.length > 0 : trash.current.files > 0 || sessions.length > 0
+	);
 
 	/** The open warnings. */
 	let forgetResult = $state<OutputSidecar | null>(null);
 	let forgetSession = $state<TrashedSession | null>(null);
+	let forgetRecipe = $state<Recipe | null>(null);
 	let confirmEmpty = $state(false);
 	let emptyAll = $state<AllTrashSummary | null>(null);
 
@@ -65,7 +69,7 @@
 
 	const summary = $derived.by(() => {
 		if (all) {
-			if (trash.all.length === 0) return sessions.length ? 'No images were deleted on their own.' : 'Nothing is in the trash in any workspace.';
+			if (trash.all.length === 0) return sessions.length || trash.recipes.length ? 'No images were deleted on their own.' : 'Nothing is in the trash in any workspace.';
 			return `${plural(trash.all.length, 'deleted result')} across every workspace, most recently deleted first. Restore puts a result back in its own workspace.`;
 		}
 		const t = trash.current;
@@ -79,7 +83,7 @@
 		<div class="panel empty-bar">
 			<p class="hint">
 				{all
-					? 'Emptying all trash permanently deletes every session and result below and every deleted workspace. Source folders stay in your library folder.'
+					? 'Emptying all trash permanently deletes every session, result and recipe below and every deleted workspace. Source folders stay in your library folder.'
 					: "Emptying the trash permanently deletes these sessions and results and their images from your library folder. Other workspaces' trash is left alone."}
 			</p>
 			<button class="btn small danger" type="button" disabled={studio.isBusy} onclick={askEmpty}>Empty trash</button>
@@ -104,6 +108,10 @@
 				{/each}
 			</ul>
 		</section>
+	{/if}
+
+	{#if all && trash.recipes.length}
+		<DeletedRecipes recipes={trash.recipes} busy={studio.isBusy} onrestore={(r) => afterRestore(trash.restoreRecipe(r))} ondeleteforever={(r) => (forgetRecipe = r)} />
 	{/if}
 
 	{#if sessions.length}
@@ -157,6 +165,17 @@
 	/>
 {/if}
 
+{#if forgetRecipe}
+	{@const r = forgetRecipe}
+	<ConfirmDialog
+		title={`Delete "${r.name}" forever?`}
+		message="The recipe's file and its versions are deleted from disk, and its name becomes free. This can't be undone. Sessions that used it keep their copy, and its reference images stay."
+		confirmLabel="Delete forever"
+		onconfirm={() => trash.deleteRecipeForever(r)}
+		onclose={() => (forgetRecipe = null)}
+	/>
+{/if}
+
 {#if confirmEmpty}
 	<ConfirmDialog
 		title="Permanently delete the trash?"
@@ -175,6 +194,7 @@
 		details={[
 			...(a.sessions ? [`${plural(a.sessions, 'deleted session')} and their images`] : []),
 			...(a.results ? [`${plural(a.results, 'deleted result')} across every workspace (${plural(a.files, 'file')}, ${formatBytes(a.bytes)})`] : []),
+			...(a.recipes ? [`${plural(a.recipes, 'deleted recipe')} and their versions`] : []),
 			...(n ? [`${plural(n, 'deleted workspace')}: ${a.workspaces.join(', ')}`] : [])
 		]}
 		message={`These are deleted from disk. This can't be undone.${n ? ' Source folders of deleted workspaces stay in your library folder.' : ''} What they cost stays in the Usage view.`}

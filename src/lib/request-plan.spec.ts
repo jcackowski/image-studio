@@ -10,6 +10,7 @@ const recipe = (over: Partial<SessionRecipe> = {}): SessionRecipe => ({
 	always: [{ aspect: 'subject', detail: 'red hair, green coat' }],
 	notes: '',
 	references: [ref('mara-face', 'subject')],
+	keepFromImage: [],
 	on: true,
 	...over
 });

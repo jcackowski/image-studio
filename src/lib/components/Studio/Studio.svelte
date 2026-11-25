@@ -63,9 +63,11 @@
 	// ---------- Focus ----------
 
 	// A new view starts at its top with focus on it, so keyboard and screen reader users land in the new content.
-	// Moving within one view (a new session getting its address) leaves focus where it is.
+	// Moving within one view (a new session getting its address) leaves focus where it is. The recipe list and a
+	// recipe's editor share a route but are different views, so moving between them moves focus too.
 	afterNavigate((nav) => {
-		if (nav.type === 'enter' || nav.from?.route.id === nav.to?.route.id) return;
+		const to = nav.to?.route.id ?? null;
+		if (nav.type === 'enter' || (nav.from?.route.id === to && viewOf(to) !== 'recipes')) return;
 		document.getElementById('main')?.focus({ preventScroll: true });
 	});
 

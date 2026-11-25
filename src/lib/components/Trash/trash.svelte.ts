@@ -2,7 +2,7 @@ import * as api from '#lib/data/api.ts';
 import { forgetImages } from '#lib/client/library-image.ts';
 import { plural } from '#lib/client/format.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
-import type { OutputSidecar, TrashedResult, TrashedSession, Workspace } from '#lib/types.ts';
+import type { OutputSidecar, Recipe, TrashedResult, TrashedSession, Workspace } from '#lib/types.ts';
 
 /** What emptying All trash will delete. */
 export interface AllTrashSummary {
@@ -11,6 +11,7 @@ export interface AllTrashSummary {
 	bytes: number;
 	workspaces: string[];
 	sessions: number;
+	recipes: number;
 }
 
 /** The current workspace's Trash and All trash: what's in them, and restoring or deleting it for good. */
@@ -21,6 +22,8 @@ export class TrashState {
 	all = $state<TrashedResult[]>([]);
 	/** Deleted sessions in every live workspace. */
 	allSessions = $state<TrashedSession[]>([]);
+	/** Trashed recipes, most recently deleted first; listed in All trash only, since recipes belong to no workspace. */
+	recipes = $state<Recipe[]>([]);
 	/** Trashed workspaces, with how many results each holds. */
 	workspaces = $state<{ workspace: Workspace; results: number }[]>([]);
 
@@ -38,8 +41,9 @@ export class TrashState {
 	async load() {
 		const ws = this.studio.workspace;
 		try {
-			const [t, all, gone, sessions] = await Promise.all([api.trash(ws), api.allTrash(), api.listTrashedWorkspaces(), api.allTrashedSessions()]);
+			const [t, all, gone, sessions, recipes] = await Promise.all([api.trash(ws), api.allTrash(), api.listTrashedWorkspaces(), api.allTrashedSessions(), api.listTrashedRecipes()]);
 			this.all = all;
+			this.recipes = [...recipes].sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
 			this.allSessions = sessions;
 			this.workspaces = gone;
 			if (ws === this.studio.workspace) this.current = t;
@@ -106,6 +110,27 @@ export class TrashState {
 		this.studio.say(`Permanently deleted "${t.session.title || 'Untitled session'}" and its ${plural(images, 'image')}.`);
 	}
 
+	async restoreRecipe(r: Recipe) {
+		const s = this.studio;
+		s.libBusy = true;
+		try {
+			await api.restoreRecipe(r.id);
+			await Promise.all([s.loadRecipes(), this.load()]);
+			s.say(`Restored "${r.name}" to Recipes.`);
+		} catch (e) {
+			s.sayError(`Could not restore: ${(e as Error).message}`);
+		} finally {
+			s.libBusy = false;
+		}
+	}
+
+	/** Deletes a trashed recipe's file for good; its reference images stay, as other recipes and sessions may use them. A thrown error stays in the warning. */
+	async deleteRecipeForever(r: Recipe) {
+		await api.deleteRecipeForever(r.id);
+		await this.load();
+		this.studio.say(`Permanently deleted "${r.name}". Sessions that used it keep their copy.`);
+	}
+
 	/** Empties this workspace's Trash; a thrown error stays in the warning. */
 	async empty() {
 		const s = this.studio;
@@ -135,7 +160,8 @@ export class TrashState {
 			const body = await api.emptyAllTrash();
 			forgetImages(gone);
 			const n = body.workspaces.length;
-			s.say(`Permanently deleted ${plural(body.results, 'result')}${body.sessions ? `, ${plural(body.sessions, 'session')}` : ''}${n ? ` and ${plural(n, 'deleted workspace')}` : ''} from the trash.`);
+			const parts = [plural(body.results, 'result'), body.sessions ? plural(body.sessions, 'session') : '', body.recipes ? plural(body.recipes, 'recipe') : '', n ? plural(n, 'deleted workspace') : ''].filter(Boolean);
+			s.say(`Permanently deleted ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]} from the trash.`);
 			await s.loadWorkspaces();
 			await this.load();
 		} finally {

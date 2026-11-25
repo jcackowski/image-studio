@@ -6,10 +6,14 @@
 	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
+	import { startFromRecipe } from '#lib/components/Session/session-actions.ts';
+	import RecipePickDialog from './RecipePickDialog.svelte';
 	import SessionCollection from './SessionCollection.svelte';
 
-	/** The current workspace's sessions, most recently changed first, and New session. */
+	/** The current workspace's sessions, most recently changed first, with New session and New session from recipe. */
 	const studio = getStudio();
+
+	let pickingRecipe = $state(false);
 </script>
 
 <View heading="Library" crumb="text">
@@ -24,7 +28,10 @@
 	{/snippet}
 	<section class="panel" aria-label="Sessions">
 		<div class="panel-head">
-			<a class="btn primary" href={routes.newSession}><Icon name="plus" size={16} />New session</a>
+			<span class="row">
+				<a class="btn primary" href={routes.newSession}><Icon name="plus" size={16} />New session</a>
+				<button class="btn" type="button" disabled={studio.libBusy} onclick={() => (pickingRecipe = true)}><Icon name="recipe" size={16} />New session from recipe…</button>
+			</span>
 			{#if studio.cards.length}
 				<LayoutToggle name="library-layout" value={studio.libraryLayout} onchange={(v) => studio.setLayout('library', v)} />
 			{/if}
@@ -40,6 +47,10 @@
 		{/if}
 	</section>
 </View>
+
+{#if pickingRecipe}
+	<RecipePickDialog recipes={studio.recipes} workspaceName={studio.currentWorkspace.name} onpick={(r) => startFromRecipe(studio, r)} onclose={() => (pickingRecipe = false)} />
+{/if}
 
 <style>
 	.empty-library {

@@ -7,6 +7,7 @@ import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
 import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
+import type { RecipeLines } from '#lib/request-plan.ts';
 import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
 import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
 import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
@@ -64,17 +65,33 @@ export async function emptyTrash(workspace: string): Promise<{ results: number; 
 	return { ...r, sessions: s.sessions };
 }
 
-/** What emptying All trash will delete, with the number of deleted sessions. */
-export async function allTrashSummary(): Promise<{ results: number; files: number; bytes: number; workspaces: string[]; sessions: number }> {
-	return { ...(await lib.allTrashSummary()), sessions: (await listTrashedSessions()).length };
+/** What emptying All trash will delete, with the numbers of deleted sessions and recipes. */
+export async function allTrashSummary(): Promise<{ results: number; files: number; bytes: number; workspaces: string[]; sessions: number; recipes: number }> {
+	return { ...(await lib.allTrashSummary()), sessions: (await listTrashedSessions()).length, recipes: (await listTrashedRecipes()).length };
 }
 
-/** Permanently deletes All trash: deleted results, deleted workspaces, then deleted sessions in the rest. */
-export async function emptyAllTrash(): Promise<{ results: number; files: number; workspaces: string[]; sessions: number }> {
+/** Permanently deletes All trash: deleted results, deleted workspaces, deleted sessions in the rest, then deleted recipes. */
+export async function emptyAllTrash(): Promise<{ results: number; files: number; workspaces: string[]; sessions: number; recipes: number }> {
 	const r = await lib.emptyAllTrash();
 	const s = await emptyTrashedSessions();
-	return { ...r, sessions: s.sessions };
+	const recipes = await deleteTrashedRecipes();
+	return { ...r, sessions: s.sessions, recipes };
 }
+
+export {
+	createRecipe,
+	deleteRecipeForever,
+	deleteTrashedRecipes,
+	getRecipe,
+	listRecipes,
+	listTrashedRecipes,
+	recipeExamples,
+	restoreRecipe,
+	restoreRecipeVersion,
+	saveRecipe,
+	trashRecipe
+} from '#lib/data/recipes.ts';
+import { deleteTrashedRecipes, listTrashedRecipes } from '#lib/data/recipes.ts';
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
 export const trashWorkspace = lib.trashWorkspace;
@@ -116,6 +133,8 @@ export interface CleanupRequest {
 	refine?: { ref: string; pins: Aspect[] };
 	/** A message about the current image (image 1): the reply is an instruction for what to change. */
 	edit?: boolean;
+	/** The Keep lines and notes from recipes, which the rewrite must not contradict (see cleanupInput). */
+	recipes: RecipeLines;
 	/** Tried first; the free chain follows. */
 	cleanupModel?: string;
 	/** Try this model alone (the paid fallback). */
@@ -149,7 +168,8 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 			refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
 			target,
 			refine: body.refine,
-			edit: body.edit
+			edit: body.edit,
+			recipes: body.recipes
 		},
 		body.cleanupModel,
 		{ only: body.only, signal: body.signal, workspace: body.workspace }
@@ -165,6 +185,8 @@ export function planModels() {
 export interface PlanRequest extends PlanRun {
 	story: string;
 	targetModel: string;
+	/** The Keep lines and notes from recipes that are on (recipeLines of the next message's Keep plan), which the plan must not contradict. */
+	recipes: RecipeLines;
 	/** The workspace the plan is for, logged with each call. */
 	workspace: string;
 }
@@ -172,18 +194,18 @@ export interface PlanRequest extends PlanRun {
 /** Plan step 1: what the story seems to want, what it settles, and which moment to show. */
 export async function planStart(body: PlanRequest): Promise<ChainResult<PlanStart>> {
 	if (!body.story.trim()) throw new Error('There is no story to plan from.');
-	return runPlanStart({ story: body.story, target: await imageModel(body.targetModel) }, body);
+	return runPlanStart({ story: body.story, target: await imageModel(body.targetModel), recipes: body.recipes }, body);
 }
 
 /** Plan step 2: the rest of the questions, for the chosen moment. */
 export async function planQuestions(body: PlanRequest & { assumed: string[]; moment: PlanQuestion; answer: PlanAnswer }): Promise<ChainResult<PlanQuestion[]>> {
-	return runPlanQuestions({ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, moment: body.moment, answer: body.answer }, body);
+	return runPlanQuestions({ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, moment: body.moment, answer: body.answer, recipes: body.recipes }, body);
 }
 
 /** Plan step 3: the prompt, from the story and every answer. */
 export async function planPrompt(body: PlanRequest & { assumed: string[]; questions: PlanQuestion[]; answers: PlanAnswer[] }): Promise<ChainResult<PlanDraft>> {
 	return runPlanPrompt(
-		{ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, questions: body.questions, answers: body.answers },
+		{ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, questions: body.questions, answers: body.answers, recipes: body.recipes },
 		body
 	);
 }
