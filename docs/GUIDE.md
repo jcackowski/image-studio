@@ -5,7 +5,7 @@ How to set up and use the app, and where it keeps your files. `README.md` has th
 ## Setting up
 
 1. Open the app in Chrome or Edge on a computer.
-2. Pick a suggested spending limit ($5, $10 or $20) and choose **Connect OpenRouter**. OpenRouter asks you to sign in or create an account, then to approve a new key with that limit and a 90-day expiry, and sends you back. To use a key you already have instead, open **Use my own API key** and paste it.
+2. Choose a spending cap for the key ($5, $10 or $20) and choose **Connect OpenRouter**. OpenRouter asks you to sign in or create an account, then to approve a new key with that cap and a 90-day expiry (you can change either there), and sends you back. The app itself is free; OpenRouter charges your account per image. Add credits on OpenRouter; **Settings** links there once you are connected. To use a key you already have instead, open **Use my own API key** and paste it.
 3. **Choose folder**: an empty folder, or a `library` folder from the earlier local-server version, which keeps your past results.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
