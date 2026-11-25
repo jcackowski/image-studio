@@ -13,6 +13,7 @@
 	import Chat from './Chat/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import ImageDialog from './ImageDialog.svelte';
+	import SaveRecipeDialog from './SaveRecipeDialog/index.ts';
 	import References from './References.svelte';
 	import SessionPickDialog from './SessionPickDialog.svelte';
 	import SessionStage from './SessionStage.svelte';
@@ -57,6 +58,7 @@
 
 	/** The open dialogs. */
 	let renaming = $state(false);
+	let savingRecipe = $state(false);
 	/** The board reference being renamed, by its place on the board. */
 	let renamingRef = $state<number | null>(null);
 	let trashAsk = $state<{ kind: 'session' } | { kind: 'image'; item: SessionItem } | null>(null);
@@ -89,6 +91,7 @@
 	<View heading={c.title} crumb="link">
 		{#snippet actions()}
 			{#if c.saved}
+				<HeadButton icon="recipe" label="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
 				<HeadButton icon="edit" label="Rename this session" disabled={studio.isBusy} onclick={() => (renaming = true)} />
 				<HeadButton icon="trash" label="Delete this session" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
 			{/if}
@@ -142,6 +145,10 @@
 			onsave={(title) => act.renameSession(studio, c, title)}
 			onclose={() => (renaming = false)}
 		/>
+	{/if}
+
+	{#if savingRecipe && c.saved}
+		<SaveRecipeDialog {c} onclose={() => (savingRecipe = false)} />
 	{/if}
 
 	{#if renamingRef !== null && c.session.references[renamingRef]}

@@ -6,7 +6,7 @@ import { Composer } from '#lib/client/composer.svelte.ts';
 import { plural } from '#lib/client/format.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
-import { Toasts } from '#lib/client/toasts.svelte.ts';
+import { Toasts, type ToastLink } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
 import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
@@ -83,9 +83,9 @@ export class StudioState {
 
 	// ---------- Messages ----------
 
-	/** A message about the Library, Trash or workspaces rather than one session. */
-	say(text: string) {
-		this.toasts.set('app:status', 'status', text);
+	/** A message about the Library, Trash or workspaces rather than one session; with `link`, it stays until dismissed. */
+	say(text: string, link?: ToastLink) {
+		this.toasts.set('app:status', 'status', text, undefined, link);
 	}
 	sayError(text: string) {
 		this.toasts.set('app:error', 'error', text);

@@ -64,9 +64,9 @@ Each reference has a label: the file's name, or for a history image `Image #N`. 
 
 Each tile shows the number the reference will have in the next message (**Image 2**), or **Not sent** when it is past the model's limit, and a **Role** menu: **Any**, **Subject**, **Style**, **Composition** or **Image to edit**. The role is sent with the reference (`Image 2 (forest-sketch) is the style reference.`) and decides its place in the order.
 
-### Naming, deleting and leaving a session
+### Naming, saving as a recipe, deleting and leaving a session
 
-The session is named by its first cleanup, or after its first message; the pencil by its heading renames it, and the trash button beside it deletes it (it asks first): the session and all its images go to the Trash together, and the Library opens. You can leave a session while it's generating: the image lands in that session, and a dot on the workspace's tile shows it's still working.
+The session is named by its first cleanup, or after its first message; the pencil by its heading renames it, the recipe button saves it as a new recipe (see Recipes), and the trash button beside it deletes it (it asks first): the session and all its images go to the Trash together, and the Library opens. You can leave a session while it's generating: the image lands in that session, and a dot on the workspace's tile shows it's still working.
 
 If an image is paid for but can't be saved to the folder, it stays on screen with **Try saving again** and **Download** until you save, download or discard it.
 
@@ -82,12 +82,20 @@ A recipe is a reusable starting point: what must stay the same in every image (a
 - **Notes:** anything else for the model, sent after the Always lines.
 - **Starter message:** put in the message box when a session starts from the recipe.
 - **Defaults:** the image model, aspect and resolution a session starts with (empty keeps the session's own), and the parts to keep from the image once there is one.
-- **Examples:** images made while the recipe was on.
+- **Examples:** images made while the recipe was on, and the session it was saved from, if any.
 - **Versions:** the saved version and earlier ones, newest first. **Restore** makes an earlier one current again as a new version.
 
 Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved changes** until then, with **Discard changes**; leaving the editor with unsaved changes asks first. Each save that changes what the recipe holds is a new version; a new name or summary alone keeps the version.
 
 **Starting a session from a recipe:** **New session from this** on its card or in the editor, or **New session from recipe…** in the Library. The session starts in the current workspace, named after the recipe, with a copy of it turned on: the parts its Always lines cover are kept from it, its references are sent after the image being worked on and before the board's, its defaults are used, and its starter message is in the box. Editing the recipe later doesn't change sessions already using it.
+
+**Saving a session as a recipe:** the recipe button by the session's heading (once the session is saved) opens **Save as recipe**. It asks for a name (the session's title to start with) and an optional summary, then:
+
+- **Always:** lines for the parts the session keeps from a recipe are filled in with that recipe's line. Each part kept from the image gets an empty line; **Draft from #N** has a free vision model look at the image being worked on and write the empty lines, for you to edit (nothing is paid; the call is listed in Usage as Recipe drafting). Text you write while it drafts is kept. If drafting fails, **Try again** or write the lines yourself. Lines can be added, removed or given another aspect as in the editor. Without an image to work on there is nothing to draft from, so you write them.
+- **References:** the image being worked on (ticked) is saved as the recipe's subject reference, followed by the board's references and the session's recipe references, ticked as they are for the next message.
+- **Also saved:** the image model, aspect and resolution, and the parts kept from the image, as the recipe's defaults.
+
+**Save recipe** writes the new recipe; the session itself is unchanged. The message that confirms it has a link to open the recipe, and stays until you close it. The recipe's editor says which session it was saved from, with a link while you are in that session's workspace.
 
 **In the session**, the recipe's box in the message box turns it on or off with **Use**. Off sets the parts it kept to off (nothing is restored; keep any of them from the image with one click) and leaves its references out, though they stay listed under its name. **Remove** takes the recipe and its references out of the session; the recipe itself is unchanged.
 
@@ -100,7 +108,7 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 
 ## Usage and costs
 
-**Usage** shows what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key. The **Workspace** filter shows one workspace's spend.
+**Usage** shows what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model (each with what it was used for: images, prompt cleanup, image planning, reference naming or recipe drafting) and by series; and OpenRouter's own figures for your key. The **Workspace** filter shows one workspace's spend.
 
 Paid generations show an estimate in Details before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.
 

@@ -17,7 +17,8 @@ const entries: UsageEntry[] = [
 	img(at(2026, 10, 2), null, 1000, 'r_d'), // earlier this month
 	img(at(2026, 9, 30), 0.1, 3000, 'r_e', null, 'Old'), // last month
 	usageLine({ at: at(2026, 10, 25, 9), kind: 'cleanup', model: 'nvidia/nemotron-3.5-super-vl:free', costUsd: 0, tokens: 800 }),
-	usageLine({ at: at(2026, 10, 2, 9), kind: 'plan', model: 'openai/gpt-6-luna', costUsd: 0.001, tokens: 2000 })
+	usageLine({ at: at(2026, 10, 2, 9), kind: 'plan', model: 'openai/gpt-6-luna', costUsd: 0.001, tokens: 2000 }),
+	usageLine({ at: at(2026, 10, 2, 9), kind: 'recipe', model: 'nvidia/nemotron-3.5-super-vl:free', costUsd: 0, tokens: 600 })
 ];
 
 describe('summarizeUsage', () => {
@@ -46,6 +47,12 @@ describe('summarizeUsage', () => {
 		expect(s.byModel[0]).toMatchObject({ model: 'google/gemini-nano-banana-2.1', kind: 'image', count: 5 });
 		expect(s.byModel[1]).toMatchObject({ kind: 'plan', tokens: 2000, cost: 0.001 });
 		expect(s.byModel[2]).toMatchObject({ kind: 'cleanup', tokens: 800, cost: 0 });
+		expect(s.byModel[3]).toMatchObject({ kind: 'recipe', count: 1, tokens: 600, cost: 0 });
+	});
+
+	it('counts recipe drafting in spend and tokens but not as images, cleanups or plans', () => {
+		expect(s.periods.month).toMatchObject({ images: 4, cleanups: 1, plans: 1 });
+		expect(s.periods.month.tokens).toBe(1300 + 1400 + 1000 + 800 + 2000 + 600);
 	});
 
 	it('totals a refined series under its first result and title', () => {

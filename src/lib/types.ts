@@ -309,7 +309,7 @@ export type CleanupResult =
 export interface UsageEntry {
 	format: typeof FORMAT;
 	at: string;
-	kind: 'image' | 'cleanup' | 'plan' | 'naming';
+	kind: 'image' | 'cleanup' | 'plan' | 'naming' | 'recipe';
 	model: string;
 	costUsd: number | null;
 	tokens: number | null;

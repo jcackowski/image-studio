@@ -84,4 +84,15 @@ describe('Toasts', () => {
 		vi.advanceTimersByTime(1);
 		expect(t.items).toHaveLength(0);
 	});
+
+	it('keeps a status toast with a link until it is dismissed', () => {
+		const t = new Toasts();
+		t.set('a:status', 'status', 'Saved Mara as a recipe.', undefined, { href: '/recipes/rc_1', label: 'Open Mara' });
+		vi.advanceTimersByTime(TOAST_MS * 3);
+		expect(t.items[0].link).toEqual({ href: '/recipes/rc_1', label: 'Open Mara' });
+		t.set('a:status', 'status', 'Renamed.');
+		expect(t.items[0].link).toBeUndefined();
+		vi.advanceTimersByTime(TOAST_MS);
+		expect(t.items).toHaveLength(0);
+	});
 });

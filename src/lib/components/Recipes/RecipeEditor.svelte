@@ -39,6 +39,9 @@
 
 	let ed = $state<RecipeEditorState | null>(null);
 	let examples = $state<OutputSidecar[]>([]);
+	/** The session the recipe was saved from, when it still exists: its title and workspace. */
+	let origin = $state<{ title: string; workspace: string; session: string } | null>(null);
+	const originWorkspace = $derived(origin ? (studio.workspaces.find((w) => w.id === origin?.workspace)?.name ?? '') : '');
 	/** Saving, restoring or adding references. */
 	let working = $state(false);
 	/** Set by Save when the content can't be saved; cleared by the next Save. */
@@ -69,7 +72,11 @@
 			await goto(routes.recipes, { replace: true });
 			return;
 		}
-		examples = await api.recipeExamples(id).catch(() => []);
+		const from = ed?.saved.from ?? null;
+		const [found, session] = await Promise.all([api.recipeExamples(id).catch(() => []), from ? api.getSession(from.workspace, from.session).catch(() => null) : null]);
+		examples = found;
+		// A session that was deleted (or is in the trash) isn't named: the recipe no longer depends on it.
+		if (from && session) origin = { title: session.title || 'Untitled session', ...from };
 	});
 
 	beforeNavigate((nav) => {
@@ -328,6 +335,16 @@
 
 		<section class="panel" aria-labelledby="{uid}-examples-h">
 			<h2 class="panel-title" id="{uid}-examples-h">Examples <span class="hint mono">{examples.length}</span></h2>
+			{#if origin}
+				<p class="hint">
+					Saved from
+					{#if origin.workspace === studio.workspace}
+						<a href={routes.session(origin.session)}>{origin.title}</a>.
+					{:else}
+						{origin.title}{originWorkspace ? ` in ${originWorkspace}` : ''}.
+					{/if}
+				</p>
+			{/if}
 			{#if examples.length}
 				<p class="hint">Images made while this recipe was on, in any workspace.</p>
 				<ul class="examples">

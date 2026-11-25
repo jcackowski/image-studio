@@ -8,6 +8,13 @@ export interface Toast {
 	key: string;
 	kind: ToastKind;
 	text: string;
+	/** A link to what the message is about; a toast with one stays until dismissed, so it can be reached in time. */
+	link?: ToastLink;
+}
+
+export interface ToastLink {
+	href: string;
+	label: string;
 }
 
 /** How long a status toast stays after its last change. */
@@ -27,9 +34,10 @@ export class Toasts {
 
 	/**
 	 * Shows text under a key, replacing that key's toast; empty text removes it.
-	 * A status toast goes TOAST_MS after its last change, once hold() is false. An error stays until dismissed.
+	 * A status toast goes TOAST_MS after its last change, once hold() is false. An error, or a toast with a link,
+	 * stays until dismissed.
 	 */
-	set(key: string, kind: ToastKind, text: string, hold: () => boolean = () => false) {
+	set(key: string, kind: ToastKind, text: string, hold: () => boolean = () => false, link?: ToastLink) {
 		const existing = this.items.find((t) => t.key === key);
 		if (!text) {
 			if (existing) this.dismiss(existing.id);
@@ -39,10 +47,11 @@ export class Toasts {
 		if (existing) {
 			existing.text = text;
 			existing.kind = kind;
+			existing.link = link;
 			id = existing.id;
 		} else {
 			id = this.#next++;
-			this.items.push({ id, key, kind, text });
+			this.items.push({ id, key, kind, text, link });
 		}
 		const timer = this.#timers.get(id) ?? { hold, paused: false };
 		timer.hold = hold;
@@ -77,7 +86,7 @@ export class Toasts {
 		if (!timer) return;
 		clearTimeout(timer.handle);
 		const toast = this.items.find((t) => t.id === id);
-		if (!toast || toast.kind === 'error' || timer.paused) return;
+		if (!toast || toast.kind === 'error' || toast.link || timer.paused) return;
 		timer.handle = setTimeout(() => {
 			if (timer.hold()) this.#schedule(id);
 			else this.dismiss(id);

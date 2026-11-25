@@ -31,7 +31,7 @@ function startOfWeek(d: Date): Date {
 /**
  * The workspace each line's spend counts under. An image line follows its result: the workspace the
  * result is in now. A line whose result no longer exists counts under the workspace recorded in the line;
- * a line made for no workspace (cleanup, plan, naming) counts under Default.
+ * a line made for no workspace (cleanup, plan, naming, recipe drafting) counts under Default.
  */
 export function workspaceOfEntry(e: UsageEntry, resultWorkspace: Map<string, string>): string {
 	return (e.resultId ? resultWorkspace.get(e.resultId) : undefined) ?? e.workspace ?? 'default';

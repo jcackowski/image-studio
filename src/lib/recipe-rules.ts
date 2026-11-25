@@ -1,6 +1,7 @@
 import { ASPECT_INFO } from '#lib/config.ts';
+import { fromImage } from '#lib/keep.ts';
 import { ASPECTS } from '#lib/types.ts';
-import type { Aspect, RecipeContent } from '#lib/types.ts';
+import type { Aspect, KeepItem, RecipeContent, Ref, Session } from '#lib/types.ts';
 
 /** The rules a recipe follows, shared by the editor and the recipe store. */
 
@@ -56,4 +57,54 @@ export function recipeProblem(recipe: RecipeContent): string | null {
 /** The aspects a recipe's Always lines cover, in aspect order. */
 export function recipeAspects(recipe: Pick<RecipeContent, 'always'>): Aspect[] {
 	return ASPECTS.filter((a) => recipe.always.some((l) => l.aspect === a && l.detail.trim() !== ''));
+}
+
+/** One line per aspect in aspect order: the first with a description wins, trimmed; empty lines are dropped. */
+function linesInOrder(lines: readonly KeepItem[]): KeepItem[] {
+	return ASPECTS.flatMap((aspect) => {
+		const line = lines.find((l) => l.aspect === aspect && l.detail.trim() !== '');
+		return line ? [{ aspect, detail: line.detail.trim() }] : [];
+	});
+}
+
+/**
+ * A recipe's content saved from a session. References: `workingRef` (the image worked on, added as a reference)
+ * first, then the board's and the session recipes' references whose ids are in `refIds`, in that order, each once.
+ * Always: the given lines. Defaults: the session's image model, aspect and resolution, and the aspects it keeps
+ * from the image.
+ */
+export function contentFromSession(session: Session, opts: { workingRef: Ref | null; refIds: string[]; always: KeepItem[] }): RecipeContent {
+	const chosen = new Set(opts.refIds);
+	const candidates = [...session.references, ...session.recipes.flatMap((r) => r.references)].filter((r) => chosen.has(r.id));
+	const references: Ref[] = [];
+	for (const ref of [...(opts.workingRef ? [opts.workingRef] : []), ...candidates]) {
+		if (!references.some((r) => r.id === ref.id)) references.push({ ...ref });
+	}
+	return {
+		always: linesInOrder(opts.always),
+		notes: '',
+		references,
+		starter: '',
+		defaults: { target: session.target, aspect: session.aspect, resolution: session.resolution, keepFromImage: fromImage(session.keep) }
+	};
+}
+
+/**
+ * Which Always lines a recipe saved from this session needs, by where the session keeps each aspect from.
+ * `draft`: aspects kept from the image, to describe from it (subject when nothing is kept at all).
+ * `fromRecipes`: aspects kept from a recipe, as that recipe's own line; subject kept from several recipes
+ * joins their lines with "; ". Both are in aspect order.
+ */
+export function linesToDraft(session: Session): { draft: Aspect[]; fromRecipes: KeepItem[] } {
+	if (!session.keep.length) return { draft: ['subject'], fromRecipes: [] };
+	const fromRecipes: KeepItem[] = [];
+	for (const aspect of ASPECTS) {
+		const details = session.keep
+			.filter((e) => e.aspect === aspect && e.from.kind === 'recipe')
+			.map((e) => session.recipes.find((r) => e.from.kind === 'recipe' && r.id === e.from.id))
+			.map((r) => r?.always.find((l) => l.aspect === aspect)?.detail.trim() ?? '')
+			.filter((d) => d !== '');
+		if (details.length) fromRecipes.push({ aspect, detail: details.join('; ') });
+	}
+	return { draft: fromImage(session.keep), fromRecipes };
 }

@@ -21,8 +21,7 @@
 	<section class="toasts" aria-label="Notifications">
 		{#each toasts.items as t (t.id)}
 			<div
-				class="toast"
-				class:error={t.kind === 'error'}
+				class={['toast', { error: t.kind === 'error' }]}
 				role="group"
 				aria-label={t.kind === 'error' ? 'Error' : 'Notification'}
 				onpointerenter={() => toasts.pause(t.id)}
@@ -30,7 +29,10 @@
 				onfocusin={() => toasts.pause(t.id)}
 				onfocusout={() => toasts.resume(t.id)}
 			>
-				<p class="text">{t.text}</p>
+				<p class="text">
+					{t.text}
+					{#if t.link}<a class="link" href={t.link.href} onclick={() => toasts.dismiss(t.id)}>{t.link.label}</a>{/if}
+				</p>
 				<button class="close" type="button" onclick={() => toasts.dismiss(t.id)} title="Dismiss">
 					<Icon name="close" size={16} /><span class="visually-hidden">Dismiss</span>
 				</button>
@@ -72,6 +74,10 @@
 	.text {
 		align-self: center;
 		overflow-wrap: anywhere;
+	}
+	.link {
+		margin-left: var(--s-1);
+		font-weight: 600;
 	}
 	.close {
 		display: grid;
