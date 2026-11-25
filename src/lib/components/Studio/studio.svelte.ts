@@ -9,12 +9,14 @@ import { routes } from '#lib/client/routes.ts';
 import { Toasts } from '#lib/client/toasts.svelte.ts';
 import { CLEANUP_CHAIN, DEFAULT_PINS, PLAN_CHAIN } from '#lib/config.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
+import { FORMAT } from '#lib/types.ts';
 import type { CleanupModelInfo, ModelInfo, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
 const WORKSPACE_KEY = 'workspace';
-const DEFAULT_WORKSPACE: Workspace = { id: 'default', name: 'Default', sourceDir: 'source' };
+/** Stands in for Default until the workspace files have been read. */
+const DEFAULT_WORKSPACE: Workspace = { format: FORMAT, id: 'default', name: 'Default', createdAt: '', trashedAt: null, sourceDir: 'source', cleanupModel: null };
 
 /**
  * The app's state while a library folder is connected: models, workspaces, the Library, the open sessions and
@@ -91,12 +93,7 @@ export class StudioState {
 		this.workspace = readPref(WORKSPACE_KEY) ?? 'default';
 		const failures: string[] = [];
 		try {
-			const moved = await api.migrateLibrary();
-			if (moved) this.say(`Moved ${plural(moved, 'deleted result')} from the old trash folder into the Trash.`);
-		} catch (e) {
-			failures.push(`Couldn't move the old trash folder's results: ${(e as Error).message}`);
-		}
-		try {
+			await api.openLibrary();
 			await this.loadWorkspaces();
 		} catch (e) {
 			this.workspace = 'default';
@@ -255,7 +252,7 @@ export class StudioState {
 		const { workspaces: all, skipped } = await api.workspaces();
 		this.workspaces = all.filter((w) => !w.trashedAt);
 		if (!this.workspaces.some((w) => w.id === this.workspace)) this.workspace = 'default';
-		if (skipped.length) this.sayError(`Couldn't read ${skipped.join(', ')}. Results from that workspace show in Default until the file is fixed.`);
+		if (skipped.length) this.sayError(`Couldn't read ${skipped.join(', ')}. That workspace and its results are left out until the file is fixed.`);
 	}
 
 	/** Makes another workspace current and shows its Library. A task running elsewhere keeps going and finishes there. */

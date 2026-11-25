@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import type { CatalogModel } from '#lib/types.ts';
-import { setApiKey, useFolder } from '#lib/data/context.ts';
-import { memoryFolder } from '#lib/data/folder-memory.ts';
+import { setApiKey } from '#lib/data/context.ts';
+import { createSession } from '#lib/data/sessions.ts';
+import { memoryLibrary } from '#lib/data/test-library.ts';
 
 // Only the network is replaced; the library and usage log run against an in-memory folder.
 vi.mock('./openrouter', async (importOriginal) => {
@@ -28,19 +29,22 @@ vi.mock('./catalog', () => ({
 const { generate } = await import('#lib/data/generate.ts');
 const { readUsage } = await import('#lib/data/usage.ts');
 
-const input = {
-	idea: 'fox',
-	draft: { title: 'Fox', prompt: 'A fox.', references: [], suggested: {}, questions: [] },
-	ui: {},
-	refIds: [],
-	cleanupModel: null,
-	model: GENERATION_CHAIN[0],
-	workspace: 'default'
-};
+let input: Parameters<typeof generate>[0];
 
-beforeEach(() => {
-	useFolder(memoryFolder());
+beforeEach(async () => {
+	memoryLibrary();
 	setApiKey('test-key');
+	const session = await createSession('default');
+	input = {
+		idea: 'fox',
+		draft: { title: 'Fox', prompt: 'A fox.', references: [], suggested: {}, questions: [] },
+		ui: {},
+		refIds: [],
+		cleanupModel: null,
+		model: GENERATION_CHAIN[0],
+		workspace: 'default',
+		session: session.id
+	};
 });
 
 describe('usage log and generate', () => {
@@ -49,6 +53,17 @@ describe('usage log and generate', () => {
 		expect(r.kind).toBe('done');
 		const images = (await readUsage()).filter((e) => e.kind === 'image');
 		expect(images).toHaveLength(1);
+		if (r.kind !== 'done') return;
+		expect(images[0]).toMatchObject({ format: 1, resultId: r.sidecar.uid, workspace: 'default', parentId: null, title: 'Fox' });
+	});
+
+	it('links a refined image to its parent and its shot', async () => {
+		const first = await generate(input);
+		if (first.kind !== 'done') throw new Error(first.kind);
+		const second = await generate({ ...input, parentId: first.sidecar.uid });
+		if (second.kind !== 'done') throw new Error(second.kind);
+		expect(second.sidecar).toMatchObject({ parentId: first.sidecar.uid, shot: first.sidecar.shot });
+		expect((await readUsage()).map((e) => e.parentId)).toEqual([null, first.sidecar.uid]);
 	});
 
 	it('logs each later image once', async () => {

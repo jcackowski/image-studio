@@ -1,14 +1,14 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
-import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, Preview, UiChoices } from '#lib/types.ts';
+import { FORMAT } from '#lib/types.ts';
+import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, KeepEntry, Preview, RecipeUse, UiChoices, UnsavedResult } from '#lib/types.ts';
 import { buildRequest, type BuildResult } from '#lib/data/build-request.ts';
 import { getCatalog, getPrices } from '#lib/data/catalog.ts';
 import { apiKey } from '#lib/data/context.ts';
-import { base64ToBytes, listAllResults, refDataUrl, saveOutputs, workspaceOfResult } from '#lib/data/library.ts';
+import { base64ToBytes, findResult, listAllResults, newShot, refDataUrl, saveOutputs } from '#lib/data/library.ts';
 import { getSession } from '#lib/data/sessions.ts';
 import { requireWorkspace } from '#lib/data/workspaces.ts';
 import { fallbackTitle } from '#lib/slug.ts';
-import { resultKey } from '#lib/series.ts';
-import { prepareUsageLog, recordUsage } from '#lib/data/usage.ts';
+import { recordUsage } from '#lib/data/usage.ts';
 import { OpenRouterError, openrouter } from '#lib/data/openrouter.ts';
 
 export interface GenerateInput {
@@ -19,13 +19,20 @@ export interface GenerateInput {
 	cleanupModel: string | null;
 	/** First model to try. A model outside the chain is tried on its own. */
 	model: string;
-	/** The result being refined, recorded so the new one joins its series. */
+	/** The result being refined (its uid), recorded so the new one joins its shot. */
 	parentId?: string | null;
 	/** The workspace the new result is saved in. A refined result always goes in its parent's workspace. */
 	workspace: string;
 	/** The session the new result belongs to; it must be in the result's workspace. */
-	session?: string;
+	session: string;
+	/** Aspects kept and where from, stored on the result as sent. */
+	keep?: KeepEntry[];
+	/** Recipes that were on, stored on the result as sent. */
+	recipes?: RecipeUse[];
 }
+
+/** What an estimate needs: a request as it would be sent, without where its result would go. */
+export type PreviewInput = Omit<GenerateInput, 'session' | 'keep' | 'recipes'>;
 
 
 interface ImagesResponse {
@@ -48,7 +55,7 @@ async function loadRefs(ids: string[]) {
 	return Promise.all(ids.map(async (id) => ({ id, url: await refDataUrl(id) })));
 }
 
-function build(model: CatalogModel, input: GenerateInput, refs: { id: string; url: string }[]): BuildResult {
+function build(model: CatalogModel, input: PreviewInput, refs: { id: string; url: string }[]): BuildResult {
 	return buildRequest({
 		model,
 		draft: input.draft,
@@ -58,7 +65,7 @@ function build(model: CatalogModel, input: GenerateInput, refs: { id: string; ur
 	});
 }
 
-export async function preview(input: GenerateInput): Promise<Preview> {
+export async function preview(input: PreviewInput): Promise<Preview> {
 	const model = await findModel(input.model);
 	// Placeholder URLs: the preview only needs the ordering, not the image bytes.
 	const refs = input.refIds.map((id) => ({ id, url: '' }));
@@ -120,19 +127,22 @@ async function fallbackOptions(input: GenerateInput, exclude: string[]): Promise
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The workspace a new result is saved in: its parent's, when it has one that still exists. */
-async function targetWorkspace(input: GenerateInput): Promise<string> {
-	const parent = input.parentId ? await workspaceOfResult(input.parentId) : null;
-	return (await requireWorkspace(parent ?? input.workspace)).id;
+/**
+ * Where a new result goes: its parent's workspace and shot when the parent still exists (trashed or not);
+ * otherwise the chosen workspace and a new shot, with no parent.
+ */
+async function placement(input: GenerateInput): Promise<{ workspace: string; shot: string; parentId: string | null }> {
+	const parent = input.parentId ? await findResult(input.parentId) : null;
+	const workspace = (await requireWorkspace(parent?.workspace ?? input.workspace)).id;
+	return parent ? { workspace, shot: parent.shot, parentId: parent.uid } : { workspace, shot: newShot(), parentId: null };
 }
 
 export async function generate(input: GenerateInput): Promise<GenerateResult> {
 	const attempts: Attempt[] = [];
-	// Checked before anything is paid for, so an unknown workspace costs nothing.
-	const workspace = await targetWorkspace(input);
-	if (input.session) await getSession(workspace, input.session);
+	// Checked before anything is paid for, so an unknown workspace or session costs nothing.
+	const { workspace, shot, parentId } = await placement(input);
+	await getSession(workspace, input.session);
 	const refs = await loadRefs(input.refIds);
-	await prepareUsageLog();
 	const tried: string[] = [];
 
 	for (const id of chainFrom(input.model)) {
@@ -153,41 +163,60 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			});
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
 			const images = await Promise.all(res.data.map(decodeImage));
-			const meta = {
+			const meta: UnsavedResult['meta'] = {
+				format: FORMAT,
+				parentId,
+				shot,
 				title: input.draft.title || fallbackTitle(input.idea || r.prompt),
 				idea: input.idea,
 				prompt: r.prompt,
 				model: id,
 				settings: r.settings,
 				refIds: r.usedRefIds,
+				keep: input.keep ?? [],
+				recipes: input.recipes ?? [],
 				cleanupModel: input.cleanupModel,
-				parentId: input.parentId ?? null,
-				workspace,
-				...(input.session ? { session: input.session } : {}),
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
-				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
+				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null,
+				workspace,
+				session: input.session,
+				trashedAt: null,
+				trashedWithWorkspace: false,
+				trashedWithSession: false
 			};
 			let sidecar;
 			try {
 				sidecar = await saveOutputs(images, meta);
 			} catch (e) {
 				// The image was made and paid for, so the spend is logged even though there is no result to link it to.
-				await recordUsage({ at: new Date().toISOString(), kind: 'image', model: id, costUsd: meta.costUsd, tokens: meta.tokens, parentId: meta.parentId, title: meta.title, workspace });
+				await recordUsage({
+					format: FORMAT,
+					at: new Date().toISOString(),
+					kind: 'image',
+					model: id,
+					costUsd: meta.costUsd,
+					tokens: meta.tokens,
+					workspace,
+					resultId: null,
+					parentId,
+					title: meta.title
+				});
 				const billed = meta.costUsd === null ? 'and billed' : `and billed $${meta.costUsd.toFixed(4)}`;
 				const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
 				attempts.push({ model: id, error: message });
 				return { kind: 'unsaved', message, unsaved: { images, meta }, attempts };
 			}
 			await recordUsage({
+				format: FORMAT,
 				at: sidecar.createdAt,
 				kind: 'image',
 				model: id,
 				costUsd: sidecar.costUsd,
-				tokens: sidecar.tokens ?? null,
-				resultId: resultKey(sidecar),
+				tokens: sidecar.tokens,
 				workspace,
+				resultId: sidecar.uid,
 				parentId: sidecar.parentId,
-				title: sidecar.title ?? ''
+				title: sidecar.title
 			});
 			return { kind: 'done', sidecar, attempts };
 		} catch (e) {

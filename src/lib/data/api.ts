@@ -10,12 +10,12 @@ import type { ChainResult } from '#lib/data/chat-chain.ts';
 import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
 import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
 import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
-import { generate as runGenerate, preview as runPreview, type GenerateInput } from '#lib/data/generate.ts';
+import { generate as runGenerate, preview as runPreview, type GenerateInput, type PreviewInput } from '#lib/data/generate.ts';
 import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, type KeyInfo } from '#lib/data/usage.ts';
 import { OpenRouterError } from '#lib/data/openrouter.ts';
 import { handleFolder } from '#lib/data/folder-fsa.ts';
-import { createWorkspace, listWorkspaces, renameWorkspace } from '#lib/data/workspaces.ts';
+import { createWorkspace, ensureDefaultWorkspace, listWorkspaces, renameWorkspace } from '#lib/data/workspaces.ts';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
 	let catalog;
@@ -183,13 +183,13 @@ export async function planPrompt(body: PlanRequest & { assumed: string[]; questi
 	);
 }
 
-function checkGenerate(body: GenerateInput) {
+function checkGenerate(body: PreviewInput) {
 	if (!body.draft?.prompt) throw new Error('There is no prompt to send.');
 	if (!body.model) throw new Error('No model chosen.');
 }
 
 /** The exact request summary and price, without spending anything. */
-export async function preview(body: GenerateInput): Promise<Preview> {
+export async function preview(body: PreviewInput): Promise<Preview> {
 	checkGenerate(body);
 	return runPreview(body);
 }
@@ -241,9 +241,9 @@ export function folderContents(handle: FileSystemDirectoryHandle): Promise<'libr
 	return lib.folderContents(handleFolder(handle));
 }
 
-/** Brings an older library's files up to date: results in the old trash/ folder move into the Trash. Returns how many moved. */
-export function migrateLibrary(): Promise<number> {
-	return lib.migrateOldTrash();
+/** Readies the connected folder as a library: an empty folder gets its Default workspace file. */
+export function openLibrary(): Promise<void> {
+	return ensureDefaultWorkspace();
 }
 
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */

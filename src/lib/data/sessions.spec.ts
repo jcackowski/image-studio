@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFolder } from '#lib/data/context.ts';
 import { readText } from '#lib/data/folder.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
+import { ANY_SESSION, memoryLibrary, resultMeta } from '#lib/data/test-library.ts';
 import { createSession, currentOf, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from '#lib/data/sessions.ts';
 import { createWorkspace } from '#lib/data/workspaces.ts';
 
@@ -10,25 +10,11 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2
 
 let folder: ReturnType<typeof memoryFolder>;
 beforeEach(() => {
-	folder = memoryFolder();
-	useFolder(folder);
+	folder = memoryLibrary();
 });
 afterEach(() => vi.useRealTimers());
 
-const meta = (title: string, workspace = 'default', session?: string): lib.ResultMeta => ({
-	workspace,
-	...(session ? { session } : {}),
-	parentId: null,
-	title,
-	idea: 'idea',
-	prompt: 'prompt',
-	model: 'google/gemini-nano-banana-2.1',
-	settings: {},
-	refIds: [],
-	cleanupModel: null,
-	costUsd: 0.04,
-	tokens: 1290
-});
+const meta = (title: string, workspace = 'default', session = ANY_SESSION) => resultMeta(title, { workspace, session });
 
 describe('sessions', () => {
 	it('creates a session file in its workspace and lists it', async () => {
@@ -115,7 +101,7 @@ describe('sessions', () => {
 		warn.mockRestore();
 	});
 
-	it("lists a session's live results oldest first, leaving out old records and other sessions", async () => {
+	it("lists a session's live results oldest first, leaving out other sessions'", async () => {
 		vi.useFakeTimers();
 		const s = await createSession('default');
 		const other = await createSession('default');
@@ -124,7 +110,7 @@ describe('sessions', () => {
 		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
 		const second = await lib.saveOutputs([{ bytes: PNG }], meta('second', 'default', s.id));
 		await lib.saveOutputs([{ bytes: PNG }], meta('elsewhere', 'default', other.id));
-		await lib.saveOutputs([{ bytes: PNG }], meta('no session'));
+		await lib.saveOutputs([{ bytes: PNG }], meta('unlisted session'));
 		vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
 		const trashed = await lib.saveOutputs([{ bytes: PNG }], meta('trashed', 'default', s.id));
 		await lib.trashResult('default', trashed.id);
@@ -139,9 +125,9 @@ describe('sessions', () => {
 		vi.setSystemTime(new Date('2026-11-24T10:00:00Z'));
 		const one = await lib.saveOutputs([{ bytes: PNG }], meta('one', 'default', s.id));
 		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
-		await lib.saveOutputs([{ bytes: PNG }], { ...meta('two', 'default', s.id), parentId: one.uid! });
+		await lib.saveOutputs([{ bytes: PNG }], { ...meta('two', 'default', s.id), parentId: one.uid });
 		vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
-		await lib.saveOutputs([{ bytes: PNG }], { ...meta('three', 'default', s.id), parentId: one.uid! });
+		await lib.saveOutputs([{ bytes: PNG }], { ...meta('three', 'default', s.id), parentId: one.uid });
 		const items = await sessionItems('default', s.id);
 		expect(items.map((i) => [i.title, i.seq, i.parentSeq])).toEqual([
 			['one', 1, null],
@@ -166,8 +152,8 @@ describe('sessions', () => {
 		const first = await lib.saveOutputs([{ bytes: PNG }], meta('first', 'default', s.id));
 		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
 		await lib.saveOutputs([{ bytes: PNG }], meta('second', 'default', s.id));
-		await lib.saveOutputs([{ bytes: PNG }], meta('no session'));
-		await updateSession('default', s.id, { currentResult: first.uid! });
+		await lib.saveOutputs([{ bytes: PNG }], meta('unlisted session'));
+		await updateSession('default', s.id, { currentResult: first.uid });
 
 		const { cards, results } = await sessionCards('default');
 		expect(cards.map((c) => [c.session.title, c.cover?.title ?? null, c.images, +c.cost.toFixed(2)])).toEqual([
@@ -201,7 +187,7 @@ describe('sessions', () => {
 		expect(await restoreSession('default', fox.id)).toEqual({ images: 3 });
 		expect((await getSession('default', fox.id)).trashedAt).toBeUndefined();
 		expect((await sessionResults('default', fox.id)).map((r) => r.title)).toEqual(['a', 'b', 'c']);
-		expect(JSON.parse((await readText(folder, a.id))!)).not.toHaveProperty('trashedWithSession');
+		expect(JSON.parse((await readText(folder, a.id))!)).toMatchObject({ trashedAt: null, trashedWithSession: false });
 		expect(JSON.parse((await readText(folder, `workspaces/default/sessions/${fox.id}.json`))!)).not.toHaveProperty('trashedAt');
 		expect(await listTrashedSessions()).toEqual([]);
 		await expect(restoreSession('default', fox.id)).rejects.toThrow(/isn't in the trash/);
@@ -250,10 +236,10 @@ describe('sessions', () => {
 		const ws = await createWorkspace('Logo');
 		const here = await lib.saveOutputs([{ bytes: PNG }], meta('here'));
 		const there = await lib.saveOutputs([{ bytes: PNG }], meta('there', ws.id));
-		expect((await resultIn('default', here.uid!))?.title).toBe('here');
-		expect(await resultIn('default', there.uid!)).toBeNull();
+		expect((await resultIn('default', here.uid))?.title).toBe('here');
+		expect(await resultIn('default', there.uid)).toBeNull();
 		await lib.trashResult('default', here.id);
-		expect(await resultIn('default', here.uid!)).toBeNull();
+		expect(await resultIn('default', here.uid)).toBeNull();
 	});
 
 	it("doesn't disturb the workspace list", async () => {

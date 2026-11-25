@@ -15,7 +15,6 @@ import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import { orderPins } from '#lib/prompt.ts';
-import { resultKey } from '#lib/series.ts';
 import { outputBaseName, refLabel } from '#lib/slug.ts';
 import { fromCleanup, messageDraft, tickedRefs, uiChoices } from '#lib/session-request.ts';
 import type { Aspect, ChatMessage, RefInfo, SessionItem, UnsavedResult } from '#lib/types.ts';
@@ -42,7 +41,7 @@ function boardLabels(c: Composer): Record<string, string> {
 /** The current image and the last cleanup, as fromCleanup needs them. */
 function cleanupNotes(s: S, c: Composer) {
 	const item = s.currentItem(c);
-	return fromCleanup(item ? { key: resultKey(item), settings: item.settings } : null, c.cleaned);
+	return fromCleanup(item ? { key: item.uid, settings: item.settings } : null, c.cleaned);
 }
 
 // ---------- The estimate ----------
@@ -237,7 +236,7 @@ export async function setPlanModel(s: S, c: Composer, id: string, name: string) 
 export async function setCurrent(s: S, c: Composer, item: SessionItem | null) {
 	if (!c.session) return;
 	try {
-		c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: item ? resultKey(item) : null });
+		c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: item?.uid ?? null });
 		const now = s.currentItem(c);
 		c.status = item ? `Continuing from #${item.seq}. Your next message changes it.` : `Back to the latest image${now ? `, #${now.seq}` : ''}. Your next message changes it.`;
 		await s.reloadCards();
@@ -296,7 +295,7 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 			refIds,
 			cleanupModel: pending.cleanedBy ?? null,
 			model: modelId,
-			parentId: item ? resultKey(item) : null,
+			parentId: item?.uid ?? null,
 			workspace: c.workspace,
 			session: session.id
 		});
@@ -309,7 +308,7 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 		c.pending = null;
 		if (res.kind === 'done') {
 			const r = res.sidecar;
-			await record(c, { ...base, model: r.model, settings: r.settings, result: resultKey(r), costUsd: r.costUsd }, { currentResult: null, ...(session.title ? {} : { title: r.title ?? '' }) });
+			await record(c, { ...base, model: r.model, settings: r.settings, result: r.uid, costUsd: r.costUsd }, { currentResult: null, ...(session.title ? {} : { title: r.title }) });
 			await s.reloadItems(c);
 			if (c.workspace === s.workspace) await s.reloadCards();
 			const cost = r.costUsd === null ? 'Cost not reported' : `Cost ${costLabel(r.costUsd)}`;
@@ -373,7 +372,7 @@ export async function retrySave(s: S, c: Composer) {
 		const sidecar = await api.saveUnsaved(unsaved.result);
 		s.discardUnsaved(c);
 		if (c.session) {
-			const messages = c.session.messages.map((m) => (m.id === unsaved.messageId ? { ...m, error: undefined, result: resultKey(sidecar) } : m));
+			const messages = c.session.messages.map((m) => (m.id === unsaved.messageId ? { ...m, error: undefined, result: sidecar.uid } : m));
 			c.session = await api.updateSession(c.workspace, c.session.id, { messages, currentResult: null });
 		}
 		await s.reloadItems(c);
@@ -406,7 +405,7 @@ export async function cleanUp(s: S, c: Composer) {
 		if (item) {
 			const info = await api.addOutputRef(c.workspace, item.files[0]);
 			currentRef = info.id;
-			refs.push({ id: info.id, preview: await makePreview(await api.readImage(item.files[0], item.sha256?.[0])) });
+			refs.push({ id: info.id, preview: await makePreview(await api.readImage(item.files[0], item.sha256[0])) });
 		}
 		for (const r of c.refs.filter((x) => !c.refsOff.includes(x.id) && x.id !== currentRef)) {
 			const preview = r.preview || (await makePreview(await api.readImage(r.path)));
@@ -441,7 +440,7 @@ export async function cleanUp(s: S, c: Composer) {
 			c.status = 'You changed the message while it was being cleaned up, so the cleanup was not used.';
 			return;
 		}
-		c.cleaned = { original: c.text, model: res.model, keep: d.keep?.items ?? [], suggested: d.suggested, forCurrent: item ? resultKey(item) : null };
+		c.cleaned = { original: c.text, model: res.model, keep: d.keep?.items ?? [], suggested: d.suggested, forCurrent: item?.uid ?? null };
 		c.text = d.prompt;
 		if (d.title && !c.session?.named) {
 			if (c.session) {
@@ -494,7 +493,7 @@ export async function trashSession(s: S, c: Composer) {
 export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	if (!c.session) return;
 	await api.trashResult(c.workspace, item.id);
-	if (c.session.currentResult === resultKey(item)) c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: null });
+	if (c.session.currentResult === item.uid) c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: null });
 	await s.reloadItems(c);
 	await Promise.all([s.reloadCards(), s.trash.load()]);
 	c.status = `Moved image #${item.seq} to the trash.`;

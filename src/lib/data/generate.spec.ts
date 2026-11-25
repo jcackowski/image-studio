@@ -22,35 +22,44 @@ vi.mock('./catalog', () => ({
 	getPrices: async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { kind: 'per-image', usd: 0.04 }]))
 }));
 
+const UID = 'r_0123456789abcdef';
 const saveOutputs = vi.fn(async (_images: unknown[], meta: Partial<OutputSidecar>) => ({
 	...meta,
 	id: 'outputs/2026-11/test.json',
+	uid: UID,
 	files: ['outputs/2026-11/test.png'],
+	sha256: ['a'.repeat(64)],
 	createdAt: '2026-11-23T00:00:00.000Z'
 }));
-/** The workspace of each existing result, by uid; a refine looks its parent up here. */
-const resultWorkspaces = new Map<string, string>();
-vi.mock('./library', async (importOriginal) => ({
-	base64ToBytes: (await importOriginal<typeof import('#lib/data/library.ts')>()).base64ToBytes,
-	listAllResults: async () => [],
-	workspaceOfResult: async (key: string) => resultWorkspaces.get(key) ?? null,
-	refDataUrl: async () => 'data:image/png;base64,AA',
-	saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)
-}));
+/** Existing results, by uid; a refine looks its parent up here. */
+const results = new Map<string, Pick<OutputSidecar, 'uid' | 'workspace' | 'shot'>>();
+vi.mock('./library', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/data/library.ts')>();
+	return {
+		base64ToBytes: real.base64ToBytes,
+		newShot: real.newShot,
+		listAllResults: async () => [],
+		findResult: async (uid: string) => results.get(uid) ?? null,
+		refDataUrl: async () => 'data:image/png;base64,AA',
+		saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)
+	};
+});
 vi.mock('./workspaces', () => ({
 	requireWorkspace: async (id: string) => {
 		if (!['default', 'ws_aaaaaa'].includes(id)) throw new Error(`There is no workspace with the id "${id}".`);
 		return { id, name: id, sourceDir: 'source' };
 	}
 }));
+/** The sessions that exist, as workspace/id. */
+const SESSIONS = new Set(['default/s_000000000000', 'ws_aaaaaa/s_000000000001']);
 vi.mock('./sessions', () => ({
 	getSession: async (workspace: string, id: string) => {
-		if (workspace !== 'ws_aaaaaa' || id !== 's_000000000001') throw new Error(`There is no session with the id "${id}" in this workspace.`);
+		if (!SESSIONS.has(`${workspace}/${id}`)) throw new Error(`There is no session with the id "${id}" in this workspace.`);
 		return { id, workspace };
 	}
 }));
 const recordUsage = vi.fn(async (_entry: unknown) => {});
-vi.mock('./usage', () => ({ prepareUsageLog: async () => {}, recordUsage: (entry: unknown) => recordUsage(entry) }));
+vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
 
 const { generate } = await import('#lib/data/generate.ts');
 const { OpenRouterError } = await import('#lib/data/openrouter.ts');
@@ -63,8 +72,10 @@ const input = (first: string) => ({
 	refIds: [],
 	cleanupModel: null,
 	model: first,
-	workspace: 'default'
+	workspace: 'default',
+	session: 's_000000000000'
 });
+const IN_A = { workspace: 'ws_aaaaaa', session: 's_000000000001' };
 /** Fails the listed models with the given error and succeeds for the rest. */
 function failFor(models: string[], err: () => Error) {
 	request.mockImplementation(async (_path: string, opts: { body: { model: string } }) => {
@@ -79,39 +90,59 @@ beforeEach(() => {
 	request.mockReset();
 	saveOutputs.mockClear();
 	recordUsage.mockClear();
-	resultWorkspaces.clear();
+	results.clear();
 });
 
 describe('generate: workspaces', () => {
-	it('saves the result and its usage line in the chosen workspace', async () => {
+	it('saves the result and its usage line in the chosen workspace and session', async () => {
 		failFor([], transient);
-		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'ws_aaaaaa' });
-		expect(saveOutputs.mock.calls[0][1].workspace).toBe('ws_aaaaaa');
-		expect(recordUsage.mock.calls[0][0]).toMatchObject({ workspace: 'ws_aaaaaa' });
+		await generate({ ...input(GENERATION_CHAIN[0]), ...IN_A });
+		expect(saveOutputs.mock.calls[0][1]).toMatchObject(IN_A);
+		expect(recordUsage.mock.calls[0][0]).toEqual({
+			format: 1,
+			at: '2026-11-23T00:00:00.000Z',
+			kind: 'image',
+			model: GENERATION_CHAIN[0],
+			costUsd: 0.04,
+			tokens: 1290,
+			workspace: 'ws_aaaaaa',
+			resultId: UID,
+			parentId: null,
+			title: 'Fox'
+		});
 	});
 
-	it("puts a refined result in its parent's workspace", async () => {
+	it("puts a refined result in its parent's workspace and shot", async () => {
 		failFor([], transient);
-		resultWorkspaces.set('r_parent', 'ws_aaaaaa');
-		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'default', parentId: 'r_parent' });
-		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ workspace: 'ws_aaaaaa', parentId: 'r_parent' });
+		results.set('r_000000000000aaaa', { uid: 'r_000000000000aaaa', workspace: 'ws_aaaaaa', shot: 'sh_00000000000a' });
+		await generate({ ...input(GENERATION_CHAIN[0]), ...IN_A, workspace: 'default', parentId: 'r_000000000000aaaa' });
+		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ workspace: 'ws_aaaaaa', parentId: 'r_000000000000aaaa', shot: 'sh_00000000000a' });
 	});
 
-	it('records the session on the result', async () => {
-		failFor([], transient);
-		await generate({ ...input(GENERATION_CHAIN[0]), workspace: 'ws_aaaaaa', session: 's_000000000001' });
-		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ workspace: 'ws_aaaaaa', session: 's_000000000001' });
-	});
-
-	it('leaves the session out when there is none', async () => {
+	it('starts a new shot when there is no parent, or the parent is gone', async () => {
 		failFor([], transient);
 		await generate(input(GENERATION_CHAIN[0]));
-		expect(saveOutputs.mock.calls[0][1]).not.toHaveProperty('session');
+		await generate({ ...input(GENERATION_CHAIN[0]), parentId: 'r_00000000000000ff' });
+		const [first, second] = saveOutputs.mock.calls.map((c) => c[1]);
+		expect(first.shot).toMatch(/^sh_[a-f0-9]{12}$/);
+		expect(second.shot).toMatch(/^sh_[a-f0-9]{12}$/);
+		expect(second.shot).not.toBe(first.shot);
+		expect([first.parentId, second.parentId]).toEqual([null, null]);
+	});
+
+	it('stores what was kept and which recipes were on, empty when not given', async () => {
+		failFor([], transient);
+		const keep = [{ aspect: 'style' as const, from: { kind: 'recipe' as const, id: 'rc_0123456789ab' } }];
+		const recipes = [{ id: 'rc_0123456789ab', version: 3 }];
+		await generate({ ...input(GENERATION_CHAIN[0]), keep, recipes });
+		await generate(input(GENERATION_CHAIN[0]));
+		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ format: 1, keep, recipes, trashedAt: null, trashedWithWorkspace: false, trashedWithSession: false });
+		expect(saveOutputs.mock.calls[1][1]).toMatchObject({ keep: [], recipes: [] });
 	});
 
 	it('refuses a session from another workspace before anything is sent', async () => {
 		failFor([], transient);
-		await expect(generate({ ...input(GENERATION_CHAIN[0]), workspace: 'default', session: 's_000000000001' })).rejects.toThrow(/no session/);
+		await expect(generate({ ...input(GENERATION_CHAIN[0]), session: 's_000000000001' })).rejects.toThrow(/no session/);
 		expect(request).not.toHaveBeenCalled();
 	});
 
@@ -135,7 +166,7 @@ describe('generate: a billed image that cannot be saved', () => {
 		expect(res.unsaved.meta).toMatchObject({ model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox' });
 		expect(tried()).toEqual([GENERATION_CHAIN[0]]);
 		expect(recordUsage).toHaveBeenCalledTimes(1);
-		expect(recordUsage.mock.calls[0][0]).toMatchObject({ kind: 'image', model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox' });
+		expect(recordUsage.mock.calls[0][0]).toMatchObject({ format: 1, kind: 'image', model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox', workspace: 'default', resultId: null });
 	});
 });
 

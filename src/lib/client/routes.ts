@@ -19,11 +19,3 @@ export function viewOf(routeId: string | null): View {
 	if (routeId === '/usage') return 'usage';
 	return 'library';
 }
-
-/** The address for a link from the hash-based version of the app (#library, #session/<id>…), or null for any other hash. */
-export function fromOldHash(hash: string): string | null {
-	const session = /^#session\/(s_[a-f0-9]{12})$/.exec(hash);
-	if (session) return routes.session(session[1]);
-	const views: Record<string, string> = { '#library': routes.library, '#new': routes.newSession, '#trash': routes.trash, '#all-trash': routes.allTrash, '#usage': routes.usage };
-	return views[hash] ?? null;
-}

@@ -27,7 +27,7 @@ export class TrashState {
 	/** Each workspace's name by id, including deleted ones, for labelling All trash. */
 	readonly workspaceNames = $derived(
 		new Map([
-			...this.all.map((s) => [s.workspace!, s.workspaceName] as const),
+			...this.all.map((s) => [s.workspace, s.workspaceName] as const),
 			...this.workspaces.map((t) => [t.workspace.id, `${t.workspace.name} (deleted workspace)`] as const)
 		])
 	);
@@ -55,7 +55,7 @@ export class TrashState {
 		const home = item.workspace && item.workspace !== s.workspace ? ` of ${s.workspaces.find((w) => w.id === item.workspace)?.name ?? 'its workspace'}` : '';
 		const name = item.title ? `"${item.title}"` : 'the result';
 		try {
-			const { restoredWorkspace } = await api.restoreResult(item.workspace ?? s.workspace, item.id);
+			const { restoredWorkspace } = await api.restoreResult(item.workspace, item.id);
 			if (restoredWorkspace) await s.loadWorkspaces();
 			await Promise.all([s.reloadCards(), this.load()]);
 			for (const c of s.composers.values()) if (c.session && c.session.id === item.session) await s.reloadItems(c);
@@ -76,7 +76,7 @@ export class TrashState {
 		const s = this.studio;
 		s.libBusy = true;
 		try {
-			await api.deleteForever(item.workspace ?? s.workspace, item.id);
+			await api.deleteForever(item.workspace, item.id);
 			forgetImages(item.files);
 			await this.load();
 			s.say(`Permanently deleted ${item.title ? `"${item.title}"` : 'the result'}.`);

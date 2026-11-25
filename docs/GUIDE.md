@@ -6,7 +6,7 @@ How to set up and use the app, and where it keeps your files. `README.md` has th
 
 1. Open the app in Chrome or Edge on a computer.
 2. Choose a spending cap for the key ($5, $10 or $20) and choose **Connect OpenRouter**. OpenRouter asks you to sign in or create an account, then to approve a new key with that cap and a 90-day expiry (you can change either there), and sends you back. The app itself is free; OpenRouter charges your account per image. Add credits on OpenRouter; **Settings** links there once you are connected. To use a key you already have instead, open **Use my own API key** and paste it.
-3. **Choose folder**: an empty folder, or a `library` folder from the earlier local-server version, which keeps your past results.
+3. **Choose folder**: an empty folder for a new library, or the folder of one you already have.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
 ### Your key and folder
@@ -75,18 +75,18 @@ If an image is paid for but can't be saved to the folder, it stays on screen wit
 
 **Usage** shows what you've spent today, this week, this month and overall; daily and time-of-day charts; spend by model and by series; and OpenRouter's own figures for your key. The **Workspace** filter shows one workspace's spend.
 
-Paid generations show an estimate in Details before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards. Results saved before sessions existed stay in the folder and count in Usage, but aren't listed in the Library.
+Paid generations show an estimate in Details before you send (per-image price, or the average of your past images for token-priced models like Nano Banana) and the actual cost afterwards.
 
 ## Where files go
 
-Everything is in the folder you picked.
+Everything is in the folder you picked. Image records, workspace files and usage lines carry a format number; a file with a different number was made by another version of the app and isn't read, and neither is a damaged one.
 
 | Path | Contents |
 |---|---|
-| `outputs/<yyyy-mm>/` | Generated images as `<title>-<yyyymmdd-hhmmss>.<ext>`, each with a `.json` record of the same name (prompt, model, settings, references, cost, tokens, parent version, workspace) |
+| `outputs/<yyyy-mm>/` | Generated images as `<title>-<yyyymmdd-hhmmss>.<ext>`, each with a `.json` record of the same name (prompt, model, settings, references, kept aspects, recipes, cost, tokens, the image it was made from, its shot, workspace and session) |
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
-| `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, and its source folder |
+| `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, and when it went to the trash. Default's is made when a folder is first opened |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, current image, references board, settings, pins, chat messages, and the plan its first prompt came from |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts and reference names, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

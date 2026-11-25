@@ -1,8 +1,8 @@
 import { LAYOUT_ASPECTS } from '#lib/config.ts';
 import { ASPECTS } from '#lib/types.ts';
-import type { Aspect, Draft, KeepItem } from '#lib/types.ts';
+import type { Aspect, Draft, DraftReference, KeepItem } from '#lib/types.ts';
 
-const KEEP_HEADING = /^From image \d+, keep these exactly as they are:$/;
+const KEEP_HEADING = /^(From image \d+, keep these exactly as they are:|Keep these in this image:)$/;
 
 /**
  * Removes the "Image N is …" lines and the Keep block that the request builder appends to a prompt,
@@ -32,15 +32,22 @@ export function orderPins(pins: readonly string[]): Aspect[] {
 }
 
 /**
+ * The refined result as a reference: the image to edit when the pins keep the layout, otherwise a subject
+ * whose kept aspects are listed in the Keep block.
+ */
+export function refinedRef(refId: string, seq: number, pins: readonly Aspect[]): DraftReference {
+	if (keepsLayout(pins)) return { id: refId, role: 'edit-target', note: `result #${seq}, to be changed` };
+	return { id: refId, role: 'subject', note: pins.length ? `result #${seq}; keep only what the Keep lines list` : `result #${seq}, for reference` };
+}
+
+/**
  * Applies the pinned aspects to a draft. The refined result becomes the image to edit when the pins keep
  * the layout, otherwise a subject whose kept aspects are listed in the Keep block; any other image to edit
  * becomes a subject. The Keep block gets one item per pin, keeping details already written for it.
  */
 export function applyRefine(draft: Draft, refId: string, seq: number, pins: readonly Aspect[]): Draft {
 	const edit = keepsLayout(pins);
-	const mine = edit
-		? { id: refId, role: 'edit-target' as const, note: `result #${seq}, to be changed` }
-		: { id: refId, role: 'subject' as const, note: pins.length ? `result #${seq}; keep only what the Keep lines list` : `result #${seq}, for reference` };
+	const mine = refinedRef(refId, seq, pins);
 	const others = draft.references
 		.filter((r) => r.id !== refId)
 		.map((r) => (!edit && r.role === 'edit-target' ? { ...r, role: 'subject' as const } : r));

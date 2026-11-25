@@ -4,7 +4,6 @@
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
 	import { isDamaged, libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { stripReferenceLines } from '#lib/prompt.ts';
-	import { resultKey } from '#lib/series.ts';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -45,7 +44,7 @@
 
 	function dragStart(e: DragEvent, item: SessionItem) {
 		if (!e.dataTransfer) return;
-		e.dataTransfer.setData(RESULT_DRAG_TYPE, resultKey(item));
+		e.dataTransfer.setData(RESULT_DRAG_TYPE, item.uid);
 		e.dataTransfer.effectAllowed = 'copy';
 	}
 </script>
@@ -53,7 +52,7 @@
 <section class="panel stage" aria-labelledby="{uid}-stage-h">
 	<h2 id="{uid}-stage-h" class="visually-hidden">Current image</h2>
 	{#if current}
-		{@const url = libUrl(current.files[0], current.sha256?.[0])}
+		{@const url = libUrl(current.files[0], current.sha256[0])}
 		{#if isDamaged(current.files[0])}
 			<div class="big damaged" role="img" aria-label="Current image: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 		{:else}
@@ -86,13 +85,13 @@
 			<span class="hint">Newest first. Each message refines the latest image, unless you press another image's eye. Drag an image to References below to add it.</span>
 			<ol class="frames">
 				{#each newestFirst as item (item.id)}
-					{@const isCurrent = current !== null && resultKey(item) === resultKey(current)}
+					{@const isCurrent = current !== null && item.uid === current.uid}
 					{@const selected = picked && isCurrent}
 					{@const isLatest = !picked && item === latest}
-					{@const url = thumbUrl(item.files[0], item.sha256?.[0])}
+					{@const url = thumbUrl(item.files[0], item.sha256[0])}
 					{@const damaged = isDamaged(item.files[0])}
 					<li class={["frame", { selected, latest: isLatest }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-						<button class="thumb" id={`frame-${resultKey(item)}`} type="button" draggable="false" onclick={() => onopen(item)}>
+						<button class="thumb" id={`frame-${item.uid}`} type="button" draggable="false" onclick={() => onopen(item)}>
 							{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
 							<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', current' : ''}{isLatest ? ', latest' : ''}, opens full size</span>
 						</button>

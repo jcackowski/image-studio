@@ -5,7 +5,6 @@
 	import { Clock } from '#lib/client/clock.svelte.ts';
 	import { MAX_TITLE_LENGTH } from '#lib/data/sessions.ts';
 	import { MAX_NAME_LENGTH } from '#lib/data/workspaces.ts';
-	import { resultKey } from '#lib/series.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import HeadButton from '#lib/components/HeadButton.svelte';
 	import NameDialog from '#lib/components/NameDialog.svelte';
@@ -47,7 +46,7 @@
 	const c = $derived(studio.cur);
 	const current = $derived(c ? studio.currentItem(c) : null);
 	/** True when you picked the current image with its eye button, rather than it simply being the latest. */
-	const picked = $derived(!!c?.session?.currentResult && c.items.some((i) => resultKey(i) === c.session!.currentResult));
+	const picked = $derived(!!c?.session?.currentResult && c.items.some((i) => i.uid === c.session!.currentResult));
 	const model = $derived(studio.models.find((m) => m.id === c?.target));
 	const maxRefs = $derived(model?.supported_parameters.input_references?.type === 'range' ? model.supported_parameters.input_references.max : 0);
 
@@ -119,7 +118,7 @@
 				onfiles={(files) => act.addFiles(studio, c, files)}
 				onsource={(name) => act.addSource(studio, c, name)}
 				onresult={(key) => {
-					const item = c.items.find((i) => resultKey(i) === key);
+					const item = c.items.find((i) => i.uid === key);
 					if (item) act.addResultRef(studio, c, item);
 				}}
 				onrename={(i) => (renamingRef = i)}
@@ -161,7 +160,7 @@
 			title={ask.kind === 'session' ? `Delete session "${c.session?.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
 			message={ask.kind === 'session'
 				? `The session and its ${plural(c.items.length, 'image')} move to the trash. You can restore them together from Trash.`
-				: `It moves to the trash and leaves this session's history. You can restore it from Trash.${picked && current && resultKey(current) === resultKey(ask.item) ? ' The latest image becomes the one you refine.' : ''}`}
+				: `It moves to the trash and leaves this session's history. You can restore it from Trash.${picked && current && current.uid === ask.item.uid ? ' The latest image becomes the one you refine.' : ''}`}
 			confirmLabel={ask.kind === 'session' ? 'Delete session' : 'Delete image'}
 			onconfirm={() => (ask.kind === 'session' ? act.trashSession(studio, c) : act.trashImage(studio, c, ask.item))}
 			onclose={() => (trashAsk = null)}

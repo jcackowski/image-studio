@@ -8,7 +8,6 @@
 	import Setup from '#lib/components/Setup/index.ts';
 	import Studio from '#lib/components/Studio/index.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
-	import { fromOldHash } from '#lib/client/routes.ts';
 	import { claim } from '#lib/client/session.ts';
 	import { DEV_KEY, devKeyRequested, forgetKey, hasAccess, isSupported, loadSaved, saveFolder, saveKey, takePending } from '#lib/client/settings.ts';
 	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
@@ -41,9 +40,6 @@
 	let elsewhereHeading = $state<HTMLHeadingElement>();
 
 	onMount(async () => {
-		// Links and bookmarks from when views lived in the hash (#library, #session/<id>…) go to their address now.
-		const moved = fromOldHash(location.hash);
-		if (moved) await goto(moved + location.search, { replace: true });
 		if (!isSupported()) {
 			phase = 'unsupported';
 			return;

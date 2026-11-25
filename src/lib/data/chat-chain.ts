@@ -1,3 +1,4 @@
+import { FORMAT } from '#lib/types.ts';
 import type { Attempt, UsageEntry } from '#lib/types.ts';
 import { chatParams } from '#lib/data/catalog.ts';
 import { apiKey } from '#lib/data/context.ts';
@@ -50,11 +51,16 @@ export async function runChain<T>(models: string[], call: ChainCall<T>): Promise
 			const content = res.choices?.[0]?.message?.content;
 			if (!content) throw new Error('The reply was empty.');
 			await recordUsage({
+				format: FORMAT,
 				at: new Date().toISOString(),
 				kind: call.kind,
 				model,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
-				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
+				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null,
+				workspace: null,
+				resultId: null,
+				parentId: null,
+				title: null
 			});
 			const value = call.parse(content);
 			await call.cache?.write(model, value);

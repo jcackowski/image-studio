@@ -14,7 +14,7 @@
 	let { item, onclose }: Props = $props();
 
 	const path = $derived(item.files[0]);
-	const url = $derived(libUrl(path, item.sha256?.[0]));
+	const url = $derived(libUrl(path, item.sha256[0]));
 	const fileName = $derived(path.split('/').pop() ?? 'image.png');
 	const alt = $derived(stripReferenceLines(item.prompt));
 </script>

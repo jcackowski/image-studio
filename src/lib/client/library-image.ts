@@ -51,7 +51,7 @@ async function inTurn<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** The stored thumbnail, or one made now from the full image and stored for next time. */
-function loadThumb(path: string, sha256?: string): Promise<string> {
+function loadThumb(path: string, sha256: string): Promise<string> {
 	return inTurn(async () => {
 		const stored = await readThumb(path, sha256).catch(() => null);
 		if (stored) return URL.createObjectURL(stored);
@@ -72,10 +72,10 @@ function loadThumb(path: string, sha256?: string): Promise<string> {
 }
 
 /**
- * Like libUrl, but a small thumbnail of the image (about 320px), for tiles and list rows.
+ * Like libUrl, but a small thumbnail of a result image (about 320px), for tiles and list rows; `sha256` is its checksum from the record.
  * Reading a thumbnail doesn't check the full image's checksum; that happens when it is opened.
  */
-export function thumbUrl(path: string, sha256?: string): string | undefined {
+export function thumbUrl(path: string, sha256: string): string | undefined {
 	const url = thumbs.get(path);
 	if (url === undefined && !thumbLoading.has(path) && !damaged.has(path)) {
 		thumbLoading.add(path);

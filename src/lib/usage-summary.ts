@@ -1,4 +1,4 @@
-import { computeSeries, seriesInput } from '#lib/series.ts';
+import { computeSeries } from '#lib/series.ts';
 import type { UsageBucket, UsageEntry, UsageSummary } from '#lib/types.ts';
 
 const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0, plans: 0 });
@@ -30,25 +30,16 @@ function startOfWeek(d: Date): Date {
 
 /**
  * The workspace each line's spend counts under. An image line follows its result: the workspace the
- * result is in now. A line whose result no longer exists, and a cleanup or plan line, count under the
- * workspace recorded in the line, or Default when there is none.
+ * result is in now. A line whose result no longer exists counts under the workspace recorded in the line;
+ * a line made for no workspace (cleanup, plan, naming) counts under Default.
  */
 export function workspaceOfEntry(e: UsageEntry, resultWorkspace: Map<string, string>): string {
-	return (e.kind === 'image' && e.resultId ? resultWorkspace.get(e.resultId) : undefined) ?? e.workspace ?? 'default';
+	return (e.resultId ? resultWorkspace.get(e.resultId) : undefined) ?? e.workspace ?? 'default';
 }
 
 /** Lines whose spend counts under this workspace. Records are every existing result, trashed or not. */
-export function entriesForWorkspace(
-	entries: UsageEntry[],
-	records: { id: string; uid?: string; workspace?: string }[],
-	workspace: string
-): UsageEntry[] {
-	const resultWorkspace = new Map<string, string>();
-	for (const r of records) {
-		const ws = r.workspace ?? 'default';
-		resultWorkspace.set(r.id, ws);
-		if (r.uid) resultWorkspace.set(r.uid, ws);
-	}
+export function entriesForWorkspace(entries: UsageEntry[], records: { uid: string; workspace: string }[], workspace: string): UsageEntry[] {
+	const resultWorkspace = new Map(records.map((r) => [r.uid, r.workspace]));
 	return entries.filter((e) => workspaceOfEntry(e, resultWorkspace) === workspace);
 }
 
@@ -96,7 +87,7 @@ export function summarizeUsage(entries: UsageEntry[], now: Date, days = 30): Usa
 	}
 
 	const images = entries.filter((e) => e.kind === 'image' && e.resultId);
-	const series = computeSeries(seriesInput(images.map((e) => ({ id: e.resultId!, parentId: e.parentId ?? null, createdAt: e.at }))));
+	const series = computeSeries(images.map((e) => ({ id: e.resultId!, parentId: e.parentId, createdAt: e.at })));
 	const bySeries = new Map<string, UsageSummary['bySeries'][number]>();
 	for (const e of images) {
 		const rootId = series.get(e.resultId!)?.rootId ?? e.resultId!;

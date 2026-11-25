@@ -141,7 +141,7 @@
 		onclose={() => (forgetResult = null)}
 	>
 		{#snippet preview()}
-			<img class="preview" src={libUrl(item.files[0], item.sha256?.[0])} alt={stripReferenceLines(item.prompt)} />
+			<img class="preview" src={libUrl(item.files[0], item.sha256[0])} alt={stripReferenceLines(item.prompt)} />
 		{/snippet}
 	</ConfirmDialog>
 {/if}
