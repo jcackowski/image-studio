@@ -237,7 +237,7 @@ function keepSourceName(c: Composer, source: KeepSource): string {
 /** Turns a recipe in the session on (its aspects switch to it) or off (its aspects become off; nothing is restored). */
 export async function setRecipeOn(s: S, c: Composer, id: string, on: boolean) {
 	const name = c.session.recipes.find((r) => r.id === id)?.name ?? 'The recipe';
-	if (!(await changed(s, c, (x) => change.setRecipeOn(x, id, on)))) return;
+	if (!(await changed(s, c, (x) => change.setRecipeOn(x, id, on, stamp())))) return;
 	c.status = on
 		? `${name} is on: its Always lines and references go with the next message.`
 		: `${name} is off: its aspects are no longer kept and its references are left out. Keep any of them from the image if you want.`;
@@ -272,11 +272,37 @@ export async function setPlanModel(s: S, c: Composer, id: string, name: string) 
 	if (await s.change(c, (x) => change.setPlanModel(x, id))) c.status = `Plan image in this session now starts with ${name}.`;
 }
 
-/** Makes an image the one the next message works on. */
+/** A new chat marker's id and time. */
+function stamp(): change.Stamp {
+	return { id: `m_${randomHex(6)}`, at: new Date().toISOString() };
+}
+
+/** Makes an image the one the next message works on; the chat marks the move when it isn't to the latest image. */
 export async function workOn(s: S, c: Composer, item: SessionItem) {
-	if (!(await changed(s, c, (x) => change.setWorking(x, { kind: 'image', result: item.uid })))) return;
+	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'image', result: item.uid }, stamp())))) return;
 	c.status = `Working on #${item.seq}. Your next message changes it.`;
 	await s.reloadCards();
+}
+
+/** Starts a new shot: the next message makes a new image, with no image attached and nothing kept from one. */
+export async function newShot(s: S, c: Composer) {
+	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'new-shot' }, stamp())))) return;
+	c.status = 'New shot: your next message makes a new image. Recipes that are on still apply.';
+	await s.reloadCards();
+}
+
+/**
+ * Applies a recipe to the session, in a new shot or restyling the working image (see applyRecipe in
+ * session-changes.ts). Throws for the dialog.
+ */
+export async function applyRecipe(s: S, c: Composer, recipe: Recipe, mode: change.ApplyMode) {
+	await changeOrThrow(c, (x) => change.applyRecipe(x, recipe, mode, stamp()));
+	await refreshPreview(s, c);
+	await s.reloadCards();
+	c.status =
+		mode.kind === 'new-shot'
+			? `Applied ${recipe.name} v${recipe.version} in a new shot: your next message makes a new image with it.`
+			: `Applied ${recipe.name} v${recipe.version}: your next message restyles the current image.`;
 }
 
 // ---------- Send ----------
@@ -532,7 +558,7 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	const w = c.session.working;
 	if (w.kind === 'image' && w.result === item.uid) {
 		const latest = c.items.at(-1);
-		await s.change(c, (x) => change.setWorking(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }));
+		await s.change(c, (x) => change.steer(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }, stamp()));
 	}
 	await Promise.all([s.reloadCards(), s.trash.load()]);
 	c.status = `Moved image #${item.seq} to the trash.`;

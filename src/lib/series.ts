@@ -51,3 +51,29 @@ export function computeSeries(items: { id: string; parentId: string | null; crea
 	}
 	return out;
 }
+
+/** A session's images from one shot, for the history and the Change list. */
+export interface ShotGroup<T> {
+	shot: string;
+	/** Shots are numbered by their first image, oldest first: Shot 1, Shot 2. */
+	number: number;
+	/** Newest first. */
+	items: T[];
+	/** Whether the image the next message works on is in it. */
+	current: boolean;
+}
+
+/**
+ * Groups a session's images by shot: the shot with the working image first, then the others by their newest
+ * image, newest first. `items` may be in any order.
+ */
+export function shotGroups<T extends { uid: string; shot: string; createdAt: string }>(items: readonly T[], current: string | null): ShotGroup<T>[] {
+	const byShot = new Map<string, T[]>();
+	for (const item of [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+		const list = byShot.get(item.shot) ?? [];
+		list.push(item);
+		byShot.set(item.shot, list);
+	}
+	const groups = [...byShot].map(([shot, list], i) => ({ shot, number: i + 1, items: list.reverse(), current: list.some((x) => x.uid === current) }));
+	return groups.sort((a, b) => Number(b.current) - Number(a.current) || b.items[0].createdAt.localeCompare(a.items[0].createdAt));
+}

@@ -1,9 +1,9 @@
 import { DEFAULT_PINS } from '#lib/config.ts';
-import { checkKeep, newShot, recipeOff, recipeOn, removeSource, setSource } from '#lib/keep.ts';
+import { checkKeep, newShot, recipeOff, recipeOn, removeSource, restyle, setSource } from '#lib/keep.ts';
 import { recipeAspects } from '#lib/recipe-rules.ts';
 import { refLabel } from '#lib/slug.ts';
 import { FORMAT, REF_ROLES } from '#lib/types.ts';
-import type { Aspect, ChatEntry, ChatMessageEntry, KeepSource, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Working } from '#lib/types.ts';
+import type { Aspect, ChatEntry, ChatMarker, ChatMessageEntry, KeepSource, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Working } from '#lib/types.ts';
 
 /*
  * Every change the app makes to a session, as pure functions: each takes a session and returns the next one,
@@ -203,6 +203,56 @@ export function resultSaved(s: Session, uid: string): Session {
 	return setWorking(s, { kind: 'image', result: uid });
 }
 
+// ---------- Chat markers ----------
+
+/** A new chat entry's id and time. */
+export interface Stamp {
+	id: string;
+	at: string;
+}
+
+function sameWorking(a: Working, b: Working): boolean {
+	return a.kind === 'image' ? b.kind === 'image' && a.result === b.result : b.kind === 'new-shot';
+}
+
+function lastMessageIndex(chat: readonly ChatEntry[]): number {
+	return chat.findLastIndex((e) => e.kind === 'message');
+}
+
+/**
+ * What a message sent now would look like it follows on from, reading the chat: the last message's image, or
+ * what that message worked on when it made none; a new shot before the first message.
+ */
+function followsOn(chat: readonly ChatEntry[]): Working {
+	const last = chat[lastMessageIndex(chat)];
+	if (last?.kind !== 'message') return { kind: 'new-shot' };
+	return last.result ? { kind: 'image', result: last.result } : last.setup.working;
+}
+
+/** The chat without the markers after its last message that `drop` matches: changes since then that a newer one replaces. */
+function dropSinceLastMessage(chat: readonly ChatEntry[], drop: (m: ChatMarker) => boolean): ChatEntry[] {
+	const last = lastMessageIndex(chat);
+	return chat.filter((e, i) => i <= last || e.kind !== 'marker' || !drop(e));
+}
+
+const isSteer = (m: ChatMarker) => m.marker === 'new-shot' || m.marker === 'back-to';
+
+/**
+ * You chose what the next message works on: an image, or a new shot. The chat gets a one-line marker ("New shot",
+ * "Back to #4") when the next message would otherwise read as following on from the one above it. Choosing again
+ * before sending replaces that marker, and choosing what the chat already follows on from removes it.
+ */
+export function steer(s: Session, working: Working, stamp: Stamp): Session {
+	const next = setWorking(s, working);
+	const chat = dropSinceLastMessage(s.chat, isSteer);
+	if (sameWorking(followsOn(chat), next.working)) return { ...next, chat };
+	const marker: ChatMarker =
+		next.working.kind === 'image'
+			? { kind: 'marker', ...stamp, marker: 'back-to', result: next.working.result, recipe: null }
+			: { kind: 'marker', ...stamp, marker: 'new-shot', result: null, recipe: null };
+	return { ...next, chat: [...chat, marker] };
+}
+
 // ---------- Recipes ----------
 
 function sessionRecipe(s: Session, id: string): SessionRecipe {
@@ -244,11 +294,55 @@ export function addRecipe(s: Session, recipe: Recipe): Session {
  * Turns a recipe in the session on or off. On switches the aspects it covers to it; off turns them off,
  * restoring nothing, and its references stop being sent while it stays off.
  */
-export function setRecipeOn(s: Session, id: string, on: boolean): Session {
+export function setRecipeOn(s: Session, id: string, on: boolean, stamp?: Stamp): Session {
 	const recipe = sessionRecipe(s, id);
 	const recipes = s.recipes.map((r) => (r.id === id ? { ...r, on } : r));
 	const keep = on ? recipeOn(s.keep, id, recipeAspects(recipe)) : recipeOff(s.keep, id);
-	return valid({ ...s, recipes, keep });
+	const next = valid({ ...s, recipes, keep });
+	return stamp && recipe.on !== on ? { ...next, chat: recipeMarked(s.chat, recipe, on, stamp) } : next;
+}
+
+/**
+ * The chat with a "Mara on" or "Mara off" marker, once there are messages for it to stand between. Turning the
+ * recipe back before the next message removes the first marker instead of adding a second.
+ */
+function recipeMarked(chat: readonly ChatEntry[], recipe: SessionRecipe, on: boolean, stamp: Stamp): ChatEntry[] {
+	if (lastMessageIndex(chat) < 0) return [...chat];
+	const isToggle = (m: ChatMarker) => (m.marker === 'recipe-on' || m.marker === 'recipe-off') && m.recipe?.id === recipe.id;
+	const rest = dropSinceLastMessage(chat, isToggle);
+	if (rest.length < chat.length) return rest;
+	const marker: ChatMarker = { kind: 'marker', ...stamp, marker: on ? 'recipe-on' : 'recipe-off', result: null, recipe: { id: recipe.id, version: recipe.version, name: recipe.name } };
+	return [...rest, marker];
+}
+
+/** How Apply recipe uses a recipe in a session that has images: in a new shot, or on the current image for the ticked aspects. */
+export type ApplyMode = { kind: 'new-shot' } | { kind: 'restyle'; aspects: Aspect[] };
+
+/**
+ * Applies a recipe to a session (see addRecipe for the copy). A new shot drops the working image and what was kept
+ * from it, and the recipe's aspects switch to it. Restyle keeps the working image; only the ticked aspects switch
+ * to the recipe, even those kept from the image, and the rest stay as they are. The chat gets an "Applied" marker
+ * naming the image restyled, or none for a new shot.
+ */
+export function applyRecipe(s: Session, recipe: Recipe, mode: ApplyMode, stamp: Stamp): Session {
+	let next = addRecipe(s, recipe);
+	let chat = s.chat;
+	if (mode.kind === 'restyle') {
+		if (s.working.kind !== 'image') throw new Error('There is no image to restyle.');
+		const covered = recipeAspects(recipe);
+		next = valid({ ...next, keep: restyle(recipeOff(s.keep, recipe.id), recipe.id, mode.aspects.filter((a) => covered.includes(a))) });
+	} else {
+		next = setWorking(next, { kind: 'new-shot' });
+		chat = dropSinceLastMessage(chat, isSteer);
+	}
+	const marker: ChatMarker = {
+		kind: 'marker',
+		...stamp,
+		marker: 'applied',
+		result: next.working.kind === 'image' ? next.working.result : null,
+		recipe: { id: recipe.id, version: recipe.version, name: recipe.name }
+	};
+	return { ...next, chat: [...chat, marker] };
 }
 
 /** Takes a recipe out of the session: its aspects become off, and its references are no longer left out unless the board or another recipe has them. */

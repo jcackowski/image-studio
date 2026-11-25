@@ -329,3 +329,105 @@ describe('chat, title and plan', () => {
 		expect(s).toEqual(copy);
 	});
 });
+
+describe('chat markers', () => {
+	const stamp = (n: number) => ({ id: `m_00000000000${n}`, at: NOW });
+	const sent = (result: string | null, working: Session['working'] = { kind: 'new-shot' }): ChatMessageEntry => ({
+		...message(`m_aaaaaaaaaaa${result === UID ? 1 : 2}`),
+		setup: { ...message().setup, working },
+		result
+	});
+	const markers = (s: Session) => s.chat.flatMap((e) => (e.kind === 'marker' ? [[e.marker, e.result, e.recipe?.name ?? null]] : []));
+	/** A session whose one message made UID, now worked on. */
+	const afterFirst = () => change.resultSaved(change.addChat(blank(), sent(UID)), UID);
+
+	it('adds no marker for a new shot before the first message', () => {
+		expect(change.steer(blank(), { kind: 'new-shot' }, stamp(1)).chat).toEqual([]);
+	});
+
+	it('marks a new shot and a move back to an earlier image', () => {
+		let s = change.steer(afterFirst(), { kind: 'new-shot' }, stamp(1));
+		expect(s.working).toEqual({ kind: 'new-shot' });
+		expect(s.keep).toEqual([]);
+		expect(markers(s)).toEqual([['new-shot', null, null]]);
+		s = change.resultSaved(change.addChat(s, sent(OTHER)), OTHER);
+		s = change.steer(s, { kind: 'image', result: UID }, stamp(2));
+		expect(markers(s)).toEqual([
+			['new-shot', null, null],
+			['back-to', UID, null]
+		]);
+	});
+
+	it('replaces an unsent marker, and removes it when you go back to what the chat follows on from', () => {
+		let s = change.steer(afterFirst(), { kind: 'new-shot' }, stamp(1));
+		s = change.steer(s, { kind: 'new-shot' }, stamp(2));
+		expect(markers(s)).toHaveLength(1);
+		s = change.steer(s, { kind: 'image', result: UID }, stamp(3));
+		expect(markers(s)).toEqual([]);
+		expect(s.working).toEqual({ kind: 'image', result: UID });
+	});
+
+	it('follows on from what a failed message worked on', () => {
+		let s = change.addChat(afterFirst(), { ...sent(null, { kind: 'image', result: UID }), id: 'm_bbbbbbbbbbbb' });
+		s = change.steer(s, { kind: 'image', result: UID }, stamp(1));
+		expect(markers(s)).toEqual([]);
+	});
+
+	it('marks a recipe turned on or off once there are messages, and cancels a toggle back', () => {
+		let s = change.addRecipe(blank(), recipeFile('Mara', { always: [{ aspect: 'style', detail: 'ink' }] }));
+		const id = s.recipes[0].id;
+		expect(change.setRecipeOn(s, id, false, stamp(1)).chat).toEqual([]);
+		s = change.resultSaved(change.addChat(s, sent(UID)), UID);
+		s = change.setRecipeOn(s, id, false, stamp(2));
+		expect(markers(s)).toEqual([['recipe-off', null, 'Mara']]);
+		s = change.setRecipeOn(s, id, true, stamp(3));
+		expect(markers(s)).toEqual([]);
+		expect(change.setRecipeOn(s, id, true, stamp(4)).chat).toBe(s.chat);
+	});
+});
+
+describe('applyRecipe', () => {
+	const stamp = { id: 'm_000000000009', at: NOW };
+	const ink: Recipe = recipeFile('Ink wash', {
+		id: 'rc_ffffffffffff',
+		version: 3,
+		always: [{ aspect: 'colour', detail: 'indigo' }, { aspect: 'style', detail: 'loose ink wash' }],
+		references: [{ ...ref('i'), role: 'style', note: '' }]
+	});
+	/** Working on UID, keeping the default aspects plus style from it. */
+	const working = () => change.setKeepSource(change.resultSaved(blank(), UID), 'style', { kind: 'image' });
+
+	it('restyles the working image: ticked aspects switch to the recipe, the rest stay', () => {
+		const before = working();
+		const s = change.applyRecipe(before, ink, { kind: 'restyle', aspects: ['style'] }, stamp);
+		expect(s.working).toEqual({ kind: 'image', result: UID });
+		expect(s.keep.find((e) => e.aspect === 'style')?.from).toEqual({ kind: 'recipe', id: ink.id });
+		expect(s.keep.some((e) => e.aspect === 'colour')).toBe(false);
+		expect(s.keep.filter((e) => e.from.kind === 'image').map((e) => e.aspect)).toEqual(before.keep.filter((e) => e.aspect !== 'style').map((e) => e.aspect));
+		expect(s.recipes.map((r) => [r.name, r.version, r.on])).toEqual([['Ink wash', 3, true]]);
+		expect(s.chat.at(-1)).toEqual({ kind: 'marker', ...stamp, marker: 'applied', result: UID, recipe: { id: ink.id, version: 3, name: 'Ink wash' } });
+	});
+
+	it('ignores ticked aspects the recipe has no line for, and needs an image to restyle', () => {
+		const s = change.applyRecipe(working(), ink, { kind: 'restyle', aspects: ['subject', 'colour'] }, stamp);
+		expect(s.keep.filter((e) => e.from.kind === 'recipe').map((e) => e.aspect)).toEqual(['colour']);
+		expect(() => change.applyRecipe(blank(), ink, { kind: 'restyle', aspects: ['style'] }, stamp)).toThrow(/no image/);
+	});
+
+	it('starts a new shot with the recipe: nothing kept from the image, all its aspects on', () => {
+		const s = change.applyRecipe(working(), ink, { kind: 'new-shot' }, stamp);
+		expect(s.working).toEqual({ kind: 'new-shot' });
+		expect(s.keep).toEqual([
+			{ aspect: 'colour', from: { kind: 'recipe', id: ink.id } },
+			{ aspect: 'style', from: { kind: 'recipe', id: ink.id } }
+		]);
+		expect(s.chat.at(-1)).toMatchObject({ marker: 'applied', result: null });
+	});
+
+	it('replaces an unsent New shot marker', () => {
+		let s = change.resultSaved(change.addChat(blank(), { ...message('m_aaaaaaaaaaa1'), result: UID }), UID);
+		s = change.steer(s, { kind: 'new-shot' }, { id: 'm_000000000001', at: NOW });
+		s = change.applyRecipe(s, ink, { kind: 'new-shot' }, stamp);
+		expect(s.chat.map((e) => (e.kind === 'marker' ? e.marker : e.kind))).toEqual(['message', 'applied']);
+	});
+});

@@ -6,12 +6,14 @@
 	import { DropdownMenu } from 'bits-ui';
 	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
+	import { shotGroups } from '#lib/series.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import {
 		cleanUp,
+		newShot,
 		removeKeep,
 		removeRecipe,
 		schedulePreview,
@@ -31,6 +33,7 @@
 	import RecipeChip from './RecipeChip.svelte';
 	import RequestDetails from './RequestDetails.svelte';
 	import WorkingOn from './WorkingOn.svelte';
+	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
 
 	/** The box for the next message: its recipes, references and Keep, the text, Clean up (or Plan image) and Send, then the Details. */
 	interface Props {
@@ -54,6 +57,7 @@
 	const box = new Collapsible('chat-composer-collapsed');
 
 	const busy = $derived(studio.isBusy);
+	let applying = $state(false);
 	const refs = $derived(c.boardRefs);
 	const ticked = $derived(refs.filter((r) => !c.session.refsOff.includes(r.id)).length);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
@@ -72,7 +76,13 @@
 	/** What the next message works on, keeps and sends, as the request will be built. */
 	const next = $derived(studio.nextMessage(c));
 	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
-	const workItems = $derived([...c.items].reverse().map((i) => ({ uid: i.uid, seq: i.seq, parentSeq: i.parentSeq, thumb: thumbOf(i) })));
+	/** The Change list: grouped by shot, the working image's shot first, once the session has more than one shot. */
+	const workGroups = $derived.by(() => {
+		const toItem = (i: SessionItem) => ({ uid: i.uid, seq: i.seq, parentSeq: i.parentSeq, thumb: thumbOf(i) });
+		const shots = shotGroups(c.items, next.working?.item.uid ?? null);
+		if (shots.length < 2) return [{ heading: 'Work on, newest first', items: [...c.items].reverse().map(toItem) }];
+		return shots.map((g) => ({ heading: `Shot ${g.number}${g.current ? ' (working on)' : ''}`, items: g.items.map(toItem) }));
+	});
 	/** Each recipe in the session with its references as the next message treats them: ticked, numbered, or over the limit. */
 	const recipeChips = $derived(
 		c.session.recipes.map((r) => {
@@ -115,7 +125,7 @@
 		{#if c.items.length}
 			<WorkingOn
 				working={next.working ? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.working.inPlace ? 'editing' : 'redrawing' } : null}
-				items={workItems}
+				groups={workGroups}
 				current={next.working?.item.uid ?? null}
 				keep={next.lines.map((l) => ({ label: l.label, source: l.sourceName }))}
 				refs={next.sent.map((r) => ({ badge: r.badge, label: r.name }))}
@@ -125,9 +135,10 @@
 					const item = c.items.find((i) => i.uid === id);
 					if (item) workOn(studio, c, item);
 				}}
+				onnewshot={next.working ? () => newShot(studio, c) : undefined}
 			/>
 		{/if}
-		{#if recipeChips.length}
+		{#if recipeChips.length || studio.recipes.length}
 			<div class="recipes" role="group" aria-label="Recipes in this session">
 				{#each recipeChips as rc (rc.recipe.id)}
 					<RecipeChip
@@ -140,6 +151,9 @@
 						onref={(id) => toggleRef(studio, c, id)}
 					/>
 				{/each}
+				{#if studio.recipes.length}
+					<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
+				{/if}
 			</div>
 		{/if}
 		{#if refs.length}
@@ -245,6 +259,10 @@
 		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} />
 	</div>
 </div>
+
+{#if applying}
+	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
+{/if}
 
 <style>
 	/* Stays at the bottom of the rail on wide screens; on phones it would cover the messages, so it scrolls with them. */
@@ -370,6 +388,10 @@
 	.link:disabled {
 		cursor: not-allowed;
 		opacity: 0.6;
+	}
+	.apply {
+		justify-self: start;
+		gap: var(--s-1);
 	}
 	.recipes {
 		display: grid;
