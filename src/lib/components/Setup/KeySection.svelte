@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { DEV_KEY } from '#lib/client/settings.ts';
 	import { formatUsd } from '#lib/client/format.ts';
-	import { DEFAULT_LIMIT, LIMIT_CHOICES, USD_PER_IMAGE_ESTIMATE } from '#lib/config.ts';
+	import { DEFAULT_LIMIT, KEY_EXPIRATION, LIMIT_CHOICES, USD_PER_IMAGE_ESTIMATE } from '#lib/config.ts';
 	import type { KeyInfo } from '#lib/data/api.ts';
 
 	/** The OpenRouter step: Connect OpenRouter or a pasted key, or the connected key's limit and Remove key. */
@@ -39,6 +39,11 @@
 		connectButton?.focus();
 	}
 
+	/** What one 1K image costs, in whole cents. */
+	const centsPerImage = Math.round(USD_PER_IMAGE_ESTIMATE * 100);
+	/** Days a new key lasts, from OpenRouter's expiration value ("90-days"). */
+	const expiryDays = parseInt(KEY_EXPIRATION, 10);
+
 	/** About how many 1K images a limit pays for, rounded to the nearest 10. */
 	function images(usd: number): number {
 		return Math.round(usd / USD_PER_IMAGE_ESTIMATE / 10) * 10;
@@ -74,30 +79,31 @@
 				{#if keyInfo.expires}Expires {date(keyInfo.expires)}.{/if}
 			</p>
 		{/if}
+		{#if activeKey !== DEV_KEY}
+			<p class="hint"><a href="https://openrouter.ai/credits" target="_blank" rel="noopener noreferrer">Add credits on OpenRouter (opens in a new tab)</a></p>
+		{/if}
 	</div>
 	<div>
 		<button class="btn" type="button" disabled={busy} onclick={onremove}>Remove key</button>
 	</div>
 	<p class="hint">Removing it only clears it from this browser. The key itself works until it expires; delete it on OpenRouter to stop it sooner.</p>
 {:else}
-	<p class="hint intro">Image Studio makes images through OpenRouter. You pay OpenRouter per image; this app never sees your payment details.</p>
+	<p class="hint intro">Image Studio is free. Images are made by OpenRouter, which charges your own OpenRouter account about {centsPerImage}¢ each. This app never sees your payment details.</p>
 
-	<fieldset class="limits">
-		<legend>Suggested spending limit</legend>
-		<div class="limit-row">
-			{#each LIMIT_CHOICES as usd (usd)}
-				<label class="limit">
-					<input type="radio" name="limit" value={usd} bind:group={limit} disabled={busy} />
-					<span class="amount">${usd}</span>
-					<span class="estimate">about {images(usd)} images</span>
-				</label>
-			{/each}
-		</div>
-	</fieldset>
-	<p class="hint">
-		The limit is a cap, not a charge. You add credits on OpenRouter, and the money goes only to them.
-		<a href="https://openrouter.ai/credits" target="_blank" rel="noopener noreferrer">Add credits (opens in a new tab)</a>.
-	</p>
+	<div class="cap">
+		<label class="cap-line" for="{uid}-cap">
+			Cap this key at
+			<span class="cap-pick">
+				<select id="{uid}-cap" bind:value={limit} disabled={busy} aria-describedby="{uid}-cap-estimate {uid}-cap-hint">
+					{#each LIMIT_CHOICES as usd (usd)}
+						<option value={usd}>${usd}</option>
+					{/each}
+				</select>
+			</span>
+		</label>
+		<span class="hint" id="{uid}-cap-estimate">(about {images(limit)} images)</span>
+	</div>
+	<p class="hint" id="{uid}-cap-hint">OpenRouter shows this cap and a {expiryDays}-day expiry before you approve the key, and you can change either there. A cap limits spending; it isn't a charge.</p>
 
 	<div class="connect">
 		<button class="btn primary" type="button" disabled={busy} onclick={() => onconnect(limit)} bind:this={connectButton}>Connect OpenRouter</button>
@@ -141,78 +147,69 @@
 		color: var(--danger);
 	}
 
-	/* Spending limit: three choices side by side (stacked on narrow screens), the selected one in the accent. */
-	.limits {
-		margin: var(--s-2) 0 0;
-		padding: 0;
-		border: 0;
-		min-width: 0;
+	/* Spending cap: a sentence with the dropdown in it, wrapping on narrow screens. */
+	.cap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-1) var(--s-2);
+		margin-top: var(--s-2);
 	}
 
-	.limits legend {
-		padding: 0;
-		margin-bottom: var(--s-2);
-		font-size: var(--step--1);
-		font-weight: 500;
-		color: var(--text-2);
+	.cap-line {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.3em;
+		color: var(--text);
 	}
 
-	.limit-row {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--s-2);
-	}
-
-	.limit {
+	/* The dropdown reads as a word in the sentence: accent text, a dashed underline and a small chevron. */
+	.cap-pick {
 		position: relative;
-		display: grid;
-		gap: 2px;
-		padding: var(--s-3);
-		border: 1px solid var(--control);
-		border-radius: var(--r-control);
-		cursor: pointer;
-		min-width: 0;
+		display: inline-flex;
+		align-items: center;
 	}
 
-	.limit:hover {
-		background: var(--surface-2);
-	}
-
-	.limit:has(input:checked) {
-		border-color: var(--accent);
-		background: var(--accent-soft);
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-
-	.limit:has(input:focus-visible) {
-		outline: var(--focus-ring);
-		outline-offset: var(--focus-offset);
-	}
-
-	/* The native radio stays in the accessibility tree and takes clicks on the whole label. */
-	.limit input {
+	.cap-pick::after {
+		content: '';
 		position: absolute;
-		inset: 0;
-		margin: 0;
-		opacity: 0;
+		right: 0.15em;
+		top: 50%;
+		width: 0.35em;
+		height: 0.35em;
+		border-right: 1.5px solid var(--accent);
+		border-bottom: 1.5px solid var(--accent);
+		transform: translateY(-70%) rotate(45deg);
+		pointer-events: none;
+	}
+
+	.cap select {
+		appearance: none;
+		width: auto;
+		min-height: var(--target-min);
+		padding: 0 1em 0 0;
+		border: 0;
+		border-bottom: 1.5px dashed var(--accent);
+		border-radius: 0;
+		background: transparent;
+		color: var(--accent);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 		cursor: pointer;
 	}
 
-	.amount {
-		font: 600 var(--step-2) / 1.1 var(--font-ui);
-		letter-spacing: -0.01em;
-		color: var(--text);
-		font-variant-numeric: tabular-nums;
+	.cap select:hover:not(:disabled) {
+		border-bottom-style: solid;
 	}
 
-	.estimate {
-		font-size: var(--step--1);
-		color: var(--text-2);
-		line-height: 1.3;
+	.cap select:disabled {
+		cursor: default;
 	}
 
-	.limit:has(input:checked) .estimate {
+	.cap option {
 		color: var(--text);
+		background: var(--surface);
+		font-weight: 400;
 	}
 
 	.connect {
@@ -314,19 +311,5 @@
 		width: 100%;
 		min-width: 0;
 		box-sizing: border-box;
-	}
-
-	@media (max-width: 480px) {
-		/* Stacked: one row per limit, the amount on the left and the estimate beside it. */
-		.limit-row {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.limit {
-			grid-template-columns: 3rem minmax(0, 1fr);
-			align-items: baseline;
-			gap: var(--s-2);
-			padding: var(--s-2) var(--s-3);
-			padding-right: var(--s-2);
-		}
 	}
 </style>
