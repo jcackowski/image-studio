@@ -171,20 +171,20 @@
 		background: var(--surface-2);
 		border-radius: var(--r-thumb);
 	}
+	/* The label above its buttons; the buttons sit at the tile's foot so they line up across tiles. */
 	.meta {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
+		display: grid;
+		grid-template-rows: 1fr auto;
 		gap: var(--s-2);
 		min-width: 0;
 	}
 	.tools {
 		display: flex;
-		flex: none;
+		flex-wrap: wrap;
+		gap: var(--s-1);
 	}
 	.role {
 		min-width: 0;
-		padding-top: var(--s-1);
 		font-size: var(--step--1);
 		font-weight: 600;
 		overflow-wrap: anywhere;
