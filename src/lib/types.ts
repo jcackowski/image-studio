@@ -11,6 +11,92 @@ export interface KeepItem {
 	detail: string;
 }
 
+/** The format every stored file is written in. A file with another number was made by a different version of the app. */
+export const FORMAT = 1;
+
+/** A reference image as a session board or a recipe holds it. */
+export interface Ref {
+	/** Its id in refs/ (the SHA-256 of its bytes). */
+	id: string;
+	/** Its library path, refs/<id>.<ext>. */
+	path: string;
+	/** Kebab case, named next to its number in the prompt. */
+	label: string;
+	role: RefRole;
+	/** At most a few words on what to take from it; may be empty. */
+	note: string;
+}
+
+/** Where a kept aspect comes from: the image being worked on, or a recipe in the session. */
+export type KeepSource = { kind: 'image' } | { kind: 'recipe'; id: string };
+
+/** One kept aspect. A session holds at most one per aspect, except subject, which may come from several recipes. */
+export interface KeepEntry {
+	aspect: Aspect;
+	from: KeepSource;
+}
+
+/** What the next message works on: an image of the session (its uid), or nothing, starting a new shot. */
+export type Working = { kind: 'image'; result: string } | { kind: 'new-shot' };
+
+/** A recipe as used by a message or an image: which one, and which version. */
+export interface RecipeUse {
+	id: string;
+	version: number;
+}
+
+/** A recipe as copied into a session. */
+export interface SessionRecipe {
+	id: string;
+	version: number;
+	name: string;
+	always: KeepItem[];
+	notes: string;
+	references: Ref[];
+	/** Off leaves out its Keep lines and its references. */
+	on: boolean;
+}
+
+/** What a message was sent with. */
+export interface Setup {
+	working: Working;
+	keep: KeepEntry[];
+	/** Reference ids in request order, as sent. */
+	refIds: string[];
+	recipes: RecipeUse[];
+	model: string;
+	settings: Record<string, string>;
+}
+
+/** A message in a session's chat. */
+export interface ChatMessageEntry {
+	kind: 'message';
+	id: string;
+	at: string;
+	/** The text as sent. */
+	text: string;
+	/** The model that cleaned the text up before it was sent, if any. */
+	cleanedBy: string | null;
+	setup: Setup;
+	/** The image it made (its uid), once saved. */
+	result: string | null;
+	costUsd: number | null;
+	error: string | null;
+}
+
+/** A one-line marker in a session's chat. */
+export interface ChatMarker {
+	kind: 'marker';
+	id: string;
+	at: string;
+	marker: 'new-shot' | 'back-to' | 'applied' | 'recipe-on' | 'recipe-off';
+	/** The image it refers to (its uid), for back-to. */
+	result: string | null;
+	recipe: { id: string; version: number; name: string } | null;
+}
+
+export type ChatEntry = ChatMessageEntry | ChatMarker;
+
 /** A chat model that returns schema-checked JSON, for Clean up (which also needs it to read images) or Plan. */
 export interface CleanupModelInfo {
 	id: string;
@@ -185,17 +271,20 @@ export type CleanupResult =
 
 /** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {
+	format: typeof FORMAT;
 	at: string;
 	kind: 'image' | 'cleanup' | 'plan' | 'naming';
 	model: string;
 	costUsd: number | null;
 	tokens: number | null;
-	/** Image entries only. */
-	resultId?: string;
-	/** The workspace the image was made in. Missing on lines written before workspaces existed. */
-	workspace?: string;
-	parentId?: string | null;
-	title?: string;
+	/** The workspace the call was made for, or null when it wasn't made for one. */
+	workspace: string | null;
+	/** Image lines: the result's uid, or null when the image couldn't be saved. Null on other lines. */
+	resultId: string | null;
+	/** Image lines: the uid of the result it was refined from. Null on other lines and for a shot's first image. */
+	parentId: string | null;
+	/** Image lines: the result's title. Null on other lines. */
+	title: string | null;
 }
 
 export interface UsageBucket {
@@ -234,37 +323,45 @@ export interface ModelInfo {
 }
 
 export interface OutputSidecar {
-	/** The record's library path, e.g. outputs/2026-11/<stamp>-<model>.json */
+	format: typeof FORMAT;
+	/** The record's library path, e.g. outputs/2026-11/<stamp>-<model>.json. Set from where the file is; it can change if the file moves. */
 	id: string;
-	/** Random id that never changes, e.g. r_0123456789abcdef. Missing on older records, whose path is their id. */
-	uid?: string;
-	/** The result this one was refined from (its uid, or its path for an older parent), if any. */
+	/** Random id that never changes, e.g. r_0123456789abcdef. Everything that links to a result uses it. */
+	uid: string;
+	/** The result this one was refined from (its uid), or null when it starts a shot. */
 	parentId: string | null;
-	/** Missing on results saved before titles existed. */
-	title?: string;
+	/** The shot it belongs to (sh_ plus 12 hex): its parent's, or a new one when it has no parent. */
+	shot: string;
+	title: string;
 	idea: string;
+	/** The prompt as sent. */
 	prompt: string;
 	model: string;
 	settings: Record<string, string>;
+	/** Reference ids in request order, as sent. */
 	refIds: string[];
+	/** Aspects kept and where from, as sent. */
+	keep: KeepEntry[];
+	/** Recipes that were on, as sent. */
+	recipes: RecipeUse[];
 	cleanupModel: string | null;
 	costUsd: number | null;
-	/** Set while the result is in the trash: when it was deleted. */
-	trashedAt?: string;
-	/** Set when it went to the trash because its whole workspace was deleted, so restoring the workspace brings it back. */
-	trashedWithWorkspace?: boolean;
-	/** Set when it went to the trash with its session, so it is listed, restored and deleted with that session. */
-	trashedWithSession?: boolean;
-	/** usage.total_tokens from OpenRouter; missing on older results or when not reported. */
-	tokens?: number | null;
+	/** usage.total_tokens from OpenRouter, or null when not reported. */
+	tokens: number | null;
 	createdAt: string;
 	files: string[];
-	/** SHA-256 of each image file, in the same order as files. Missing on older records. */
-	sha256?: string[];
-	/** The workspace the result belongs to. Missing on older records, which belong to Default. */
-	workspace?: string;
-	/** The session the result was made in. Missing on results saved before sessions existed. */
-	session?: string;
+	/** SHA-256 of each image file, in the same order as files. */
+	sha256: string[];
+	/** The workspace the result belongs to. */
+	workspace: string;
+	/** The session the result was made in. */
+	session: string;
+	/** When it went to the trash, or null. */
+	trashedAt: string | null;
+	/** True when it went to the trash because its whole workspace was deleted, so restoring the workspace brings it back. */
+	trashedWithWorkspace: boolean;
+	/** True when it went to the trash with its session, so it is listed, restored and deleted with that session. */
+	trashedWithSession: boolean;
 }
 
 /** One message sent in a session's chat. */
@@ -358,15 +455,15 @@ export interface TrashedResult extends OutputSidecar {
 
 /** A workspace: its own Library, Trash and source folder. Stored in workspaces/<id>/workspace.json. */
 export interface Workspace {
+	format: typeof FORMAT;
 	/** Short, random and never changes, e.g. ws_7f3a2c. Default's is "default". */
 	id: string;
 	name: string;
-	/** Missing on Default until it has a file. */
-	createdAt?: string;
-	/** Set while the workspace is in the trash. */
-	trashedAt?: string;
+	createdAt: string;
+	/** When it went to the trash, or null. */
+	trashedAt: string | null;
 	/** Its source artwork folder, library-relative: source for Default, source/<name at creation> otherwise. */
 	sourceDir: string;
-	/** The model tried first for prompt cleanup in this workspace. Missing means the free chain. */
-	cleanupModel?: string;
+	/** The model tried first for prompt cleanup in this workspace, or null for the free chain. */
+	cleanupModel: string | null;
 }

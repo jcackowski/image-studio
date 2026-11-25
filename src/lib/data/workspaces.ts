@@ -1,12 +1,13 @@
+import { FORMAT } from '#lib/types.ts';
 import type { Workspace } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
-import { readText, segments, writeJson } from '#lib/data/folder.ts';
+import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
+import { checkWorkspace } from '#lib/data/validate.ts';
 
 export const DEFAULT_WORKSPACE = 'default';
 export const MAX_NAME_LENGTH = 60;
 
-const DEFAULT: Workspace = { id: DEFAULT_WORKSPACE, name: 'Default', sourceDir: 'source' };
 const ID = /^ws_[a-f0-9]{6}$/;
 
 const fileOf = (id: string) => `workspaces/${id}/workspace.json`;
@@ -39,47 +40,59 @@ export function folderName(name: string): string {
 	return s;
 }
 
-function parse(id: string, text: string | null): Workspace | null {
-	if (text === null) return null;
-	const w = JSON.parse(text) as Partial<Workspace>;
-	if (w.id !== id || typeof w.name !== 'string' || !w.name.trim() || typeof w.sourceDir !== 'string') throw new Error('missing fields');
-	const parts = segments(w.sourceDir);
-	if (parts[0] !== 'source' || parts.length > 2) throw new Error('source folder outside source/');
-	return {
-		id,
-		name: w.name,
-		sourceDir: w.sourceDir,
-		...(typeof w.createdAt === 'string' ? { createdAt: w.createdAt } : {}),
-		...(typeof w.trashedAt === 'string' ? { trashedAt: w.trashedAt } : {}),
-		...(typeof w.cleanupModel === 'string' && w.cleanupModel.trim() ? { cleanupModel: w.cleanupModel } : {})
-	};
+/** A workspace file's contents, checked; throws for one that is damaged, made by another version, or filed under the wrong id. */
+function parse(id: string, text: string): Workspace {
+	const w = checkWorkspace(JSON.parse(text));
+	if (w.id !== id) throw new Error('its id does not match its folder');
+	if (id === DEFAULT_WORKSPACE && w.trashedAt !== null) throw new Error("Default can't be in the trash");
+	return w;
 }
 
 /**
- * Every workspace, Default first, then by name. A workspace file that is damaged or unreadable is
- * left out and named in `skipped`; its results then show in Default. Nothing is written.
+ * Every workspace, Default first, then by name. A workspace file other than Default's that is damaged or
+ * unreadable is left out and named in `skipped`; its results aren't listed until it is fixed. Default's file
+ * must be readable: without it the library can't be used, so this throws. Nothing is written.
  */
 export async function listWorkspaces(): Promise<{ workspaces: Workspace[]; skipped: string[] }> {
 	const f = folder();
 	const skipped: string[] = [];
-	let def = DEFAULT;
+	let def: Workspace | null = null;
 	const others: Workspace[] = [];
 	for (const entry of await f.list('workspaces')) {
 		if (entry.kind !== 'directory' || (entry.name !== DEFAULT_WORKSPACE && !ID.test(entry.name))) continue;
-		let w: Workspace | null = null;
+		let w: Workspace;
 		try {
-			w = parse(entry.name, await readText(f, fileOf(entry.name)));
+			const text = await readText(f, fileOf(entry.name));
+			if (text === null) continue;
+			w = parse(entry.name, text);
 		} catch (e) {
+			if (entry.name === DEFAULT_WORKSPACE) throw new Error(`The Default workspace's file ${fileOf(entry.name)} could not be read: ${(e as Error).message}.`);
 			console.warn(`Skipped the damaged workspace file ${fileOf(entry.name)}: ${(e as Error).message}`);
 			skipped.push(fileOf(entry.name));
 			continue;
 		}
-		if (!w) continue;
-		if (w.id === DEFAULT_WORKSPACE) def = { ...w, trashedAt: undefined };
+		if (w.id === DEFAULT_WORKSPACE) def = w;
 		else others.push(w);
 	}
+	if (!def) throw new Error(`The Default workspace's file ${fileOf(DEFAULT_WORKSPACE)} is missing.`);
 	others.sort((a, b) => a.name.localeCompare(b.name));
 	return { workspaces: [def, ...others], skipped };
+}
+
+/** Gives a library its Default workspace file when it has none yet, as when an empty folder is first opened. */
+export function ensureDefaultWorkspace(): Promise<void> {
+	return queued(async () => {
+		if ((await readText(folder(), fileOf(DEFAULT_WORKSPACE))) !== null) return;
+		await writeWorkspaceFile({
+			format: FORMAT,
+			id: DEFAULT_WORKSPACE,
+			name: 'Default',
+			createdAt: new Date().toISOString(),
+			trashedAt: null,
+			sourceDir: 'source',
+			cleanupModel: null
+		});
+	});
 }
 
 /** The workspace with this id, or an error naming it when there is none. */
@@ -89,20 +102,16 @@ export async function requireWorkspace(id: string): Promise<Workspace> {
 	return w;
 }
 
-/** The ids of workspaces whose files can be read; a result naming any other id belongs to Default. */
+/** The ids of workspaces whose files can be read; results naming any other id aren't listed. */
 export async function knownWorkspaceIds(): Promise<Set<string>> {
 	return new Set((await listWorkspaces()).workspaces.map((w) => w.id));
 }
 
 const newId = () => `ws_${randomHex(3)}`;
 
-/**
- * Writes a workspace's file. Not queued: callers already run inside the folder queue.
- * `trashedAt` is left out when undefined, so a restored workspace's file has no trace of it.
- */
+/** Checks a workspace and writes its file. Not queued: callers already run inside the folder queue. */
 export async function writeWorkspaceFile(w: Workspace): Promise<void> {
-	const { trashedAt, ...rest } = w;
-	await writeJson(folder(), fileOf(w.id), trashedAt ? { ...rest, trashedAt } : rest);
+	await writeJson(folder(), fileOf(w.id), checkWorkspace(w));
 }
 
 /** Removes a workspace's own folder under workspaces/ (its file). Its source artwork folder is left alone. */
@@ -126,10 +135,10 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		let dir = base;
 		for (let n = 2; used.has(dir.toLowerCase()); n++) dir = `${base} ${n}`;
 
-		const w: Workspace = { id, name: name.trim(), createdAt: new Date().toISOString(), sourceDir: `source/${dir}` };
+		const w: Workspace = { format: FORMAT, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, sourceDir: `source/${dir}`, cleanupModel: null };
 		await f.makeDir(w.sourceDir);
 		// The file is written last, so a workspace only appears once its source folder exists.
-		await writeJson(f, fileOf(id), w);
+		await writeWorkspaceFile(w);
 		return w;
 	});
 }
@@ -146,7 +155,7 @@ export function renameWorkspace(id: string, name: string): Promise<Workspace> {
 		);
 		if (problem) throw new Error(problem);
 		const next: Workspace = { ...w, name: name.trim() };
-		await writeJson(folder(), fileOf(id), next);
+		await writeWorkspaceFile(next);
 		return next;
 	});
 }

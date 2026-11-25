@@ -1,5 +1,7 @@
 import { folder, onFolderChange, type FolderChange } from '#lib/data/context.ts';
+import { writeJson } from '#lib/data/folder.ts';
 import type { OutputSidecar } from '#lib/types.ts';
+import { checkRecord } from '#lib/data/validate.ts';
 
 /**
  * The image records under outputs/<month>/, read once and then kept in step with the folder:
@@ -39,12 +41,13 @@ function deepFreeze<T>(value: T): T {
 	return value;
 }
 
-/** A record parsed from its file, or null when it is damaged; a damaged record is left out rather than breaking the gallery. */
+/**
+ * A record parsed and checked from its file, with its id set to its path; null when it is damaged or made by
+ * another version of the app. Such a record is left out rather than breaking the gallery.
+ */
 function parse(path: string, text: string, modified: number | null): Entry | null {
 	try {
-		const record = JSON.parse(text) as OutputSidecar;
-		if (!record || typeof record !== 'object') return null;
-		return { path, record: deepFreeze(record), modified };
+		return { path, record: deepFreeze(checkRecord(JSON.parse(text), path)), modified };
 	} catch {
 		return null;
 	}
@@ -145,7 +148,7 @@ function follow(change: FolderChange): void {
 
 onFolderChange(follow);
 
-/** Every record directly under outputs/<month>/, exactly as stored and frozen, with its path. */
+/** Every readable record directly under outputs/<month>/, checked and frozen, with its path (also its id). */
 export async function storedRecords(): Promise<StoredRecord[]> {
 	if (!cache) {
 		const scan = read(new Map());
@@ -164,4 +167,15 @@ export async function storedRecords(): Promise<StoredRecord[]> {
 /** A number that changes whenever the records do, for callers that keep something worked out from them. */
 export function recordsVersion(): number {
 	return version;
+}
+
+/**
+ * Checks a record and writes it to its file, at its id; returns it as checked. The id isn't stored: it is set
+ * from where the file is when read. Not queued: callers already run inside the folder queue.
+ */
+export async function writeRecord(record: OutputSidecar): Promise<OutputSidecar> {
+	const checked = checkRecord(record, record.id);
+	const { id, ...stored } = checked;
+	await writeJson(folder(), id, stored);
+	return checked;
 }

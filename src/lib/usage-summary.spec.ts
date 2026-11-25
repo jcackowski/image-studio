@@ -1,30 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
 import type { UsageEntry } from '#lib/types.ts';
+import { usageLine } from '#lib/data/test-library.ts';
 
 // Wednesday 2026-11-25, 15:00 local.
 const now = new Date(2026, 10, 25, 15, 0, 0);
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).toISOString();
 
-const img = (when: string, cost: number | null, tokens: number | null, resultId: string, parentId: string | null = null, title = ''): UsageEntry => ({
-	at: when,
-	kind: 'image',
-	model: 'google/gemini-nano-banana-2.1',
-	costUsd: cost,
-	tokens,
-	resultId,
-	parentId,
-	title
-});
+const img = (when: string, cost: number | null, tokens: number | null, resultId: string, parentId: string | null = null, title = ''): UsageEntry =>
+	usageLine({ at: when, kind: 'image', model: 'google/gemini-nano-banana-2.1', costUsd: cost, tokens, workspace: 'default', resultId, parentId, title });
 
 const entries: UsageEntry[] = [
-	img(at(2026, 10, 25, 9), 0.04, 1300, 'a', null, 'Fox'), // today
-	img(at(2026, 10, 25, 10), 0.05, 1400, 'b', 'a', 'Fox at night'), // today, refined from a
-	img(at(2026, 10, 23, 22), 0.045, null, 'c', null, 'Lighthouse'), // Monday this week
-	img(at(2026, 10, 2), null, 1000, 'd'), // earlier this month
-	img(at(2026, 9, 30), 0.1, 3000, 'e', null, 'Old'), // last month
-	{ at: at(2026, 10, 25, 9), kind: 'cleanup', model: 'nvidia/nemotron-3.5-super-vl:free', costUsd: 0, tokens: 800 },
-	{ at: at(2026, 10, 2, 9), kind: 'plan', model: 'openai/gpt-6-luna', costUsd: 0.001, tokens: 2000 }
+	img(at(2026, 10, 25, 9), 0.04, 1300, 'r_a', null, 'Fox'), // today
+	img(at(2026, 10, 25, 10), 0.05, 1400, 'r_b', 'r_a', 'Fox at night'), // today, refined from r_a
+	img(at(2026, 10, 23, 22), 0.045, null, 'r_c', null, 'Lighthouse'), // Monday this week
+	img(at(2026, 10, 2), null, 1000, 'r_d'), // earlier this month
+	img(at(2026, 9, 30), 0.1, 3000, 'r_e', null, 'Old'), // last month
+	usageLine({ at: at(2026, 10, 25, 9), kind: 'cleanup', model: 'nvidia/nemotron-3.5-super-vl:free', costUsd: 0, tokens: 800 }),
+	usageLine({ at: at(2026, 10, 2, 9), kind: 'plan', model: 'openai/gpt-6-luna', costUsd: 0.001, tokens: 2000 })
 ];
 
 describe('summarizeUsage', () => {
@@ -56,22 +49,9 @@ describe('summarizeUsage', () => {
 	});
 
 	it('totals a refined series under its first result and title', () => {
-		const fox = s.bySeries.find((x) => x.rootId === 'a');
+		const fox = s.bySeries.find((x) => x.rootId === 'r_a');
 		expect(fox).toMatchObject({ title: 'Fox', images: 2, tokens: 2700 });
 		expect(fox?.cost).toBeCloseTo(0.09);
-	});
-
-	it('totals a series that mixes older path ids and newer uids', () => {
-		const mixed = summarizeUsage(
-			[
-				img(at(2026, 10, 20), 0.04, 100, 'outputs/2026-11/old.json', null, 'Old fox'),
-				img(at(2026, 10, 21), 0.04, 100, 'r_0000000000000001', 'outputs/2026-11/old.json'),
-				img(at(2026, 10, 22), 0.04, 100, 'r_0000000000000002', 'r_0000000000000001')
-			],
-			now
-		);
-		expect(mixed.bySeries).toHaveLength(1);
-		expect(mixed.bySeries[0]).toMatchObject({ rootId: 'outputs/2026-11/old.json', title: 'Old fox', images: 3 });
 	});
 
 	it('counts entries with no reported cost or tokens', () => {
@@ -80,39 +60,30 @@ describe('summarizeUsage', () => {
 });
 
 describe('entriesForWorkspace', () => {
-	const line = (resultId: string | undefined, workspace?: string, kind: 'image' | 'cleanup' = 'image'): UsageEntry => ({
-		at: at(2026, 10, 25),
-		kind,
-		model: 'm',
-		costUsd: 0.04,
-		tokens: 10,
-		...(resultId ? { resultId } : {}),
-		...(workspace ? { workspace } : {})
-	});
+	const line = (resultId: string | null, workspace: string | null, kind: 'image' | 'cleanup' = 'image'): UsageEntry =>
+		usageLine({ at: at(2026, 10, 25), kind, model: 'm', costUsd: 0.04, tokens: 10, resultId, workspace });
 	const lines = [
 		line('r_moved', 'default'), // made in Default, its result since moved to ws_a
 		line('r_stays', 'ws_a'),
 		line('r_gone', 'ws_b'), // result deleted forever
-		line('outputs/2026-10/old.json'), // older record keyed by path, no workspace on the line
-		line('r_gone_old'), // deleted, no workspace on the line
-		line(undefined, 'ws_a'), // unsaved image
-		line(undefined, undefined, 'cleanup'),
-		line(undefined, 'ws_b', 'cleanup')
+		line('r_gone_too', 'default'), // deleted from Default
+		line(null, 'ws_a'), // unsaved image
+		line(null, null, 'cleanup'), // made for no workspace
+		line(null, 'ws_b', 'cleanup')
 	];
 	const records = [
-		{ id: 'outputs/2026-11/moved.json', uid: 'r_moved', workspace: 'ws_a' },
-		{ id: 'outputs/2026-11/stays.json', uid: 'r_stays', workspace: 'ws_a' },
-		{ id: 'outputs/2026-10/old.json', workspace: 'ws_b' }
+		{ uid: 'r_moved', workspace: 'ws_a' },
+		{ uid: 'r_stays', workspace: 'ws_a' }
 	];
 	const pick = (ws: string) => entriesForWorkspace(lines, records, ws).map((e) => lines.indexOf(e));
 
-	it('counts an image under the workspace its result is in now, by uid or path', () => {
-		expect(pick('ws_a')).toEqual([0, 1, 5]);
-		expect(pick('ws_b')).toEqual([2, 3, 7]);
+	it('counts an image under the workspace its result is in now', () => {
+		expect(pick('ws_a')).toEqual([0, 1, 4]);
+		expect(pick('ws_b')).toEqual([2, 6]);
 	});
 
-	it('counts deleted results and cleanups under their recorded workspace, or Default', () => {
-		expect(pick('default')).toEqual([4, 6]);
+	it('counts deleted results under their recorded workspace, and lines made for no workspace under Default', () => {
+		expect(pick('default')).toEqual([3, 5]);
 	});
 
 	it('puts every line in exactly one workspace, so the parts add up to the total', () => {

@@ -62,7 +62,7 @@
 					</button>
 				</li>
 				{#each shown as card (card.session.id)}
-					{@const url = card.cover ? thumbUrl(card.cover.files[0], card.cover.sha256?.[0]) : undefined}
+					{@const url = card.cover ? thumbUrl(card.cover.files[0], card.cover.sha256[0]) : undefined}
 					<li>
 						<button class="choice" type="button" disabled={working} onclick={() => pick(card.session.id, close)}>
 							<span class="thumb" aria-hidden="true">{#if url}<img src={url} alt="" />{/if}</span>

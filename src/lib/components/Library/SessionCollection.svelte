@@ -23,7 +23,7 @@
 	{#each cards as card (card.session.id)}
 		{@const s = card.session}
 		{@const cover = card.cover}
-		{@const url = cover && near.has(s.id) ? thumbUrl(cover.files[0], cover.sha256?.[0]) : undefined}
+		{@const url = cover && near.has(s.id) ? thumbUrl(cover.files[0], cover.sha256[0]) : undefined}
 		{@const title = s.title || 'Untitled session'}
 		<li>
 			<a class="item" href={routes.session(s.id)} {@attach whenNear(s.id)}>

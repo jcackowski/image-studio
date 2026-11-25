@@ -36,7 +36,7 @@
 	function open(e: MouseEvent, item: OutputSidecar) {
 		if (e.type === 'auxclick' && e.button !== 1) return;
 		e.preventDefault();
-		openImage(item.files[0], item.sha256?.[0]).catch(() => {});
+		openImage(item.files[0], item.sha256[0]).catch(() => {});
 	}
 </script>
 
@@ -52,7 +52,7 @@
 {/snippet}
 
 {#snippet thumb(item: OutputSidecar)}
-	{@const url = near.has(item.id) ? thumbUrl(item.files[0], item.sha256?.[0]) : undefined}
+	{@const url = near.has(item.id) ? thumbUrl(item.files[0], item.sha256[0]) : undefined}
 	{#if isDamaged(item.files[0])}
 		<div class="img-link damaged" role="img" aria-label={`${item.title ? `"${item.title}"` : 'This result'}: image damaged or incomplete`}>
 			<p aria-hidden="true">{layout === 'list' ? 'Damaged' : 'This image is damaged or incomplete'}</p>

@@ -1,4 +1,5 @@
-import { ASPECT_INFO, ROLE_ORDER } from '#lib/config.ts';
+import { ASPECT_INFO } from '#lib/config.ts';
+import { hasRecipeLines, sendOrder, type KeepLine, type KeepPlan, type RecipeNote } from '#lib/request-plan.ts';
 import { REF_ROLES } from '#lib/types.ts';
 import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices } from '#lib/types.ts';
 
@@ -19,6 +20,8 @@ export interface BuildInput {
 	refs: { id: string; url: string }[];
 	ui: UiChoices;
 	defaults: UiChoices;
+	/** The Keep lines with their sources, used in place of `draft.keep` when given. */
+	keep?: KeepPlan;
 }
 
 export interface BuildResult {
@@ -67,10 +70,50 @@ export function keepBlock(image: number, items: KeepItem[]): string {
 	].join('\n');
 }
 
-export function composePrompt(prompt: string, refs: { id?: string; role: RefRole; note: string; label?: string }[], keep?: Draft['keep']): string {
+function sentence(text: string): string {
+	const t = text.trim().replace(/\s+/g, ' ');
+	return /[.!?]$/.test(t) ? t : `${t}.`;
+}
+
+/**
+ * The Keep block when at least one line comes from a recipe: every kept aspect in aspect order, each naming its
+ * source, then each recipe's notes. Image lines are left out when the image is not sent (`image` is 0).
+ */
+export function mergedKeepBlock(image: number, lines: KeepLine[], notes: RecipeNote[]): string {
+	const out = lines.flatMap((l) => {
+		const label = ASPECT_INFO[l.aspect].label;
+		const detail = l.detail.trim().replace(/[.\s]+$/, '');
+		if (l.from.kind === 'recipe') return [`- ${label} (${l.from.name}): ${detail}`];
+		if (image === 0) return [];
+		return [detail ? `- ${label} (from image ${image}): ${detail}` : `- ${label}: as in image ${image}`];
+	});
+	return [
+		'Keep these in this image:',
+		...out,
+		...notes.filter((n) => n.text.trim() !== '').map((n) => `${n.name}: ${sentence(n.text)}`),
+		'Ensure these remain completely unchanged; everything else follows the description above.'
+	].join('\n');
+}
+
+function keepText(refs: { id?: string }[], keep: NonNullable<Draft['keep']> | KeepPlan): string | null {
+	const image = keep.ref === null ? 0 : refs.findIndex((r) => r.id === keep.ref) + 1;
+	if ('lines' in keep && hasRecipeLines(keep)) return mergedKeepBlock(image, keep.lines, keep.notes);
+	const items = 'lines' in keep ? keep.lines.map((l) => ({ aspect: l.aspect, detail: l.detail })) : keep.items;
+	return image > 0 && items.length > 0 ? keepBlock(image, items) : null;
+}
+
+/**
+ * The prompt as sent: the description, the Keep block, then one line per reference in request order.
+ * With only image lines, the Keep block is keepBlock's; with a recipe line, it is mergedKeepBlock's.
+ */
+export function composePrompt(
+	prompt: string,
+	refs: { id?: string; role: RefRole; note: string; label?: string }[],
+	keep?: Draft['keep'] | KeepPlan
+): string {
 	const blocks = [prompt.trim()];
-	const image = keep ? refs.findIndex((r) => r.id === keep.ref) + 1 : 0;
-	if (keep && image > 0 && keep.items.length > 0) blocks.push(keepBlock(image, keep.items));
+	const block = keep ? keepText(refs, keep) : null;
+	if (block) blocks.push(block);
 	if (refs.length > 0) {
 		const lines = refs.map((r, i) => {
 			const note = r.note.trim().replace(/[.\s]+$/, '');
@@ -117,19 +160,14 @@ export function buildRequest(input: BuildInput): BuildResult {
 	}
 
 	const byId = new Map(draft.references.map((r) => [r.id, r]));
-	const ordered = input.refs
-		.map((r, index) => {
-			const d = byId.get(r.id);
-			const role: RefRole = d && (REF_ROLES as readonly string[]).includes(d.role) ? d.role : 'other';
-			return { ...r, index, role, note: d?.note ?? '', label: d?.label };
-		})
-		.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.index - b.index);
+	const refs = input.refs.map((r) => {
+		const d = byId.get(r.id);
+		const role: RefRole = d && (REF_ROLES as readonly string[]).includes(d.role) ? d.role : 'other';
+		return { ...r, role, note: d?.note ?? '', label: d?.label };
+	});
+	const { sent: kept, dropped } = sendOrder(refs, maxReferences(model));
 
-	const max = maxReferences(model);
-	const kept = ordered.slice(0, max);
-	const dropped = ordered.slice(max);
-
-	const prompt = composePrompt(draft.prompt, kept, draft.keep);
+	const prompt = composePrompt(draft.prompt, kept, input.keep ?? draft.keep);
 
 	const body: ImageRequestBody = { model: model.id, prompt, response_format: 'b64_json' };
 	if (settings.aspect_ratio) body.aspect_ratio = settings.aspect_ratio;

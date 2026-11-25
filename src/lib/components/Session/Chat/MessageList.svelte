@@ -4,7 +4,6 @@
 	import { costLabel, shortModel } from '#lib/client/format.ts';
 	import { thumbUrl } from '#lib/client/library-image.ts';
 	import { ASPECT_INFO } from '#lib/config.ts';
-	import { resultKey } from '#lib/series.ts';
 	import type { Aspect, ChatMessage, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Progress from './Progress.svelte';
 
@@ -21,7 +20,7 @@
 
 	let { c, elapsed, cleanupOptions, onshowframe }: Props = $props();
 
-	const byKey = $derived(new Map(c.items.map((i) => [resultKey(i), i])));
+	const byKey = $derived(new Map(c.items.map((i) => [i.uid, i])));
 	const refLabel = (id: string) => c.refs.find((r) => r.id === id)?.label;
 	const shortName = (id: string) => cleanupOptions.find((m) => m.id === id)?.name ?? shortModel(id);
 
@@ -52,8 +51,8 @@
 			<p class="text">{m.text}</p>
 			{#if note || m.cleanedBy}<p class="meta">{#if m.cleanedBy}Cleaned up by {shortName(m.cleanedBy)}.{/if} {note ? `${note}.` : ''}</p>{/if}
 			{#if item}
-				{@const url = thumbUrl(item.files[0], item.sha256?.[0])}
-				<button class="result" type="button" onclick={() => onshowframe(resultKey(item))}>
+				{@const url = thumbUrl(item.files[0], item.sha256[0])}
+				<button class="result" type="button" onclick={() => onshowframe(item.uid)}>
 					<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
 					<span>
 						<span class="seq">Image #{item.seq}</span>

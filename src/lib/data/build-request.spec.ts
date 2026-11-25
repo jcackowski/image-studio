@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest, type BuildInput } from '#lib/data/build-request.ts';
-import type { CatalogModel, Draft } from '#lib/types.ts';
+import { buildRequest, composePrompt, type BuildInput } from '#lib/data/build-request.ts';
+import { stripReferenceLines } from '#lib/prompt.ts';
+import { keepPlan } from '#lib/request-plan.ts';
+import type { CatalogModel, Draft, KeepEntry, SessionRecipe } from '#lib/types.ts';
 
 const nanoBanana: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -74,7 +76,27 @@ describe('buildRequest', () => {
 		expect(buildRequest(input()).settings).toEqual({ aspect_ratio: '1:1', resolution: '1K' });
 	});
 
-	it('orders references by role and trims to the model maximum', () => {
+	it('orders references by role', () => {
+		const refs = ['a', 'b', 'c', 'd'].map((id) => ({ id, url: `data:${id}` }));
+		const d: Draft = {
+			...draft,
+			references: [
+				{ id: 'a', role: 'other', note: '' },
+				{ id: 'b', role: 'style', note: 'brush texture' },
+				{ id: 'c', role: 'subject', note: 'the fox' },
+				{ id: 'd', role: 'edit-target', note: 'this photo' }
+			]
+		};
+		const r = buildRequest(input({ refs, draft: d }));
+		expect(r.usedRefIds).toEqual(['d', 'c', 'b', 'a']);
+		expect(r.droppedRefIds).toEqual([]);
+		expect(r.body.input_references?.map((x) => x.image_url.url)).toEqual(['data:d', 'data:c', 'data:b', 'data:a']);
+		expect(r.prompt).toBe(
+			'A red fox in snow\n\nImage 1 is the image to edit: this photo.\nImage 2 is the subject: the fox.\nImage 3 is the style reference: brush texture.\nImage 4 is a reference.'
+		);
+	});
+
+	it('trims to the model maximum from the end of the given order, then sorts what is sent by role', () => {
 		const refs = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, url: `data:${id}` }));
 		const d: Draft = {
 			...draft,
@@ -87,11 +109,11 @@ describe('buildRequest', () => {
 			]
 		};
 		const r = buildRequest(input({ model: flash25, refs, draft: d }));
-		expect(r.usedRefIds).toEqual(['d', 'c', 'b']);
-		expect(r.droppedRefIds).toEqual(['e', 'a']);
-		expect(r.body.input_references?.map((x) => x.image_url.url)).toEqual(['data:d', 'data:c', 'data:b']);
+		expect(r.usedRefIds).toEqual(['c', 'b', 'a']);
+		expect(r.droppedRefIds).toEqual(['d', 'e']);
+		expect(r.body.input_references?.map((x) => x.image_url.url)).toEqual(['data:c', 'data:b', 'data:a']);
 		expect(r.prompt).toBe(
-			'A red fox in snow\n\nImage 1 is the image to edit: this photo.\nImage 2 is the subject: the fox.\nImage 3 is the style reference: brush texture.'
+			'A red fox in snow\n\nImage 1 is the subject: the fox.\nImage 2 is the style reference: brush texture.\nImage 3 is a reference.'
 		);
 	});
 
@@ -147,5 +169,128 @@ describe('buildRequest', () => {
 			keep: { ref: 'out', items: [{ aspect: 'subject', detail: '' }] }
 		};
 		expect(buildRequest(input({ model: flash25, refs, draft: d })).prompt).not.toContain('keep these');
+	});
+});
+
+describe('buildRequest with a Keep plan', () => {
+	const refs = ['style', 'out'].map((id) => ({ id, url: id }));
+	const base: Draft = {
+		...draft,
+		references: [
+			{ id: 'style', role: 'style', note: 'grain' },
+			{ id: 'out', role: 'subject', note: 'result #2' }
+		]
+	};
+	const described = [
+		{ aspect: 'subject' as const, detail: 'pale woman with a black cybernetic jaw.' },
+		{ aspect: 'lighting' as const, detail: '' }
+	];
+	const recipe = (over: Partial<SessionRecipe> = {}): SessionRecipe => ({
+		id: 'rc_mara',
+		version: 3,
+		name: 'Mara',
+		always: [{ aspect: 'subject', detail: 'a red-haired woman in her thirties, scar over her left brow.' }],
+		notes: '',
+		references: [],
+		on: true,
+		...over
+	});
+	const inkWash = recipe({
+		id: 'rc_ink',
+		name: 'Ink wash',
+		always: [
+			{ aspect: 'style', detail: 'loose ink wash, visible brush texture' },
+			{ aspect: 'colour', detail: 'muted indigo and sepia' }
+		]
+	});
+
+	it('gives today\'s prompt word for word when every kept aspect comes from the image', () => {
+		const keep: KeepEntry[] = [
+			{ aspect: 'lighting', from: { kind: 'image' } },
+			{ aspect: 'subject', from: { kind: 'image' } }
+		];
+		const today = buildRequest(input({ refs, draft: { ...base, keep: { ref: 'out', items: described } } }));
+		const planned = buildRequest(input({ refs, draft: base, keep: keepPlan({ working: 'out', keep, described, recipes: [recipe()] }) }));
+		expect(planned.prompt).toBe(today.prompt);
+		expect(planned.prompt).toContain('From image 1, keep these exactly as they are:\n- Subject: pale woman with a black cybernetic jaw\n- Lighting: as in image 1\n');
+		expect(JSON.stringify(planned.body)).toBe(JSON.stringify(today.body));
+	});
+
+	it('uses one merged block in aspect order, each line naming its source, once a line comes from a recipe', () => {
+		const keep: KeepEntry[] = [
+			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
+			{ aspect: 'lighting', from: { kind: 'image' } },
+			{ aspect: 'colour', from: { kind: 'recipe', id: 'rc_ink' } },
+			{ aspect: 'style', from: { kind: 'recipe', id: 'rc_ink' } }
+		];
+		const plan = keepPlan({
+			working: 'out',
+			keep,
+			described: [{ aspect: 'lighting', detail: 'soft window light from the left' }],
+			recipes: [recipe(), inkWash]
+		});
+		expect(buildRequest(input({ refs, draft: base, keep: plan })).prompt).toBe(
+			[
+				'A red fox in snow',
+				'',
+				'Keep these in this image:',
+				'- Subject (Mara): a red-haired woman in her thirties, scar over her left brow',
+				'- Lighting (from image 1): soft window light from the left',
+				'- Colour (Ink wash): muted indigo and sepia',
+				'- Style (Ink wash): loose ink wash, visible brush texture',
+				'Ensure these remain completely unchanged; everything else follows the description above.',
+				'',
+				'Image 1 is the subject: result #2.',
+				'Image 2 is the style reference: grain.'
+			].join('\n')
+		);
+	});
+
+	it('points an undescribed image line at the image, and puts recipe notes after the lines, one sentence each', () => {
+		const keep: KeepEntry[] = [
+			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
+			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_theo' } },
+			{ aspect: 'pose', from: { kind: 'image' } }
+		];
+		const theo = recipe({ id: 'rc_theo', name: 'Theo', always: [{ aspect: 'subject', detail: 'a tall man in a grey cap' }], notes: '  He is always\n  smiling ' });
+		const plan = keepPlan({ working: 'out', keep, described: [], recipes: [recipe({ notes: 'Never shown barefoot.' }), theo] });
+		expect(composePrompt('Two friends.', [{ id: 'out', role: 'subject', note: '' }], plan)).toBe(
+			[
+				'Two friends.',
+				'',
+				'Keep these in this image:',
+				'- Subject (Mara): a red-haired woman in her thirties, scar over her left brow',
+				'- Subject (Theo): a tall man in a grey cap',
+				'- Pose: as in image 1',
+				'Mara: Never shown barefoot.',
+				'Theo: He is always smiling.',
+				'Ensure these remain completely unchanged; everything else follows the description above.',
+				'',
+				'Image 1 is the subject.'
+			].join('\n')
+		);
+	});
+
+	it('keeps recipe lines but leaves out image lines when the working image is not sent', () => {
+		const keep: KeepEntry[] = [
+			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
+			{ aspect: 'lighting', from: { kind: 'image' } }
+		];
+		const plan = keepPlan({ working: 'out', keep, described: [], recipes: [recipe()] });
+		const prompt = composePrompt('A woman.', [], plan);
+		expect(prompt).toBe(
+			'A woman.\n\nKeep these in this image:\n- Subject (Mara): a red-haired woman in her thirties, scar over her left brow\nEnsure these remain completely unchanged; everything else follows the description above.'
+		);
+	});
+
+	it('has no Keep block for a new shot with nothing from a recipe, as today', () => {
+		const plan = keepPlan({ working: null, keep: [], described: [], recipes: [recipe()] });
+		expect(composePrompt('A fox.', [], plan)).toBe('A fox.');
+	});
+
+	it('produces a merged block that stripReferenceLines removes', () => {
+		const keep: KeepEntry[] = [{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } }];
+		const plan = keepPlan({ working: 'out', keep, described: [], recipes: [recipe({ notes: 'Calm.' })] });
+		expect(stripReferenceLines(buildRequest(input({ refs, draft: base, keep: plan })).prompt)).toBe('A red fox in snow');
 	});
 });

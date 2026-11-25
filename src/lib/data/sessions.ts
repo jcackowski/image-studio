@@ -1,6 +1,5 @@
 import { ASPECTS } from '#lib/types.ts';
 import type { OutputSidecar, Session, SessionCard, SessionItem, SessionPlan, TrashedSession } from '#lib/types.ts';
-import { resultKey } from '#lib/series.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
@@ -204,10 +203,7 @@ export async function sessionResults(workspace: string, id: string): Promise<Out
 export function numberResults(results: OutputSidecar[]): SessionItem[] {
 	const sorted = [...results].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 	const seqOf = new Map<string, number>();
-	sorted.forEach((r, i) => {
-		seqOf.set(resultKey(r), i + 1);
-		seqOf.set(r.id, i + 1);
-	});
+	sorted.forEach((r, i) => seqOf.set(r.uid, i + 1));
 	return sorted.map((r, i) => ({ ...r, seq: i + 1, parentSeq: r.parentId ? (seqOf.get(r.parentId) ?? null) : null }));
 }
 
@@ -218,7 +214,7 @@ export async function sessionItems(workspace: string, id: string): Promise<Sessi
 
 /** The result a session is working on: its current one when that still exists, else its latest. */
 export function currentOf<T extends OutputSidecar>(session: Pick<Session, 'currentResult'>, results: T[]): T | null {
-	return results.find((r) => resultKey(r) === session.currentResult) ?? results.at(-1) ?? null;
+	return results.find((r) => r.uid === session.currentResult) ?? results.at(-1) ?? null;
 }
 
 /**
@@ -230,7 +226,6 @@ export async function sessionCards(workspace: string): Promise<{ cards: SessionC
 	const live = (await listAllResults()).filter((r) => r.workspace === workspace && !r.trashedAt);
 	const bySession = new Map<string, OutputSidecar[]>();
 	for (const r of live) {
-		if (!r.session) continue;
 		const list = bySession.get(r.session) ?? [];
 		list.push(r);
 		bySession.set(r.session, list);
@@ -247,10 +242,10 @@ export async function sessionCards(workspace: string): Promise<{ cards: SessionC
 	return { cards, results: live.length, skipped };
 }
 
-/** A live result in this workspace, found by its uid or path; null when there is none. */
-export async function resultIn(workspace: string, key: string): Promise<OutputSidecar | null> {
+/** A live result in this workspace, found by its uid; null when there is none. */
+export async function resultIn(workspace: string, uid: string): Promise<OutputSidecar | null> {
 	await requireWorkspace(workspace);
-	return (await listAllResults()).find((r) => (resultKey(r) === key || r.id === key) && r.workspace === workspace && !r.trashedAt) ?? null;
+	return (await listAllResults()).find((r) => r.uid === uid && r.workspace === workspace && !r.trashedAt) ?? null;
 }
 
 // ---------- Deleting a session ----------
