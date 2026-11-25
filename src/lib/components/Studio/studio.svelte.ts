@@ -7,11 +7,12 @@ import { plural } from '#lib/client/format.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
 import { Toasts } from '#lib/client/toasts.svelte.ts';
+import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
 import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMAT } from '#lib/types.ts';
-import type { CleanupModelInfo, ModelInfo, Session, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
+import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
@@ -54,6 +55,9 @@ export class StudioState {
 	wsDialog = $state<'create' | 'rename' | null>(null);
 	/** The open warning: deleting the current workspace, or deleting a trashed one forever. */
 	wsConfirm = $state<{ kind: 'trash' | 'forever'; workspace: Workspace; results: number } | null>(null);
+	/** Every recipe that isn't in the trash, by name. Recipes belong to no workspace. */
+	recipes = $state<Recipe[]>([]);
+
 	/** The Usage view's workspace filter (null: all); kept while switching views, reset on reload. */
 	usageWorkspace = $state<string | null>(null);
 	libraryLayout = $state<Layout>(readPref('layout:library') === 'list' ? 'list' : 'grid');
@@ -114,6 +118,7 @@ export class StudioState {
 		if (failures.length) this.sayError(failures.join(' '));
 		this.loadSource();
 		this.trash.load();
+		this.loadRecipes();
 	}
 
 	// ---------- Library ----------
@@ -303,6 +308,42 @@ export class StudioState {
 	discardUnsaved(c: Composer) {
 		for (const img of c.unsaved?.images ?? []) URL.revokeObjectURL(img.url);
 		c.unsaved = null;
+	}
+
+	// ---------- Recipes ----------
+
+	/** Reloads the recipe list; also run when the Recipes view gets focus back, after changes made outside the app. */
+	async loadRecipes() {
+		try {
+			const { recipes, skipped } = await api.listRecipes();
+			this.recipes = [...recipes].sort((a, b) => a.name.localeCompare(b.name));
+			if (skipped.length) this.sayError(`Couldn't read ${skipped.join(', ')}. Those recipes are left out until the files are fixed.`);
+		} catch (e) {
+			this.sayError(`Couldn't read the recipes: ${(e as Error).message}`);
+		}
+	}
+
+	/** Why a recipe name can't be used, checked against every recipe including those in the trash; null when it can. */
+	recipeNameProblem(name: string, exceptId?: string): string | null {
+		return recipeNameProblem(name, [...this.recipes, ...this.trash.recipes], exceptId);
+	}
+
+	/** Makes an empty recipe and opens it in the editor. Throws for the dialog. */
+	async createRecipe(name: string) {
+		const problem = this.recipeNameProblem(name);
+		if (problem) throw new Error(problem);
+		const r = await api.createRecipe({ name: name.trim() });
+		await this.loadRecipes();
+		await goto(routes.recipe(r.id));
+		this.say(`Created ${r.name}. Add its Always lines and references, then save.`);
+	}
+
+	/** Moves a recipe to the trash and goes back to the recipe list. Sessions that use it keep their copy. Throws for the dialog. */
+	async trashRecipe(r: Recipe) {
+		await api.trashRecipe(r.id);
+		await Promise.all([this.loadRecipes(), this.trash.load()]);
+		await goto(routes.recipes);
+		this.say(`Moved "${r.name}" to the trash. Restore it from All trash.`);
 	}
 
 	// ---------- Workspaces ----------

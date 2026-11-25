@@ -11,8 +11,14 @@ import { withPaidFallback } from '#lib/client/fallback.ts';
 import type { Composer, Planning } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { isFreeModel, refreshPreview, sayPaidSwitch } from '#lib/components/Session/session-actions.ts';
+import { recipeLines } from '#lib/request-plan.ts';
 import { setAspect, setPlan, suggestTitle } from '#lib/session-changes.ts';
 import type { PlanAnswer, PlanQuestion, SessionPlan } from '#lib/types.ts';
+
+/** The recipe lines Keep will send with the next message, so Plan's questions and prompt don't contradict them. */
+function planRecipes(s: StudioState, c: Composer) {
+	return recipeLines(s.nextMessage(c).keepPlan);
+}
 
 type S = StudioState;
 
@@ -57,7 +63,7 @@ export async function startPlan(s: S, c: Composer) {
 	const story = c.text.trim();
 	const target = c.session.target;
 	if (!story || !target) return;
-	const got = await step(s, c, 'Reading your story…', (o) => api.planStart({ story, targetModel: target, ...o }));
+	const got = await step(s, c, 'Reading your story…', (o) => api.planStart({ story, targetModel: target, recipes: planRecipes(s, c), ...o }));
 	if (!got) return;
 	const { summary, assumed, moment } = got.value;
 	c.planning = { story, model: got.model, summary, assumed, questions: [moment], answers: [{ choice: moment.default }], step: 0, restFor: null };
@@ -86,7 +92,7 @@ export async function next(s: S, c: Composer) {
 	if (!p) return;
 	if (p.step === 0 && p.restFor !== momentKey(p)) {
 		const got = await step(s, c, 'Writing questions for that moment…', (o) =>
-			api.planQuestions({ story: p.story, targetModel: c.session.target, assumed: p.assumed, moment: p.questions[0], answer: p.answers[0], ...o })
+			api.planQuestions({ story: p.story, targetModel: c.session.target, assumed: p.assumed, moment: p.questions[0], answer: p.answers[0], recipes: planRecipes(s, c), ...o })
 		);
 		if (!got || c.planning !== p) return;
 		p.questions = [p.questions[0], ...got.value];
@@ -114,7 +120,7 @@ export async function finish(s: S, c: Composer) {
 	if (!p) return;
 	const { questions, answers } = current(p);
 	const got = await step(s, c, 'Writing the prompt…', (o) =>
-		api.planPrompt({ story: p.story, targetModel: c.session.target, assumed: p.assumed, questions, answers, ...o })
+		api.planPrompt({ story: p.story, targetModel: c.session.target, assumed: p.assumed, questions, answers, recipes: planRecipes(s, c), ...o })
 	);
 	if (!got || c.planning !== p) return;
 	const { title, prompt } = got.value;

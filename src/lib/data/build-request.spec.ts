@@ -192,6 +192,7 @@ describe('buildRequest with a Keep plan', () => {
 		always: [{ aspect: 'subject', detail: 'a red-haired woman in her thirties, scar over her left brow.' }],
 		notes: '',
 		references: [],
+		keepFromImage: [],
 		on: true,
 		...over
 	});

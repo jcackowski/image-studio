@@ -45,6 +45,39 @@ export interface RecipeUse {
 	version: number;
 }
 
+/** What a recipe holds: the parts that are copied into a session and kept for each earlier version. */
+export interface RecipeContent {
+	/** What must hold in every image made with it, one line per aspect. */
+	always: KeepItem[];
+	/** Extra instructions, sent after its lines; may be empty. */
+	notes: string;
+	references: Ref[];
+	/** A first message put in the message box when a session starts from it; may be empty. */
+	starter: string;
+	/** Settings a session starts with; empty strings leave the session's own choice. `keepFromImage` applies once there is an image. */
+	defaults: { target: string; aspect: string; resolution: string; keepFromImage: Aspect[] };
+}
+
+/** A reusable starting point. Stored in recipes/<id>.json. */
+export interface Recipe extends RecipeContent {
+	format: typeof FORMAT;
+	/** rc_ plus 12 hex characters; never changes. */
+	id: string;
+	name: string;
+	/** One line: what it makes. */
+	summary: string;
+	createdAt: string;
+	updatedAt: string;
+	/** When it went to the trash, or null. */
+	trashedAt: string | null;
+	/** Starts at 1; each save that changes its content adds one. */
+	version: number;
+	/** Earlier versions, newest first. */
+	history: (RecipeContent & { version: number; at: string })[];
+	/** The session it was first saved from, or null. */
+	from: { workspace: string; session: string } | null;
+}
+
 /** A recipe as copied into a session. */
 export interface SessionRecipe {
 	id: string;
@@ -53,6 +86,8 @@ export interface SessionRecipe {
 	always: KeepItem[];
 	notes: string;
 	references: Ref[];
+	/** Aspects to keep from the first image made with it (the recipe's defaults.keepFromImage). */
+	keepFromImage: Aspect[];
 	/** Off leaves out its Keep lines and its references. */
 	on: boolean;
 }

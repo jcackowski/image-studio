@@ -4,6 +4,7 @@ import { REF_ROLES } from '#lib/types.ts';
 import type { Aspect, CatalogModel, Draft, KeepItem, RefRole } from '#lib/types.ts';
 import { isLegal, maxReferences } from '#lib/data/build-request.ts';
 import { enumOrAuto, extractJson, jsonRequest } from '#lib/data/chat-body.ts';
+import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
 
 export interface CleanupInput {
 	idea: string;
@@ -17,6 +18,13 @@ export interface CleanupInput {
 	 * instruction for what to change in it rather than a full prompt.
 	 */
 	edit?: boolean;
+	/** The Keep lines and notes from recipes, which the image request adds after the prompt. */
+	recipes: RecipeLines;
+}
+
+/** The aspects set by recipe lines, in the order of the lines. */
+function recipeAspects(input: CleanupInput): Aspect[] {
+	return [...new Set((input.recipes?.lines ?? []).map((l) => l.aspect))];
 }
 
 /** The refined image's number among the references, and its pins, when there is anything to describe. */
@@ -131,17 +139,32 @@ function userText(input: CleanupInput): string {
 			: 'There are no reference images.'
 	);
 	const refine = refineTarget(input);
+	const fromRecipes = recipeAspects(input);
 	if (refine) {
 		const n = refine.image;
 		const pinned = refine.pins.map((a) => `${a} (${ASPECT_INFO[a].hint})`).join('; ');
-		const free = (Object.keys(ASPECT_INFO) as Aspect[]).filter((a) => !refine.pins.includes(a));
+		const free = (Object.keys(ASPECT_INFO) as Aspect[]).filter((a) => !refine.pins.includes(a) && !fromRecipes.includes(a));
+		const none = fromRecipes.length
+			? '- Every other aspect is set by a recipe: the prompt should describe only the changes the instructions ask for.'
+			: '- Every aspect is pinned: the prompt should describe only the changes the instructions ask for.';
 		parts.push(
 			[
 				`Refining image ${n}. The person pinned these aspects of image ${n} to keep: ${pinned}.`,
 				`- In "keep", give one entry per pinned aspect, describing it in great detail exactly as it appears in image ${n}, so the image model can preserve it.`,
 				free.length
 					? `- These aspects are not pinned and may change: ${free.join(', ')}. Describe them in the prompt as the idea and instructions ask, stated positively and in photographic terms for camera and lighting. Do not describe them from image ${n}, and do not tell the image model to take them from image ${n}.`
-					: '- Every aspect is pinned: the prompt should describe only the changes the instructions ask for.'
+					: none
+			].join('\n')
+		);
+	}
+	if (input.recipes && input.recipes.lines.length > 0) {
+		const n = refine?.image;
+		parts.push(
+			[
+				`These aspects are set by recipes: ${fromRecipes.join(', ')}. The image request adds these lines after your prompt, word for word:`,
+				...recipeLinesText(input.recipes),
+				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.',
+				...(n ? [`- Describe only the pinned aspects from image ${n}. Do not describe the recipe aspects from image ${n}, and do not add them to "keep".`] : [])
 			].join('\n')
 		);
 	}
@@ -177,7 +200,8 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.refs.map((r) => r.id),
 		input.target.id,
 		input.refine ?? null,
-		input.edit ?? false
+		input.edit ?? false,
+		input.recipes?.lines.length ? input.recipes : null
 	]);
 	return sha256Hex(material);
 }

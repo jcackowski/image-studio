@@ -23,7 +23,8 @@
 
 	const libraryCount = $derived(studio.cards.length);
 	const trashCount = $derived(studio.trash.current.results + studio.trash.current.sessions.length);
-	const allTrashCount = $derived(studio.trash.all.length + studio.trash.allSessions.length);
+	const allTrashCount = $derived(studio.trash.all.length + studio.trash.allSessions.length + studio.trash.recipes.length);
+	const recipeCount = $derived(studio.recipes.length);
 
 	let theme = $state(readTheme());
 	let menu = $state<HTMLDialogElement>();
@@ -87,7 +88,21 @@
 		/>
 	</ul>
 
-	<WorkspaceList onchose={chose} global={view === 'usage' || view === 'alltrash'} />
+	<WorkspaceList onchose={chose} global={view === 'usage' || view === 'alltrash' || view === 'recipes'} />
+
+	<!-- Recipes belong to no workspace, so they have their own group outside the workspace list. -->
+	<ul class="nav">
+		<NavItem
+			href={routes.recipes}
+			icon="recipe"
+			label="Recipes"
+			current={view === 'recipes' ? 'page' : undefined}
+			count={recipeCount}
+			countLabel={plural(recipeCount, 'recipe')}
+			showZero
+			onclick={chose}
+		/>
+	</ul>
 
 	<ul class="nav">
 		<NavItem href={routes.usage} icon="usage" label="Usage" current={view === 'usage' ? 'page' : undefined} onclick={chose} />
@@ -156,7 +171,7 @@
 <style>
 	.sidebar {
 		display: grid;
-		grid-template-rows: auto auto auto auto 1fr;
+		grid-template-rows: auto auto auto auto auto 1fr;
 		/* minmax(0, …) keeps a long workspace name from widening the column; the name truncates instead. */
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);

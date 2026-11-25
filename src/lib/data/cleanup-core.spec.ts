@@ -14,6 +14,7 @@ const target: CatalogModel = {
 
 const input: CleanupInput = {
 	idea: 'fox in snow',
+	recipes: { lines: [], notes: [] },
 	refs: [
 		{ id: 'aaa', url: 'data:image/jpeg;base64,AA' },
 		{ id: 'bbb', url: 'data:image/jpeg;base64,BB' }
@@ -124,6 +125,38 @@ describe('buildCleanupBody', () => {
 		expect((plain.messages[1].content as { text?: string }[])[0].text!.startsWith('Idea:\nfox in snow')).toBe(true);
 	});
 
+	it('tells it the recipe lines, which it must not contradict, and describes only the aspects kept from the image', () => {
+		const recipes = {
+			lines: [
+				{ aspect: 'subject' as const, detail: 'red hair, scar over the left brow.', recipe: 'Mara' },
+				{ aspect: 'style' as const, detail: 'loose ink wash', recipe: 'Ink wash' }
+			],
+			notes: [{ recipe: 'Ink wash', text: 'Leave the paper showing' }]
+		};
+		const body = buildCleanupBody({ ...input, edit: true, refine: { ref: 'aaa', pins: ['lighting'] }, recipes }, 'm');
+		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
+		expect(text).toContain(
+			[
+				'These aspects are set by recipes: subject, style. The image request adds these lines after your prompt, word for word:',
+				'- Subject (Mara): red hair, scar over the left brow',
+				'- Style (Ink wash): loose ink wash',
+				'Ink wash: Leave the paper showing.',
+				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.',
+				'- Describe only the pinned aspects from image 1. Do not describe the recipe aspects from image 1, and do not add them to "keep".'
+			].join('\n')
+		);
+		expect(text).toContain('These aspects are not pinned and may change: pose, composition, camera, setting, colour, text.');
+		const schema = body.response_format.json_schema.schema as { properties: { keep: { items: { properties: { aspect: { enum: string[] } } } } } };
+		expect(schema.properties.keep.items.properties.aspect.enum).toEqual(['lighting']);
+
+		const first = (buildCleanupBody({ ...input, recipes }, 'm').messages[1].content as { text?: string }[])[0].text!;
+		expect(first).toContain('- Subject (Mara): red hair');
+		expect(first).not.toContain('pinned aspects');
+
+		const none = (buildCleanupBody({ ...input, recipes: { lines: [], notes: [] } }, 'm').messages[1].content as { text?: string }[])[0].text!;
+		expect(none).toBe((buildCleanupBody(input, 'm').messages[1].content as { text?: string }[])[0].text!);
+	});
+
 	it('leaves out seed and temperature for a model that does not list them, so it is not ruled out', () => {
 		const body = buildCleanupBody(input, 'm', ['structured_outputs']);
 		expect('seed' in body).toBe(false);
@@ -150,6 +183,9 @@ describe('cacheKey', () => {
 			await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm')
 		);
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, edit: true }, 'm'));
+		const recipes = { lines: [{ aspect: 'style' as const, detail: 'ink', recipe: 'Ink wash' }], notes: [] };
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, recipes }, 'm'));
+		expect(await cacheKey(input, 'm')).toBe(await cacheKey({ ...input, recipes: { lines: [], notes: [] } }, 'm'));
 		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
 	});
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { recipeFile } from '#lib/data/test-library.ts';
 import * as change from '#lib/session-changes.ts';
-import type { ChatMessageEntry, Session, SessionRecipe } from '#lib/types.ts';
+import type { ChatMessageEntry, Recipe, Session, SessionRecipe } from '#lib/types.ts';
 
 const NOW = '2026-11-25T10:00:00.000Z';
 const UID = 'r_0123456789abcdef';
@@ -14,6 +15,7 @@ const mara: SessionRecipe = {
 	always: [{ aspect: 'subject', detail: 'red hair' }],
 	notes: '',
 	references: [{ ...ref('m'), role: 'subject', note: '' }],
+	keepFromImage: [],
 	on: true
 };
 const blank = (init: change.SessionInit = {}): Session => change.blankSession('default', 's_0123456789ab', NOW, init);
@@ -159,6 +161,135 @@ describe('working and Keep', () => {
 	it('removes one source of an aspect', () => {
 		const s = change.setKeepSource(blank({ recipes: [mara] }), 'subject', { kind: 'recipe', id: mara.id });
 		expect(change.removeKeepSource(s, 'subject', { kind: 'recipe', id: mara.id }).keep).toEqual([]);
+	});
+});
+
+describe('recipes', () => {
+	const MARA = 'rc_0123456789ab';
+	const INK = 'rc_ffffffffffff';
+	const maraRecipe: Recipe = recipeFile('Mara', {
+		id: MARA,
+		version: 2,
+		always: [{ aspect: 'subject', detail: 'red hair' }, { aspect: 'style', detail: 'ink wash' }],
+		notes: 'Barefoot.',
+		references: [{ ...ref('m'), role: 'subject', note: '' }],
+		starter: 'Mara at the market',
+		defaults: { target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '', keepFromImage: ['pose'] }
+	});
+	const theo: Recipe = recipeFile('Theo', { id: INK, always: [{ aspect: 'subject', detail: 'grey beard' }], references: [{ ...ref('t'), role: 'subject', note: '' }] });
+	const subjectFrom = (s: Session) => s.keep.filter((e) => e.aspect === 'subject').map((e) => e.from);
+
+	it('copies a recipe into the session, turned on, and keeps the aspects it covers from it', () => {
+		const s = change.addRecipe(blank(), maraRecipe);
+		expect(s.recipes).toEqual([
+			{ id: MARA, version: 2, name: 'Mara', always: maraRecipe.always, notes: 'Barefoot.', references: maraRecipe.references, keepFromImage: ['pose'], on: true }
+		]);
+		expect(s.keep).toEqual([
+			{ aspect: 'subject', from: { kind: 'recipe', id: MARA } },
+			{ aspect: 'style', from: { kind: 'recipe', id: MARA } }
+		]);
+		expect(s.recipes[0].references).not.toBe(maraRecipe.references);
+	});
+
+	it('keeps the subject from several recipes, and replaces the image as its source', () => {
+		let s = change.resultSaved(blank(), UID);
+		expect(subjectFrom(s)).toEqual([{ kind: 'image' }]);
+		s = change.addRecipe(change.addRecipe(s, maraRecipe), theo);
+		expect(subjectFrom(s)).toEqual([
+			{ kind: 'recipe', id: MARA },
+			{ kind: 'recipe', id: INK }
+		]);
+	});
+
+	it('replaces the copy with a newer version in place and applies its aspects again', () => {
+		let s = change.addRecipe(change.addRecipe(blank(), maraRecipe), theo);
+		s = change.setRefOn(s, sha('m'), false);
+		s = change.setKeepSource(s, 'style', null);
+		const newer = { ...maraRecipe, version: 3, always: [{ aspect: 'subject' as const, detail: 'red hair, scar' }, { aspect: 'lighting' as const, detail: 'dusk' }], references: [{ ...ref('n'), role: 'subject' as const, note: '' }] };
+		s = change.addRecipe(s, newer);
+		expect(s.recipes.map((r) => [r.id, r.version])).toEqual([
+			[MARA, 3],
+			[INK, 1]
+		]);
+		expect(s.keep.filter((e) => e.from.kind === 'recipe' && e.from.id === MARA).map((e) => e.aspect)).toEqual(['subject', 'lighting']);
+		expect(s.refsOff).toEqual([]);
+		expect(() => change.addRecipe(s, { ...theo, trashedAt: NOW })).toThrow(/in the trash/);
+	});
+
+	it('turns a recipe off, turning its aspects off without restoring anything, and on again', () => {
+		let s = change.resultSaved(blank(), UID);
+		s = change.addRecipe(s, maraRecipe);
+		s = change.setRecipeOn(s, MARA, false);
+		expect(s.recipes[0].on).toBe(false);
+		expect(s.keep).toEqual([]);
+		expect(s.refsOff).toEqual([]);
+		s = change.setRecipeOn(s, MARA, true);
+		expect(s.recipes[0].on).toBe(true);
+		expect(s.keep.map((e) => e.aspect)).toEqual(['subject', 'style']);
+		expect(() => change.setRecipeOn(s, INK, true)).toThrow(/not in the session/);
+	});
+
+	it('removes a recipe, its Keep entries and its left-out references, unless the board has them', () => {
+		let s = change.addRecipe(change.addRef(blank(), ref('m')), maraRecipe);
+		s = change.addRecipe(s, theo);
+		s = change.setRefOn(change.setRefOn(s, sha('m'), false), sha('t'), false);
+		const without = change.removeRecipe(s, INK);
+		expect(without.recipes.map((r) => r.id)).toEqual([MARA]);
+		expect(subjectFrom(without)).toEqual([{ kind: 'recipe', id: MARA }]);
+		expect(without.refsOff).toEqual([sha('m')]);
+		const none = change.removeRecipe(without, MARA);
+		expect(none.keep).toEqual([]);
+		expect(none.refsOff).toEqual([sha('m')]);
+		expect(() => change.removeRecipe(none, MARA)).toThrow(/not in the session/);
+	});
+
+	it('sets up a new session from a recipe: its Keep, its default settings, and its name', () => {
+		const s = change.sessionFromRecipe(change.setResolution(blank(), '2K'), maraRecipe);
+		expect(s).toMatchObject({ title: 'Mara', named: false, target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '2K' });
+		expect(s.recipes.map((r) => r.id)).toEqual([MARA]);
+		expect(s.keep.map((e) => e.aspect)).toEqual(['subject', 'style']);
+		const named = change.sessionFromRecipe(change.setTitle(blank(), 'Mine', true), maraRecipe);
+		expect(named).toMatchObject({ title: 'Mine', named: true });
+	});
+
+	it("keeps the recipe's keepFromImage aspects from the first image beside the recipe aspects", () => {
+		const s = change.resultSaved(change.sessionFromRecipe(blank(), maraRecipe), UID);
+		expect(s.keep).toEqual([
+			{ aspect: 'subject', from: { kind: 'recipe', id: MARA } },
+			{ aspect: 'pose', from: { kind: 'image' } },
+			{ aspect: 'style', from: { kind: 'recipe', id: MARA } }
+		]);
+	});
+});
+
+describe('the first image with recipes', () => {
+	const recipe = recipeFile('Mara', {
+		always: [{ aspect: 'subject', detail: 'red hair' }],
+		defaults: { target: '', aspect: '', resolution: '', keepFromImage: ['subject', 'lighting', 'style'] }
+	});
+
+	it('keeps what the recipes ask for from the first image, except aspects a recipe already keeps', () => {
+		const s = change.resultSaved(change.addRecipe(blank(), recipe), UID);
+		expect(s.recipes[0].keepFromImage).toEqual(['subject', 'lighting', 'style']);
+		expect(s.keep).toEqual([
+			{ aspect: 'subject', from: { kind: 'recipe', id: recipe.id } },
+			{ aspect: 'lighting', from: { kind: 'image' } },
+			{ aspect: 'style', from: { kind: 'image' } }
+		]);
+	});
+
+	it('keeps the default subject when the recipes ask for nothing', () => {
+		const plain = recipeFile('Ink', { always: [{ aspect: 'style', detail: 'ink wash' }] });
+		const s = change.resultSaved(change.addRecipe(blank(), plain), UID);
+		expect(s.keep).toEqual([
+			{ aspect: 'subject', from: { kind: 'image' } },
+			{ aspect: 'style', from: { kind: 'recipe', id: plain.id } }
+		]);
+	});
+
+	it('ignores recipes that are off', () => {
+		const off = change.setRecipeOn(change.addRecipe(blank(), recipe), recipe.id, false);
+		expect(change.resultSaved(off, UID).keep).toEqual([{ aspect: 'subject', from: { kind: 'image' } }]);
 	});
 });
 

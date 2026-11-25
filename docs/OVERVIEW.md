@@ -23,6 +23,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 | **Session** | One image being worked on: its chat, its references board, its pinned aspects and settings, and every image made in it (the **Refinement history**). |
 | **Current image** | The image the next message changes. Each new image becomes the current one; **Work on this** picks another. |
 | **References** | Images you add to a session's board for the model to use, ticked per message. |
+| **Recipe** | A reusable starting point, shared by every workspace: Always lines that must hold in every image, the references that show them, and default settings. A session started from one gets a copy, which keeps a character, style or place the same across sessions. |
 | **Clean up** | An optional step that rewrites your message with a vision model before you send it. It never spends money on images and never sends on its own. |
 | **Plan image** | For a long story: asks which moment to show and a few questions about it, then writes the first prompt. Long typed text must be planned before it can be sent. |
 | **Trash** | Deleted sessions, images and workspaces wait here until restored or deleted for good. Deleting never removes spending records. |

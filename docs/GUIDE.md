@@ -31,7 +31,7 @@ Workspaces keep projects apart. Each workspace has its own Library of sessions, 
 
 ## The Library
 
-The workspace's sessions, most recently changed first, as a grid or a list, each with its current image, title, number of images and total cost. Click one to open it; **New session** starts one.
+The workspace's sessions, most recently changed first, as a grid or a list, each with its current image, title, number of images and total cost. Click one to open it; **New session** starts one, and **New session from recipe…** starts one from a recipe you pick (see Recipes).
 
 ## Working in a session
 
@@ -41,8 +41,9 @@ The current image is large in the centre, the **Refinement history** under it, t
 - **Working on** (at the top of the message box, once there is an image): what the next message works on, with its thumbnail and number, and whether it is edited in place or redrawn; what is kept and where from; and the references it sends, as **Image 1**, **Image 2**… in the order the model receives them. **Change** picks another image of the session to work on.
 - **Plan image** (before the first image): for a long story or character notes, from the menu beside **Clean up**. It reads the text, asks which moment to show, then a few questions about that moment, broad to specific (who is in it, pose, setting, framing, light, style, shape), each with options taken from the story, the model's pick marked "(suggested)", **Other…** and **Let AI decide**. **Back** steps back, **Skip the rest** keeps the model's picks, and **Stop planning** leaves your text as it was. It then writes a prompt into the box, sets the shape in Details, names the session, and keeps the plan in the session file. **Undo plan** brings your text back. Text you typed or pasted of 1,500 characters or more can't be sent or cleaned up as it is: **Plan image** takes the place of Clean up and Send waits until it has written a prompt. A prompt that Plan or Clean up wrote can be sent at any length.
 - **Clean up** (optional): rewrites the message in the text box with a vision model, free by default, for you to check, edit or **Undo cleanup**; it never sends. After the first image it writes an instruction for what to change in the current image, and describes the pinned parts so they're kept closely. The first cleanup names the session. Pick the model in Details; a paid one's cost is logged in Usage.
+- **Recipes** (when the session has any): one box per recipe with its name and version, **Use** to turn it on or off, how many of the model's references it uses ("Uses 2 of 14 references"), **Remove**, and its references as toggles with their **Image N** numbers. See Recipes below.
 - **References for this message:** one toggle per image on the board; unticked ones are left out of the next message and stay on the board. The image worked on is always Image 1, and the rest follow in order of their role, then board order. References past the model's limit are left out, last first, and marked **Not sent**.
-- **Keep from #N:** a pin for each part of the image you work on (subject, pose, composition, camera, setting, lighting, colour, style, text); pinned parts are kept and everything else follows your message. Subject is pinned to start. Pinning composition, camera and setting together edits the image in place; otherwise a new picture is drawn.
+- **Keep:** a chip for each part of the image (subject, pose, composition, camera, setting, lighting, colour, style, text); kept parts stay as they are and everything else follows your message. Without recipes it reads **Keep from #N** and each chip is a pin for the image you work on; subject is pinned to start. Keeping composition, camera and setting from the image together edits it in place; otherwise a new picture is drawn. A part that a recipe in use also covers shows where it is kept from ("Style: Ink wash") and opens a menu of its sources: the recipe, **This image #N**, or **Off**. Subject can be kept from several recipes at once (one per character), but not from the image and a recipe together. Before the first image only recipe sources are offered.
 - **Details** (under the text box): image model, Clean up model, Plan image model (before the first image), aspect, resolution (a refinement keeps the working image's unless you choose), the estimated cost, and anything the model will adjust or leave out.
 
 ### Refinement history
@@ -69,10 +70,33 @@ The session is named by its first cleanup, or after its first message; the penci
 
 If an image is paid for but can't be saved to the folder, it stays on screen with **Try saving again** and **Download** until you save, download or discard it.
 
+## Recipes
+
+A recipe is a reusable starting point: what must stay the same in every image (a character, a style, a place), the reference images that show it, and the settings to start with. Recipes belong to no workspace; **Recipes** in the sidebar lists them by name, each with a cover (an image made with it, else its first reference), summary and version. **New recipe** asks for a name (up to 60 characters, different from every other recipe's, including those in the trash) and opens the new recipe.
+
+**Editing a recipe** (**Edit** on its card, or its name):
+
+- **Name and summary:** the summary is one line on what it makes.
+- **Always:** one line per aspect, such as *Subject: a red-haired woman in her thirties, scar over her left brow, green wool coat*. **Add a line** adds the next aspect; each row's menu changes its aspect and × removes it. Every line needs a description.
+- **References:** add with the **Add, paste or drop images** box, by pasting anywhere in the editor, or with **Pick from this workspace…** (an image from a session's history, or a source folder file). Each has a label (the pencil renames it), a **Role**, a short **Note** on what to take from it, **Move up** and **Move down** (the order they are sent in), and × to remove it.
+- **Notes:** anything else for the model, sent after the Always lines.
+- **Starter message:** put in the message box when a session starts from the recipe.
+- **Defaults:** the image model, aspect and resolution a session starts with (empty keeps the session's own), and the parts to keep from the image once there is one.
+- **Examples:** images made while the recipe was on.
+- **Versions:** the saved version and earlier ones, newest first. **Restore** makes an earlier one current again as a new version.
+
+Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved changes** until then, with **Discard changes**; leaving the editor with unsaved changes asks first. Each save that changes what the recipe holds is a new version; a new name or summary alone keeps the version.
+
+**Starting a session from a recipe:** **New session from this** on its card or in the editor, or **New session from recipe…** in the Library. The session starts in the current workspace, named after the recipe, with a copy of it turned on: the parts its Always lines cover are kept from it, its references are sent after the image being worked on and before the board's, its defaults are used, and its starter message is in the box. Editing the recipe later doesn't change sessions already using it.
+
+**In the session**, the recipe's box in the message box turns it on or off with **Use**. Off sets the parts it kept to off (nothing is restored; keep any of them from the image with one click) and leaves its references out, though they stay listed under its name. **Remove** takes the recipe and its references out of the session; the recipe itself is unchanged.
+
+**Deleting a recipe:** the trash button by its name in the editor, after asking. It goes to **All trash**, where **Restore recipe** brings it back and **Delete forever** removes its file (its reference images stay, and sessions keep their copy).
+
 ## Trash and All trash
 
 - **Trash:** the current workspace's deleted sessions, then images deleted on their own, most recently deleted first. **Restore session** brings a session back with all its images (including any deleted from it earlier); **Restore** puts one image back in its session; **Delete forever** removes the files from the folder; **Empty trash**, in a row above, removes everything. Each asks first.
-- **All trash:** deleted sessions and results from every workspace, each labelled with its workspace. **Restore** puts them back in their own workspace. **Empty trash** permanently deletes every deleted session, result and workspace, after a warning that lists what will go; source folders stay on disk.
+- **All trash:** deleted sessions and results from every workspace, each labelled with its workspace, and deleted recipes. **Restore** puts them back in their own workspace. **Empty trash** permanently deletes every deleted session, result, recipe and workspace, after a warning that lists what will go; source folders stay on disk.
 
 ## Usage and costs
 
@@ -82,7 +106,7 @@ Paid generations show an estimate in Details before you send (per-image price, o
 
 ## Where files go
 
-Everything is in the folder you picked. Image records, workspace files and usage lines carry a format number; a file with a different number was made by another version of the app and isn't read, and neither is a damaged one.
+Everything is in the folder you picked. Image records, session, workspace and recipe files, and usage lines carry a format number; a file with a different number was made by another version of the app and isn't read, and neither is a damaged one.
 
 | Path | Contents |
 |---|---|
@@ -91,5 +115,6 @@ Everything is in the folder you picked. Image records, workspace files and usage
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, and when it went to the trash. Default's is made when a folder is first opened |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, the image the next message works on, references board (with each reference's role), settings, what is kept and where from, chat messages with what each was sent with, and the plan its first prompt came from |
+| `recipes/<id>.json` | One file per recipe: its name, summary, Always lines, notes, references (label, role and note; the images are in `refs/`), starter message, defaults, earlier versions, and when it went to the trash |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts and reference names, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

@@ -1,6 +1,8 @@
+import { MAX_RECIPE_NAME_LENGTH, recipeProblem } from '#lib/recipe-rules.ts';
 import { MAX_TITLE_LENGTH, sessionProblem } from '#lib/session-changes.ts';
 import { ASPECTS, FORMAT, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
 import type {
+	Aspect,
 	ChatEntry,
 	ChatMarker,
 	KeepEntry,
@@ -8,6 +10,8 @@ import type {
 	OutputSidecar,
 	PlanAnswer,
 	PlanQuestion,
+	Recipe,
+	RecipeContent,
 	RecipeUse,
 	Ref,
 	Session,
@@ -242,6 +246,14 @@ function keepItem(value: unknown): KeepItem {
 	return { aspect: o.aspect as KeepItem['aspect'], detail: text(o, 'detail') };
 }
 
+/** A list of aspects, each one known and listed once. */
+function aspects(o: Fields, key: string): Aspect[] {
+	const values = list(o, key);
+	if (values.some((a) => !(ASPECTS as readonly unknown[]).includes(a))) throw new Error(`"${key}" has an unknown aspect`);
+	if (new Set(values).size !== values.length) throw new Error(`"${key}" lists an aspect twice`);
+	return [...(values as Aspect[])];
+}
+
 function sessionRecipe(value: unknown): SessionRecipe {
 	const o = fields(value, 'a recipe');
 	return {
@@ -251,6 +263,7 @@ function sessionRecipe(value: unknown): SessionRecipe {
 		always: list(o, 'always').map(keepItem),
 		notes: text(o, 'notes'),
 		references: list(o, 'references').map(ref),
+		keepFromImage: aspects(o, 'keepFromImage'),
 		on: flag(o, 'on')
 	};
 }
@@ -377,4 +390,71 @@ export function checkSession(value: unknown, workspace: string, id: string): Ses
 	const problem = sessionProblem(session);
 	if (problem) throw new Error(problem.replace(/\.$/, ''));
 	return session;
+}
+
+function recipeContent(o: Fields): RecipeContent {
+	const d = fields(o.defaults, '"defaults"');
+	const keepFromImage = list(d, 'keepFromImage');
+	if (keepFromImage.some((a) => !(ASPECTS as readonly unknown[]).includes(a))) throw new Error('"keepFromImage" has an unknown aspect');
+	return {
+		always: list(o, 'always').map(keepItem),
+		notes: text(o, 'notes'),
+		references: list(o, 'references').map(ref),
+		starter: text(o, 'starter'),
+		defaults: {
+			target: text(d, 'target'),
+			aspect: text(d, 'aspect'),
+			resolution: text(d, 'resolution'),
+			keepFromImage: [...(keepFromImage as RecipeContent['defaults']['keepFromImage'])]
+		}
+	};
+}
+
+/**
+ * A recipe's recipes/<id>.json; `id` is where the file is, which its id must match. Besides each field, its
+ * content and every earlier version's follow recipeProblem, and earlier versions are numbered below the
+ * current one, newest first.
+ */
+export function checkRecipe(value: unknown, id: string): Recipe {
+	const o = fields(value, 'the recipe');
+	const format = checkFormat(o);
+	if (matching(o, 'id', RECIPE) !== id) throw new Error('its id does not match its file name');
+	const name = text(o, 'name');
+	if (!name.trim()) throw new Error('"name" is empty');
+	if (name.length > MAX_RECIPE_NAME_LENGTH) throw new Error(`"name" is longer than ${MAX_RECIPE_NAME_LENGTH} characters`);
+	let from: Recipe['from'] = null;
+	if (o.from !== null) {
+		const f = fields(o.from, '"from"');
+		from = { workspace: matching(f, 'workspace', WORKSPACE), session: matching(f, 'session', SESSION) };
+	}
+	const version = integer(o, 'version', 1);
+	const history = list(o, 'history').map((x) => {
+		const h = fields(x, 'an earlier version');
+		return { ...recipeContent(h), version: integer(h, 'version', 1), at: time(h, 'at') };
+	});
+	let above = version;
+	for (const h of history) {
+		if (h.version >= above) throw new Error('"history" is not numbered newest first, below the current version');
+		above = h.version;
+	}
+	const recipe: Recipe = {
+		format,
+		id,
+		name,
+		summary: text(o, 'summary'),
+		createdAt: time(o, 'createdAt'),
+		updatedAt: time(o, 'updatedAt'),
+		trashedAt: timeOrNull(o, 'trashedAt'),
+		version,
+		...recipeContent(o),
+		history,
+		from
+	};
+	const problem = recipeProblem(recipe);
+	if (problem) throw new Error(problem.replace(/\.$/, ''));
+	for (const h of history) {
+		const old = recipeProblem(h);
+		if (old) throw new Error(`version ${h.version}: ${old.replace(/\.$/, '')}`);
+	}
+	return recipe;
 }

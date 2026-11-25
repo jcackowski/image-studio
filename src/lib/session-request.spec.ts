@@ -157,6 +157,7 @@ describe('nextMessage', () => {
 			always: [{ aspect: 'subject', detail: 'red hair' }],
 			notes: '',
 			references: [board('m', 'mara-face', 'subject')],
+			keepFromImage: [],
 			on: true
 		};
 		const keep: KeepEntry[] = [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }, ...fromImg('lighting')];
@@ -171,7 +172,92 @@ describe('nextMessage', () => {
 		// A recipe reference with no note is described by its recipe's name.
 		expect(messageRequest(plan, 'x').draft.references.find((r) => r.id === sha('m'))).toEqual({ id: sha('m'), role: 'subject', note: 'Mara', label: 'mara-face' });
 	});
+});
 
+describe('the image request with recipes', () => {
+	const mara: SessionRecipe = {
+		id: 'rc_0123456789ab',
+		version: 3,
+		name: 'Mara',
+		always: [{ aspect: 'subject', detail: 'a red-haired woman in her thirties, scar over her left brow, green wool coat' }],
+		notes: '',
+		references: [board('m', 'mara-face', 'subject')],
+		keepFromImage: [],
+		on: true
+	};
+	const ink: SessionRecipe = {
+		id: 'rc_ffffffffffff',
+		version: 1,
+		name: 'Ink wash',
+		always: [
+			{ aspect: 'colour', detail: 'muted indigo and sepia' },
+			{ aspect: 'style', detail: 'loose ink wash, visible brush texture' }
+		],
+		notes: 'Leave the paper showing',
+		references: [board('i', 'ink-wash-sample', 'style', 'brush texture')],
+		keepFromImage: [],
+		on: true
+	};
+	const keep: KeepEntry[] = [
+		{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } },
+		{ aspect: 'lighting', from: { kind: 'image' } },
+		{ aspect: 'colour', from: { kind: 'recipe', id: ink.id } },
+		{ aspect: 'style', from: { kind: 'recipe', id: ink.id } }
+	];
+	const withRecipes = (seq: number | null, recipes = [mara, ink], k = keep): NextMessageInput => {
+		const i = input(seq, [board('b', 'harbour')], k);
+		return { ...i, session: { ...i.session, recipes } };
+	};
+
+	it('sends the merged Keep block, and names recipe references by their recipe unless they have a note', () => {
+		const cleaned: CleanupNotes = { model: 'm', keep: [{ aspect: 'lighting', detail: 'soft window light from the left' }], suggested: {}, forCurrent: item(4).uid };
+		const r = build({ ...withRecipes(4), cleaned }, 'Mara reads by the window');
+		expect(r.usedRefIds).toEqual([sha('4'), sha('m'), sha('i'), sha('b')]);
+		expect(r.prompt).toBe(
+			[
+				'Mara reads by the window',
+				[
+					'Keep these in this image:',
+					'- Subject (Mara): a red-haired woman in her thirties, scar over her left brow, green wool coat',
+					'- Lighting (from image 1): soft window light from the left',
+					'- Colour (Ink wash): muted indigo and sepia',
+					'- Style (Ink wash): loose ink wash, visible brush texture',
+					'Ink wash: Leave the paper showing.',
+					'Ensure these remain completely unchanged; everything else follows the description above.'
+				].join('\n'),
+				[
+					'Image 1 is the subject: result #4; keep only what the Keep lines list.',
+					'Image 2 (mara-face) is the subject: Mara.',
+					'Image 3 (ink-wash-sample) is the style reference: brush texture.',
+					'Image 4 (harbour) is a reference.'
+				].join('\n')
+			].join('\n\n')
+		);
+	});
+
+	it('leaves out the references and lines of a recipe that is off', () => {
+		const r = build(withRecipes(null, [mara, { ...ink, on: false }], keep.slice(0, 1)), 'Mara at the harbour');
+		expect(r.usedRefIds).toEqual([sha('m'), sha('b')]);
+		expect(r.prompt).toContain('Keep these in this image:\n- Subject (Mara): a red-haired woman');
+		expect(r.prompt).not.toContain('Ink wash');
+	});
+
+	it('tells Clean up the recipe lines and notes, and keeps only image aspects to describe', () => {
+		const c = cleanupInput(nextMessage(withRecipes(4)));
+		expect(c.refine).toEqual({ ref: sha('4'), pins: ['lighting'] });
+		expect(c.recipes).toEqual({
+			lines: [
+				{ aspect: 'subject', detail: mara.always[0].detail, recipe: 'Mara' },
+				{ aspect: 'colour', detail: 'muted indigo and sepia', recipe: 'Ink wash' },
+				{ aspect: 'style', detail: 'loose ink wash, visible brush texture', recipe: 'Ink wash' }
+			],
+			notes: [{ recipe: 'Ink wash', text: 'Leave the paper showing' }]
+		});
+		expect(cleanupInput(nextMessage(input(2))).recipes).toEqual({ lines: [], notes: [] });
+	});
+});
+
+describe('what a message records', () => {
 	it('records what was sent', () => {
 		const plan = nextMessage(input(3, [board('s')], fromImg('subject')));
 		const req = messageRequest(plan, 'x', 'Night fox');
