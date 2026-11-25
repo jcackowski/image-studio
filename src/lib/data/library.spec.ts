@@ -4,7 +4,7 @@ import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as api from '#lib/data/api.ts';
 import { sha256Hex } from '#lib/data/hash.ts';
 import * as lib from '#lib/data/library.ts';
-import { createSession, updateSession } from '#lib/data/sessions.ts';
+import { createSession, renameSession } from '#lib/data/sessions.ts';
 import { memoryLibrary, resultMeta, usageLine } from '#lib/data/test-library.ts';
 import { readUsage, recordUsage } from '#lib/data/usage.ts';
 
@@ -321,7 +321,7 @@ describe('record cache', () => {
 			return realRead(path);
 		};
 		const s = await createSession('default');
-		await updateSession('default', s.id, { title: 'Changed' });
+		await renameSession('default', s.id, 'Changed');
 		await lib.writeThumb('outputs/2026-11/x.png', SHA, PNG);
 		await lib.listAllResults();
 		expect(reads.filter((p) => p.startsWith('outputs/'))).toEqual([]);

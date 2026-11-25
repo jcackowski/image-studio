@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRefine, keepsLayout, orderPins, refinedRef, stripReferenceLines } from '#lib/prompt.ts';
+import { keepsLayout, refinedRef, stripReferenceLines } from '#lib/prompt.ts';
 import type { Draft } from '#lib/types.ts';
 
 describe('stripReferenceLines', () => {
@@ -52,59 +52,8 @@ describe('stripReferenceLines with a Keep block', () => {
 	});
 });
 
-describe('applyRefine', () => {
-	const draft: Draft = {
-		prompt: 'A pilot in a bar.',
-		references: [
-			{ id: 'out', role: 'subject', note: 'bar pose reference' },
-			{ id: 'old', role: 'edit-target', note: 'earlier version' },
-			{ id: 'style', role: 'style', note: 'film grain' }
-		],
-		suggested: {},
-		questions: []
-	};
-
-	it('edits the result in place when composition, camera and setting are all pinned', () => {
-		const d = applyRefine(draft, 'out', 5, ['setting', 'composition', 'camera']);
-		expect(d.references[0]).toEqual({ id: 'out', role: 'edit-target', note: 'result #5, to be changed' });
-		expect(d.references.slice(1)).toEqual(draft.references.slice(1));
-		expect(d.keep).toEqual({ ref: 'out', items: ['composition', 'camera', 'setting'].map((aspect) => ({ aspect, detail: '' })) });
-	});
-
-	it('makes it a subject, and nothing an image to edit, otherwise', () => {
-		const d = applyRefine(draft, 'out', 5, ['subject']);
-		expect(d.references[0]).toEqual({ id: 'out', role: 'subject', note: 'result #5; keep only what the Keep lines list' });
-		expect(d.references[1]).toEqual({ id: 'old', role: 'subject', note: 'earlier version' });
-		expect(d.references[2]).toEqual(draft.references[2]);
-	});
-
-	it('keeps details for aspects still pinned and drops the rest', () => {
-		const described: Draft = {
-			...draft,
-			keep: { ref: 'out', items: [{ aspect: 'subject', detail: 'her face' }, { aspect: 'lighting', detail: 'neon' }] }
-		};
-		expect(applyRefine(described, 'out', 5, ['subject', 'colour']).keep?.items).toEqual([
-			{ aspect: 'subject', detail: 'her face' },
-			{ aspect: 'colour', detail: '' }
-		]);
-	});
-
-	it('has no Keep block with nothing pinned, and adds the result when the draft lost it', () => {
-		const d = applyRefine({ ...draft, references: [draft.references[2]] }, 'out', 2, []);
-		expect(d.keep).toBeUndefined();
-		expect(d.references.map((x) => x.id)).toEqual(['out', 'style']);
-		expect(d.references[0].role).toBe('subject');
-	});
-
-	it('knows when the layout is kept, and orders pins', () => {
-		expect(keepsLayout(['composition', 'camera'])).toBe(false);
-		expect(keepsLayout(['camera', 'setting', 'composition', 'subject'])).toBe(true);
-		expect(orderPins(['lighting', 'subject', 'nonsense', 'subject'])).toEqual(['subject', 'lighting']);
-	});
-});
-
 describe('refinedRef', () => {
-	it('gives the refined result the role and note applyRefine uses', () => {
+	it('gives the refined result its role and note', () => {
 		expect(refinedRef('out', 3, ['composition', 'camera', 'setting'])).toEqual({ id: 'out', role: 'edit-target', note: 'result #3, to be changed' });
 		expect(refinedRef('out', 3, ['subject'])).toEqual({ id: 'out', role: 'subject', note: 'result #3; keep only what the Keep lines list' });
 		expect(refinedRef('out', 3, [])).toEqual({ id: 'out', role: 'subject', note: 'result #3, for reference' });

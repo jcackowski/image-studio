@@ -4,7 +4,8 @@
 	import { libUrl } from '#lib/client/library-image.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import type { ClientRef } from '#lib/types.ts';
+	import type { ClientRef, RefRole } from '#lib/types.ts';
+	import RolePicker from './RolePicker.svelte';
 
 	interface Props {
 		/** The session's board: only images the person added, in the order they were added. */
@@ -22,9 +23,14 @@
 		onresult: (key: string) => void;
 		onrename: (index: number) => void;
 		onremove: (index: number) => void;
+		onrole: (index: number, role: RefRole) => void;
+		/** Each reference the next message sends, by id, with its "Image N" number in the request. */
+		badges: Record<string, number>;
+		/** Ids of references the next message leaves out because they are past the model's limit. */
+		dropped: string[];
 	}
 
-	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove }: Props = $props();
+	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove, onrole, badges, dropped }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
 
@@ -83,9 +89,17 @@
 		<ul class="grid">
 			{#each refs as ref, i (ref.id)}
 				<li class="tile">
-					<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
+					<div class="pic">
+						<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
+						{#if badges[ref.id]}
+							<span class="badge">Image {badges[ref.id]}</span>
+						{:else if dropped.includes(ref.id)}
+							<span class="badge off">Not sent: over the limit</span>
+						{/if}
+					</div>
 					<div class="meta">
 						<span class="role">{ref.label}</span>
+						<RolePicker role={ref.role} label={ref.label} disabled={busy} onchange={(role) => onrole(i, role)} />
 						<span class="tools">
 							<IconButton icon="edit" label="Rename" detail={ref.label} disabled={busy} onclick={() => onrename(i)} />
 							<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
@@ -172,6 +186,26 @@
 		border-radius: var(--r-thumb);
 	}
 	/* The label above its buttons; the buttons sit at the tile's foot so they line up across tiles. */
+	.pic {
+		position: relative;
+		min-width: 0;
+	}
+	/* The reference's number in the next request, over the thumbnail's corner. */
+	.badge {
+		position: absolute;
+		top: var(--s-1);
+		left: var(--s-1);
+		padding: 2px var(--s-1);
+		font: 600 var(--step--2) / 1.2 var(--font-mono);
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: var(--r-control);
+	}
+	.badge.off {
+		font-family: var(--font-ui);
+		font-weight: 500;
+	}
 	.meta {
 		display: grid;
 		grid-template-rows: 1fr auto;

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { OutputSidecar } from '#lib/types.ts';
+import { blankSession } from '#lib/session-changes.ts';
+import type { OutputSidecar, Session } from '#lib/types.ts';
 import { DEFAULT_WORKSPACE_FILE, resultMeta, usageLine } from '#lib/data/test-library.ts';
-import { checkRecord, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
+import { checkRecord, checkSession, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
 
 const PATH = 'outputs/2026-11/fox-20261123-120000.json';
 const record: OutputSidecar = {
@@ -107,5 +108,139 @@ describe('checkWorkspace', () => {
 		expect(() => checkWorkspace({ ...logo, sourceDir: 'refs' })).toThrow(/outside source/);
 		expect(() => checkWorkspace({ ...logo, sourceDir: 'source/a/b' })).toThrow(/outside source/);
 		expect(() => checkWorkspace({ ...logo, sourceDir: 'source/../x' })).toThrow(/"sourceDir"/);
+	});
+});
+
+describe('checkSession', () => {
+	const SID = 's_0123456789ab';
+	const sha = 'a'.repeat(64);
+	const board = { id: sha, path: `refs/${sha}.png`, label: 'red-fox', role: 'style' as const, note: 'the brushwork' };
+	const recipe = {
+		id: 'rc_0123456789ab',
+		version: 2,
+		name: 'Mara',
+		always: [{ aspect: 'subject' as const, detail: 'red hair' }],
+		notes: 'Calm.',
+		references: [{ ...board, id: 'b'.repeat(64), path: `refs/${'b'.repeat(64)}.jpg`, role: 'subject' as const }],
+		on: true
+	};
+	const session: Session = {
+		...blankSession('default', SID, '2026-11-25T10:00:00.000Z', {
+			title: 'Fox',
+			named: true,
+			working: { kind: 'image', result: 'r_0123456789abcdef' },
+			references: [board],
+			refsOff: ['b'.repeat(64)],
+			recipes: [recipe],
+			keep: [
+				{ aspect: 'subject', from: { kind: 'recipe', id: recipe.id } },
+				{ aspect: 'lighting', from: { kind: 'image' } }
+			],
+			target: 'google/gemini-nano-banana-2.1',
+			aspect: '16:9',
+			resolution: '1K',
+			cleanupModel: 'openai/gpt-6-luna',
+			planModel: null,
+			plan: {
+				story: 'A long story',
+				model: 'free/model',
+				summary: 'A portrait',
+				assumed: ['Black hair'],
+				questions: [{ topic: 'moment', question: 'Which?', options: [{ label: 'A', detail: 'a' }, { label: 'B', detail: 'b' }], default: 1 }],
+				answers: [{ choice: 0 }],
+				prompt: 'A woman'
+			},
+			chat: [
+				{
+					kind: 'message',
+					id: 'm_0123456789ab',
+					at: '2026-11-25T10:01:00.000Z',
+					text: 'A fox',
+					cleanedBy: null,
+					setup: { working: { kind: 'new-shot' }, keep: [], refIds: [sha], recipes: [{ id: recipe.id, version: 2 }], model: 'google/gemini-nano-banana-2.1', settings: { resolution: '1K' } },
+					result: 'r_0123456789abcdef',
+					costUsd: 0.04,
+					error: null
+				},
+				{ kind: 'marker', id: 'm_0123456789ac', at: '2026-11-25T10:02:00.000Z', marker: 'applied', result: null, recipe: { id: recipe.id, version: 2, name: 'Mara' } }
+			]
+		})
+	};
+	const check = (value: unknown) => checkSession(value, 'default', SID);
+	const message = session.chat[0];
+	const withMessage = (change: object) => ({ ...session, chat: [{ ...message, ...change }] });
+
+	it('returns a valid session with exactly its fields', () => {
+		expect(check(session)).toEqual(session);
+		expect(check({ ...session, extra: 1 })).toEqual(session);
+		const fresh = blankSession('default', SID, '2026-11-25T10:00:00.000Z');
+		expect(check(fresh)).toEqual(fresh);
+	});
+
+	it('says a session with another format was made by another version of the app', () => {
+		expect(() => check({ ...session, format: 2 })).toThrow(OTHER_VERSION);
+		expect(() => check(without(session, 'format'))).toThrow(OTHER_VERSION);
+	});
+
+	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'keep', 'target', 'aspect', 'resolution', 'cleanupModel', 'planModel', 'plan', 'chat'])(
+		'refuses a session without %s',
+		(key) => {
+			expect(() => check(without(session, key))).toThrow(new RegExp(`"${key}"`));
+		}
+	);
+
+	it('refuses a session filed under another id or workspace', () => {
+		expect(() => checkSession(session, 'default', 's_ffffffffffff')).toThrow(/does not match its file name/);
+		expect(() => checkSession(session, 'ws_7f3a2c', SID)).toThrow(/different workspace/);
+	});
+
+	it('refuses a working image that is not a uid', () => {
+		expect(() => check({ ...session, working: { kind: 'image', result: 'outputs/2026-11/fox.json' } })).toThrow(/"result"/);
+		expect(() => check({ ...session, working: { kind: 'latest' } })).toThrow(/"working"/);
+	});
+
+	it('refuses Keep that breaks the rule', () => {
+		expect(() => check({ ...session, working: { kind: 'new-shot' } })).toThrow(/no image to work on/);
+		expect(() => check({ ...session, recipes: [] })).toThrow(/not in the session/);
+		expect(() => check({ ...session, keep: [...session.keep, { aspect: 'subject', from: { kind: 'image' } }] })).toThrow(/at the same time/);
+	});
+
+	it('refuses refsOff naming a reference the session does not have', () => {
+		expect(() => check({ ...session, refsOff: ['c'.repeat(64)] })).toThrow(/not in the session/);
+	});
+
+	it('refuses malformed references, recipes and plans', () => {
+		const bad: Partial<Record<keyof Session, unknown>>[] = [
+			{ references: [{ ...board, id: 'abc.png' }] },
+			{ references: [{ ...board, path: `refs/${'c'.repeat(64)}.png` }] },
+			{ references: [{ ...board, role: 'mood' }] },
+			{ references: [board, board] },
+			{ recipes: [{ ...recipe, version: 0 }] },
+			{ recipes: [{ ...recipe, always: [{ aspect: 'mood', detail: '' }] }] },
+			{ recipes: [{ ...recipe, on: 'yes' }] },
+			{ plan: { ...session.plan, answers: [] } },
+			{ plan: { ...session.plan, answers: [{ pick: 1 }] } },
+			{ plan: { ...session.plan, questions: [{ ...session.plan!.questions[0], topic: 'mood' }] } },
+			{ plan: { ...session.plan, questions: [{ ...session.plan!.questions[0], default: 5 }] } },
+			{ title: 'x'.repeat(101) },
+			{ trashedAt: '' }
+		];
+		for (const change of bad) expect(() => check({ ...session, ...change }), JSON.stringify(change)).toThrow();
+	});
+
+	it('checks chat entries by their kind', () => {
+		const bad = [
+			{ kind: 'note' },
+			{ id: 'message-1' },
+			{ result: 'outputs/x.json' },
+			{ costUsd: '0.04' },
+			{ setup: { ...message, setup: undefined } },
+			{ setup: { working: { kind: 'new-shot' }, keep: [], refIds: [], recipes: [], model: 'm' } }
+		];
+		for (const change of bad) expect(() => check(withMessage(change)), JSON.stringify(change)).toThrow();
+		const marker = session.chat[1];
+		expect(() => check({ ...session, chat: [{ ...marker, marker: 'jump' }] })).toThrow(/"marker"/);
+		expect(() => check({ ...session, chat: [{ ...marker, recipe: { id: 'rc_x', version: 1, name: 'x' } }] })).toThrow(/"id"/);
+		expect(() => check({ ...session, chat: [message, { ...marker, id: message.id }] })).toThrow(/same id/);
 	});
 });

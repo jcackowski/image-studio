@@ -1,5 +1,23 @@
-import { ASPECTS, FORMAT } from '#lib/types.ts';
-import type { KeepEntry, OutputSidecar, RecipeUse, UsageEntry, Workspace } from '#lib/types.ts';
+import { MAX_TITLE_LENGTH, sessionProblem } from '#lib/session-changes.ts';
+import { ASPECTS, FORMAT, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
+import type {
+	ChatEntry,
+	ChatMarker,
+	KeepEntry,
+	KeepItem,
+	OutputSidecar,
+	PlanAnswer,
+	PlanQuestion,
+	RecipeUse,
+	Ref,
+	Session,
+	SessionPlan,
+	SessionRecipe,
+	Setup,
+	UsageEntry,
+	Working,
+	Workspace
+} from '#lib/types.ts';
 import { segments } from '#lib/data/folder.ts';
 
 /**
@@ -86,6 +104,7 @@ const SESSION = /^s_[a-f0-9]{12}$/;
 const RECIPE = /^rc_[a-f0-9]{12}$/;
 const WORKSPACE = /^(default|ws_[a-f0-9]{6})$/;
 const SHA = /^[a-f0-9]{64}$/;
+const CHAT_ID = /^m_[a-f0-9]{12}$/;
 
 function keepEntry(value: unknown): KeepEntry {
 	const o = fields(value, 'a "keep" entry');
@@ -186,4 +205,176 @@ export function checkWorkspace(value: unknown): Workspace {
 		sourceDir,
 		cleanupModel: textOrNull(o, 'cleanupModel')
 	};
+}
+
+function integer(o: Fields, key: string, min: number): number {
+	const v = o[key];
+	if (typeof v !== 'number' || !Number.isInteger(v) || v < min) throw new Error(`"${key}" must be a whole number of at least ${min}`);
+	return v;
+}
+
+function uidOrNull(o: Fields, key: string): string | null {
+	return o[key] === null ? null : matching(o, key, UID);
+}
+
+function working(value: unknown): Working {
+	const o = fields(value, '"working"');
+	if (o.kind === 'new-shot') return { kind: 'new-shot' };
+	if (o.kind === 'image') return { kind: 'image', result: matching(o, 'result', UID) };
+	throw new Error('"working" has an unknown kind');
+}
+
+const REF_PATH = /^refs\/([a-f0-9]{64})\.(png|jpg|webp|gif)$/;
+
+function ref(value: unknown): Ref {
+	const o = fields(value, 'a reference');
+	const id = matching(o, 'id', SHA);
+	const path = text(o, 'path');
+	if (REF_PATH.exec(path)?.[1] !== id) throw new Error(`reference ${id.slice(0, 8)} has a "path" that is not its file in refs/`);
+	const role = o.role;
+	if (!(REF_ROLES as readonly unknown[]).includes(role)) throw new Error(`reference ${id.slice(0, 8)} has an unknown "role"`);
+	return { id, path, label: text(o, 'label'), role: role as Ref['role'], note: text(o, 'note') };
+}
+
+function keepItem(value: unknown): KeepItem {
+	const o = fields(value, 'an "always" line');
+	if (!(ASPECTS as readonly unknown[]).includes(o.aspect)) throw new Error('an "always" line has an unknown aspect');
+	return { aspect: o.aspect as KeepItem['aspect'], detail: text(o, 'detail') };
+}
+
+function sessionRecipe(value: unknown): SessionRecipe {
+	const o = fields(value, 'a recipe');
+	return {
+		id: matching(o, 'id', RECIPE),
+		version: integer(o, 'version', 1),
+		name: text(o, 'name'),
+		always: list(o, 'always').map(keepItem),
+		notes: text(o, 'notes'),
+		references: list(o, 'references').map(ref),
+		on: flag(o, 'on')
+	};
+}
+
+const QUESTION_TOPICS: readonly string[] = ['moment', ...PLAN_TOPICS];
+
+function planQuestion(value: unknown): PlanQuestion {
+	const o = fields(value, 'a plan question');
+	if (!QUESTION_TOPICS.includes(o.topic as string)) throw new Error('a plan question has an unknown "topic"');
+	const options = list(o, 'options').map((x) => {
+		const opt = fields(x, 'a plan option');
+		return { label: text(opt, 'label'), detail: text(opt, 'detail') };
+	});
+	const def = integer(o, 'default', 0);
+	if (def >= options.length) throw new Error('a plan question\'s "default" is not one of its options');
+	return { topic: o.topic as PlanQuestion['topic'], question: text(o, 'question'), options, default: def };
+}
+
+function planAnswer(value: unknown): PlanAnswer {
+	const o = fields(value, 'a plan answer');
+	if ('choice' in o) return { choice: integer(o, 'choice', 0) };
+	if ('other' in o) return { other: text(o, 'other') };
+	if (o.decide === true) return { decide: true };
+	throw new Error('a plan answer is not a choice, your own words or the model\'s choice');
+}
+
+function plan(value: unknown): SessionPlan {
+	const o = fields(value, '"plan"');
+	const questions = list(o, 'questions').map(planQuestion);
+	const answers = list(o, 'answers').map(planAnswer);
+	if (answers.length !== questions.length) throw new Error('"plan" has a different number of answers and questions');
+	return {
+		story: text(o, 'story'),
+		model: text(o, 'model'),
+		summary: text(o, 'summary'),
+		assumed: texts(o, 'assumed'),
+		questions,
+		answers,
+		prompt: text(o, 'prompt')
+	};
+}
+
+function setup(value: unknown): Setup {
+	const o = fields(value, 'a message\'s "setup"');
+	return {
+		working: working(o.working),
+		keep: list(o, 'keep').map(keepEntry),
+		refIds: texts(o, 'refIds'),
+		recipes: list(o, 'recipes').map(recipeUse),
+		model: text(o, 'model'),
+		settings: textMap(o, 'settings')
+	};
+}
+
+/** Every kind of chat marker; a Record so a marker added to the type must be added here too. */
+const MARKERS: Record<ChatMarker['marker'], true> = { 'new-shot': true, 'back-to': true, applied: true, 'recipe-on': true, 'recipe-off': true };
+
+/** A chat entry, checked by its kind. Messages and markers both have m_ ids. */
+function chatEntry(value: unknown): ChatEntry {
+	const o = fields(value, 'a chat entry');
+	const id = matching(o, 'id', CHAT_ID);
+	const at = time(o, 'at');
+	if (o.kind === 'message') {
+		return {
+			kind: 'message',
+			id,
+			at,
+			text: text(o, 'text'),
+			cleanedBy: textOrNull(o, 'cleanedBy'),
+			setup: setup(o.setup),
+			result: uidOrNull(o, 'result'),
+			costUsd: numberOrNull(o, 'costUsd'),
+			error: textOrNull(o, 'error')
+		};
+	}
+	if (o.kind === 'marker') {
+		if (typeof o.marker !== 'string' || !Object.hasOwn(MARKERS, o.marker)) throw new Error('a chat marker has an unknown "marker"');
+		let recipe = null;
+		if (o.recipe !== null) {
+			const r = fields(o.recipe, 'a chat marker\'s "recipe"');
+			recipe = { id: matching(r, 'id', RECIPE), version: integer(r, 'version', 1), name: text(r, 'name') };
+		}
+		return { kind: 'marker', id, at, marker: o.marker as ChatMarker['marker'], result: uidOrNull(o, 'result'), recipe };
+	}
+	throw new Error('a chat entry has an unknown "kind"');
+}
+
+/**
+ * A session's workspaces/<workspace>/sessions/<id>.json. `workspace` and `id` are where the file is, which its
+ * fields must match. Besides each field, the rules between them are checked (sessionProblem): Keep follows
+ * keep.ts's rule, and refsOff names only references the session has.
+ */
+export function checkSession(value: unknown, workspace: string, id: string): Session {
+	const o = fields(value, 'the session');
+	const format = checkFormat(o);
+	if (matching(o, 'id', SESSION) !== id) throw new Error('its id does not match its file name');
+	if (matching(o, 'workspace', WORKSPACE) !== workspace) throw new Error('it names a different workspace');
+	const title = text(o, 'title');
+	if (title.length > MAX_TITLE_LENGTH) throw new Error(`"title" is longer than ${MAX_TITLE_LENGTH} characters`);
+	const session: Session = {
+		format,
+		id,
+		workspace,
+		title,
+		named: flag(o, 'named'),
+		createdAt: time(o, 'createdAt'),
+		updatedAt: time(o, 'updatedAt'),
+		trashedAt: timeOrNull(o, 'trashedAt'),
+		working: working(o.working),
+		references: list(o, 'references').map(ref),
+		refsOff: texts(o, 'refsOff'),
+		recipes: list(o, 'recipes').map(sessionRecipe),
+		keep: list(o, 'keep').map(keepEntry),
+		target: text(o, 'target'),
+		aspect: text(o, 'aspect'),
+		resolution: text(o, 'resolution'),
+		cleanupModel: textOrNull(o, 'cleanupModel'),
+		planModel: textOrNull(o, 'planModel'),
+		plan: o.plan === null ? null : plan(o.plan),
+		chat: list(o, 'chat').map(chatEntry)
+	};
+	const ids = session.chat.map((e) => e.id);
+	if (new Set(ids).size !== ids.length) throw new Error('two chat entries have the same id');
+	const problem = sessionProblem(session);
+	if (problem) throw new Error(problem.replace(/\.$/, ''));
+	return session;
 }

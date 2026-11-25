@@ -37,20 +37,21 @@ The workspace's sessions, most recently changed first, as a grid or a list, each
 
 The current image is large in the centre, the **Refinement history** under it, then the **References** board, and the chat in the right rail. Refinement history, References and the message box each have a chevron at the top right that hides them (the message box to leave more room for the messages); each choice is remembered in this browser. Everything is saved in the library folder: the messages, references, pins and settings.
 
-- **Chat:** type a message and **Send** (or Ctrl+Enter). The first message makes a new image from its text and any references you tick. After that, each message is sent with the current image as an instruction for what to change; earlier messages and prompts are not sent. Each sent message shows the references and pins it used, and its image with the cost.
+- **Chat:** type a message and **Send** (or Ctrl+Enter). The first message makes a new image from its text and any references you tick. After that, each message is sent with the image it works on as an instruction for what to change; earlier messages and prompts are not sent. Each sent message shows the references and pins it used, and its image with the cost and a **Work on this** button.
+- **Working on** (at the top of the message box, once there is an image): what the next message works on, with its thumbnail and number, and whether it is edited in place or redrawn; what is kept and where from; and the references it sends, as **Image 1**, **Image 2**… in the order the model receives them. **Change** picks another image of the session to work on.
 - **Plan image** (before the first image): for a long story or character notes, from the menu beside **Clean up**. It reads the text, asks which moment to show, then a few questions about that moment, broad to specific (who is in it, pose, setting, framing, light, style, shape), each with options taken from the story, the model's pick marked "(suggested)", **Other…** and **Let AI decide**. **Back** steps back, **Skip the rest** keeps the model's picks, and **Stop planning** leaves your text as it was. It then writes a prompt into the box, sets the shape in Details, names the session, and keeps the plan in the session file. **Undo plan** brings your text back. Text you typed or pasted of 1,500 characters or more can't be sent or cleaned up as it is: **Plan image** takes the place of Clean up and Send waits until it has written a prompt. A prompt that Plan or Clean up wrote can be sent at any length.
 - **Clean up** (optional): rewrites the message in the text box with a vision model, free by default, for you to check, edit or **Undo cleanup**; it never sends. After the first image it writes an instruction for what to change in the current image, and describes the pinned parts so they're kept closely. The first cleanup names the session. Pick the model in Details; a paid one's cost is logged in Usage.
-- **References for this message:** one toggle per image on the board; unticked ones are left out of the next message and stay on the board.
-- **Keep from #N:** a pin for each part of the current image (subject, pose, composition, camera, setting, lighting, colour, style, text); pinned parts are kept and everything else follows your message. Subject is pinned to start. Pinning composition, camera and setting together edits the image in place; otherwise a new picture is drawn.
-- **Details** (under the text box): image model, Clean up model, Plan image model (before the first image), aspect, resolution (a refinement keeps the current image's unless you choose), the estimated cost, and anything the model will adjust or leave out.
+- **References for this message:** one toggle per image on the board; unticked ones are left out of the next message and stay on the board. The image worked on is always Image 1, and the rest follow in order of their role, then board order. References past the model's limit are left out, last first, and marked **Not sent**.
+- **Keep from #N:** a pin for each part of the image you work on (subject, pose, composition, camera, setting, lighting, colour, style, text); pinned parts are kept and everything else follows your message. Subject is pinned to start. Pinning composition, camera and setting together edits the image in place; otherwise a new picture is drawn.
+- **Details** (under the text box): image model, Clean up model, Plan image model (before the first image), aspect, resolution (a refinement keeps the working image's unless you choose), the estimated cost, and anything the model will adjust or leave out.
 
 ### Refinement history
 
-Every image in the session, newest first, numbered, with "from #N" when it was made from an earlier one. Each message refines the latest image, which has a strong edge (black in light mode, white in dark). Each image has three buttons, named by their tooltips:
+Every image in the session, newest first, numbered, with "from #N" when it was made from an earlier one. The image the next message works on is marked **Current** and has a blue edge; after each message, its new image becomes the current one. Each image has these buttons:
 
-- **Continue from this** (eye): makes that image the one you refine; it turns blue and the latest loses its edge. Press it again to go back to the latest. Your next image becomes the latest.
+- **Work on this:** makes that image the one the next message works on. It is pressed on the current image.
 - **Use as reference in…** (→): puts it on a references board: **This session**, another session, or a **New session**. Dragging the image onto the **Add, paste or drop images** box puts it on this session's board too.
-- **Delete** (×): moves it to the Trash, after asking. If it was the one you picked, the latest becomes current again.
+- **Delete** (×): moves it to the Trash, after asking. If it was the current image, the next message works on the latest image left.
 
 Click an image, or the large current image, to open it full size in a dialog with **Download**.
 
@@ -59,6 +60,8 @@ Click an image, or the large current image, to open it full size in a dialog wit
 Only images you add: click the **Add, paste or drop images** box to pick files, drop files or history images on it, paste, pick from the workspace's source folder (listed with its path), or **Use as reference in…** → **This session** from the history. They stay in the order you added them; **×** removes one. New images are never added on their own.
 
 Each reference has a label: the file's name, or for a history image `Image #N`. A pasted image starts as `pasted-image`, and a free vision model then names it after what it shows (for example `red-fox-sketch`). If that fails, the label stays `pasted-image`. The pencil on a tile renames it, in kebab case, for this session only; a rename made while the model is still naming it is kept. Prompts name each reference by its label next to its number, e.g. `Image 2 (red-fox-sketch) is a reference.`, and the prompt saved with each image keeps those lines. A history image's `Image #N` appears there as `result-N`.
+
+Each tile shows the number the reference will have in the next message (**Image 2**), or **Not sent** when it is past the model's limit, and a **Role** menu: **Any**, **Subject**, **Style**, **Composition** or **Image to edit**. The role is sent with the reference (`Image 2 (forest-sketch) is the style reference.`) and decides its place in the order.
 
 ### Naming, deleting and leaving a session
 
@@ -87,6 +90,6 @@ Everything is in the folder you picked. Image records, workspace files and usage
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, and when it went to the trash. Default's is made when a folder is first opened |
-| `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, current image, references board, settings, pins, chat messages, and the plan its first prompt came from |
+| `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, the image the next message works on, references board (with each reference's role), settings, what is kept and where from, chat messages with what each was sent with, and the plan its first prompt came from |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts and reference names, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

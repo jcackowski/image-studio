@@ -11,11 +11,16 @@ export function cleanupChain(chosen?: string): string[] {
 
 /**
  * Rewrites the idea with the chosen model, then the free chain. `only` tries that one model and nothing
- * else (the paid fallback). Aborting `signal` stops it.
+ * else (the paid fallback). Aborting `signal` stops it. `workspace` is logged with each call.
  */
-export async function cleanup(input: CleanupInput, chosen?: string, opts: { only?: string; signal?: AbortSignal } = {}): Promise<CleanupResult> {
+export async function cleanup(
+	input: CleanupInput,
+	chosen?: string,
+	opts: { only?: string; signal?: AbortSignal; workspace?: string | null } = {}
+): Promise<CleanupResult> {
 	const res = await runChain<Draft>(opts.only ? [opts.only] : cleanupChain(chosen), {
 		kind: 'cleanup',
+		workspace: opts.workspace ?? null,
 		body: (model, params) => buildCleanupBody(input, model, params),
 		parse: (content) => parseDraft(content, input),
 		signal: opts.signal,

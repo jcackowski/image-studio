@@ -5,7 +5,7 @@
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { changeSetting, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
+	import { changeAspect, changeResolution, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 
 	/** The request's Details: image and cleanup models, aspect and resolution, and what it will cost and send. */
@@ -24,21 +24,22 @@
 	const uid = $props.id();
 
 	const busy = $derived(studio.isBusy);
-	const aspectValues = $derived(studio.enumValues('aspect_ratio', c.target));
-	const resolutionValues = $derived(studio.enumValues('resolution', c.target));
-	const cleanupChoice = $derived(c.cleanupModel || CLEANUP_CHAIN[0]);
+	const session = $derived(c.session);
+	const aspectValues = $derived(studio.enumValues('aspect_ratio', session.target));
+	const resolutionValues = $derived(studio.enumValues('resolution', session.target));
+	const cleanupChoice = $derived(session.cleanupModel || CLEANUP_CHAIN[0]);
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
-	const planChoice = $derived(c.planModel || PLAN_CHAIN[0]);
+	const planChoice = $derived(session.planModel || PLAN_CHAIN[0]);
 	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
 	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
-	const refLabel = (id: string) => c.refs.find((r) => r.id === id)?.label;
+	const refLabel = (id: string) => [...session.references, ...session.recipes.flatMap((r) => r.references)].find((r) => r.id === id)?.label;
 
 	let open = $state(false);
 	/** What the closed row shows, so the settings can be read without opening it. */
 	const summary = $derived.by(() => {
-		const model = studio.models.find((m) => m.id === c.target)?.name ?? (c.target ? shortModel(c.target) : '');
-		const chosen = [c.aspect, c.resolution].filter(Boolean);
+		const model = studio.models.find((m) => m.id === session.target)?.name ?? (session.target ? shortModel(session.target) : '');
+		const chosen = [session.aspect, session.resolution].filter(Boolean);
 		return [model, ...(chosen.length ? chosen : ['auto settings'])].filter(Boolean).join(', ');
 	});
 
@@ -77,7 +78,7 @@
 				id="{uid}-model"
 				models={studio.models}
 				chain={studio.chain}
-				bind:value={c.target}
+				value={session.target}
 				detail={(m) => {
 					const spec = m.supported_parameters.input_references;
 					const max = spec?.type === 'range' ? spec.max : 0;
@@ -87,14 +88,14 @@
 				placeholder="Search 70+ image models"
 				listLabel="Show all image models"
 				disabled={busy || studio.models.length === 0}
-				onchange={() => changeTarget(studio, c)}
+				onchange={(id) => changeTarget(studio, c, id)}
 			/>
 		</div>
 		<div class="pair">
 			<label class="field" for="{uid}-aspect">
 				Aspect
 				<span class="select">
-					<select id="{uid}-aspect" bind:value={c.aspect} disabled={busy || aspectValues.length === 0} onchange={() => changeSetting(studio, c)}>
+					<select id="{uid}-aspect" value={session.aspect} disabled={busy || aspectValues.length === 0} onchange={(e) => changeAspect(studio, c, e.currentTarget.value)}>
 						<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
 						{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
 					</select>
@@ -104,7 +105,7 @@
 			<label class="field" for="{uid}-resolution">
 				Resolution
 				<span class="select">
-					<select id="{uid}-resolution" bind:value={c.resolution} disabled={busy || resolutionValues.length === 0} onchange={() => changeSetting(studio, c)}>
+					<select id="{uid}-resolution" value={session.resolution} disabled={busy || resolutionValues.length === 0} onchange={(e) => changeResolution(studio, c, e.currentTarget.value)}>
 						<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
 						{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
 					</select>
@@ -150,7 +151,7 @@
 				</span>
 			</div>
 		{/if}
-		{#if c.target && !studio.chain.includes(c.target)}
+		{#if session.target && !studio.chain.includes(session.target)}
 			<p class="hint">This model isn't one of the usual image models, so it is tried on its own with no automatic fallback.</p>
 		{/if}
 		{#if c.preview}

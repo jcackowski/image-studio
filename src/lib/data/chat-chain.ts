@@ -17,6 +17,8 @@ export type ChainResult<T> =
 export interface ChainCall<T> {
 	/** The usage log's name for the call. */
 	kind: Exclude<UsageEntry['kind'], 'image'>;
+	/** The workspace the call is made for, logged with it; null when it isn't made for one. */
+	workspace: string | null;
 	/** The request for one model, given the parameters it accepts. */
 	body: (model: string, params: string[]) => unknown;
 	/** Turns the reply into a value; throwing moves on to the next model. */
@@ -57,7 +59,7 @@ export async function runChain<T>(models: string[], call: ChainCall<T>): Promise
 				model,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
 				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null,
-				workspace: null,
+				workspace: call.workspace,
 				resultId: null,
 				parentId: null,
 				title: null

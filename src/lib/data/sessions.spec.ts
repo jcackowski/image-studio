@@ -3,7 +3,8 @@ import { readText } from '#lib/data/folder.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
 import { ANY_SESSION, memoryLibrary, resultMeta } from '#lib/data/test-library.ts';
-import { createSession, currentOf, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, sessionCards, sessionItems, sessionResults, trashSession, updateSession } from '#lib/data/sessions.ts';
+import { resultSaved, setAspect } from '#lib/session-changes.ts';
+import { createSession, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { createWorkspace } from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -18,15 +19,15 @@ const meta = (title: string, workspace = 'default', session = ANY_SESSION) => re
 
 describe('sessions', () => {
 	it('creates a session file in its workspace and lists it', async () => {
-		const s = await createSession('default', { title: '  Fox in snow ', target: 'google/gemini-nano-banana-2.1', pins: ['subject'] });
+		const s = await createSession('default', { title: '  Fox in snow ', target: 'google/gemini-nano-banana-2.1' });
 		expect(s.id).toMatch(/^s_[a-f0-9]{12}$/);
 		expect(await folder.size(`workspaces/default/sessions/${s.id}.json`)).not.toBeNull();
-		expect(s).toMatchObject({ workspace: 'default', title: 'Fox in snow', currentResult: null, references: [], messages: [], pins: ['subject'] });
+		expect(s).toMatchObject({ format: 1, workspace: 'default', title: 'Fox in snow', trashedAt: null, working: { kind: 'new-shot' }, references: [], keep: [], chat: [] });
 		expect((await listSessions('default')).sessions).toEqual([s]);
 		expect(await getSession('default', s.id)).toEqual(s);
 	});
 
-	it('keeps a plan and the Plan model, and drops a damaged plan on read', async () => {
+	it('keeps a plan and the Plan model, and reports a damaged plan', async () => {
 		const plan = {
 			story: 'A long story',
 			model: 'baidu/ernie-5.5-flash-preview:free',
@@ -37,13 +38,13 @@ describe('sessions', () => {
 			prompt: 'A woman at a table'
 		};
 		const s = await createSession('default', { planModel: 'openai/gpt-6-luna' });
-		const saved = await updateSession('default', s.id, { plan });
+		const saved = await saveSession({ ...s, plan });
 		expect(await getSession('default', s.id)).toEqual(saved);
 		expect(saved).toMatchObject({ planModel: 'openai/gpt-6-luna', plan });
 
 		const path = `workspaces/default/sessions/${s.id}.json`;
 		await folder.write(path, JSON.stringify({ ...saved, plan: { story: 'only a story' } }));
-		expect('plan' in (await getSession('default', s.id))).toBe(false);
+		await expect(getSession('default', s.id)).rejects.toThrow(/could not be read: "questions"/);
 	});
 
 	it('lists the most recently changed session first', async () => {
@@ -54,15 +55,30 @@ describe('sessions', () => {
 		const b = await createSession('default', { title: 'B' });
 		expect((await listSessions('default')).sessions.map((s) => s.title)).toEqual(['B', 'A']);
 		vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
-		await updateSession('default', a.id, { aspect: '16:9' });
+		await saveSession(setAspect(a, '16:9'));
 		expect((await listSessions('default')).sessions.map((s) => s.id)).toEqual([a.id, b.id]);
 	});
 
-	it('updates fields and keeps id, workspace and creation time', async () => {
+	it('saves a whole session, stamping the time it changed and keeping its creation time', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-11-24T10:00:00Z'));
 		const s = await createSession('default');
-		const next = await updateSession('default', s.id, { currentResult: 'r_0123456789abcdef', references: [{ id: 'abc.png', path: 'refs/abc.png', label: 'Reference 1' }] });
-		expect(next).toMatchObject({ id: s.id, workspace: 'default', createdAt: s.createdAt, currentResult: 'r_0123456789abcdef' });
-		expect((await getSession('default', s.id)).references).toHaveLength(1);
+		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
+		const sha = 'a'.repeat(64);
+		const changed = { ...resultSaved(s, 'r_0123456789abcdef'), createdAt: '2020-01-01T00:00:00.000Z', references: [{ id: sha, path: `refs/${sha}.png`, label: 'fox', role: 'other' as const, note: '' }] };
+		const next = await saveSession(changed);
+		expect(next).toEqual({ ...changed, createdAt: s.createdAt, updatedAt: '2026-11-24T11:00:00.000Z' });
+		expect(await getSession('default', s.id)).toEqual(next);
+	});
+
+	it('refuses to save a session that breaks the rules, or one with no file, and writes nothing', async () => {
+		const s = await createSession('default');
+		const path = `workspaces/default/sessions/${s.id}.json`;
+		const before = await readText(folder, path);
+		await expect(saveSession({ ...s, keep: [{ aspect: 'pose', from: { kind: 'image' } }] })).rejects.toThrow(/no image to work on/);
+		await expect(saveSession({ ...s, target: 3 as never })).rejects.toThrow(/"target"/);
+		await expect(saveSession({ ...s, id: 's_ffffffffffff' })).rejects.toThrow(/no session/);
+		expect(await readText(folder, path)).toBe(before);
 	});
 
 	it('renames, trimming the title, and refuses an empty or overlong one', async () => {
@@ -84,7 +100,7 @@ describe('sessions', () => {
 		const ws = await createWorkspace('Logo');
 		const s = await createSession(ws.id);
 		await expect(getSession('default', s.id)).rejects.toThrow(/no session/);
-		await expect(updateSession('default', s.id, { aspect: '1:1' })).rejects.toThrow(/no session/);
+		await expect(saveSession({ ...s, workspace: 'default' })).rejects.toThrow(/no session/);
 		expect((await listSessions('default')).sessions).toEqual([]);
 		expect((await listSessions(ws.id)).sessions.map((x) => x.id)).toEqual([s.id]);
 	});
@@ -136,11 +152,11 @@ describe('sessions', () => {
 		]);
 	});
 
-	it('uses the current image when it exists, else the latest', () => {
+	it('finds the image a session works on, with no fallback to the latest', () => {
 		const results = [{ id: 'a', uid: 'r_a' }, { id: 'b', uid: 'r_b' }] as never[];
-		expect(currentOf({ currentResult: 'r_a' }, results)).toBe(results[0]);
-		expect(currentOf({ currentResult: 'r_gone' }, results)).toBe(results[1]);
-		expect(currentOf({ currentResult: null }, [])).toBeNull();
+		expect(workingOf({ working: { kind: 'image', result: 'r_a' } }, results)).toBe(results[0]);
+		expect(workingOf({ working: { kind: 'image', result: 'r_gone' } }, results)).toBeNull();
+		expect(workingOf({ working: { kind: 'new-shot' } }, results)).toBeNull();
 	});
 
 	it('lists Library cards with cover, image count and cost, and counts every live result', async () => {
@@ -153,7 +169,7 @@ describe('sessions', () => {
 		vi.setSystemTime(new Date('2026-11-24T11:00:00Z'));
 		await lib.saveOutputs([{ bytes: PNG }], meta('second', 'default', s.id));
 		await lib.saveOutputs([{ bytes: PNG }], meta('unlisted session'));
-		await updateSession('default', s.id, { currentResult: first.uid });
+		await saveSession(resultSaved(s, first.uid));
 
 		const { cards, results } = await sessionCards('default');
 		expect(cards.map((c) => [c.session.title, c.cover?.title ?? null, c.images, +c.cost.toFixed(2)])).toEqual([
@@ -177,7 +193,7 @@ describe('sessions', () => {
 		expect((await listSessions('default')).sessions.map((s) => s.title)).toEqual(['Other']);
 		expect((await sessionCards('default')).cards.map((x) => x.session.title)).toEqual(['Other']);
 		await expect(getSession('default', fox.id)).rejects.toThrow(/in the trash/);
-		await expect(updateSession('default', fox.id, { aspect: '1:1' })).rejects.toThrow(/in the trash/);
+		await expect(saveSession(fox)).rejects.toThrow(/in the trash/);
 		await expect(trashSession('default', fox.id)).rejects.toThrow(/already in the trash/);
 		// Its results are listed with the session, not on their own, including one deleted before it.
 		expect(await lib.listTrash('default')).toEqual([]);
@@ -185,10 +201,10 @@ describe('sessions', () => {
 		expect(trashed.map((t) => [t.session.title, t.images, t.cover?.title, t.workspaceName])).toEqual([['Fox', 3, 'c', 'Default']]);
 
 		expect(await restoreSession('default', fox.id)).toEqual({ images: 3 });
-		expect((await getSession('default', fox.id)).trashedAt).toBeUndefined();
+		expect((await getSession('default', fox.id)).trashedAt).toBeNull();
 		expect((await sessionResults('default', fox.id)).map((r) => r.title)).toEqual(['a', 'b', 'c']);
 		expect(JSON.parse((await readText(folder, a.id))!)).toMatchObject({ trashedAt: null, trashedWithSession: false });
-		expect(JSON.parse((await readText(folder, `workspaces/default/sessions/${fox.id}.json`))!)).not.toHaveProperty('trashedAt');
+		expect(JSON.parse((await readText(folder, `workspaces/default/sessions/${fox.id}.json`))!)).toMatchObject({ trashedAt: null });
 		expect(await listTrashedSessions()).toEqual([]);
 		await expect(restoreSession('default', fox.id)).rejects.toThrow(/isn't in the trash/);
 	});

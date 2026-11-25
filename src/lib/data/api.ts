@@ -36,7 +36,7 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string
 }
 
 export { createWorkspace, renameWorkspace };
-export { createSession, currentOf, deleteSessionForever, getSession, renameSession, restoreSession, sessionCards, sessionItems, trashSession, updateSession } from '#lib/data/sessions.ts';
+export { createSession, deleteSessionForever, getSession, renameSession, restoreSession, saveSession, sessionCards, sessionItems, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { emptyTrashedSessions, listTrashedSessions } from '#lib/data/sessions.ts';
 
 /** Moves one result to the trash. */
@@ -87,10 +87,10 @@ export function sourceFiles(workspace: string): Promise<{ dir: string; files: { 
 	return lib.listSource(workspace);
 }
 
-/** A kebab-case name for a reference image from a free vision model; `preview` is a small image data URL. */
-export async function nameRef(ref: { id: string; preview: string }): Promise<ChainResult<string>> {
+/** A kebab-case name for a reference image from a free vision model; `preview` is a small image data URL. Logged for `workspace`. */
+export async function nameRef(ref: { id: string; preview: string }, workspace: string): Promise<ChainResult<string>> {
 	if (!/^data:image\/(jpeg|png|webp);base64,/.test(ref.preview)) throw new Error('The preview must be an image data URL.');
-	return runNameRef({ id: ref.id, url: ref.preview });
+	return runNameRef({ id: ref.id, url: ref.preview }, workspace);
 }
 
 export async function addRefFile(file: Blob): Promise<RefInfo> {
@@ -110,6 +110,7 @@ export async function saveUnsaved(unsaved: UnsavedResult): Promise<OutputSidecar
 
 export interface CleanupRequest {
 	idea: string;
+	/** The images in the order the image request sends them, so image N means the same in both (see cleanupInput). */
 	refs: { id: string; preview: string }[];
 	targetModel: string;
 	refine?: { ref: string; pins: Aspect[] };
@@ -121,6 +122,8 @@ export interface CleanupRequest {
 	only?: string;
 	/** Aborting it stops the cleanup. */
 	signal?: AbortSignal;
+	/** The workspace the cleanup is for, logged with each call. */
+	workspace: string;
 }
 
 async function imageModel(id: string) {
@@ -149,7 +152,7 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 			edit: body.edit
 		},
 		body.cleanupModel,
-		{ only: body.only, signal: body.signal }
+		{ only: body.only, signal: body.signal, workspace: body.workspace }
 	);
 }
 
@@ -162,6 +165,8 @@ export function planModels() {
 export interface PlanRequest extends PlanRun {
 	story: string;
 	targetModel: string;
+	/** The workspace the plan is for, logged with each call. */
+	workspace: string;
 }
 
 /** Plan step 1: what the story seems to want, what it settles, and which moment to show. */

@@ -1,0 +1,58 @@
+<script lang="ts" module>
+	export interface Props {
+		/** The image's number, added to the name for screen readers so each card's button is told apart. */
+		seq: number;
+		current: boolean;
+		disabled: boolean;
+		onclick: () => void;
+	}
+</script>
+
+<script lang="ts">
+	/**
+	 * The text button on history cards and chat images that makes an image the one the next message works on.
+	 * On the working image it is pressed; its name stays the same, as a toggle's should.
+	 */
+	let { seq, current, disabled, onclick }: Props = $props();
+</script>
+
+<button class={['work-on', { current }]} type="button" aria-pressed={current} {disabled} {onclick}>
+	Work on this<span class="visually-hidden"> (#{seq})</span>
+</button>
+
+<style>
+	.work-on {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		padding: 0 var(--s-2);
+		font: 500 var(--step--1) / 1 var(--font-ui);
+		color: var(--text);
+		white-space: nowrap;
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.work-on:hover:not(:disabled) {
+		background: var(--surface-2);
+	}
+	/* Pressed: accent text and a double-weight accent edge, so the state shows in its shape and words as well as colour. */
+	.work-on.current {
+		font-weight: 600;
+		color: var(--accent);
+		border-color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+	.work-on.current:hover:not(:disabled) {
+		background: var(--surface);
+	}
+	.work-on:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.work-on:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+</style>

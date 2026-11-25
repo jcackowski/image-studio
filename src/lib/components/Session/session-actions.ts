@@ -1,7 +1,7 @@
 /**
- * What a session's controls do: references, pins and settings, Clean up, Send, and the image actions.
- * Each takes the studio and the session's Composer; a task keeps its Composer, so it finishes in that
- * session after you move away.
+ * What a session's controls do: references, Keep and settings, Clean up, Send, and the image actions.
+ * Each takes the studio and the session's Composer, and changes the session only through session-changes.ts
+ * (StudioState.change saves the result). A task keeps its Composer, so it finishes in that session after you move away.
  */
 import { goto } from '$app/navigation';
 import * as api from '#lib/data/api.ts';
@@ -14,10 +14,10 @@ import type { Composer } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
-import { orderPins } from '#lib/prompt.ts';
-import { outputBaseName, refLabel } from '#lib/slug.ts';
-import { fromCleanup, messageDraft, tickedRefs, uiChoices } from '#lib/session-request.ts';
-import type { Aspect, ChatMessage, RefInfo, SessionItem, UnsavedResult } from '#lib/types.ts';
+import * as change from '#lib/session-changes.ts';
+import { cleanupInput, messageRequest, messageSetup, uiChoices, type NextMessage } from '#lib/session-request.ts';
+import { outputBaseName } from '#lib/slug.ts';
+import type { Aspect, ChatMessageEntry, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
 
@@ -33,15 +33,16 @@ export function sayPaidSwitch(s: S, c: Composer, why: 'slow' | 'failed', auto: b
 	c.status = auto ? `Switched to ${name} (paid): ${reason}.` : `Trying ${name} (paid)…`;
 }
 
-/** The board's labels by reference id, for naming references in the prompt. */
-function boardLabels(c: Composer): Record<string, string> {
-	return Object.fromEntries(c.refs.map((r) => [r.id, r.label]));
-}
-
-/** The current image and the last cleanup, as fromCleanup needs them. */
-function cleanupNotes(s: S, c: Composer) {
-	const item = s.currentItem(c);
-	return fromCleanup(item ? { key: item.uid, settings: item.settings } : null, c.cleaned);
+/**
+ * A change for a dialog that shows what went wrong: an invalid change or a failed save throws instead of
+ * showing as the session's error.
+ */
+async function changeOrThrow(c: Composer, fn: (s: Session) => Session) {
+	const next = fn(c.session);
+	c.session = next;
+	if (!c.saved) return;
+	const saved = await api.saveSession(next);
+	if (c.session === next) c.session = saved;
 }
 
 // ---------- The estimate ----------
@@ -49,23 +50,25 @@ function cleanupNotes(s: S, c: Composer) {
 /** The latest estimate request per session, so an older reply that arrives late is ignored. */
 const previewRuns = new WeakMap<Composer, number>();
 
-/** Works out the estimate and adjustments for the next message, with a stand-in for the current image's reference. */
+/** Works out the estimate and adjustments for the next message, as Send would build it. */
 export async function refreshPreview(s: S, c: Composer) {
-	if (!c.target) return;
+	const target = c.session.target;
+	if (!target) return;
 	const run = (previewRuns.get(c) ?? 0) + 1;
 	previewRuns.set(c, run);
-	const item = s.currentItem(c);
-	const { draft, refIds } = messageDraft({
-		text: c.text.trim() || 'Your message',
-		current: item ? { ref: 'current', seq: item.seq } : null,
-		refIds: tickedRefs(c.refs, c.refsOff),
-		labels: boardLabels(c),
-		pins: c.pins,
-		...cleanupNotes(s, c)
-	});
+	const req = messageRequest(s.nextMessage(c), c.text.trim() || 'Your message');
 	let preview: Composer['preview'] = null;
 	try {
-		preview = await api.preview({ idea: '', draft, ui: uiChoices(c), refIds, cleanupModel: null, model: c.target, workspace: c.workspace });
+		preview = await api.preview({
+			idea: '',
+			draft: req.draft,
+			ui: uiChoices(c.session),
+			refIds: req.refIds,
+			keepPlan: req.keepPlan,
+			cleanupModel: null,
+			model: target,
+			workspace: c.workspace
+		});
 	} catch {
 		// No estimate; sending still works.
 	}
@@ -80,13 +83,20 @@ export function schedulePreview(s: S, c: Composer) {
 	previewTimers.set(c, setTimeout(() => refreshPreview(s, c), 400));
 }
 
-// ---------- References, pins and settings ----------
+/** Applies a change, then reruns the estimate. */
+async function changed(s: S, c: Composer, fn: (x: Session) => Session): Promise<boolean> {
+	const ok = await s.change(c, fn);
+	await refreshPreview(s, c);
+	return ok;
+}
+
+// ---------- References, Keep and settings ----------
 
 async function addRef(s: S, c: Composer, info: RefInfo, preview: string, label: string): Promise<boolean> {
-	if (c.refs.some((r) => r.id === info.id)) return false;
-	c.refs = [...c.refs, { id: info.id, path: info.path, preview, label }];
-	if (c.session) await s.persist(c);
-	else await s.ensureSession(c);
+	if (c.session.references.some((r) => r.id === info.id)) return false;
+	if (preview) c.previews[info.id] = preview;
+	if (!(await s.change(c, (x) => change.addRef(x, { id: info.id, path: info.path, label })))) return false;
+	await s.ensureSession(c);
 	return true;
 }
 
@@ -112,14 +122,13 @@ async function nameRefInBackground(s: S, c: Composer, ref: { id: string; preview
 		if (!c.busy) c.status = text;
 	};
 	try {
-		const res = await api.nameRef(ref);
+		const res = await api.nameRef(ref, c.workspace);
 		if (!res.ok) {
 			say(`Couldn't name the pasted image (${res.message}) Use its Rename button to name it.`);
 			return;
 		}
-		if (c.refs.find((r) => r.id === ref.id)?.label !== PASTED_LABEL) return;
-		c.refs = c.refs.map((r) => (r.id === ref.id ? { ...r, label: res.value } : r));
-		await s.persist(c);
+		if (c.session.references.find((r) => r.id === ref.id)?.label !== PASTED_LABEL) return;
+		if (!(await s.change(c, (x) => change.renameRef(x, ref.id, res.value)))) return;
 		say(`Named the pasted image ${res.value}.`);
 		await refreshPreview(s, c);
 	} catch (e) {
@@ -172,90 +181,84 @@ export async function addResultRef(s: S, c: Composer, item: SessionItem) {
 	});
 }
 
-/** Renames a reference on this session's board; the name is saved in kebab case and named in prompts. */
+/** Renames a board reference (by its place on the board); the name is saved in kebab case and named in prompts. Throws for the dialog. */
 export async function renameRef(s: S, c: Composer, i: number, name: string) {
-	const label = refLabel(name);
-	if (!label) throw new Error('Use at least one letter or digit.');
-	const id = c.refs[i].id;
-	c.refs = c.refs.map((r) => (r.id === id ? { ...r, label } : r));
-	await s.persist(c);
-	c.status = `Renamed the reference to ${label}.`;
+	const id = c.session.references[i]?.id;
+	if (!id) throw new Error('That reference is no longer on the board.');
+	await changeOrThrow(c, (x) => change.renameRef(x, id, name));
+	c.status = `Renamed the reference to ${c.session.references.find((r) => r.id === id)?.label}.`;
 	await refreshPreview(s, c);
 }
 
+/** Takes a reference off the board, by its place on it. */
 export async function removeRef(s: S, c: Composer, i: number) {
-	const gone = c.refs[i];
-	c.refs = c.refs.filter((_, k) => k !== i);
-	c.refsOff = c.refsOff.filter((id) => id !== gone.id);
-	c.status = `Removed ${gone.label}.`;
-	await s.persist(c);
-	await refreshPreview(s, c);
+	const gone = c.session.references[i];
+	if (!gone) return;
+	if (await changed(s, c, (x) => change.removeRef(x, gone.id))) c.status = `Removed ${gone.label}.`;
 }
 
+/** Ticks a board or recipe reference for the next message, or leaves it out. */
 export async function toggleRef(s: S, c: Composer, id: string) {
-	c.refsOff = c.refsOff.includes(id) ? c.refsOff.filter((x) => x !== id) : [...c.refsOff, id];
-	await s.persist(c);
-	await refreshPreview(s, c);
+	await changed(s, c, (x) => change.toggleRef(x, id));
 }
 
+/** Sets a board reference's role, which the prompt names it by. */
+export async function setRefRole(s: S, c: Composer, id: string, role: Parameters<typeof change.setRefRole>[2]) {
+	await changed(s, c, (x) => change.setRefRole(x, id, role));
+}
+
+/** Keeps an aspect from the working image, or stops keeping it. */
 export async function togglePin(s: S, c: Composer, aspect: Aspect) {
-	const pinned = c.pins.includes(aspect);
-	c.pins = orderPins(pinned ? c.pins.filter((a) => a !== aspect) : [...c.pins, aspect]);
-	c.status = `${ASPECT_INFO[aspect].label} ${pinned ? 'unpinned' : 'pinned'}.`;
-	await s.persist(c);
-	await refreshPreview(s, c);
+	const kept = c.session.keep.some((e) => e.aspect === aspect && e.from.kind === 'image');
+	if (await changed(s, c, (x) => change.toggleKeepFromImage(x, aspect))) c.status = `${ASPECT_INFO[aspect].label} ${kept ? 'unpinned' : 'pinned'}.`;
 }
 
-/** Aspect or resolution changed. */
-export async function changeSetting(s: S, c: Composer) {
-	await s.persist(c);
-	await refreshPreview(s, c);
+/** Empty means automatic. */
+export async function changeAspect(s: S, c: Composer, aspect: string) {
+	await changed(s, c, (x) => change.setAspect(x, aspect));
+}
+
+/** Empty means automatic. */
+export async function changeResolution(s: S, c: Composer, resolution: string) {
+	await changed(s, c, (x) => change.setResolution(x, resolution));
 }
 
 /** The image model changed: settings it doesn't offer go back to automatic. */
-export async function changeTarget(s: S, c: Composer) {
-	const keep = (v: string, values: string[]) => (values.includes(v) ? v : '');
-	c.aspect = keep(c.aspect, s.enumValues('aspect_ratio', c.target));
-	c.resolution = keep(c.resolution, s.enumValues('resolution', c.target));
-	await changeSetting(s, c);
+export async function changeTarget(s: S, c: Composer, target: string) {
+	await changed(s, c, (x) => change.setTarget(x, target, s.offers(target)));
 }
 
 export async function setCleanupModel(s: S, c: Composer, id: string, name: string) {
-	c.cleanupModel = id;
-	await s.persist(c);
-	c.status = `Clean up in this session now starts with ${name}.`;
+	if (await s.change(c, (x) => change.setCleanupModel(x, id))) c.status = `Clean up in this session now starts with ${name}.`;
 }
 
 export async function setPlanModel(s: S, c: Composer, id: string, name: string) {
-	c.planModel = id;
-	await s.persist(c);
-	c.status = `Plan image in this session now starts with ${name}.`;
+	if (await s.change(c, (x) => change.setPlanModel(x, id))) c.status = `Plan image in this session now starts with ${name}.`;
 }
 
-/** Picks an image to refine (null: back to the latest); the next message changes it. */
-export async function setCurrent(s: S, c: Composer, item: SessionItem | null) {
-	if (!c.session) return;
-	try {
-		c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: item?.uid ?? null });
-		const now = s.currentItem(c);
-		c.status = item ? `Continuing from #${item.seq}. Your next message changes it.` : `Back to the latest image${now ? `, #${now.seq}` : ''}. Your next message changes it.`;
-		await s.reloadCards();
-		await refreshPreview(s, c);
-	} catch (e) {
-		c.fail((e as Error).message);
-	}
+/** Makes an image the one the next message works on. */
+export async function workOn(s: S, c: Composer, item: SessionItem) {
+	if (!(await changed(s, c, (x) => change.setWorking(x, { kind: 'image', result: item.uid })))) return;
+	c.status = `Working on #${item.seq}. Your next message changes it.`;
+	await s.reloadCards();
 }
 
 // ---------- Send ----------
 
-/** Adds a message to the session file, with any other changes, and keeps the page's copy in step. */
-async function record(c: Composer, message: ChatMessage, changes: { currentResult?: string | null; title?: string } = {}) {
-	if (!c.session) return;
-	c.session = await api.updateSession(c.workspace, c.session.id, { messages: [...c.session.messages, message], ...changes });
+/** A message as the chat records it, with what its image request used. */
+function messageEntry(
+	id: string,
+	at: string,
+	text: string,
+	plan: NextMessage,
+	sent: { refIds: string[]; model: string; settings: Record<string, string> },
+	outcome: Pick<ChatMessageEntry, 'result' | 'costUsd' | 'error'>
+): ChatMessageEntry {
+	return { kind: 'message', id, at, text, cleanedBy: plan.cleanedBy, setup: messageSetup(plan, sent), ...outcome };
 }
 
 /** Sends the session's message, or retries its pending one with another model. */
-export async function send(s: S, c: Composer, modelId = c.target) {
+export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
 	const retry = c.pending;
 	const text = retry ? retry.text : c.text.trim();
@@ -263,8 +266,7 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 	c.busy = 'generate';
 	c.startedAt = Date.now();
 	c.error = '';
-	const item = s.currentItem(c);
-	const pending = retry ?? { text, refIds: tickedRefs(c.refs, c.refsOff), pins: item ? [...c.pins] : [], at: new Date().toISOString(), ...cleanupNotes(s, c) };
+	const pending = retry ?? { text, at: new Date().toISOString(), cleaned: c.cleaned };
 	c.pending = pending;
 	if (!retry) {
 		c.text = '';
@@ -272,32 +274,30 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 		c.planned = null;
 	}
 	const name = s.models.find((m) => m.id === modelId)?.name ?? modelId;
-	const base = { id: `m_${randomHex(6)}`, at: pending.at, text, refIds: pending.refIds, pins: pending.pins, model: modelId, settings: {}, ...(pending.cleanedBy ? { cleanedBy: pending.cleanedBy } : {}) };
+	const id = `m_${randomHex(6)}`;
 	try {
 		await s.ensureSession(c);
-		const session = c.session!;
-		const currentRef = item ? await api.addOutputRef(c.workspace, item.files[0]) : null;
-		const { draft, refIds } = messageDraft({
-			text,
-			title: session.title || undefined,
-			current: currentRef && item ? { ref: currentRef.id, seq: item.seq } : null,
-			refIds: pending.refIds,
-			labels: boardLabels(c),
-			pins: pending.pins,
-			keep: pending.keep,
-			suggested: pending.suggested
-		});
+		const plan = s.nextMessage(c, modelId, pending.cleaned);
+		if (plan.working) {
+			// The working image goes in refs/ like any reference; its id there is the checksum it was planned with.
+			const info = await api.addOutputRef(c.workspace, plan.working.item.files[0]);
+			if (info.id !== plan.working.ref) throw new Error(`Image #${plan.working.item.seq} doesn't match its checksum.`);
+		}
+		const req = messageRequest(plan, text, c.session.title || undefined);
 		c.status = `Generating with ${name}. This can take a minute…`;
 		const res = await api.generate({
 			idea: text,
-			draft,
-			ui: uiChoices(c),
-			refIds,
-			cleanupModel: pending.cleanedBy ?? null,
+			draft: req.draft,
+			ui: uiChoices(c.session),
+			refIds: req.refIds,
+			keepPlan: req.keepPlan,
+			keep: req.keep,
+			recipes: req.recipes,
+			cleanupModel: plan.cleanedBy,
 			model: modelId,
-			parentId: item?.uid ?? null,
+			parentId: req.parentId,
 			workspace: c.workspace,
-			session: session.id
+			session: c.session.id
 		});
 		const failures = res.attempts.map((a) => `${a.model}: ${a.error}`);
 		if (res.kind === 'fallback') {
@@ -308,19 +308,22 @@ export async function send(s: S, c: Composer, modelId = c.target) {
 		c.pending = null;
 		if (res.kind === 'done') {
 			const r = res.sidecar;
-			await record(c, { ...base, model: r.model, settings: r.settings, result: r.uid, costUsd: r.costUsd }, { currentResult: null, ...(session.title ? {} : { title: r.title }) });
+			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
 			await s.reloadItems(c);
+			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addChat(x, entry), r.title), r.uid));
 			if (c.workspace === s.workspace) await s.reloadCards();
 			const cost = r.costUsd === null ? 'Cost not reported' : `Cost ${costLabel(r.costUsd)}`;
 			const skipped = res.attempts.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
 			c.status = `Saved image #${c.items.length} from ${shortModel(r.model)}. ${cost}.${skipped}`;
 			await refreshPreview(s, c);
 		} else if (res.kind === 'unsaved') {
-			await record(c, { ...base, error: res.message, costUsd: res.unsaved.meta.costUsd });
-			showUnsaved(s, c, res.unsaved, res.message, base.id);
+			const meta = res.unsaved.meta;
+			await s.change(c, (x) => change.addChat(x, messageEntry(id, pending.at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message })));
+			showUnsaved(s, c, res.unsaved, res.message, id);
 		} else {
 			const message = `${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`;
-			await record(c, { ...base, error: message });
+			const planned = { refIds: plan.sent.map((x) => x.id), model: modelId, settings: {} };
+			await s.change(c, (x) => change.addChat(x, messageEntry(id, pending.at, text, plan, planned, { result: null, costUsd: null, error: message })));
 			if (!c.text) c.text = text;
 			c.fail(message);
 		}
@@ -341,10 +344,10 @@ export function closeFallback(c: Composer) {
 	c.pending = null;
 }
 
+/** Sends the pending message with a model picked from the offer, which becomes the session's image model. */
 export async function pickFallback(s: S, c: Composer, id: string) {
 	c.fallback = null;
-	c.target = id;
-	await s.persist(c);
+	await s.change(c, (x) => change.setTarget(x, id));
 	await send(s, c, id);
 }
 
@@ -371,11 +374,8 @@ export async function retrySave(s: S, c: Composer) {
 	try {
 		const sidecar = await api.saveUnsaved(unsaved.result);
 		s.discardUnsaved(c);
-		if (c.session) {
-			const messages = c.session.messages.map((m) => (m.id === unsaved.messageId ? { ...m, error: undefined, result: sidecar.uid } : m));
-			c.session = await api.updateSession(c.workspace, c.session.id, { messages, currentResult: null });
-		}
 		await s.reloadItems(c);
+		await s.change(c, (x) => change.resultSaved(change.updateMessage(x, unsaved.messageId, { error: null, result: sidecar.uid }), sidecar.uid));
 		if (c.workspace === s.workspace) await s.reloadCards();
 		c.status = `Saved ${plural(sidecar.files.length, 'image')} to the library folder.`;
 	} catch (e) {
@@ -388,31 +388,29 @@ export async function retrySave(s: S, c: Composer) {
 // ---------- Clean up ----------
 
 /**
- * Rewrites the message in the text box with the cleanup model; nothing is sent to the image model.
- * With a current image, it is image 1 and the reply is an instruction for what to change in it.
+ * Rewrites the message in the text box with the cleanup model; nothing is sent to the image model. It is sent
+ * the same images, in the same order, as the image request (cleanupInput). With a working image, that image is
+ * image 1 and the reply is an instruction for what to change in it.
  */
 export async function cleanUp(s: S, c: Composer) {
 	const text = c.text.trim();
-	if (!text || !c.target) return;
+	const target = c.session.target;
+	if (!text || !target) return;
 	c.busy = 'cleanup';
 	c.startedAt = Date.now();
 	c.error = '';
 	c.status = 'Cleaning up your message…';
 	try {
-		const item = s.currentItem(c);
+		const plan = s.nextMessage(c);
+		const input = cleanupInput(plan);
 		const refs: { id: string; preview: string }[] = [];
-		let currentRef: string | null = null;
-		if (item) {
-			const info = await api.addOutputRef(c.workspace, item.files[0]);
-			currentRef = info.id;
-			refs.push({ id: info.id, preview: await makePreview(await api.readImage(item.files[0], item.sha256[0])) });
-		}
-		for (const r of c.refs.filter((x) => !c.refsOff.includes(x.id) && x.id !== currentRef)) {
-			const preview = r.preview || (await makePreview(await api.readImage(r.path)));
-			c.refs = c.refs.map((x) => (x.id === r.id ? { ...x, preview } : x));
+		for (const r of input.refs) {
+			let preview = r.source === 'board' ? (c.previews[r.id] ?? '') : '';
+			if (!preview) preview = await makePreview(await api.readImage(r.path, r.sha256 ?? undefined));
+			if (r.source === 'board') c.previews[r.id] = preview;
 			refs.push({ id: r.id, preview });
 		}
-		const chosen = c.cleanupModel || CLEANUP_CHAIN[0];
+		const chosen = c.session.cleanupModel || CLEANUP_CHAIN[0];
 		const res = await withPaidFallback(
 			c,
 			'cleanup',
@@ -421,10 +419,11 @@ export async function cleanUp(s: S, c: Composer) {
 				api.cleanup({
 					idea: text,
 					refs,
-					targetModel: c.target,
+					targetModel: target,
 					cleanupModel: chosen,
-					edit: item !== null,
-					...(item && currentRef && c.pins.length ? { refine: { ref: currentRef, pins: [...c.pins] } } : {}),
+					edit: input.edit,
+					...(input.refine ? { refine: input.refine } : {}),
+					workspace: c.workspace,
 					...o
 				}),
 			(why, auto) => sayPaidSwitch(s, c, why, auto)
@@ -440,13 +439,11 @@ export async function cleanUp(s: S, c: Composer) {
 			c.status = 'You changed the message while it was being cleaned up, so the cleanup was not used.';
 			return;
 		}
-		c.cleaned = { original: c.text, model: res.model, keep: d.keep?.items ?? [], suggested: d.suggested, forCurrent: item?.uid ?? null };
+		c.cleaned = { original: c.text, model: res.model, keep: d.keep?.items ?? [], suggested: d.suggested, forCurrent: plan.working?.item.uid ?? null };
 		c.text = d.prompt;
-		if (d.title && !c.session?.named) {
-			if (c.session) {
-				c.session = await api.updateSession(c.workspace, c.session.id, { title: d.title, named: true });
-				if (c.workspace === s.workspace) await s.reloadCards();
-			} else c.newTitle = d.title;
+		if (d.title && !c.session.named) {
+			await s.change(c, (x) => change.suggestTitle(x, d.title!));
+			if (c.saved && c.workspace === s.workspace) await s.reloadCards();
 		}
 		const who = res.model !== chosen ? `${chosen} didn't answer, so ${res.model} cleaned it up. ` : '';
 		const done = res.cached ? 'Cleaned up (same message as before, so the saved result was reused).' : 'Cleaned up. Edit it or Send.';
@@ -471,17 +468,18 @@ export function undoCleanup(s: S, c: Composer) {
 
 // ---------- The session and its images ----------
 
+/** Renames the session; throws for the dialog. A session you named is never renamed by a cleanup. */
 export async function renameSession(s: S, c: Composer, title: string) {
-	if (!c.session) return;
-	c.session = await api.renameSession(c.workspace, c.session.id, title);
+	if (!c.saved) return;
+	await changeOrThrow(c, (x) => change.setTitle(x, title, true));
 	await s.reloadCards();
 	c.status = `Renamed to ${c.session.title}.`;
 }
 
 /** Moves the session and its images to the trash together, forgets its open copy and goes to the Library. */
 export async function trashSession(s: S, c: Composer) {
+	if (!c.saved) return;
 	const session = c.session;
-	if (!session) return;
 	const { images } = await api.trashSession(session.workspace, session.id);
 	s.composers.delete(session.id);
 	if (s.cur === c) await goto(routes.library);
@@ -489,12 +487,16 @@ export async function trashSession(s: S, c: Composer) {
 	s.say(`Moved "${session.title || 'Untitled session'}" and its ${plural(images, 'image')} to the trash. Restore it from Trash.`);
 }
 
-/** Moves one image to the trash; if you had picked it, the latest image becomes current. */
+/** Moves one image to the trash; if the next message worked on it, it works on the latest image left instead (or starts a new shot). */
 export async function trashImage(s: S, c: Composer, item: SessionItem) {
-	if (!c.session) return;
+	if (!c.saved) return;
 	await api.trashResult(c.workspace, item.id);
-	if (c.session.currentResult === item.uid) c.session = await api.updateSession(c.workspace, c.session.id, { currentResult: null });
 	await s.reloadItems(c);
+	const w = c.session.working;
+	if (w.kind === 'image' && w.result === item.uid) {
+		const latest = c.items.at(-1);
+		await s.change(c, (x) => change.setWorking(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }));
+	}
 	await Promise.all([s.reloadCards(), s.trash.load()]);
 	c.status = `Moved image #${item.seq} to the trash.`;
 	await refreshPreview(s, c);
@@ -506,7 +508,7 @@ export async function putOnBoard(s: S, files: string[], label: string, target: s
 	const ref = { id: info.id, path: info.path, label };
 	if (target === null) {
 		const c = s.makeComposer(s.workspace);
-		c.refs = [{ ...ref, preview: '' }];
+		c.session = change.addRef(c.session, ref);
 		await s.ensureSession(c);
 		s.say(`Started a new session with ${label} on its references.`);
 		await goto(routes.session(c.key));
@@ -515,13 +517,11 @@ export async function putOnBoard(s: S, files: string[], label: string, target: s
 	const open = s.composers.get(target);
 	const title = open?.title ?? s.cards.find((x) => x.session.id === target)?.session.title ?? 'that session';
 	if (open) {
-		if (!open.refs.some((r) => r.id === ref.id)) {
-			open.refs = [...open.refs, { ...ref, preview: '' }];
-			await s.persist(open);
-		}
+		if (!(await s.change(open, (x) => change.addRef(x, ref)))) throw new Error(open.error);
 	} else {
 		const session = await api.getSession(s.workspace, target);
-		if (!session.references.some((r) => r.id === ref.id)) await api.updateSession(s.workspace, target, { references: [...session.references, ref] });
+		const next = change.addRef(session, ref);
+		if (next !== session) await api.saveSession(next);
 	}
 	await s.reloadCards();
 	s.say(`Added ${label} to the references of ${title}.`);

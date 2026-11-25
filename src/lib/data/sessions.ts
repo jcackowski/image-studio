@@ -1,12 +1,14 @@
-import { ASPECTS } from '#lib/types.ts';
-import type { OutputSidecar, Session, SessionCard, SessionItem, SessionPlan, TrashedSession } from '#lib/types.ts';
+import { blankSession, setTitle, type SessionInit } from '#lib/session-changes.ts';
+import type { OutputSidecar, Session, SessionCard, SessionItem, TrashedSession } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { listAllResults, removeSessionResults, restoreSessionResults, trashSessionResults } from '#lib/data/library.ts';
+import { checkSession } from '#lib/data/validate.ts';
 import { listWorkspaces, requireWorkspace } from '#lib/data/workspaces.ts';
 
-export const MAX_TITLE_LENGTH = 100;
+export { MAX_TITLE_LENGTH, titleProblem } from '#lib/session-changes.ts';
+export type { SessionInit };
 
 const ID = /^s_[a-f0-9]{12}$/;
 const dirOf = (workspace: string) => `workspaces/${workspace}/sessions`;
@@ -14,54 +16,16 @@ const fileOf = (workspace: string, id: string) => `${dirOf(workspace)}/${id}.jso
 
 const newId = () => `s_${randomHex(6)}`;
 
-const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
-
-/** A saved plan has its story, prompt and matching questions and answers; anything else is dropped on read. */
-function isPlan(p: unknown): p is SessionPlan {
-	const x = p as SessionPlan | undefined;
-	return (
-		typeof x?.story === 'string' &&
-		typeof x.prompt === 'string' &&
-		typeof x.model === 'string' &&
-		typeof x.summary === 'string' &&
-		Array.isArray(x.assumed) &&
-		Array.isArray(x.questions) &&
-		Array.isArray(x.answers)
-	);
-}
-
-/** Checks a session file's fields; throws for one that is damaged or filed under the wrong workspace. */
+/** A session file's contents, checked (see checkSession); throws for one that is damaged, made by another version, or filed elsewhere. */
 function parse(workspace: string, id: string, text: string): Session {
-	const s = JSON.parse(text) as Partial<Session>;
-	if (s.id !== id) throw new Error('its id does not match its file name');
-	if (s.workspace !== workspace) throw new Error('it names a different workspace');
-	if (typeof s.createdAt !== 'string' || typeof s.updatedAt !== 'string') throw new Error('missing times');
-	return {
-		id,
-		workspace,
-		title: str(s.title),
-		named: s.named === true,
-		createdAt: s.createdAt,
-		updatedAt: s.updatedAt,
-		currentResult: typeof s.currentResult === 'string' ? s.currentResult : null,
-		...(typeof s.trashedAt === 'string' ? { trashedAt: s.trashedAt } : {}),
-		references: Array.isArray(s.references) ? s.references.filter((r) => r && typeof r.id === 'string' && typeof r.path === 'string') : [],
-		target: str(s.target),
-		aspect: str(s.aspect),
-		resolution: str(s.resolution),
-		cleanupModel: typeof s.cleanupModel === 'string' && s.cleanupModel ? s.cleanupModel : null,
-		...(typeof s.planModel === 'string' && s.planModel ? { planModel: s.planModel } : {}),
-		...(isPlan(s.plan) ? { plan: s.plan } : {}),
-		pins: Array.isArray(s.pins) ? s.pins.filter((p) => (ASPECTS as readonly string[]).includes(p)) : [],
-		refsOff: Array.isArray(s.refsOff) ? s.refsOff.filter((r) => typeof r === 'string') : [],
-		messages: Array.isArray(s.messages) ? s.messages : []
-	};
+	return checkSession(JSON.parse(text), workspace, id);
 }
 
-/** Writes a session's file; `trashedAt` is left out when undefined, so a restored session has no trace of it. */
-async function write(s: Session): Promise<void> {
-	const { trashedAt, ...rest } = s;
-	await writeJson(folder(), fileOf(s.workspace, s.id), trashedAt ? { ...rest, trashedAt } : rest);
+/** Writes a session's file, checked first so a session that would be damaged is never written. */
+async function write(s: Session): Promise<Session> {
+	const checked = checkSession(s, s.workspace, s.id);
+	await writeJson(folder(), fileOf(s.workspace, s.id), checked);
+	return checked;
 }
 
 const IN_TRASH = 'That session is in the trash. Restore it from Trash to work on it.';
@@ -78,45 +42,18 @@ async function read(workspace: string, id: string): Promise<Session> {
 	}
 }
 
-export function titleProblem(title: string): string | null {
-	const t = title.trim();
-	if (!t) return 'Enter a title for the session.';
-	if (t.length > MAX_TITLE_LENGTH) return `Use at most ${MAX_TITLE_LENGTH} characters.`;
-	return null;
-}
-
-/** What a new session starts with; everything else gets a default. */
-export type NewSession = Partial<Pick<Session, 'title' | 'named' | 'references' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'planModel' | 'pins' | 'refsOff' | 'currentResult'>>;
-
-/** Creates a session in a workspace and writes its file. */
-export function createSession(workspace: string, init: NewSession = {}): Promise<Session> {
+/**
+ * Creates a session in a workspace and writes its file. It takes the fields of `init` that SessionInit names
+ * (a session the page set up before it had a file can be passed as it is); see blankSession.
+ */
+export function createSession(workspace: string, init: SessionInit = {}): Promise<Session> {
 	return queued(async () => {
 		await requireWorkspace(workspace);
 		const f = folder();
 		const taken = new Set((await f.list(dirOf(workspace))).map((e) => e.name));
 		let id = newId();
 		while (taken.has(`${id}.json`)) id = newId();
-		const now = new Date().toISOString();
-		const s: Session = {
-			id,
-			workspace,
-			title: init.title?.trim().slice(0, MAX_TITLE_LENGTH) ?? '',
-			named: init.named ?? false,
-			createdAt: now,
-			updatedAt: now,
-			currentResult: init.currentResult ?? null,
-			references: init.references ?? [],
-			target: init.target ?? '',
-			aspect: init.aspect ?? '',
-			resolution: init.resolution ?? '',
-			cleanupModel: init.cleanupModel ?? null,
-			...(init.planModel ? { planModel: init.planModel } : {}),
-			pins: init.pins ?? [],
-			refsOff: init.refsOff ?? [],
-			messages: []
-		};
-		await write(s);
-		return s;
+		return write(blankSession(workspace, id, new Date().toISOString(), init));
 	});
 }
 
@@ -159,36 +96,27 @@ async function readAll(workspace: string): Promise<{ sessions: Session[]; skippe
 	return { sessions, skipped };
 }
 
-/** The fields a caller may change; id, workspace and times are kept by the data layer. */
-export type SessionChanges = Partial<Omit<Session, 'id' | 'workspace' | 'createdAt' | 'updatedAt'>>;
-
-/** Applies changes to a session, stamps `updatedAt`, and returns the saved session. */
-export function updateSession(workspace: string, id: string, changes: SessionChanges): Promise<Session> {
+/**
+ * Saves a whole session as it is, stamping `updatedAt`; returns what was written. Its file must exist and not
+ * be in the trash, and the session must pass checkSession. Its creation time is kept from the file.
+ */
+export function saveSession(session: Session): Promise<Session> {
 	return queued(async () => {
-		await requireWorkspace(workspace);
-		const s = await read(workspace, id);
-		if (s.trashedAt) throw new Error(IN_TRASH);
-		if (changes.title !== undefined) {
-			const problem = titleProblem(changes.title);
-			if (problem) throw new Error(problem);
-		}
-		const next: Session = {
-			...s,
-			...changes,
-			...(changes.title !== undefined ? { title: changes.title.trim() } : {}),
-			id: s.id,
-			workspace: s.workspace,
-			createdAt: s.createdAt,
-			updatedAt: new Date().toISOString()
-		};
-		await write(next);
-		return next;
+		await requireWorkspace(session.workspace);
+		const stored = await read(session.workspace, session.id);
+		if (stored.trashedAt || session.trashedAt) throw new Error(IN_TRASH);
+		return write({ ...session, createdAt: stored.createdAt, updatedAt: new Date().toISOString() });
 	});
 }
 
 /** Renames a session; a session you named is never renamed by a cleanup. */
 export function renameSession(workspace: string, id: string, title: string): Promise<Session> {
-	return updateSession(workspace, id, { title, named: true });
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		const s = await read(workspace, id);
+		if (s.trashedAt) throw new Error(IN_TRASH);
+		return write({ ...setTitle(s, title, true), updatedAt: new Date().toISOString() });
+	});
 }
 
 /** A session's results that aren't in the trash, oldest first. */
@@ -212,9 +140,15 @@ export async function sessionItems(workspace: string, id: string): Promise<Sessi
 	return numberResults(await sessionResults(workspace, id));
 }
 
-/** The result a session is working on: its current one when that still exists, else its latest. */
-export function currentOf<T extends OutputSidecar>(session: Pick<Session, 'currentResult'>, results: T[]): T | null {
-	return results.find((r) => r.uid === session.currentResult) ?? results.at(-1) ?? null;
+/** The result a session is working on, or null for a new shot or when that result isn't among `results`. */
+export function workingOf<T extends OutputSidecar>(session: Pick<Session, 'working'>, results: readonly T[]): T | null {
+	const w = session.working;
+	return w.kind === 'image' ? (results.find((r) => r.uid === w.result) ?? null) : null;
+}
+
+/** The image a session's tile shows: the one it works on, else its latest (results oldest first). */
+function coverOf(session: Session, results: OutputSidecar[]): OutputSidecar | null {
+	return workingOf(session, results) ?? results.at(-1) ?? null;
 }
 
 /**
@@ -234,7 +168,7 @@ export async function sessionCards(workspace: string): Promise<{ cards: SessionC
 		const results = (bySession.get(session.id) ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 		return {
 			session,
-			cover: currentOf(session, results),
+			cover: coverOf(session, results),
 			images: results.length,
 			cost: results.reduce((sum, r) => sum + (r.costUsd ?? 0), 0)
 		};
@@ -272,7 +206,7 @@ export function restoreSession(workspace: string, id: string): Promise<{ images:
 		await requireWorkspace(workspace);
 		const s = await read(workspace, id);
 		if (!s.trashedAt) throw new Error("That session isn't in the trash.");
-		await write({ ...s, trashedAt: undefined });
+		await write({ ...s, trashedAt: null });
 		return { images: await restoreSessionResults(workspace, id) };
 	});
 }
@@ -306,7 +240,7 @@ export async function listTrashedSessions(workspaces?: string[]): Promise<Trashe
 		for (const session of (await readAll(ws)).sessions) {
 			if (!session.trashedAt) continue;
 			const mine = results.filter((r) => r.session === session.id && r.workspace === ws && r.trashedWithSession).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-			out.push({ session, cover: currentOf(session, mine), images: mine.length, workspaceName: names.get(ws)! });
+			out.push({ session, cover: coverOf(session, mine), images: mine.length, workspaceName: names.get(ws)! });
 		}
 	}
 	return out.sort((a, b) => b.session.trashedAt!.localeCompare(a.session.trashedAt!));

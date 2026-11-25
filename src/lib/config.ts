@@ -33,7 +33,7 @@ export const ASPECT_INFO: Record<Aspect, { label: string; hint: string }> = {
 	text: { label: 'Text', hint: 'any lettering in the image' }
 };
 
-/** Pinned when you start refining a result from another series. */
+/** Kept from the image when a session or shot starts working on one; see setWorking in session-changes.ts. */
 export const DEFAULT_PINS: readonly Aspect[] = ['subject'];
 
 /** Pinning all three of these keeps the layout, so the refined result is sent as the image to edit. */

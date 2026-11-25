@@ -1,6 +1,7 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
 import { FORMAT } from '#lib/types.ts';
 import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, KeepEntry, Preview, RecipeUse, UiChoices, UnsavedResult } from '#lib/types.ts';
+import type { KeepPlan } from '#lib/request-plan.ts';
 import { buildRequest, type BuildResult } from '#lib/data/build-request.ts';
 import { getCatalog, getPrices } from '#lib/data/catalog.ts';
 import { apiKey } from '#lib/data/context.ts';
@@ -25,6 +26,8 @@ export interface GenerateInput {
 	workspace: string;
 	/** The session the new result belongs to; it must be in the result's workspace. */
 	session: string;
+	/** The Keep block's lines (see keepPlan), used in place of `draft.keep` when given. */
+	keepPlan?: KeepPlan;
 	/** Aspects kept and where from, stored on the result as sent. */
 	keep?: KeepEntry[];
 	/** Recipes that were on, stored on the result as sent. */
@@ -61,7 +64,8 @@ function build(model: CatalogModel, input: PreviewInput, refs: { id: string; url
 		draft: input.draft,
 		refs,
 		ui: input.ui,
-		defaults: DEFAULTS
+		defaults: DEFAULTS,
+		keep: input.keepPlan
 	});
 }
 

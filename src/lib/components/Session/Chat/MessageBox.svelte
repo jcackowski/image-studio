@@ -2,21 +2,23 @@
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { shortModel } from '#lib/client/format.ts';
-	import { libUrl } from '#lib/client/library-image.ts';
+	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import { ASPECT_INFO, CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
+	import { fromImage } from '#lib/keep.ts';
 	import { keepsLayout } from '#lib/prompt.ts';
 	import { ASPECTS } from '#lib/types.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { cleanUp, schedulePreview, send, togglePin, toggleRef, undoCleanup } from '#lib/components/Session/session-actions.ts';
+	import { cleanUp, schedulePreview, send, togglePin, toggleRef, undoCleanup, workOn } from '#lib/components/Session/session-actions.ts';
 	import FallbackNotice from './FallbackNotice.svelte';
 	import Plan from './Plan';
 	import { startPlan, undoPlan } from './Plan/plan-actions.ts';
 	import Progress from './Progress.svelte';
 	import RequestDetails from './RequestDetails.svelte';
+	import WorkingOn from './WorkingOn.svelte';
 
 	/** The box for the next message: its references and pins, the text, Clean up (or Plan image) and Send, then the Details. */
 	interface Props {
@@ -40,20 +42,27 @@
 	const box = new Collapsible('chat-composer-collapsed');
 
 	const busy = $derived(studio.isBusy);
-	const ticked = $derived(c.refs.filter((r) => !c.refsOff.includes(r.id)).length);
-	const canAct = $derived(!busy && c.text.trim() !== '' && c.target !== '');
+	const refs = $derived(c.boardRefs);
+	const ticked = $derived(refs.filter((r) => !c.session.refsOff.includes(r.id)).length);
+	/** The aspects kept from the image the message works on. */
+	const pins = $derived(fromImage(c.session.keep));
+	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
 	/**
 	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
 	 * Text that Plan or Clean up wrote is never held back, whatever its length.
 	 */
 	const locked = $derived(!current && !c.cleaned && !c.planned && c.text.trim().length >= PLAN_THRESHOLD);
 	const canSend = $derived(canAct && !locked);
-	const cleanupChoice = $derived(c.cleanupModel || CLEANUP_CHAIN[0]);
+	const cleanupChoice = $derived(c.session.cleanupModel || CLEANUP_CHAIN[0]);
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
-	const planChoice = $derived(c.planModel || PLAN_CHAIN[0]);
+	const planChoice = $derived(c.session.planModel || PLAN_CHAIN[0]);
 	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
 	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
+	/** What the next message works on, keeps and sends, as the request will be built. */
+	const next = $derived(studio.nextMessage(c));
+	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
+	const workItems = $derived([...c.items].reverse().map((i) => ({ uid: i.uid, seq: i.seq, parentSeq: i.parentSeq, thumb: thumbOf(i) })));
 	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
 	function onkeydown(e: KeyboardEvent) {
@@ -76,12 +85,27 @@
 		/>
 	</div>
 	<div class="collapsible composer-body" id="{uid}-body" hidden={box.hidden}>
-		{#if c.refs.length}
+		{#if c.items.length}
+			<WorkingOn
+				working={next.working ? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.working.inPlace ? 'editing' : 'redrawing' } : null}
+				items={workItems}
+				current={next.working?.item.uid ?? null}
+				keep={next.lines.map((l) => ({ label: l.label, source: l.sourceName }))}
+				refs={next.sent.map((r) => ({ badge: r.badge, label: r.name }))}
+				dropped={next.dropped.map((r) => ({ label: r.name }))}
+				disabled={busy}
+				onwork={(id) => {
+					const item = c.items.find((i) => i.uid === id);
+					if (item) workOn(studio, c, item);
+				}}
+			/>
+		{/if}
+		{#if refs.length}
 			<div class="chips" role="group" aria-labelledby="{uid}-refs-h">
-				<span class="chips-h" id="{uid}-refs-h">References for this message <span class="mono hint">{ticked}/{c.refs.length}</span></span>
+				<span class="chips-h" id="{uid}-refs-h">References for this message <span class="mono hint">{ticked}/{refs.length}</span></span>
 				<span class="chip-list">
-					{#each c.refs as r (r.id)}
-						{@const on = !c.refsOff.includes(r.id)}
+					{#each refs as r (r.id)}
+						{@const on = !c.session.refsOff.includes(r.id)}
 						<button class="chip ref" type="button" aria-pressed={on} disabled={busy} onclick={() => toggleRef(studio, c, r.id)}>
 							<img src={r.preview || libUrl(r.path)} alt="" />{r.label}
 						</button>
@@ -94,15 +118,15 @@
 				<span class="chips-h" id="{uid}-pins-h">Keep from #{current.seq}</span>
 				<span class="chip-list">
 					{#each ASPECTS as a (a)}
-						<button class="chip" type="button" aria-pressed={c.pins.includes(a)} title={ASPECT_INFO[a].hint} disabled={busy} onclick={() => togglePin(studio, c, a)}>
-							{#if c.pins.includes(a)}<Icon name="pin" size={14} />{/if}{ASPECT_INFO[a].label}
+						<button class="chip" type="button" aria-pressed={pins.includes(a)} title={ASPECT_INFO[a].hint} disabled={busy} onclick={() => togglePin(studio, c, a)}>
+							{#if pins.includes(a)}<Icon name="pin" size={14} />{/if}{ASPECT_INFO[a].label}
 						</button>
 					{/each}
 				</span>
 				<span class="hint" id="{uid}-pins-mode">
-					{#if keepsLayout(c.pins)}
+					{#if keepsLayout(pins)}
 						Composition, camera and setting are pinned, so #{current.seq} is edited in place.
-					{:else if c.pins.length}
+					{:else if pins.length}
 						A new picture that keeps the pinned parts; everything else follows your message.
 					{:else}
 						Nothing pinned: #{current.seq} is only a loose reference.

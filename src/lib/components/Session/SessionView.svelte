@@ -44,11 +44,12 @@
 	onDestroy(() => studio.closeSession());
 
 	const c = $derived(studio.cur);
-	const current = $derived(c ? studio.currentItem(c) : null);
-	/** True when you picked the current image with its eye button, rather than it simply being the latest. */
-	const picked = $derived(!!c?.session?.currentResult && c.items.some((i) => i.uid === c.session!.currentResult));
-	const model = $derived(studio.models.find((m) => m.id === c?.target));
-	const maxRefs = $derived(model?.supported_parameters.input_references?.type === 'range' ? model.supported_parameters.input_references.max : 0);
+	/** The image the next message works on. */
+	const current = $derived(c ? studio.workingItem(c) : null);
+	const maxRefs = $derived(c ? studio.maxRefs(c.session.target) : 0);
+	/** What the next message sends, for the "Image N" badges on the board. */
+	const next = $derived(c ? studio.nextMessage(c) : null);
+	const badges = $derived(Object.fromEntries((next?.sent ?? []).filter((r) => r.source === 'board').map((r) => [r.id, r.badge])));
 
 	// Seconds elapsed while the session's task runs, for the progress indicators. The clock only ticks while a task has started.
 	const clock = new Clock();
@@ -87,7 +88,7 @@
 {#if c}
 	<View heading={c.title} crumb="link">
 		{#snippet actions()}
-			{#if c.session}
+			{#if c.saved}
 				<HeadButton icon="edit" label="Rename this session" disabled={studio.isBusy} onclick={() => (renaming = true)} />
 				<HeadButton icon="trash" label="Delete this session" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
 			{/if}
@@ -100,16 +101,14 @@
 		<SessionStage
 			items={c.items}
 			{current}
-			{picked}
 			busy={studio.isBusy}
-			oncontinue={(item) => act.setCurrent(studio, c, item)}
-			onlatest={() => act.setCurrent(studio, c, null)}
+			onworkon={(item) => act.workOn(studio, c, item)}
 			onuseelsewhere={useElsewhere}
 			ondelete={(item) => (trashAsk = { kind: 'image', item })}
 			onopen={(item) => (viewing = item)}
 		>
 			<References
-				refs={c.refs}
+				refs={c.boardRefs}
 				{maxRefs}
 				sourceFiles={studio.sourceFiles}
 				sourceDir={studio.sourceDir}
@@ -123,6 +122,9 @@
 				}}
 				onrename={(i) => (renamingRef = i)}
 				onremove={(i) => act.removeRef(studio, c, i)}
+				onrole={(i, role) => act.setRefRole(studio, c, c.session.references[i].id, role)}
+				{badges}
+				dropped={(next?.dropped ?? []).map((r) => r.id)}
 			/>
 		</SessionStage>
 	</View>
@@ -131,7 +133,7 @@
 		<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} />
 	</aside>
 
-	{#if renaming && c.session}
+	{#if renaming && c.saved}
 		<NameDialog
 			heading="Rename session"
 			hint={`Up to ${MAX_TITLE_LENGTH} characters. New images are named after it.`}
@@ -142,13 +144,13 @@
 		/>
 	{/if}
 
-	{#if renamingRef !== null && c.refs[renamingRef]}
+	{#if renamingRef !== null && c.session.references[renamingRef]}
 		{@const i = renamingRef}
 		<NameDialog
 			heading="Rename reference"
 			hint={`Up to ${MAX_NAME_LENGTH} characters, saved in kebab case (red-fox-sketch). Prompts name the image by it.`}
 			maxLength={MAX_NAME_LENGTH}
-			initial={c.refs[i].label}
+			initial={c.session.references[i].label}
 			onsave={(name) => act.renameRef(studio, c, i, name)}
 			onclose={() => (renamingRef = null)}
 		/>
@@ -157,10 +159,10 @@
 	{#if trashAsk}
 		{@const ask = trashAsk}
 		<ConfirmDialog
-			title={ask.kind === 'session' ? `Delete session "${c.session?.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
+			title={ask.kind === 'session' ? `Delete session "${c.session.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
 			message={ask.kind === 'session'
 				? `The session and its ${plural(c.items.length, 'image')} move to the trash. You can restore them together from Trash.`
-				: `It moves to the trash and leaves this session's history. You can restore it from Trash.${picked && current && current.uid === ask.item.uid ? ' The latest image becomes the one you refine.' : ''}`}
+				: `It moves to the trash and leaves this session's history. You can restore it from Trash.${current && current.uid === ask.item.uid ? ' The next message then works on the latest image left.' : ''}`}
 			confirmLabel={ask.kind === 'session' ? 'Delete session' : 'Delete image'}
 			onconfirm={() => (ask.kind === 'session' ? act.trashSession(studio, c) : act.trashImage(studio, c, ask.item))}
 			onclose={() => (trashAsk = null)}
@@ -171,7 +173,7 @@
 		<ImageDialog item={viewing} onclose={() => (viewing = null)} />
 	{/if}
 
-	{#if pickFor && c.session}
+	{#if pickFor && c.saved}
 		{@const item = pickFor}
 		{@const label = `${c.title} #${item.seq}`}
 		<SessionPickDialog

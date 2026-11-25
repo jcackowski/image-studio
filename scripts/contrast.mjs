@@ -57,7 +57,8 @@ const PAIRS = [
 	['danger', 'surface-2', 4.5, 'setup: key problem in the connected box'],
 	['control', 'surface-2', 3, 'setup: limit choice outline on hover'],
 	['control', 'accent-soft', 3, 'refining banner: unpinned aspect outline'],
-	['latest', 'surface', 3, 'edge of the latest image in Refinement history']
+	['text-2', 'accent-soft', 4.5, 'Change list: "from #N" on the highlighted image'],
+	['accent', 'accent-soft', 3, 'Change list: working-image mark on the highlighted image'],
 ];
 
 const rows = [];

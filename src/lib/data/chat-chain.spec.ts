@@ -24,6 +24,7 @@ const { OpenRouterError } = await import('#lib/data/openrouter.ts');
 const ok = (content: string) => ({ choices: [{ message: { content } }], usage: { cost: 0.001, total_tokens: 50 } });
 const call = (signal?: AbortSignal) => ({
 	kind: 'plan' as const,
+	workspace: 'default',
 	body: (model: string, params: string[]) => ({ model, params }),
 	parse: (content: string) => {
 		if (content === 'bad') throw new Error('unusable');
@@ -47,7 +48,7 @@ describe('runChain', () => {
 		expect(res).toMatchObject({ ok: true, value: 'FINE', model: 'c' });
 		expect(res.attempts.map((a) => a.model)).toEqual(['a', 'b']);
 		expect(usage).toHaveLength(2);
-		expect(usage[0]).toMatchObject({ kind: 'plan', model: 'b', costUsd: 0.001 });
+		expect(usage[0]).toMatchObject({ kind: 'plan', model: 'b', costUsd: 0.001, workspace: 'default' });
 	});
 
 	it('stops at a terminal failure', async () => {

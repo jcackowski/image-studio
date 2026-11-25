@@ -21,7 +21,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 | **Library folder** | The folder you pick at setup. Holds everything the app saves; see "Where files go" in `docs/GUIDE.md`. |
 | **Workspace** | A project. Each has its own Library of sessions, its own Trash and its own folder of source artwork. **Default** always exists. |
 | **Session** | One image being worked on: its chat, its references board, its pinned aspects and settings, and every image made in it (the **Refinement history**). |
-| **Current image** | The image the next message changes: the latest, unless you picked an earlier one. |
+| **Current image** | The image the next message changes. Each new image becomes the current one; **Work on this** picks another. |
 | **References** | Images you add to a session's board for the model to use, ticked per message. |
 | **Clean up** | An optional step that rewrites your message with a vision model before you send it. It never spends money on images and never sends on its own. |
 | **Plan image** | For a long story: asks which moment to show and a few questions about it, then writes the first prompt. Long typed text must be planned before it can be sent. |
