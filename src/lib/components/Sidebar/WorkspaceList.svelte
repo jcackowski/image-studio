@@ -54,13 +54,15 @@
 					<span class="tile" aria-hidden="true">{initials(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="ws-name rail-hidden">{w.name}</span>
 				</button>
 				{#if selected}
-					<WorkspaceActions
-						name={w.name}
-						isDefault={w.id === 'default'}
-						disabled={studio.libBusy}
-						onrename={() => (studio.wsDialog = 'rename')}
-						ondelete={() => studio.askDeleteWorkspace()}
-					/>
+					<span class="ws-actions">
+						<WorkspaceActions
+							name={w.name}
+							isDefault={w.id === 'default'}
+							disabled={studio.libBusy}
+							onrename={() => (studio.wsDialog = 'rename')}
+							ondelete={() => studio.askDeleteWorkspace()}
+						/>
+					</span>
 				{/if}
 			</li>
 		{/each}
@@ -106,6 +108,10 @@
 	}
 	.ws-row.current {
 		background: var(--accent-soft);
+	}
+	/* A wrapper only so the icon rail can drop the buttons; the buttons stay items of the row. */
+	.ws-actions {
+		display: contents;
 	}
 	.ws {
 		flex: 1;
@@ -193,8 +199,9 @@
 			text-align: center;
 			padding: 0;
 		}
-		.ws-row {
-			flex-direction: column;
+		/* Rename and Delete stay in the Library heading; in the rail they would stack into a column under the tile. */
+		.ws-actions {
+			display: none;
 		}
 		.ws {
 			justify-content: center;

@@ -27,7 +27,7 @@ It works in one tab or window at a time. Opening it a second time offers **Use i
 
 ## Workspaces
 
-Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the pencil or trash on the current one, also at the right of the Library heading, to rename or delete it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
+Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the pencil or trash at the right of the Library heading to rename or delete the current one; when the sidebar shows names they are also beside the current workspace. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
 
 **Deleting a workspace:** the trash button beside the current workspace's name, or at the right of the Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
 
