@@ -73,23 +73,17 @@
 	<div class="pair">
 		<label class="field" for="{uid}-aspect">
 			Aspect
-			<span class="select">
-				<select id="{uid}-aspect" bind:value={defaults.aspect} disabled={disabled || aspectValues.length === 0}>
-					<option value="">The session's own</option>
-					{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
-				</select>
-				<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
-			</span>
+			<select id="{uid}-aspect" bind:value={defaults.aspect} disabled={disabled || aspectValues.length === 0}>
+				<option value="">The session's own</option>
+				{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
+			</select>
 		</label>
 		<label class="field" for="{uid}-resolution">
 			Resolution
-			<span class="select">
-				<select id="{uid}-resolution" bind:value={defaults.resolution} disabled={disabled || resolutionValues.length === 0}>
-					<option value="">The session's own</option>
-					{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
-				</select>
-				<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
-			</span>
+			<select id="{uid}-resolution" bind:value={defaults.resolution} disabled={disabled || resolutionValues.length === 0}>
+				<option value="">The session's own</option>
+				{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
+			</select>
 		</label>
 	</div>
 	<div class="keep" role="group" aria-labelledby="{uid}-keep-h" aria-describedby="{uid}-keep-hint">
@@ -120,35 +114,6 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
 		gap: var(--s-3);
-	}
-	.select {
-		position: relative;
-		display: block;
-	}
-	.select select {
-		appearance: none;
-		padding-right: 2.5rem;
-		cursor: pointer;
-	}
-	.select select:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.chevron {
-		position: absolute;
-		top: 50%;
-		right: 4px;
-		translate: 0 -50%;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		color: var(--text-2);
-		rotate: 90deg;
-		pointer-events: none;
-	}
-	.select:has(select:disabled) .chevron {
-		opacity: 0.5;
 	}
 	.link {
 		padding: 0;

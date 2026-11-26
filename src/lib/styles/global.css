@@ -211,6 +211,26 @@ input[type='search'] {
 	padding: 0 var(--s-3);
 }
 
+/*
+ * Every select draws the same chevron in the same place: centred 20px in from the right edge, where the image
+ * model picker's chevron sits, with room for it kept clear of the text. A select styled as something else
+ * (a word in a sentence) sets its own background, which replaces it.
+ */
+select {
+	appearance: none;
+	padding-right: 2.5rem;
+	background-image: var(--select-chevron);
+	background-repeat: no-repeat;
+	background-position: right 13px center;
+	background-size: 14px;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+select:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
 .error {
 	color: var(--danger);
 	font-weight: 500;

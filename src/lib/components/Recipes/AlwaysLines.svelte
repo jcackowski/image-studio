@@ -117,8 +117,9 @@
 	.line textarea[aria-invalid='true']:not(:focus) {
 		border-style: dashed;
 	}
+	/* The remove button's top lines up with the aspect menu's and the text's. */
 	.remove {
-		padding-top: 4px;
+		display: flex;
 	}
 	@container (max-width: 30rem) {
 		.line {

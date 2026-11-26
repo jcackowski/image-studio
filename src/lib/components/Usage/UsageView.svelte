@@ -3,7 +3,6 @@
 	import { formatDateTime, formatUsd, plural } from '#lib/client/format.ts';
 	import { usage, workspaces as listWorkspaces } from '#lib/data/api.ts';
 	import BarChart from './BarChart.svelte';
-	import Icon from '#lib/components/Icon.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import type { AccountUsage, UsageBucket, UsageSummary, Workspace } from '#lib/types.ts';
@@ -90,15 +89,12 @@
 			<div class="head-controls">
 				<label class="filter" for="{uid}-ws">
 					<span>Workspace</span>
-					<span class="select">
-						<select id="{uid}-ws" value={studio.usageWorkspace ?? ''} onchange={chooseWorkspace}>
-							<option value="">All workspaces</option>
-							{#each workspaceList as w (w.id)}
-								<option value={w.id}>{w.trashedAt ? `${w.name} (deleted workspace)` : w.name}</option>
-							{/each}
-						</select>
-						<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
-					</span>
+					<select id="{uid}-ws" value={studio.usageWorkspace ?? ''} onchange={chooseWorkspace}>
+						<option value="">All workspaces</option>
+						{#each workspaceList as w (w.id)}
+							<option value={w.id}>{w.trashedAt ? `${w.name} (deleted workspace)` : w.name}</option>
+						{/each}
+					</select>
 				</label>
 				<button class="btn small" type="button" disabled={loading} onclick={load}>Refresh</button>
 			</div>
@@ -240,31 +236,9 @@
 		color: var(--text-2);
 		min-width: 0;
 	}
-	/* The same chevron as the studio's selects. */
-	.select {
-		position: relative;
-		display: block;
+	.filter select {
 		min-width: 0;
 		max-width: 16rem;
-	}
-	.select select {
-		appearance: none;
-		padding-right: 2.5rem;
-		cursor: pointer;
-		text-overflow: ellipsis;
-	}
-	.chevron {
-		position: absolute;
-		top: 50%;
-		right: 4px;
-		translate: 0 -50%;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		color: var(--text-2);
-		rotate: 90deg;
-		pointer-events: none;
 	}
 	.tiles {
 		list-style: none;

@@ -94,23 +94,17 @@
 		<div class="pair">
 			<label class="field" for="{uid}-aspect">
 				Aspect
-				<span class="select">
-					<select id="{uid}-aspect" value={session.aspect} disabled={busy || aspectValues.length === 0} onchange={(e) => changeAspect(studio, c, e.currentTarget.value)}>
-						<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
-						{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
-					</select>
-					<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
-				</span>
+				<select id="{uid}-aspect" value={session.aspect} disabled={busy || aspectValues.length === 0} onchange={(e) => changeAspect(studio, c, e.currentTarget.value)}>
+					<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
+					{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
+				</select>
 			</label>
 			<label class="field" for="{uid}-resolution">
 				Resolution
-				<span class="select">
-					<select id="{uid}-resolution" value={session.resolution} disabled={busy || resolutionValues.length === 0} onchange={(e) => changeResolution(studio, c, e.currentTarget.value)}>
-						<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
-						{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
-					</select>
-					<span class="chevron" aria-hidden="true"><Icon name="right" size={14} /></span>
-				</span>
+				<select id="{uid}-resolution" value={session.resolution} disabled={busy || resolutionValues.length === 0} onchange={(e) => changeResolution(studio, c, e.currentTarget.value)}>
+					<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
+					{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
+				</select>
 			</label>
 		</div>
 		<div class="field">
@@ -278,35 +272,5 @@
 		padding-left: 1.1rem;
 		font-size: var(--step--1);
 		color: var(--text-2);
-	}
-	/* Selects draw the same chevron, in the same place, as the Image model picker's trigger. */
-	.select {
-		position: relative;
-		display: block;
-	}
-	.select select {
-		appearance: none;
-		padding-right: 2.5rem;
-		cursor: pointer;
-	}
-	.select select:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.chevron {
-		position: absolute;
-		top: 50%;
-		right: 4px;
-		translate: 0 -50%;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		color: var(--text-2);
-		rotate: 90deg;
-		pointer-events: none;
-	}
-	.select:has(select:disabled) .chevron {
-		opacity: 0.5;
 	}
 </style>

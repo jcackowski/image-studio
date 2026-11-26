@@ -15,6 +15,8 @@
 	--control: #7a879b; /* control outlines: inputs, buttons */
 	--text: #0e1523;
 	--text-2: #4a566b;
+	/* The chevron every select draws (global.css), in --text-2: the down icon from Icon.svelte. */
+	--select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%234a566b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
 	--accent: #1d5bf0; /* electric blue: primary action, selection, focus */
 	--accent-text: #ffffff;
 	--accent-soft: #e3ebfe; /* selected nav item */
@@ -71,6 +73,7 @@
 		--control: #66748c;
 		--text: #e5eaf3;
 		--text-2: #9aa5ba;
+		--select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239aa5ba' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
 		--accent: #4f86ff;
 		--accent-text: #050b1a;
 		--accent-soft: #16244a;
@@ -90,6 +93,7 @@
 	--control: #66748c;
 	--text: #e5eaf3;
 	--text-2: #9aa5ba;
+	--select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239aa5ba' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
 	--accent: #4f86ff;
 	--accent-text: #050b1a;
 	--accent-soft: #16244a;
