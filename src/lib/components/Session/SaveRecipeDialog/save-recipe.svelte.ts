@@ -99,7 +99,7 @@ export class SaveRecipeState {
 			for (const r of recipe.references) {
 				if (seen.has(r.id)) continue;
 				seen.add(r.id);
-				refs.push({ id: r.id, label: r.label, path: r.path, sha256: null, from: recipe.name, working: false, on: recipe.on && !session.refsOff.includes(r.id) });
+				refs.push({ id: r.id, label: r.label, path: r.path, sha256: null, from: recipe.name, working: false, on: !session.refsOff.includes(r.id) });
 			}
 		}
 		this.refs = refs;

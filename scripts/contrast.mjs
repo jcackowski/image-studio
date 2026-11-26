@@ -59,6 +59,7 @@ const PAIRS = [
 	['control', 'accent-soft', 3, 'refining banner: unpinned aspect outline'],
 	['text-2', 'accent-soft', 4.5, 'Change list: "from #N" on the highlighted image'],
 	['accent', 'accent-soft', 3, 'Change list: working-image mark on the highlighted image'],
+	['danger', 'accent-soft', 3, 'recipe pill: Remove icon on hover'],
 ];
 
 const rows = [];

@@ -193,7 +193,6 @@ describe('buildRequest with a Keep plan', () => {
 		notes: '',
 		references: [],
 		keepFromImage: [],
-		on: true,
 		...over
 	});
 	const inkWash = recipe({

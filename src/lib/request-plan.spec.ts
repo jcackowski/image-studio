@@ -11,7 +11,6 @@ const recipe = (over: Partial<SessionRecipe> = {}): SessionRecipe => ({
 	notes: '',
 	references: [ref('mara-face', 'subject')],
 	keepFromImage: [],
-	on: true,
 	...over
 });
 const input = (over: Partial<CandidatesInput> = {}): CandidatesInput => ({
@@ -50,11 +49,6 @@ describe('candidates', () => {
 		const board = [ref('b1', 'edit-target')];
 		expect(candidates(input({ working: { ref: 'out', seq: 1 }, board }))[1].role).toBe('subject');
 		expect(candidates(input({ board }))[0].role).toBe('edit-target');
-	});
-
-	it('leaves out recipes that are off', () => {
-		const list = candidates(input({ recipes: [recipe({ on: false })], board: [ref('b1')] }));
-		expect(list.map((c) => c.id)).toEqual(['b1']);
 	});
 
 	it('leaves out board and recipe references in refsOff, but never the working image', () => {
@@ -171,7 +165,7 @@ describe('keepPlan', () => {
 		expect(hasRecipeLines(plan)).toBe(false);
 	});
 
-	it('leaves out image lines with no working image, recipes that are off or missing, and empty Always lines', () => {
+	it('leaves out image lines with no working image, missing recipes, and empty Always lines', () => {
 		const plan = keepPlan({
 			working: null,
 			keep: [
@@ -181,7 +175,7 @@ describe('keepPlan', () => {
 				{ aspect: 'text', from: { kind: 'recipe', id: 'rc_gone' } }
 			],
 			described: [],
-			recipes: [recipe({ always: [{ aspect: 'subject', detail: '  ' }], notes: 'Calm.' }), { ...ink, on: false }]
+			recipes: [recipe({ always: [{ aspect: 'subject', detail: '  ' }], notes: 'Calm.' })]
 		});
 		expect(plan).toEqual({ ref: null, lines: [], notes: [] });
 	});

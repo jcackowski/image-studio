@@ -263,8 +263,7 @@ function sessionRecipe(value: unknown): SessionRecipe {
 		always: list(o, 'always').map(keepItem),
 		notes: text(o, 'notes'),
 		references: list(o, 'references').map(ref),
-		keepFromImage: aspects(o, 'keepFromImage'),
-		on: flag(o, 'on')
+		keepFromImage: aspects(o, 'keepFromImage')
 	};
 }
 
@@ -319,7 +318,7 @@ function setup(value: unknown): Setup {
 }
 
 /** Every kind of chat marker; a Record so a marker added to the type must be added here too. */
-const MARKERS: Record<ChatMarker['marker'], true> = { 'new-shot': true, 'back-to': true, applied: true, 'recipe-on': true, 'recipe-off': true };
+const MARKERS: Record<ChatMarker['marker'], true> = { 'new-shot': true, 'back-to': true, applied: true };
 
 /** A chat entry, checked by its kind. Messages and markers both have m_ ids. */
 function chatEntry(value: unknown): ChatEntry {

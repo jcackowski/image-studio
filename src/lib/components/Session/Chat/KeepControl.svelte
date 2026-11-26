@@ -40,7 +40,7 @@
 	const recipeKeeps = $derived(keep.some((e) => e.from.kind === 'recipe'));
 	const rows = $derived(
 		ASPECTS.map((aspect) => {
-			const offered = recipes.filter((r) => r.on && r.always.some((l) => l.aspect === aspect && l.detail.trim() !== ''));
+			const offered = recipes.filter((r) => r.always.some((l) => l.aspect === aspect && l.detail.trim() !== ''));
 			const sources = keep.filter((e) => e.aspect === aspect).map((e) => e.from);
 			return { aspect, offered, sources, multi: aspect === 'subject' && offered.length > 1 };
 		}).filter((r) => working || r.offered.length > 0)

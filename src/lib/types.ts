@@ -88,8 +88,6 @@ export interface SessionRecipe {
 	references: Ref[];
 	/** Aspects to keep from the first image made with it (the recipe's defaults.keepFromImage). */
 	keepFromImage: Aspect[];
-	/** Off leaves out its Keep lines and its references. */
-	on: boolean;
 }
 
 /** What a message was sent with. */
@@ -124,7 +122,7 @@ export interface ChatMarker {
 	kind: 'marker';
 	id: string;
 	at: string;
-	marker: 'new-shot' | 'back-to' | 'applied' | 'recipe-on' | 'recipe-off';
+	marker: 'new-shot' | 'back-to' | 'applied';
 	/** The image it refers to (its uid), for back-to. */
 	result: string | null;
 	recipe: { id: string; version: number; name: string } | null;

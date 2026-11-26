@@ -157,8 +157,7 @@ describe('nextMessage', () => {
 			always: [{ aspect: 'subject', detail: 'red hair' }],
 			notes: '',
 			references: [board('m', 'mara-face', 'subject')],
-			keepFromImage: [],
-			on: true
+			keepFromImage: []
 		};
 		const keep: KeepEntry[] = [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }, ...fromImg('lighting')];
 		const i = input(4, [], keep);
@@ -182,8 +181,7 @@ describe('the image request with recipes', () => {
 		always: [{ aspect: 'subject', detail: 'a red-haired woman in her thirties, scar over her left brow, green wool coat' }],
 		notes: '',
 		references: [board('m', 'mara-face', 'subject')],
-		keepFromImage: [],
-		on: true
+		keepFromImage: []
 	};
 	const ink: SessionRecipe = {
 		id: 'rc_ffffffffffff',
@@ -195,8 +193,7 @@ describe('the image request with recipes', () => {
 		],
 		notes: 'Leave the paper showing',
 		references: [board('i', 'ink-wash-sample', 'style', 'brush texture')],
-		keepFromImage: [],
-		on: true
+		keepFromImage: []
 	};
 	const keep: KeepEntry[] = [
 		{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } },
@@ -234,13 +231,6 @@ describe('the image request with recipes', () => {
 				].join('\n')
 			].join('\n\n')
 		);
-	});
-
-	it('leaves out the references and lines of a recipe that is off', () => {
-		const r = build(withRecipes(null, [mara, { ...ink, on: false }], keep.slice(0, 1)), 'Mara at the harbour');
-		expect(r.usedRefIds).toEqual([sha('m'), sha('b')]);
-		expect(r.prompt).toContain('Keep these in this image:\n- Subject (Mara): a red-haired woman');
-		expect(r.prompt).not.toContain('Ink wash');
 	});
 
 	it('tells Clean up the recipe lines and notes, and keeps only image aspects to describe', () => {

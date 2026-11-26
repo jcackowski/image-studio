@@ -124,8 +124,7 @@ describe('checkSession', () => {
 		always: [{ aspect: 'subject' as const, detail: 'red hair' }],
 		notes: 'Calm.',
 		references: [{ ...board, id: 'b'.repeat(64), path: `refs/${'b'.repeat(64)}.jpg`, role: 'subject' as const }],
-		keepFromImage: [],
-		on: true
+		keepFromImage: []
 	};
 	const session: Session = {
 		...blankSession('default', SID, '2026-11-25T10:00:00.000Z', {
@@ -220,7 +219,6 @@ describe('checkSession', () => {
 			{ references: [board, board] },
 			{ recipes: [{ ...recipe, version: 0 }] },
 			{ recipes: [{ ...recipe, always: [{ aspect: 'mood', detail: '' }] }] },
-			{ recipes: [{ ...recipe, on: 'yes' }] },
 			{ plan: { ...session.plan, answers: [] } },
 			{ plan: { ...session.plan, answers: [{ pick: 1 }] } },
 			{ plan: { ...session.plan, questions: [{ ...session.plan!.questions[0], topic: 'mood' }] } },

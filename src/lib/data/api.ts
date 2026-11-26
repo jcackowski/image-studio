@@ -196,7 +196,7 @@ export function planModels() {
 export interface PlanRequest extends PlanRun {
 	story: string;
 	targetModel: string;
-	/** The Keep lines and notes from recipes that are on (recipeLines of the next message's Keep plan), which the plan must not contradict. */
+	/** The Keep lines and notes from the session's recipes (recipeLines of the next message's Keep plan), which the plan must not contradict. */
 	recipes: RecipeLines;
 	/** The workspace the plan is for, logged with each call. */
 	workspace: string;
