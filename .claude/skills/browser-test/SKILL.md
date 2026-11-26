@@ -1,0 +1,79 @@
+---
+name: browser-test
+description: Run AI Image Studio in a playwright-cli browser to check a change, either mocked (free, the default) or live against OpenRouter (paid images). Use for any UI check, the "before calling work done" pass, a paid image test, or when the user asks to test, verify or try something in the app. Covers starting each mode, copying a test library in, helper scripts (send and wait, session state, layout and overflow check, test folder contents), and the problems that cost time before.
+---
+
+# Browser tests for AI Image Studio
+
+The rules (paid calls need the user's go-ahead per test; never touch the user's real library) are in `CLAUDE.local.md`. This skill is how to run the tests. Use the `playwright-cli` skill for the CLI itself. Scripts are in `.claude/skills/browser-test/scripts/`, called `$S` below. Keep new helpers there, not in `.playwright-cli/`, whose files don't last.
+
+## Pick the mode
+
+| Mode | Use for | Cost |
+|---|---|---|
+| Mocked | Any UI or flow check. Images are 1x1 pixels; Plan, drafting and naming get fixed answers; Clean up fails on purpose | Free |
+| Live | Whether real models do the right thing: image results, real drafting, Plan, Clean up | Images are paid; chat calls on free models are free |
+
+Free live calls (drafting Always lines, Plan, Clean up on free models, the key check) don't need asking. Before any image in live mode, tell the user how many images and the expected cost (about $0.04 each for Nano Banana 2.1 at 1K) and wait for a yes.
+
+## Start
+
+Dev server first: `npm run dev` (`http://127.0.0.1:5198`, exits if it's already running).
+
+**Mocked:**
+```sh
+playwright-cli open --headed
+playwright-cli run-code --filename=scripts/playwright-setup.js
+```
+Then click **Choose folder** and **Open library**. The library is `pw-library`. After a full reload, go to `http://127.0.0.1:5198/?dev-key` (the placeholder key is only kept in memory).
+
+**Live:** needs `.env.test.local` with `OPENROUTER_TEST_KEY=`. If it's missing, ask the user to create it; never read, print or copy the key.
+```sh
+playwright-cli open --headed          # a new browser, not one that ran the mocked setup
+node scripts/playwright-live.mjs
+```
+It prints `Connected…` or `Setup failed: <reason>` (exit code 1). The library is `pw-live-library`, and the key stays saved until the browser closes, so plain reloads work (no `?dev-key`).
+
+**Starting from real data:** copy a library folder in, then reload:
+```sh
+node $S/copy-library.mjs .scratch/recipes-test-library pw-live-library   # or pw-library for mocked
+playwright-cli goto http://127.0.0.1:5198/
+```
+`.scratch/recipes-test-library` holds Mara sessions and images, and the Mara E2E and Ink wash recipes. The copy in the browser can be changed freely.
+
+## Helpers
+
+Run with `playwright-cli run-code --filename=$S/<name>`:
+
+- `folder.js`: what the test folder holds (file counts, recipes, session titles, last usage lines). **Run it before a paid send** (see "Folder emptied" below).
+- `state.js`: the open session: chat with markers, Working on line, Keep and References, shots and frames, recipe boxes, status and alerts.
+- `send.js`: sends the message box's text (or "Test message N") and waits up to 115 s for the image, a failure or a dialog. Paid in live mode.
+- `layout-check.js`: whether the page scrolls sideways, and what overflows in an open dialog.
+
+For one-off steps, pass code inline: `playwright-cli run-code "async (page) => { … }"`. Select by role and name (`getByRole('button', { name: 'Apply recipe…' })`). When a name matches several elements, filter by text or use `.first()`.
+
+## The pass before calling UI work done
+
+For each touched view or dialog: light and dark, at 1440, 390 and 320 px wide.
+1. Set the theme at desktop width first (the theme radios are in the sidebar, which collapses into a menu on phones): `getByRole('radio', { name: 'Dark' }).check()`.
+2. `playwright-cli resize <w> 860`, open the view or dialog, run `layout-check.js` (expect `pageScrollsSideways: false` and no `dialogOverflow`), and take a screenshot with `--filename=.playwright-cli/<name>.png` and look at it.
+3. Put the theme back to System.
+
+Also run `npm run check`, `npm test`, `npm run build`, and `npx @sveltejs/mcp svelte-autofixer <file>` on each touched `.svelte`/`.svelte.ts` file.
+
+## Problems that cost time before
+
+- **Page scripts have no Node.** `run-code` functions can't use `require`, `process` or the file system. Anything needing a file or a secret is done from a Node wrapper (as `playwright-live.mjs` and `copy-library.mjs` do), which writes a temporary script.
+- **Buttons change name while busy.** "Open library" becomes "Checking…", "Draft from #1" becomes "Drafting…". Wait on the state you want (a dialog closing, text appearing), not on a button by name.
+- **Some buttons stay disabled on purpose.** "Draft from #N" stays disabled once every line has text, so waiting for it to be enabled again times out. Wait for the status text ("Drafted …" or "Couldn't …") instead.
+- **Long waits.** Image generation and free models can take 20–60 s. Give `run-code` calls a 130 s Bash timeout, and keep each `waitForFunction` under that.
+- **Free models fail sometimes** ("Every model tried failed"). Try once more before treating it as a bug.
+- **"The library folder … can't be found"** after the dev server reloaded code: the page holds a stale folder handle. `playwright-cli goto` the app again.
+- **Folder emptied.** Once, the private test folder was found empty in the middle of a live run, with no cause found (the app can't delete the library folder itself). The first sign was the error above. Check with `folder.js` before paid sends, and copy the library in again if needed.
+- **`npm run check` reloads the dev page,** which drops `?dev-key` in mocked mode: go to the URL with `?dev-key` again.
+- **The dev server refuses files under `.scratch/` (403)** at `/@fs/…`. Don't change its config; `copy-library.mjs` gets around it.
+- **Shell heredocs with several files** can be mangled by the Bash tool. Write files with the file tools.
+
+## Reporting
+
+Say which mode was used, what each image showed (look at a screenshot; don't guess), what each one cost (the toast, or `folder.js`'s usage lines), and the total.

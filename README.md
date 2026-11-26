@@ -31,7 +31,7 @@ npm run start    # serve build/ on http://127.0.0.1:5200
 
 On the dev server, `http://127.0.0.1:5198/?dev-key` opens the library without an OpenRouter key. The placeholder key is never saved, and OpenRouter calls fail with 401. The production build ignores the parameter.
 
-Browser tests use `playwright-cli`. `scripts/playwright-setup.js` mocks every OpenRouter call, so nothing is spent. For tests that need real images, put a test key with a small credit limit in `.env.test.local` (gitignored) as `OPENROUTER_TEST_KEY=sk-or-...`, open a new browser with `playwright-cli open --headed`, and run `node scripts/playwright-live.mjs`. It connects the app with that key and a browser-private folder; every image is paid.
+Browser tests use `playwright-cli`. `scripts/playwright-setup.js` mocks every OpenRouter call, so nothing is spent. For tests that need real images, put your OpenRouter development key in `.env.test.local` (gitignored) as `OPENROUTER_TEST_KEY=sk-or-...`, open a new browser with `playwright-cli open --headed`, and run `node scripts/playwright-live.mjs`. It connects the app with that key and a browser-private folder; every image is paid.
 
 The build is plain static files in `build/`, with the app in `index.html`. It's hosted on Netlify at https://imagestudio.jaycackowski.com, which deploys `main` on every push. `netlify.toml` holds the build command (tests, then build), the Node version comes from `.nvmrc`, and it also sets the security headers that a `<meta>` tag can't.
 
