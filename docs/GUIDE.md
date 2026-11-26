@@ -23,7 +23,7 @@ The key is kept in this browser's storage (IndexedDB) and is only sent to `openr
 
 It works in one tab or window at a time. Opening it a second time offers **Use it here**, which moves it from the other one.
 
-**Updates:** an open tab or app window keeps running the version it started with. When a newer one is published, a banner across the top says so; **Refresh** loads it. It never reloads by itself, and while an image is being generated or planned it suggests waiting for that to finish. Dismissing it hides it until the page is next loaded.
+**Updates:** an open tab or app window keeps running the version it started with. When a newer one is published, a banner across the top says so; **Refresh** loads it. When the newer version lists what it adds, the banner also has **What's new**, which opens the notes for each release since the one you're running, newest first (the last five releases are kept; an older tab is told earlier changes aren't listed). It never reloads by itself, and while an image is being generated or planned it suggests waiting for that to finish. Dismissing it hides it until the page is next loaded.
 
 ## Workspaces
 
