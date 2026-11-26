@@ -4,20 +4,14 @@ import { readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../src/lib/styles/tokens.css', import.meta.url), 'utf8');
 
-function tokens(block) {
-	const out = {};
-	for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) out[m[1]] = m[2].toLowerCase();
-	return out;
+// A colour token is either one hex for both themes or light-dark(#light, #dark).
+const light = {};
+const dark = {};
+for (const m of css.matchAll(/--([\w-]+):\s*(?:(#[0-9a-f]{6})|light-dark\(\s*(#[0-9a-f]{6})\s*,\s*(#[0-9a-f]{6})\s*\))/gi)) {
+	const [, name, both, l, d] = m;
+	light[name] = (both ?? l).toLowerCase();
+	dark[name] = (both ?? d).toLowerCase();
 }
-const systemDarkStart = css.indexOf('@media (prefers-color-scheme: dark)');
-const darkStart = css.indexOf("[data-theme='dark']");
-const light = tokens(css.slice(0, systemDarkStart));
-const dark = { ...light, ...tokens(css.slice(darkStart)) };
-
-// Dark mode is written twice: for the system setting and for the theme picked in the app. They must match.
-const systemDark = tokens(css.slice(systemDarkStart, darkStart));
-const pinnedDark = tokens(css.slice(darkStart));
-const drift = [...new Set([...Object.keys(systemDark), ...Object.keys(pinnedDark)])].filter((k) => systemDark[k] !== pinnedDark[k]);
 
 function lum(hex) {
 	const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);

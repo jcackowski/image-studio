@@ -186,8 +186,8 @@
 		}
 	}
 
-	/* Icon rail between phone and wide desktop */
-	@media (min-width: 50.01rem) and (max-width: 75rem) {
+	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
+	@container sidebar (width < 10rem) {
 		/* "Workspaces" doesn't fit the rail; the divider lines mark the section and screen readers still get the heading. */
 		.label,
 		.ws-heading {
