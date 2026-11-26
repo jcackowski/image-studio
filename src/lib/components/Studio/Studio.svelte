@@ -14,6 +14,7 @@
 	import Sidebar from '#lib/components/Sidebar/index.ts';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import { StudioState, setStudio } from './studio.svelte.ts';
+	import UpdateBanner from './UpdateBanner.svelte';
 
 	/** The app shell: sidebar, the current view (`children`, from the route) and, in a session, the chat rail. */
 	interface Props {
@@ -46,6 +47,8 @@
 	/** Widths the user dragged to, or null for the default. */
 	let sideWidth = $state<number | null>(null);
 	let railWidth = $state<number | null>(null);
+	/** Height of the update banner above the shell, 0 when it isn't shown. */
+	let bannerHeight = $state(0);
 	const sideLimits = $derived({ min: Math.round(15 * rem), max: Math.round(24 * rem) });
 	const railLimits = $derived({ min: Math.round(20 * rem), max: Math.round(40 * rem) });
 	/** The widths on screen, matching the defaults in tokens.css when nothing was dragged. */
@@ -117,8 +120,14 @@
 <!-- Back from another window (Explorer, perhaps): files may have changed, so the next read goes to the folder. -->
 <svelte:window onbeforeunload={warnBeforeLeaving} onfocus={() => rereadFolder()} ondragover={guardDrop} ondrop={guardDrop} bind:innerWidth={viewportWidth} />
 
+<div bind:offsetHeight={bannerHeight}>
+	<UpdateBanner />
+</div>
+
+<!-- The rail and resize handles are pinned to the window, so they start below the banner too. -->
 <div
 	class={['shell', view !== 'session' && 'library']}
+	style:--banner-h="{bannerHeight}px"
 	style:--sidebar-user={sideWidth === null ? undefined : `${sideWidth}px`}
 	style:--rail-user={railWidth === null ? undefined : `${railWidth}px`}
 >
@@ -210,8 +219,8 @@
 		--rail-now: var(--rail-w);
 		display: grid;
 		grid-template-columns: var(--side-now) minmax(0, 1fr) var(--rail-now);
-		height: 100vh;
-		height: 100dvh;
+		height: calc(100vh - var(--banner-h));
+		height: calc(100dvh - var(--banner-h));
 		background: var(--bg);
 	}
 	.shell.library {

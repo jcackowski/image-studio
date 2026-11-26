@@ -202,7 +202,7 @@
 	/* On wide screens the rail is pinned over the shell grid's empty third column; on phones it follows the main column. */
 	.rail {
 		position: fixed;
-		top: 0;
+		top: var(--banner-h, 0px);
 		right: 0;
 		bottom: 0;
 		width: var(--rail-now);
