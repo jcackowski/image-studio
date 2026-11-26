@@ -2,6 +2,7 @@
  * Only one tab or window uses the library at a time, so two never write to the folder at once.
  * The tab holding the Web Lock is the one in use. Taking over steals the lock and says so on a
  * BroadcastChannel, because the Web Locks docs don't say how the old holder learns it lost the lock.
+ * Not on the dev server: see claim.
  */
 const NAME = 'image-studio-session';
 
@@ -31,6 +32,9 @@ function dropSession() {
  * Resolves true when this tab now holds it; `onLost` runs if another tab takes over later.
  */
 export function claim(onLost: () => void, takeOver = false): Promise<boolean> {
+	// The dev server lets several tabs use the library at once, so changes can be watched in more than one window.
+	// They can then overwrite each other's writes to the same file. The build (and `npm run start`) always locks.
+	if (import.meta.env.DEV) return Promise.resolve(true);
 	listen();
 	return new Promise((resolve) => {
 		const options: LockOptions = takeOver ? { steal: true } : { ifAvailable: true };
