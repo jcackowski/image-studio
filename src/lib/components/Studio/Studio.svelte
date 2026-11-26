@@ -15,7 +15,7 @@
 	import Toasts from '#lib/components/Toasts.svelte';
 	import WorkspaceDetails from '#lib/components/WorkspaceDetails/index.ts';
 	import { StudioState, setStudio } from './studio.svelte.ts';
-	import UpdateBanner from './UpdateBanner.svelte';
+	import UpdateBanner from './UpdateBanner/index.ts';
 
 	/** The app shell: sidebar, the current view (`children`, from the route) and, in a session, the chat rail. */
 	interface Props {
