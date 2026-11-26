@@ -149,7 +149,7 @@
 		flex: none;
 		width: 22px;
 		height: 22px;
-		font-size: 0.6875rem;
+		font-size: var(--step--2);
 		font-weight: 600;
 		line-height: 1;
 		color: var(--text-2);

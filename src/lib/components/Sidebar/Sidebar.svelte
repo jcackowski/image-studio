@@ -264,6 +264,7 @@
 			place-items: center;
 			width: var(--target-main);
 			height: var(--target-main);
+			padding: 0;
 			flex: none;
 			color: var(--text);
 			background: transparent;
