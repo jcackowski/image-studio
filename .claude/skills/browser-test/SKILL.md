@@ -46,7 +46,7 @@ playwright-cli goto http://127.0.0.1:5198/
 Run with `playwright-cli run-code --filename=$S/<name>`:
 
 - `folder.js`: what the test folder holds (file counts, recipes, session titles, last usage lines). **Run it before a paid send** (see "Folder emptied" below).
-- `state.js`: the open session: chat with markers, Working on line, Keep, shots and frames, recipe pills, reference pills (ticked, with their Image N tooltip text), status and alerts.
+- `state.js`: the open session: chat with markers, Working on line, shots and frames, recipe pills, reference pills (ticked, with their Image N tooltip text), status and alerts.
 - `send.js`: sends the message box's text (or "Test message N") and waits up to 115 s for the image, a failure or a dialog. Paid in live mode.
 - `layout-check.js`: whether the page scrolls sideways, and what overflows in an open dialog.
 
