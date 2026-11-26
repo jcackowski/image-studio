@@ -90,7 +90,7 @@
 
 	<WorkspaceList onchose={chose} global={view === 'usage' || view === 'alltrash' || view === 'recipes'} />
 
-	<!-- Recipes belong to no workspace, so they have their own group outside the workspace list. -->
+	<!-- Recipes, Usage and All trash span every workspace, so they are one group outside the workspace list. -->
 	<ul class="nav">
 		<NavItem
 			href={routes.recipes}
@@ -102,9 +102,6 @@
 			showZero
 			onclick={chose}
 		/>
-	</ul>
-
-	<ul class="nav">
 		<NavItem href={routes.usage} icon="usage" label="Usage" current={view === 'usage' ? 'page' : undefined} onclick={chose} />
 		<NavItem
 			href={routes.allTrash}
@@ -171,7 +168,7 @@
 <style>
 	.sidebar {
 		display: grid;
-		grid-template-rows: auto auto auto auto auto 1fr;
+		grid-template-rows: auto auto auto auto 1fr;
 		/* minmax(0, …) keeps a long workspace name from widening the column; the name truncates instead. */
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);

@@ -74,7 +74,7 @@ If an image is paid for but can't be saved to the folder, it stays on screen wit
 
 A recipe is a reusable starting point: what must stay the same in every image (a character, a style, a place), the reference images that show it, and the settings to start with. Recipes belong to no workspace; **Recipes** in the sidebar lists them by name, each with a cover (an image made with it, else its first reference), summary and version. **New recipe** asks for a name (up to 60 characters, different from every other recipe's, including those in the trash) and opens the new recipe.
 
-**Editing a recipe** (**Edit** on its card, or its name):
+**Editing a recipe** (**Edit** on its card, or its name): each part has its title and what it does on the left and its fields on the right (stacked on narrow screens), grouped into what is sent with every message, what a session starts with, and history.
 
 - **Name and summary:** the summary is one line on what it makes.
 - **Always:** one line per aspect, such as *Subject: a red-haired woman in her thirties, scar over her left brow, green wool coat*. **Add a line** adds the next aspect; each row's menu changes its aspect and × removes it. Every line needs a description.
@@ -82,7 +82,7 @@ A recipe is a reusable starting point: what must stay the same in every image (a
 - **Notes:** anything else for the model, sent after the Always lines.
 - **Starter message:** put in the message box when a session starts from the recipe.
 - **Defaults:** the image model, aspect and resolution a session starts with (empty keeps the session's own), and the parts to keep from the image once there is one.
-- **Examples:** images made while the recipe was on, and the session it was saved from, if any.
+- **Examples:** images made with the recipe, and the session it was saved from, if any.
 - **Versions:** the saved version and earlier ones, newest first. **Restore** makes an earlier one current again as a new version.
 
 Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved changes** until then, with **Discard changes**; leaving the editor with unsaved changes asks first. Each save that changes what the recipe holds is a new version; a new name or summary alone keeps the version.
