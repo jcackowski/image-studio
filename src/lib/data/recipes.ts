@@ -1,6 +1,6 @@
 import { emptyContent, recipeNameProblem, recipeProblem } from '#lib/recipe-rules.ts';
 import { FORMAT } from '#lib/types.ts';
-import type { OutputSidecar, Recipe, RecipeContent } from '#lib/types.ts';
+import type { OutputSidecar, Recipe, RecipeContent, SkippedFile } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
@@ -39,10 +39,10 @@ async function read(id: string): Promise<Recipe> {
 }
 
 /** Every readable recipe file, trashed or not; a damaged one is left out and named in `skipped`, with a console warning. */
-async function readAll(): Promise<{ recipes: Recipe[]; skipped: string[] }> {
+async function readAll(): Promise<{ recipes: Recipe[]; skipped: SkippedFile[] }> {
 	const f = folder();
 	const recipes: Recipe[] = [];
-	const skipped: string[] = [];
+	const skipped: SkippedFile[] = [];
 	for (const entry of await f.list(DIR)) {
 		const id = entry.name.replace(/\.json$/, '');
 		if (entry.kind !== 'file' || !entry.name.endsWith('.json') || !ID.test(id)) continue;
@@ -51,7 +51,7 @@ async function readAll(): Promise<{ recipes: Recipe[]; skipped: string[] }> {
 			if (text !== null) recipes.push(checkRecipe(JSON.parse(text), id));
 		} catch (e) {
 			console.warn(`Skipped the damaged recipe file ${fileOf(id)}: ${(e as Error).message}`);
-			skipped.push(fileOf(id));
+			skipped.push({ path: fileOf(id), reason: (e as Error).message });
 		}
 	}
 	return { recipes, skipped };
@@ -82,7 +82,7 @@ function contentOf(r: RecipeContent): RecipeContent {
 const sameContent = (a: RecipeContent, b: RecipeContent) => JSON.stringify(contentOf(a)) === JSON.stringify(contentOf(b));
 
 /** The recipes not in the trash, most recently changed first, and any recipe files that couldn't be read. */
-export async function listRecipes(): Promise<{ recipes: Recipe[]; skipped: string[] }> {
+export async function listRecipes(): Promise<{ recipes: Recipe[]; skipped: SkippedFile[] }> {
 	const { recipes, skipped } = await readAll();
 	return { recipes: recipes.filter((r) => !r.trashedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), skipped };
 }

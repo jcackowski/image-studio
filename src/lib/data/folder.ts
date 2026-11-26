@@ -72,6 +72,13 @@ export async function copy(folder: Folder, from: string, to: string): Promise<bo
 	return true;
 }
 
+/** Moves a file: copies it, then removes the original. Returns false when the source doesn't exist. */
+export async function move(folder: Folder, from: string, to: string): Promise<boolean> {
+	if (!(await copy(folder, from, to))) return false;
+	await folder.remove(from);
+	return true;
+}
+
 /** Runs tasks one at a time, in the order they were queued, so folder changes never interleave. */
 export function serial() {
 	let last: Promise<unknown> = Promise.resolve();

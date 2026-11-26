@@ -2,7 +2,7 @@ import type { OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } 
 import { outputBaseName } from '#lib/slug.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { storedRecords, writeRecord } from '#lib/data/records.ts';
-import { exists, readText, segments, writeJson, type Folder } from '#lib/data/folder.ts';
+import { exists, move, readText, segments, writeJson, type Folder } from '#lib/data/folder.ts';
 import { randomHex, sha256Hex } from '#lib/data/hash.ts';
 import { checkRecord } from '#lib/data/validate.ts';
 import { DEFAULT_WORKSPACE, knownWorkspaceIds, listWorkspaces, removeWorkspaceFile, requireWorkspace, writeWorkspaceFile } from '#lib/data/workspaces.ts';
@@ -245,6 +245,20 @@ export async function restoreSessionResults(workspace: string, session: string):
 export async function removeSessionResults(workspace: string, session: string): Promise<number> {
 	const records = await sessionRecords(workspace, session);
 	for (const record of records) await removeResult(record.id, outputFiles(record), record.sha256);
+	return records.length;
+}
+
+/**
+ * Moves every result of a session, or of a whole workspace (`session` null), under `to`, each file keeping its path
+ * there: images first and the record last, as removeResult does. Thumbnails are dropped. Returns how many.
+ */
+export async function moveResults(workspace: string, session: string | null, to: string): Promise<number> {
+	const records = session === null ? await workspaceRecords(workspace) : await sessionRecords(workspace, session);
+	for (const record of records) {
+		for (const rel of outputFiles(record)) await move(folder(), rel, `${to}/${rel}`);
+		for (const path of new Set(record.sha256.map(thumbPath))) await folder().remove(path);
+		await move(folder(), record.id, `${to}/${record.id}`);
+	}
 	return records.length;
 }
 

@@ -70,7 +70,7 @@ describe('creating and reading recipes', () => {
 		await folder.write('recipes/notes.txt', 'ignored');
 		const { recipes, skipped } = await listRecipes();
 		expect(recipes.map((r) => r.id)).toEqual([a.id, b.id]);
-		expect(skipped).toEqual(['recipes/rc_ffffffffffff.json']);
+		expect(skipped).toEqual([{ path: 'recipes/rc_ffffffffffff.json', reason: expect.any(String) }]);
 	});
 
 	it('says plainly why a recipe cannot be had', async () => {

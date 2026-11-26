@@ -100,7 +100,8 @@ describe('workspaces', () => {
 		await folder.write(`workspaces/${other.id}/workspace.json`, JSON.stringify({ ...other, format: 2 }));
 		const { workspaces, skipped } = await listWorkspaces();
 		expect(workspaces.map((x) => x.id)).toEqual(['default']);
-		expect(skipped.sort()).toEqual([`workspaces/${w.id}/workspace.json`, `workspaces/${other.id}/workspace.json`].sort());
+		expect(skipped.map((f) => f.path).sort()).toEqual([`workspaces/${w.id}/workspace.json`, `workspaces/${other.id}/workspace.json`].sort());
+		expect(skipped.find((f) => f.path.includes(other.id))?.reason).toMatch(/another version/);
 		expect(warn).toHaveBeenCalled();
 		expect(await lib.listLibrary('default')).toEqual([]);
 		expect(await lib.listAllTrash()).toEqual([]);

@@ -11,11 +11,13 @@
 	import type { AllTrashSummary } from './trash.svelte.ts';
 	import DeletedRecipes from './DeletedRecipes.svelte';
 	import DeletedSessions from './DeletedSessions.svelte';
+	import UnreadableFiles from './UnreadableFiles.svelte';
+	import { BROKEN_DIR } from '#lib/data/api.ts';
 	import ResultCollection from './ResultCollection.svelte';
 
 	/**
-	 * The current workspace's Trash, or (with `all`) All trash: deleted workspaces, sessions and results in every
-	 * workspace. Restoring puts things back in their own workspace; deleting forever and emptying ask first.
+	 * The current workspace's Trash, or (with `all`) All trash: files the app can't read, and deleted workspaces,
+	 * sessions and results in every workspace. Restoring puts things back in their own workspace; deleting forever and emptying ask first.
 	 */
 	interface Props {
 		all?: boolean;
@@ -88,6 +90,10 @@
 			</p>
 			<button class="btn small danger" type="button" disabled={studio.isBusy} onclick={askEmpty}>Empty trash</button>
 		</div>
+	{/if}
+
+	{#if all && trash.unreadable.length}
+		<UnreadableFiles files={trash.unreadable} dir={BROKEN_DIR} busy={studio.isBusy} onmove={(f) => afterRestore(trash.moveUnreadable(f))} />
 	{/if}
 
 	{#if all && trash.workspaces.length}

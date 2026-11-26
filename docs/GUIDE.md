@@ -116,6 +116,7 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 
 - **Trash:** the current workspace's deleted sessions, then images deleted on their own, most recently deleted first. **Restore session** brings a session back with all its images (including any deleted from it earlier); **Restore** puts one image back in its session; **Delete forever** removes the files from the folder; **Empty trash**, in a row above, removes everything. Each asks first.
 - **All trash:** deleted sessions and results from every workspace, each labelled with its workspace, and deleted recipes. **Restore** puts them back in their own workspace. **Empty trash** permanently deletes every deleted session, result, recipe and workspace, after a warning that lists what will go; source folders stay on disk.
+- **Unreadable files** (at the top of All trash, when there are any): session, recipe and workspace files the app can't read, each with the problem it found. The message that says a file couldn't be read links here. **Move to broken/** moves the file into a dated folder under `broken/` in your library folder, keeping its path there: a session takes its images with it, a workspace its whole folder (its sessions too) and every result in it. Nothing is deleted, so a file can be looked at or put back by hand.
 
 ## Usage and costs
 
@@ -125,7 +126,7 @@ Paid generations show an estimate in Details before you send (per-image price, o
 
 ## Where files go
 
-Everything is in the folder you picked. Image records, session, workspace and recipe files, and usage lines carry a format number; a file with a different number was made by another version of the app and isn't read, and neither is a damaged one.
+Everything is in the folder you picked. Image records, session, workspace and recipe files, and usage lines carry a format number; a file with a different number was made by another version of the app and isn't read, and neither is a damaged one or one that no longer passes its check after a change to what it holds (see Unreadable files under Trash).
 
 | Path | Contents |
 |---|---|
@@ -134,6 +135,7 @@ Everything is in the folder you picked. Image records, session, workspace and re
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, and when it went to the trash. Default's is made when a folder is first opened |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, the image the next message works on, references board (with each reference's role), settings, what is kept and where from, chat messages with what each was sent with, and the plan its first prompt came from |
+| `broken/<time>/` | Unreadable files moved out of the way from All trash, each at its own path inside |
 | `recipes/<id>.json` | One file per recipe: its name, summary, Always lines, notes, references (label, role and note; the images are in `refs/`), starter message, defaults, earlier versions, and when it went to the trash |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts and reference names, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

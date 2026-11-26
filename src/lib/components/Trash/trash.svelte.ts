@@ -26,6 +26,8 @@ export class TrashState {
 	recipes = $state<Recipe[]>([]);
 	/** Trashed workspaces, with how many results each holds. */
 	workspaces = $state<{ workspace: Workspace; results: number }[]>([]);
+	/** Session, recipe and workspace files the app can't read, listed in All trash to move out of the way. */
+	unreadable = $state<api.UnreadableFile[]>([]);
 
 	/** Each workspace's name by id, including deleted ones, for labelling All trash. */
 	readonly workspaceNames = $derived(
@@ -41,7 +43,15 @@ export class TrashState {
 	async load() {
 		const ws = this.studio.workspace;
 		try {
-			const [t, all, gone, sessions, recipes] = await Promise.all([api.trash(ws), api.allTrash(), api.listTrashedWorkspaces(), api.allTrashedSessions(), api.listTrashedRecipes()]);
+			const [t, all, gone, sessions, recipes, unreadable] = await Promise.all([
+				api.trash(ws),
+				api.allTrash(),
+				api.listTrashedWorkspaces(),
+				api.allTrashedSessions(),
+				api.listTrashedRecipes(),
+				api.listUnreadable()
+			]);
+			this.unreadable = unreadable;
 			this.all = all;
 			this.recipes = [...recipes].sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? ''));
 			this.allSessions = sessions;
@@ -129,6 +139,23 @@ export class TrashState {
 		await api.deleteRecipeForever(r.id);
 		await this.load();
 		this.studio.say(`Permanently deleted "${r.name}". Sessions that used it keep their copy.`);
+	}
+
+	/** Moves an unreadable file (and a session's or workspace's results) into broken/ in the library folder. */
+	async moveUnreadable(file: api.UnreadableFile) {
+		const s = this.studio;
+		s.libBusy = true;
+		try {
+			const { to, images } = await api.moveUnreadable(file.path);
+			s.sayError('');
+			await s.loadWorkspaces();
+			await Promise.all([s.reloadCards(), s.loadRecipes(), this.load()]);
+			s.say(`Moved ${file.path}${images ? ` and ${plural(images, 'image')}` : ''} to ${to} in your library folder.`);
+		} catch (e) {
+			s.sayError(`Could not move ${file.path}: ${(e as Error).message}`);
+		} finally {
+			s.libBusy = false;
+		}
 	}
 
 	/** Empties this workspace's Trash; a thrown error stays in the warning. */
