@@ -13,7 +13,9 @@ export const DEFAULT_WORKSPACE_FILE: Workspace = {
 	createdAt: '2026-11-01T00:00:00.000Z',
 	trashedAt: null,
 	sourceDir: 'source',
-	cleanupModel: null
+	cleanupModel: null,
+	description: '',
+	rules: []
 };
 
 /** An in-memory folder set up as a library (Default's file plus `files`), connected as the current folder. */

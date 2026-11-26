@@ -1,7 +1,7 @@
 import { ASPECT_INFO } from '#lib/config.ts';
 import { hasRecipeLines, sendOrder, type KeepLine, type KeepPlan, type RecipeNote } from '#lib/request-plan.ts';
 import { REF_ROLES } from '#lib/types.ts';
-import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices } from '#lib/types.ts';
+import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices, WorkspaceDetails } from '#lib/types.ts';
 
 export interface ImageRequestBody {
 	model: string;
@@ -22,6 +22,8 @@ export interface BuildInput {
 	defaults: UiChoices;
 	/** The Keep lines with their sources, used in place of `draft.keep` when given. */
 	keep?: KeepPlan;
+	/** The workspace's rules, sent after the Keep block. */
+	rules: string[];
 }
 
 export interface BuildResult {
@@ -114,18 +116,53 @@ function keepText(refs: { id?: string }[], keep: NonNullable<Draft['keep']> | Ke
 	return image > 0 && items.length > 0 ? keepBlock(image, items) : null;
 }
 
+/** A workspace's rules, each on one line; empty ones are left out. */
+function ruleLines(rules: readonly string[]): string[] {
+	return rules.map((r) => r.trim().replace(/\s+/g, ' ')).filter((r) => r !== '');
+}
+
+/** The block of a workspace's rules that every image request in it carries, or null when it has none. */
+export function rulesBlock(rules: readonly string[]): string | null {
+	const lines = ruleLines(rules);
+	return lines.length ? ['Rules for every image in this workspace:', ...lines.map((r) => `- ${r}`)].join('\n') : null;
+}
+
 /**
- * The prompt as sent: the description, the Keep block, then one line per reference in request order.
+ * What a helper model (Clean up, Plan image) is told about the workspace: what it is for, and the rules the
+ * image request adds after the prompt. Empty when the workspace has neither.
+ */
+export function workspaceContext(details: WorkspaceDetails): string {
+	const description = details.description.trim();
+	const rules = ruleLines(details.rules);
+	if (!description && rules.length === 0) return '';
+	return [
+		'This workspace:',
+		...(description ? [`What it is for, in the person's words: ${description}`] : []),
+		...(rules.length
+			? [
+					'Every image in it is sent with these rules after the prompt, word for word:',
+					...rules.map((r) => `- ${r}`),
+					'Nothing you write may contradict these rules. Do not repeat them: the image request already has them.'
+				]
+			: [])
+	].join('\n');
+}
+
+/**
+ * The prompt as sent: the description, the Keep block, the workspace's rules, then one line per reference in request order.
  * With only image lines, the Keep block is keepBlock's; with a recipe line, it is mergedKeepBlock's.
  */
 export function composePrompt(
 	prompt: string,
 	refs: { id?: string; role: RefRole; note: string; label?: string }[],
-	keep?: Draft['keep'] | KeepPlan
+	keep: Draft['keep'] | KeepPlan | undefined,
+	rules: readonly string[]
 ): string {
 	const blocks = [prompt.trim()];
 	const block = keep ? keepText(refs, keep) : null;
 	if (block) blocks.push(block);
+	const ruled = rulesBlock(rules);
+	if (ruled) blocks.push(ruled);
 	if (refs.length > 0) {
 		const lines = refs.map((r, i) => {
 			const note = r.note.trim().replace(/[.\s]+$/, '');
@@ -179,7 +216,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 	});
 	const { sent: kept, dropped } = sendOrder(refs, maxReferences(model));
 
-	const prompt = composePrompt(draft.prompt, kept, input.keep ?? draft.keep);
+	const prompt = composePrompt(draft.prompt, kept, input.keep ?? draft.keep, input.rules);
 
 	const body: ImageRequestBody = { model: model.id, prompt, response_format: 'b64_json' };
 	if (settings.aspect_ratio) body.aspect_ratio = settings.aspect_ratio;

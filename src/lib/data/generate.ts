@@ -1,6 +1,6 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
 import { FORMAT } from '#lib/types.ts';
-import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, KeepEntry, Preview, RecipeUse, UiChoices, UnsavedResult } from '#lib/types.ts';
+import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, KeepEntry, OutputSidecar, Preview, RecipeUse, UiChoices, UnsavedResult, Workspace } from '#lib/types.ts';
 import type { KeepPlan } from '#lib/request-plan.ts';
 import { buildRequest, type BuildResult } from '#lib/data/build-request.ts';
 import { getCatalog, getPrices } from '#lib/data/catalog.ts';
@@ -58,22 +58,34 @@ async function loadRefs(ids: string[]) {
 	return Promise.all(ids.map(async (id) => ({ id, url: await refDataUrl(id) })));
 }
 
-function build(model: CatalogModel, input: PreviewInput, refs: { id: string; url: string }[]): BuildResult {
+/** `rules` are the workspace's, read when the request is built so an edit applies to the next one. */
+function build(model: CatalogModel, input: PreviewInput, refs: { id: string; url: string }[], rules: string[]): BuildResult {
 	return buildRequest({
 		model,
 		draft: input.draft,
 		refs,
 		ui: input.ui,
 		defaults: DEFAULTS,
-		keep: input.keepPlan
+		keep: input.keepPlan,
+		rules
 	});
+}
+
+/**
+ * The workspace a new result goes in: its parent's when the parent still exists (trashed or not), otherwise
+ * the chosen one. Its rules are the ones the request is sent with.
+ */
+async function placement(input: PreviewInput): Promise<{ workspace: Workspace; parent: OutputSidecar | null }> {
+	const parent = input.parentId ? await findResult(input.parentId) : null;
+	return { workspace: await requireWorkspace(parent?.workspace ?? input.workspace), parent };
 }
 
 export async function preview(input: PreviewInput): Promise<Preview> {
 	const model = await findModel(input.model);
+	const { workspace } = await placement(input);
 	// Placeholder URLs: the preview only needs the ordering, not the image bytes.
 	const refs = input.refIds.map((id) => ({ id, url: '' }));
-	const r = build(model, input, refs);
+	const r = build(model, input, refs, workspace.rules);
 	const price = (await getPrices([model.id], r.settings.resolution))[model.id];
 	return {
 		model: model.id,
@@ -112,13 +124,13 @@ async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
 	throw new Error('OpenRouter returned an image with no data.');
 }
 
-async function fallbackOptions(input: GenerateInput, exclude: string[]): Promise<FallbackOption[]> {
+async function fallbackOptions(input: GenerateInput, exclude: string[], rules: string[]): Promise<FallbackOption[]> {
 	const catalog = await getCatalog();
 	const candidates = catalog.filter(
 		(m) => !exclude.includes(m.id) && (m.architecture?.output_modalities ?? ['image']).includes('image')
 	);
 	const refs = input.refIds.map((id) => ({ id, url: '' }));
-	const built = candidates.map((m) => ({ m, r: build(m, input, refs) }));
+	const built = candidates.map((m) => ({ m, r: build(m, input, refs, rules) }));
 	const prices = await getPrices(candidates.map((m) => m.id), input.ui.resolution);
 	return built
 		.map(({ m, r }) => ({
@@ -131,20 +143,14 @@ async function fallbackOptions(input: GenerateInput, exclude: string[]): Promise
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/**
- * Where a new result goes: its parent's workspace and shot when the parent still exists (trashed or not);
- * otherwise the chosen workspace and a new shot, with no parent.
- */
-async function placement(input: GenerateInput): Promise<{ workspace: string; shot: string; parentId: string | null }> {
-	const parent = input.parentId ? await findResult(input.parentId) : null;
-	const workspace = (await requireWorkspace(parent?.workspace ?? input.workspace)).id;
-	return parent ? { workspace, shot: parent.shot, parentId: parent.uid } : { workspace, shot: newShot(), parentId: null };
-}
-
 export async function generate(input: GenerateInput): Promise<GenerateResult> {
 	const attempts: Attempt[] = [];
 	// Checked before anything is paid for, so an unknown workspace or session costs nothing.
-	const { workspace, shot, parentId } = await placement(input);
+	const { workspace: ws, parent } = await placement(input);
+	const workspace = ws.id;
+	// A refined result joins its parent's shot; otherwise it starts a new one.
+	const shot = parent ? parent.shot : newShot();
+	const parentId = parent ? parent.uid : null;
 	await getSession(workspace, input.session);
 	const refs = await loadRefs(input.refIds);
 	const tried: string[] = [];
@@ -158,7 +164,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			attempts.push({ model: id, error: (e as Error).message });
 			continue;
 		}
-		const r = build(model, input, refs);
+		const r = build(model, input, refs, ws.rules);
 		try {
 			const res = await openrouter<ImagesResponse>('/images', {
 				key: apiKey(),
@@ -234,5 +240,5 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 	if (!GENERATION_CHAIN.includes(input.model)) {
 		return { kind: 'error', message: 'That model failed too.', attempts };
 	}
-	return { kind: 'fallback', options: await fallbackOptions(input, tried), attempts };
+	return { kind: 'fallback', options: await fallbackOptions(input, tried, ws.rules), attempts };
 }

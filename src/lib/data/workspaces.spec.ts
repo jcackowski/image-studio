@@ -6,7 +6,21 @@ import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
 import { DEFAULT_WORKSPACE_FILE, memoryLibrary, resultMeta, usageLine } from '#lib/data/test-library.ts';
 import { recordUsage } from '#lib/data/usage.ts';
-import { createWorkspace, ensureDefaultWorkspace, folderName, listWorkspaces, nameProblem, renameWorkspace, requireWorkspace, writeWorkspaceFile } from '#lib/data/workspaces.ts';
+import type { WorkspaceEdit } from '#lib/types.ts';
+import {
+	createWorkspace,
+	detailsProblem,
+	ensureDefaultWorkspace,
+	folderName,
+	listWorkspaces,
+	MAX_DESCRIPTION_LENGTH,
+	MAX_RULE_LENGTH,
+	MAX_RULES,
+	nameProblem,
+	requireWorkspace,
+	updateWorkspace,
+	writeWorkspaceFile
+} from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
@@ -48,8 +62,8 @@ describe('workspaces', () => {
 		await expect(listWorkspaces()).rejects.toThrow(/Default workspace's file .* is missing/);
 		await ensureDefaultWorkspace();
 		const [def] = (await listWorkspaces()).workspaces;
-		expect(def).toMatchObject({ format: 1, id: 'default', name: 'Default', trashedAt: null, sourceDir: 'source', cleanupModel: null });
-		await renameWorkspace('default', 'One-offs');
+		expect(def).toMatchObject({ format: 1, id: 'default', name: 'Default', trashedAt: null, sourceDir: 'source', cleanupModel: null, description: '', rules: [] });
+		await updateWorkspace('default', { name: 'One-offs', description: '', rules: [] });
 		await ensureDefaultWorkspace();
 		expect((await requireWorkspace('default')).name).toBe('One-offs');
 	});
@@ -118,12 +132,18 @@ describe('workspaces', () => {
 	});
 });
 
-describe('renaming', () => {
-	it('changes only the workspace file; results and the source folder stay put', async () => {
+describe('updating a workspace', () => {
+	/** Saves `changes` over the workspace's current name, description and rules, as the dialog does. */
+	const update = async (id: string, changes: Partial<WorkspaceEdit>) => {
+		const w = await requireWorkspace(id);
+		return updateWorkspace(id, { name: w.name, description: w.description, rules: w.rules, ...changes });
+	};
+
+	it('renames by changing only the workspace file; results and the source folder stay put', async () => {
 		const w = await createWorkspace('RPG story');
 		const r = await lib.saveOutputs([{ bytes: PNG }], meta('Hero', w.id));
 		const before = new Map([...folder.files].filter(([k]) => !k.startsWith('workspaces/')));
-		const renamed = await renameWorkspace(w.id, '  Saga  ');
+		const renamed = await update(w.id, { name: '  Saga  ' });
 		expect(renamed).toEqual({ ...w, name: 'Saga' });
 		expect(new Map([...folder.files].filter(([k]) => !k.startsWith('workspaces/')))).toEqual(before);
 		expect((await lib.listLibrary(w.id)).map((x) => x.id)).toEqual([r.id]);
@@ -131,7 +151,7 @@ describe('renaming', () => {
 	});
 
 	it('renames Default', async () => {
-		await renameWorkspace('default', 'One-offs');
+		await update('default', { name: 'One-offs' });
 		expect((await listWorkspaces()).workspaces[0]).toEqual({ ...DEFAULT_WORKSPACE_FILE, name: 'One-offs' });
 		expect((await stored('workspaces/default/workspace.json')).name).toBe('One-offs');
 	});
@@ -140,11 +160,42 @@ describe('renaming', () => {
 		const w = await createWorkspace('Logo');
 		const t = await createWorkspace('Old');
 		await folder.write(`workspaces/${t.id}/workspace.json`, JSON.stringify({ ...t, trashedAt: '2026-11-01T00:00:00.000Z' }));
-		expect((await renameWorkspace(w.id, 'LOGO')).name).toBe('LOGO');
-		await expect(renameWorkspace(w.id, 'old')).rejects.toThrow(/already exists/);
-		await expect(renameWorkspace(w.id, 'Default')).rejects.toThrow(/already exists/);
-		await expect(renameWorkspace(w.id, ' ')).rejects.toThrow(/Enter a name/);
-		await expect(renameWorkspace('ws_ffffff', 'X')).rejects.toThrow(/no workspace/);
+		expect((await update(w.id, { name: 'LOGO' })).name).toBe('LOGO');
+		await expect(update(w.id, { name: 'old' })).rejects.toThrow(/already exists/);
+		await expect(update(w.id, { name: 'Default' })).rejects.toThrow(/already exists/);
+		await expect(update(w.id, { name: ' ' })).rejects.toThrow(/Enter a name/);
+		await expect(updateWorkspace('ws_ffffff', { name: 'X', description: '', rules: [] })).rejects.toThrow(/no workspace/);
+	});
+
+	it('checks the limits on the tidied details: 2,000 characters, 20 rules of up to 300 each', () => {
+		expect(detailsProblem({ description: 'x'.repeat(MAX_DESCRIPTION_LENGTH), rules: Array(MAX_RULES).fill('r'.repeat(MAX_RULE_LENGTH)) })).toBeNull();
+		expect(detailsProblem({ description: ` ${'x'.repeat(MAX_DESCRIPTION_LENGTH)} `, rules: [] })).toBeNull();
+		expect(detailsProblem({ description: 'x'.repeat(MAX_DESCRIPTION_LENGTH + 1), rules: [] })).toBe('Shorten the description to at most 2,000 characters.');
+		expect(detailsProblem({ description: '', rules: Array(MAX_RULES + 1).fill('r') })).toBe('Use at most 20 rules.');
+		expect(detailsProblem({ description: '', rules: [...Array(MAX_RULES).fill('r'), '', ' '] })).toBeNull();
+		expect(detailsProblem({ description: '', rules: ['ok', 'r'.repeat(MAX_RULE_LENGTH + 1)] })).toBe('Shorten rule 2 to at most 300 characters.');
+	});
+
+	it('saves the name, description and rules in one write, tidied, and changes nothing else', async () => {
+		const w = await createWorkspace('Cafe');
+		const saved = await updateWorkspace(w.id, { name: ' Cafe menu ', description: '  Menu art.\n\nWarm colours.  ', rules: [' White background ', '', 'No\n  text'] });
+		expect(saved).toEqual({ ...w, name: 'Cafe menu', description: 'Menu art.\n\nWarm colours.', rules: ['White background', 'No text'] });
+		expect(await stored(`workspaces/${w.id}/workspace.json`)).toEqual(saved);
+		expect(await requireWorkspace(w.id)).toEqual(saved);
+	});
+
+	it('gives Default a description and rules, and clears them again', async () => {
+		await update('default', { description: 'One-offs.', rules: ['No text'] });
+		expect((await requireWorkspace('default')).rules).toEqual(['No text']);
+		expect(await update('default', { description: ' ', rules: [' '] })).toEqual(DEFAULT_WORKSPACE_FILE);
+		expect(await stored('workspaces/default/workspace.json')).toEqual(DEFAULT_WORKSPACE_FILE);
+	});
+
+	it('refuses details over the limits with a new name, and writes nothing', async () => {
+		const before = new Map(folder.files);
+		await expect(update('default', { name: 'One-offs', description: 'x'.repeat(MAX_DESCRIPTION_LENGTH + 1) })).rejects.toThrow(/at most 2,000/);
+		await expect(update('default', { name: 'One-offs', rules: ['r'.repeat(MAX_RULE_LENGTH + 1)] })).rejects.toThrow(/at most 300/);
+		expect(folder.files).toEqual(before);
 	});
 });
 

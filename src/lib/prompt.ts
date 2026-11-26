@@ -1,11 +1,11 @@
 import { LAYOUT_ASPECTS } from '#lib/config.ts';
 import type { Aspect, DraftReference } from '#lib/types.ts';
 
-const KEEP_HEADING = /^(From image \d+, keep these exactly as they are:|Keep these in this image:)$/;
+const BLOCK_HEADING = /^(From image \d+, keep these exactly as they are:|Keep these in this image:|Rules for every image in this workspace:)$/;
 
 /**
- * Removes the "Image N is …" lines and the Keep block that the request builder appends to a prompt,
- * so a saved prompt can be reused with a new set of references.
+ * Removes the "Image N is …" lines, the workspace's rules and the Keep block that the request builder appends
+ * to a prompt, leaving the description of the image (used as its alt text).
  */
 export function stripReferenceLines(prompt: string): string {
 	const blocks = prompt.split(/\n\n/);
@@ -13,8 +13,8 @@ export function stripReferenceLines(prompt: string): string {
 		const last = blocks[blocks.length - 1];
 		const lines = last.split('\n').filter((l) => l.trim() !== '');
 		const refLines = lines.length > 0 && lines.every((l) => /^Image \d+ (\([^)]*\) )?is /.test(l));
-		const keepBlock = lines.length > 0 && KEEP_HEADING.test(lines[0]);
-		if (!refLines && !keepBlock) break;
+		const added = lines.length > 0 && BLOCK_HEADING.test(lines[0]);
+		if (!refLines && !added) break;
 		blocks.pop();
 	}
 	return blocks.join('\n\n').trim();

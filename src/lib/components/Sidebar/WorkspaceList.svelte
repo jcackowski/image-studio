@@ -1,11 +1,10 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
-	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { routes } from '#lib/client/routes.ts';
 
-	/** The sidebar's workspaces: a tile and name per workspace; the current one is marked and has Rename and Delete. */
+	/** The sidebar's workspaces: a tile and name per workspace, the current one marked. Its actions are in the Library heading. */
 	interface Props {
 		/** Called when a workspace is chosen, so the phone flyout can close. */
 		onchose: () => void;
@@ -53,17 +52,6 @@
 				>
 					<span class="tile" aria-hidden="true">{initials(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="ws-name rail-hidden">{w.name}</span>
 				</button>
-				{#if selected}
-					<span class="ws-actions">
-						<WorkspaceActions
-							name={w.name}
-							isDefault={w.id === 'default'}
-							disabled={studio.libBusy}
-							onrename={() => (studio.wsDialog = 'rename')}
-							ondelete={() => studio.askDeleteWorkspace()}
-						/>
-					</span>
-				{/if}
 			</li>
 		{/each}
 		<li>
@@ -108,10 +96,6 @@
 	}
 	.ws-row.current {
 		background: var(--accent-soft);
-	}
-	/* A wrapper only so the icon rail can drop the buttons; the buttons stay items of the row. */
-	.ws-actions {
-		display: contents;
 	}
 	.ws {
 		flex: 1;
@@ -198,10 +182,6 @@
 		.label-sm {
 			text-align: center;
 			padding: 0;
-		}
-		/* Rename and Delete stay in the Library heading; in the rail they would stack into a column under the tile. */
-		.ws-actions {
-			display: none;
 		}
 		.ws {
 			justify-content: center;

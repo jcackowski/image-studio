@@ -4,7 +4,7 @@
  */
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
-import type { AccountUsage, Aspect, CleanupResult, KeepItem, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
+import type { AccountUsage, Aspect, CleanupResult, KeepItem, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace, WorkspaceDetails } from '#lib/types.ts';
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
 import type { RecipeLines } from '#lib/request-plan.ts';
@@ -17,7 +17,7 @@ import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, type KeyInfo } from '#lib/data/usage.ts';
 import { OpenRouterError } from '#lib/data/openrouter.ts';
 import { handleFolder } from '#lib/data/folder-fsa.ts';
-import { createWorkspace, ensureDefaultWorkspace, listWorkspaces, renameWorkspace } from '#lib/data/workspaces.ts';
+import { createWorkspace, ensureDefaultWorkspace, listWorkspaces, requireWorkspace, updateWorkspace } from '#lib/data/workspaces.ts';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
 	let catalog;
@@ -37,7 +37,13 @@ export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: Skippe
 	return listWorkspaces();
 }
 
-export { createWorkspace, renameWorkspace };
+export { createWorkspace, updateWorkspace };
+
+/** A workspace's description and rules as they are now, so an edit applies to the next request. */
+async function details(workspace: string): Promise<WorkspaceDetails> {
+	const { description, rules } = await requireWorkspace(workspace);
+	return { description, rules };
+}
 export { createSession, deleteSessionForever, getSession, renameSession, restoreSession, saveSession, sessionCards, sessionItems, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { emptyTrashedSessions, listTrashedSessions } from '#lib/data/sessions.ts';
 
@@ -181,7 +187,8 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 			target,
 			refine: body.refine,
 			edit: body.edit,
-			recipes: body.recipes
+			recipes: body.recipes,
+			workspace: await details(body.workspace)
 		},
 		body.cleanupModel,
 		{ only: body.only, signal: body.signal, workspace: body.workspace }
@@ -206,18 +213,18 @@ export interface PlanRequest extends PlanRun {
 /** Plan step 1: what the story seems to want, what it settles, and which moment to show. */
 export async function planStart(body: PlanRequest): Promise<ChainResult<PlanStart>> {
 	if (!body.story.trim()) throw new Error('There is no story to plan from.');
-	return runPlanStart({ story: body.story, target: await imageModel(body.targetModel), recipes: body.recipes }, body);
+	return runPlanStart({ story: body.story, target: await imageModel(body.targetModel), recipes: body.recipes, workspace: await details(body.workspace) }, body);
 }
 
 /** Plan step 2: the rest of the questions, for the chosen moment. */
 export async function planQuestions(body: PlanRequest & { assumed: string[]; moment: PlanQuestion; answer: PlanAnswer }): Promise<ChainResult<PlanQuestion[]>> {
-	return runPlanQuestions({ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, moment: body.moment, answer: body.answer, recipes: body.recipes }, body);
+	return runPlanQuestions({ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, moment: body.moment, answer: body.answer, recipes: body.recipes, workspace: await details(body.workspace) }, body);
 }
 
 /** Plan step 3: the prompt, from the story and every answer. */
 export async function planPrompt(body: PlanRequest & { assumed: string[]; questions: PlanQuestion[]; answers: PlanAnswer[] }): Promise<ChainResult<PlanDraft>> {
 	return runPlanPrompt(
-		{ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, questions: body.questions, answers: body.answers, recipes: body.recipes },
+		{ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, questions: body.questions, answers: body.answers, recipes: body.recipes, workspace: await details(body.workspace) },
 		body
 	);
 }
