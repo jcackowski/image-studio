@@ -315,6 +315,25 @@ function recipeMarked(chat: readonly ChatEntry[], recipe: SessionRecipe, on: boo
 	return [...rest, marker];
 }
 
+/**
+ * Replaces the session's copy of a recipe with a newer version, in the same place. A copy that is on has its aspects
+ * applied again from the new version (see addRecipe); one that is off stays off. The chat gets an "Applied" marker
+ * naming the working image, if any.
+ */
+export function useRecipeVersion(s: Session, recipe: Recipe, stamp: Stamp): Session {
+	const old = sessionRecipe(s, recipe.id);
+	let next = addRecipe(s, recipe);
+	if (!old.on) next = setRecipeOn(next, recipe.id, false);
+	const marker: ChatMarker = {
+		kind: 'marker',
+		...stamp,
+		marker: 'applied',
+		result: next.working.kind === 'image' ? next.working.result : null,
+		recipe: { id: recipe.id, version: recipe.version, name: recipe.name }
+	};
+	return { ...next, chat: [...next.chat, marker] };
+}
+
 /** How Apply recipe uses a recipe in a session that has images: in a new shot, or on the current image for the ticked aspects. */
 export type ApplyMode = { kind: 'new-shot' } | { kind: 'restyle'; aspects: Aspect[] };
 

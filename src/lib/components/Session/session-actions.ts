@@ -292,6 +292,15 @@ export async function newShot(s: S, c: Composer) {
 }
 
 /**
+ * Uses the saved version of a recipe in place of the session's older copy (see useRecipeVersion in
+ * session-changes.ts). `quiet` leaves the saying to the caller, such as Update recipe's own message.
+ */
+export async function useRecipeVersion(s: S, c: Composer, recipe: Recipe, quiet = false) {
+	if (!(await changed(s, c, (x) => change.useRecipeVersion(x, recipe, stamp())))) return;
+	if (!quiet) c.status = `Now using ${recipe.name} v${recipe.version} in this session.`;
+}
+
+/**
  * Applies a recipe to the session, in a new shot or restyling the working image (see applyRecipe in
  * session-changes.ts). Throws for the dialog.
  */

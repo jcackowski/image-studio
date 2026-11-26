@@ -24,6 +24,12 @@
 		onremove: () => void;
 		/** Ticks one of its references for the next message, or leaves it out. */
 		onref: (id: string) => void;
+		/** The saved recipe's version when it is newer than this copy, else null. */
+		newer: number | null;
+		/** Uses the newer saved version in place of this copy. */
+		onusenewer: () => void;
+		/** Opens Update recipe; null when the recipe is no longer in the library. */
+		onupdate: (() => void) | null;
 	}
 </script>
 
@@ -33,9 +39,10 @@
 
 	/**
 	 * A recipe in the session: its name and version, Use (on or off), how many of the model's references it takes,
-	 * Remove, and its references grouped under it, each a toggle with its "Image N" number.
+	 * Remove, and its references grouped under it, each a toggle with its "Image N" number; then a newer saved version
+	 * when there is one, and Update recipe.
 	 */
-	let { recipe, refs, max, disabled, ontoggle, onremove, onref }: Props = $props();
+	let { recipe, refs, max, disabled, ontoggle, onremove, onref, newer, onusenewer, onupdate }: Props = $props();
 
 	const uid = $props.id();
 	const used = $derived(refs.filter((r) => r.badge !== null).length);
@@ -66,6 +73,17 @@
 				</button>
 			{/each}
 		</span>
+	{/if}
+	{#if newer !== null || onupdate}
+		<div class="foot">
+			{#if newer !== null}
+				<p class="newer">Version {newer} is saved.</p>
+				<button class="btn small" type="button" {disabled} onclick={onusenewer}>Use v{newer}<span class="visually-hidden"> of {recipe.name}</span></button>
+			{/if}
+			{#if onupdate}
+				<button class="btn small" type="button" {disabled} onclick={onupdate}>Update recipe…<span class="visually-hidden"> {recipe.name} from this session</span></button>
+			{/if}
+		</div>
 	{/if}
 </div>
 
@@ -169,5 +187,17 @@
 	}
 	.gone {
 		font-weight: 400;
+	}
+	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-1) var(--s-2);
+		margin-top: var(--s-1);
+	}
+	.newer {
+		margin: 0;
+		font-size: var(--step--1);
+		font-weight: 600;
 	}
 </style>

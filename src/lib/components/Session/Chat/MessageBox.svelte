@@ -7,7 +7,7 @@
 	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
 	import { shotGroups } from '#lib/series.ts';
-	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
+	import type { CleanupModelInfo, Recipe, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
@@ -16,6 +16,7 @@
 		newShot,
 		removeKeep,
 		removeRecipe,
+		useRecipeVersion,
 		schedulePreview,
 		send,
 		setKeep,
@@ -34,6 +35,7 @@
 	import RequestDetails from './RequestDetails.svelte';
 	import WorkingOn from './WorkingOn.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
+	import UpdateRecipeDialog from '#lib/components/Session/UpdateRecipeDialog/index.ts';
 
 	/** The box for the next message: its recipes, references and Keep, the text, Clean up (or Plan image) and Send, then the Details. */
 	interface Props {
@@ -58,6 +60,8 @@
 
 	const busy = $derived(studio.isBusy);
 	let applying = $state(false);
+	/** The saved recipe being updated from this session. */
+	let updating = $state<Recipe | null>(null);
 	const refs = $derived(c.boardRefs);
 	const ticked = $derived(refs.filter((r) => !c.session.refsOff.includes(r.id)).length);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
@@ -89,6 +93,8 @@
 			const mine = (x: { source: CandidateSource }) => typeof x.source === 'object' && x.source.recipe === r.id;
 			return {
 				recipe: r,
+				/** The recipe as saved in the library, or undefined when it is gone or in the trash. */
+				saved: studio.recipes.find((x) => x.id === r.id),
 				refs: r.references.map((x) => ({
 					id: x.id,
 					label: x.label,
@@ -149,6 +155,9 @@
 						ontoggle={(on) => setRecipeOn(studio, c, rc.recipe.id, on)}
 						onremove={() => removeRecipe(studio, c, rc.recipe.id)}
 						onref={(id) => toggleRef(studio, c, id)}
+						newer={rc.saved && rc.saved.version > rc.recipe.version ? rc.saved.version : null}
+						onusenewer={() => rc.saved && useRecipeVersion(studio, c, rc.saved)}
+						onupdate={rc.saved && c.saved ? () => (updating = rc.saved ?? null) : null}
 					/>
 				{/each}
 				{#if studio.recipes.length}
@@ -262,6 +271,9 @@
 
 {#if applying}
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
+{/if}
+{#if updating}
+	<UpdateRecipeDialog {c} recipe={updating} onclose={() => (updating = null)} />
 {/if}
 
 <style>
