@@ -4,7 +4,7 @@
  */
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
-import type { AccountUsage, Aspect, CleanupResult, KeepItem, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
+import type { AccountUsage, Aspect, CleanupResult, KeepItem, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace } from '#lib/types.ts';
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
 import type { RecipeLines } from '#lib/request-plan.ts';
@@ -33,7 +33,7 @@ export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }
 }
 
 /** Every workspace, Default first, and any workspace files that couldn't be read. */
-export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: string[] }> {
+export function workspaces(): Promise<{ workspaces: Workspace[]; skipped: SkippedFile[] }> {
 	return listWorkspaces();
 }
 
@@ -93,6 +93,7 @@ export {
 	trashRecipe
 } from '#lib/data/recipes.ts';
 import { deleteTrashedRecipes, listTrashedRecipes } from '#lib/data/recipes.ts';
+export { listUnreadable, moveUnreadable, BROKEN_DIR, type UnreadableFile } from '#lib/data/unreadable.ts';
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
 export const trashWorkspace = lib.trashWorkspace;

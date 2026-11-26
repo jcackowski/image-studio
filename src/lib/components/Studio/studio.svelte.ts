@@ -12,7 +12,7 @@ import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.t
 import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMAT } from '#lib/types.ts';
-import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, Workspace } from '#lib/types.ts';
+import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
@@ -87,8 +87,12 @@ export class StudioState {
 	say(text: string, link?: ToastLink) {
 		this.toasts.set('app:status', 'status', text, undefined, link);
 	}
-	sayError(text: string) {
-		this.toasts.set('app:error', 'error', text);
+	sayError(text: string, link?: ToastLink) {
+		this.toasts.set('app:error', 'error', text, undefined, link);
+	}
+	/** Says which files couldn't be read and what is left out, with a link to move them out of the way in All trash. */
+	sayUnreadable(files: SkippedFile[], what: string) {
+		this.sayError(`Couldn't read ${files.map((f) => f.path).join(', ')}. ${what}`, { href: routes.allTrash, label: 'Review unreadable files' });
 	}
 
 	// ---------- Start-up ----------
@@ -129,7 +133,7 @@ export class StudioState {
 		if (ws !== this.workspace) return;
 		this.cards = r.cards;
 		this.resultCount = r.results;
-		if (r.skipped.length) this.sayError(`Couldn't read ${r.skipped.join(', ')}. Those sessions are left out until the files are fixed.`);
+		if (r.skipped.length) this.sayUnreadable(r.skipped, 'Those sessions are left out until the files are fixed or moved.');
 	}
 
 	setLayout(which: 'library' | 'trash', value: Layout) {
@@ -317,7 +321,7 @@ export class StudioState {
 		try {
 			const { recipes, skipped } = await api.listRecipes();
 			this.recipes = [...recipes].sort((a, b) => a.name.localeCompare(b.name));
-			if (skipped.length) this.sayError(`Couldn't read ${skipped.join(', ')}. Those recipes are left out until the files are fixed.`);
+			if (skipped.length) this.sayUnreadable(skipped, 'Those recipes are left out until the files are fixed or moved.');
 		} catch (e) {
 			this.sayError(`Couldn't read the recipes: ${(e as Error).message}`);
 		}
@@ -353,7 +357,7 @@ export class StudioState {
 		const { workspaces: all, skipped } = await api.workspaces();
 		this.workspaces = all.filter((w) => !w.trashedAt);
 		if (!this.workspaces.some((w) => w.id === this.workspace)) this.workspace = 'default';
-		if (skipped.length) this.sayError(`Couldn't read ${skipped.join(', ')}. That workspace and its results are left out until the file is fixed.`);
+		if (skipped.length) this.sayUnreadable(skipped, 'That workspace and its results are left out until the file is fixed or moved.');
 	}
 
 	/** Makes another workspace current and shows its Library. A task running elsewhere keeps going and finishes there. */

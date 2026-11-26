@@ -1,5 +1,5 @@
 import { FORMAT } from '#lib/types.ts';
-import type { Workspace } from '#lib/types.ts';
+import type { SkippedFile, Workspace } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
@@ -53,9 +53,9 @@ function parse(id: string, text: string): Workspace {
  * unreadable is left out and named in `skipped`; its results aren't listed until it is fixed. Default's file
  * must be readable: without it the library can't be used, so this throws. Nothing is written.
  */
-export async function listWorkspaces(): Promise<{ workspaces: Workspace[]; skipped: string[] }> {
+export async function listWorkspaces(): Promise<{ workspaces: Workspace[]; skipped: SkippedFile[] }> {
 	const f = folder();
-	const skipped: string[] = [];
+	const skipped: SkippedFile[] = [];
 	let def: Workspace | null = null;
 	const others: Workspace[] = [];
 	for (const entry of await f.list('workspaces')) {
@@ -68,7 +68,7 @@ export async function listWorkspaces(): Promise<{ workspaces: Workspace[]; skipp
 		} catch (e) {
 			if (entry.name === DEFAULT_WORKSPACE) throw new Error(`The Default workspace's file ${fileOf(entry.name)} could not be read: ${(e as Error).message}.`);
 			console.warn(`Skipped the damaged workspace file ${fileOf(entry.name)}: ${(e as Error).message}`);
-			skipped.push(fileOf(entry.name));
+			skipped.push({ path: fileOf(entry.name), reason: (e as Error).message });
 			continue;
 		}
 		if (w.id === DEFAULT_WORKSPACE) def = w;

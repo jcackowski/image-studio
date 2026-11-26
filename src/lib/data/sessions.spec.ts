@@ -112,7 +112,8 @@ describe('sessions', () => {
 		await folder.write('workspaces/default/sessions/s_bbbbbbbbbbbb.json', JSON.stringify({ ...good, id: 's_bbbbbbbbbbbb', workspace: 'ws_123456' }));
 		const { sessions, skipped } = await listSessions('default');
 		expect(sessions.map((s) => s.id)).toEqual([good.id]);
-		expect(skipped.sort()).toEqual(['workspaces/default/sessions/s_aaaaaaaaaaaa.json', 'workspaces/default/sessions/s_bbbbbbbbbbbb.json']);
+		expect(skipped.map((f) => f.path).sort()).toEqual(['workspaces/default/sessions/s_aaaaaaaaaaaa.json', 'workspaces/default/sessions/s_bbbbbbbbbbbb.json']);
+		expect(skipped.find((f) => f.path.includes('s_bbbbbbbbbbbb'))?.reason).toMatch(/workspace/);
 		await expect(getSession('default', 's_aaaaaaaaaaaa')).rejects.toThrow(/could not be read/);
 		warn.mockRestore();
 	});

@@ -1,5 +1,5 @@
 import { blankSession, setTitle, type SessionInit } from '#lib/session-changes.ts';
-import type { OutputSidecar, Session, SessionCard, SessionItem, TrashedSession } from '#lib/types.ts';
+import type { OutputSidecar, Session, SessionCard, SessionItem, SkippedFile, TrashedSession } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
@@ -69,17 +69,17 @@ export async function getSession(workspace: string, id: string): Promise<Session
  * A workspace's sessions that aren't in the trash, most recently changed first. A damaged file is left
  * out and named in `skipped`, with a console warning. Nothing is written.
  */
-export async function listSessions(workspace: string): Promise<{ sessions: Session[]; skipped: string[] }> {
+export async function listSessions(workspace: string): Promise<{ sessions: Session[]; skipped: SkippedFile[] }> {
 	const { sessions, skipped } = await readAll(workspace);
 	return { sessions: sessions.filter((s) => !s.trashedAt), skipped };
 }
 
 /** Every session file in a workspace, trashed or not; see listSessions. */
-async function readAll(workspace: string): Promise<{ sessions: Session[]; skipped: string[] }> {
+async function readAll(workspace: string): Promise<{ sessions: Session[]; skipped: SkippedFile[] }> {
 	await requireWorkspace(workspace);
 	const f = folder();
 	const sessions: Session[] = [];
-	const skipped: string[] = [];
+	const skipped: SkippedFile[] = [];
 	for (const entry of await f.list(dirOf(workspace))) {
 		const id = entry.name.replace(/\.json$/, '');
 		if (entry.kind !== 'file' || !entry.name.endsWith('.json') || !ID.test(id)) continue;
@@ -89,7 +89,7 @@ async function readAll(workspace: string): Promise<{ sessions: Session[]; skippe
 			if (text !== null) sessions.push(parse(workspace, id, text));
 		} catch (e) {
 			console.warn(`Skipped the damaged session file ${path}: ${(e as Error).message}`);
-			skipped.push(path);
+			skipped.push({ path, reason: (e as Error).message });
 		}
 	}
 	sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -155,7 +155,7 @@ function coverOf(session: Session, results: OutputSidecar[]): OutputSidecar | nu
  * The Library: a workspace's sessions, most recently changed first, each with its cover image, image
  * count and total cost; plus the workspace's live results in all (sessions or not) and any skipped files.
  */
-export async function sessionCards(workspace: string): Promise<{ cards: SessionCard[]; results: number; skipped: string[] }> {
+export async function sessionCards(workspace: string): Promise<{ cards: SessionCard[]; results: number; skipped: SkippedFile[] }> {
 	const { sessions, skipped } = await listSessions(workspace);
 	const live = (await listAllResults()).filter((r) => r.workspace === workspace && !r.trashedAt);
 	const bySession = new Map<string, OutputSidecar[]>();

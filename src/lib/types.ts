@@ -130,6 +130,12 @@ export interface ChatMarker {
 
 export type ChatEntry = ChatMessageEntry | ChatMarker;
 
+/** A file in the library folder that couldn't be read or failed its check, and why. */
+export interface SkippedFile {
+	path: string;
+	reason: string;
+}
+
 /** A chat model that returns schema-checked JSON, for Clean up (which also needs it to read images) or Plan. */
 export interface CleanupModelInfo {
 	id: string;
