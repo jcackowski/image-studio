@@ -172,7 +172,7 @@ export class SaveRecipeState {
 			let workingRef: Ref | null = null;
 			if (this.working && this.refs.some((r) => r.working && r.on)) {
 				const info = await api.addOutputRef(this.c.workspace, this.working.files[0]);
-				const label = refLabel(session.title) || refLabel(`Image #${this.working.seq}`);
+				const label = refLabel(this.name) || refLabel(`Image #${this.working.seq}`);
 				workingRef = { id: info.id, path: info.path, label, role: 'subject', note: '' };
 			}
 			const refIds = this.refs.filter((r) => !r.working && r.on).map((r) => r.id);

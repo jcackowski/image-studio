@@ -92,7 +92,7 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 **Saving a session as a recipe:** the recipe button by the session's heading (once the session is saved) opens **Save as recipe**. It asks for a name (the session's title to start with) and an optional summary, then:
 
 - **Always:** lines for the parts the session keeps from a recipe are filled in with that recipe's line. Each part kept from the image gets an empty line; **Draft from #N** has a free vision model look at the image being worked on and write the empty lines, for you to edit (nothing is paid; the call is listed in Usage as Recipe drafting). Text you write while it drafts is kept. If drafting fails, **Try again** or write the lines yourself. Lines can be added, removed or given another aspect as in the editor. Without an image to work on there is nothing to draft from, so you write them.
-- **References:** the image being worked on (ticked) is saved as the recipe's subject reference, followed by the board's references and the session's recipe references, ticked as they are for the next message.
+- **References:** the image being worked on (ticked) is saved as the recipe's subject reference, labelled with the recipe's name, followed by the board's references and the session's recipe references, ticked as they are for the next message.
 - **Also saved:** the image model, aspect and resolution, and the parts kept from the image, as the recipe's defaults.
 
 **Save recipe** writes the new recipe; the session itself is unchanged. The message that confirms it has a link to open the recipe, and stays until you close it. The recipe's editor says which session it was saved from, with a link while you are in that session's workspace.
@@ -104,7 +104,7 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 
 **What changes** lists the parts whose source switches, any references added, and whether a new shot starts, before you **Apply**. Nothing is sent. Applying a recipe already in the session replaces its copy with the recipe's current version.
 
-**Updating a recipe from a session:** **Update recipe…** in the recipe's box (once the session is saved) shows the saved Always lines beside new ones to edit. **Redraft from #N** has a free vision model rewrite the new lines from the image being worked on, for you to compare and edit (a line you change while it drafts is kept). Untick references to take them out of the recipe, or tick **Add #N** to add the working image as a subject reference. **Save new version** saves the next version if anything changed, and this session uses it; other sessions keep their copy.
+**Updating a recipe from a session:** **Update recipe…** in the recipe's box (once the session is saved) shows the saved Always lines beside new ones to edit. **Redraft from #N** has a free vision model rewrite the new lines from the image being worked on, for you to compare and edit (a line you change while it drafts is kept). Untick references to take them out of the recipe, or tick **Add #N** to add the working image as a subject reference, labelled with the recipe's name and its number. **Save new version** saves the next version if anything changed, and this session uses it; other sessions keep their copy.
 
 **Newer versions:** when the recipe has been saved since the session copied it, its box says **Version N is saved** with **Use vN**, which replaces the session's copy (a copy that is off stays off) and marks the change in the chat.
 
