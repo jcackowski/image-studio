@@ -58,12 +58,7 @@
 		flex: 1 1 7rem;
 		width: auto;
 		min-height: 32px;
-		padding: 0 var(--s-1) 0 var(--s-2);
+		padding-left: var(--s-2);
 		font-size: var(--step--1);
-		cursor: pointer;
-	}
-	select:disabled {
-		cursor: not-allowed;
-		opacity: 0.5;
 	}
 </style>
