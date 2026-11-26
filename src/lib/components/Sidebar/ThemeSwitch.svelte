@@ -31,7 +31,7 @@
 		{#each THEMES as t (t.value)}
 			<label class="seg-item" title={t.label}>
 				<input type="radio" name={`${uid}-theme`} value={t.value} checked={theme === t.value} onchange={() => choose(t.value)} />
-				<Icon name={t.value} size={16} /><span class="label">{t.label}</span>
+				<Icon name={t.value} size={16} /><span class="rail-hidden">{t.label}</span>
 			</label>
 		{/each}
 	</div>
@@ -90,14 +90,6 @@
 
 	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
 	@container sidebar (width < 10rem) {
-		.label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip: rect(0 0 0 0);
-			white-space: nowrap;
-		}
 		.seg {
 			grid-template-columns: minmax(0, 1fr);
 		}

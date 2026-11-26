@@ -30,7 +30,8 @@
 </script>
 
 <section class="workspaces" aria-labelledby={`${uid}-heading`}>
-	<h2 class="label-sm ws-heading" id={`${uid}-heading`}>Workspaces</h2>
+	<!-- "Workspaces" doesn't fit the icon rail; the divider lines mark the section and screen readers still get the heading. -->
+	<h2 class="label-sm ws-heading rail-hidden" id={`${uid}-heading`}>Workspaces</h2>
 	<ul class="ws-list">
 		{#each studio.workspaces as w (w.id)}
 			{@const isCurrent = w.id === studio.workspace}
@@ -50,7 +51,7 @@
 						else if (global) goto(routes.library);
 					}}
 				>
-					<span class="tile" aria-hidden="true">{initials(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="label ws-name">{w.name}</span>
+					<span class="tile" aria-hidden="true">{initials(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="ws-name rail-hidden">{w.name}</span>
 				</button>
 				{#if selected}
 					<WorkspaceActions
@@ -65,7 +66,7 @@
 		{/each}
 		<li>
 			<button class="ws new" type="button" disabled={studio.libBusy} onclick={() => (studio.wsDialog = 'create')} title={studio.libBusy ? busyNote : 'New workspace'}>
-				<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="label">New workspace…</span>
+				<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="rail-hidden">New workspace…</span>
 			</button>
 		</li>
 	</ul>
@@ -188,16 +189,6 @@
 
 	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
 	@container sidebar (width < 10rem) {
-		/* "Workspaces" doesn't fit the rail; the divider lines mark the section and screen readers still get the heading. */
-		.label,
-		.ws-heading {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip: rect(0 0 0 0);
-			white-space: nowrap;
-		}
 		.label-sm {
 			text-align: center;
 			padding: 0;

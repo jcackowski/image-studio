@@ -247,6 +247,18 @@ select:disabled {
 	clip: rect(0 0 0 0);
 	white-space: nowrap;
 }
+/* Text the sidebar's icon rail drops (the sidebar column is a container, Studio.svelte); screen readers still read it. */
+@container sidebar (width < 10rem) {
+	.rail-hidden {
+		position: absolute !important;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+}
 
 /* Panels: content blocks separated by 1px grid lines */
 .panel {

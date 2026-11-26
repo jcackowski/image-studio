@@ -21,8 +21,8 @@
 
 <li>
 	<a {href} aria-current={current} title={label} {onclick}>
-		<Icon name={icon} /><span class="label">{label}</span>
-		{#if count !== undefined && (count || showZero)}<span class="count mono" aria-label={countLabel}>{count}</span>{/if}
+		<Icon name={icon} /><span class="rail-hidden">{label}</span>
+		{#if count !== undefined && (count || showZero)}<span class="count mono rail-hidden" aria-label={countLabel}>{count}</span>{/if}
 	</a>
 </li>
 
@@ -57,15 +57,6 @@
 
 	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
 	@container sidebar (width < 10rem) {
-		.label,
-		.count {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip: rect(0 0 0 0);
-			white-space: nowrap;
-		}
 		a {
 			justify-content: center;
 			padding: 0;

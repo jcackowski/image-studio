@@ -63,7 +63,7 @@
 {#snippet contents()}
 	<a class="brand" href={routes.library} onclick={chose}>
 		{@render mark()}
-		<span class="label">AI Image Studio</span>
+		<span class="rail-hidden">AI Image Studio</span>
 	</a>
 
 	<ul class="nav">
@@ -126,7 +126,7 @@
 			}}
 			title={`Library folder: ${studio.folderName}`}
 		>
-			<Icon name="gear" /><span class="label">{SETTINGS_LABEL}</span>
+			<Icon name="gear" /><span class="rail-hidden">{SETTINGS_LABEL}</span>
 		</button>
 	</div>
 {/snippet}
@@ -231,14 +231,6 @@
 
 	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
 	@container sidebar (width < 10rem) {
-		.label {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip: rect(0 0 0 0);
-			white-space: nowrap;
-		}
 		.sidebar {
 			padding-inline: var(--s-2);
 		}
