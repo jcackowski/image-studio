@@ -1,5 +1,5 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
-import { FORMAT } from '#lib/types.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, KeepEntry, OutputSidecar, Preview, RecipeUse, UiChoices, UnsavedResult, Workspace } from '#lib/types.ts';
 import type { KeepPlan } from '#lib/request-plan.ts';
 import { buildRequest, type BuildResult } from '#lib/data/build-request.ts';
@@ -174,7 +174,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
 			const images = await Promise.all(res.data.map(decodeImage));
 			const meta: UnsavedResult['meta'] = {
-				format: FORMAT,
+				format: FORMATS.record,
 				parentId,
 				shot,
 				title: input.draft.title || fallbackTitle(input.idea || r.prompt),
@@ -200,7 +200,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			} catch (e) {
 				// The image was made and paid for, so the spend is logged even though there is no result to link it to.
 				await recordUsage({
-					format: FORMAT,
+					format: FORMATS.usage,
 					at: new Date().toISOString(),
 					kind: 'image',
 					model: id,
@@ -217,7 +217,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				return { kind: 'unsaved', message, unsaved: { images, meta }, attempts };
 			}
 			await recordUsage({
-				format: FORMAT,
+				format: FORMATS.usage,
 				at: sidecar.createdAt,
 				kind: 'image',
 				model: id,

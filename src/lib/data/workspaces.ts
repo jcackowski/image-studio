@@ -1,4 +1,4 @@
-import { FORMAT } from '#lib/types.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { SkippedFile, Workspace, WorkspaceDetails, WorkspaceEdit } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
@@ -107,7 +107,7 @@ export function ensureDefaultWorkspace(): Promise<void> {
 	return queued(async () => {
 		if ((await readText(folder(), fileOf(DEFAULT_WORKSPACE))) !== null) return;
 		await writeWorkspaceFile({
-			format: FORMAT,
+			format: FORMATS.workspace,
 			id: DEFAULT_WORKSPACE,
 			name: 'Default',
 			createdAt: new Date().toISOString(),
@@ -160,7 +160,7 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		let dir = base;
 		for (let n = 2; used.has(dir.toLowerCase()); n++) dir = `${base} ${n}`;
 
-		const w: Workspace = { format: FORMAT, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, sourceDir: `source/${dir}`, cleanupModel: null, description: '', rules: [] };
+		const w: Workspace = { format: FORMATS.workspace, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, sourceDir: `source/${dir}`, cleanupModel: null, description: '', rules: [] };
 		await f.makeDir(w.sourceDir);
 		// The file is written last, so a workspace only appears once its source folder exists.
 		await writeWorkspaceFile(w);

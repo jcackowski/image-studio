@@ -2,7 +2,7 @@ import { DEFAULT_PINS } from '#lib/config.ts';
 import { checkKeep, newShot, recipeOff, recipeOn, removeSource, restyle, setSource } from '#lib/keep.ts';
 import { recipeAspects } from '#lib/recipe-rules.ts';
 import { refLabel } from '#lib/slug.ts';
-import { FORMAT, REF_ROLES } from '#lib/types.ts';
+import { FORMATS, REF_ROLES } from '#lib/types.ts';
 import type { Aspect, ChatEntry, ChatMarker, ChatMessageEntry, KeepSource, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Working } from '#lib/types.ts';
 
 /*
@@ -50,7 +50,7 @@ export type SessionInit = Partial<
  */
 export function blankSession(workspace: string, id: string, now: string, init: SessionInit = {}): Session {
 	return valid({
-		format: FORMAT,
+		format: FORMATS.session,
 		id,
 		workspace,
 		title: init.title?.trim().slice(0, MAX_TITLE_LENGTH) ?? '',

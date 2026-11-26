@@ -64,6 +64,11 @@ export async function walk(folder: Folder, dir: string): Promise<string[]> {
 	return out;
 }
 
+/** The time as a folder name (2026-11-26T12-00-00-000Z), for folders made by one action, such as broken/<time>/. */
+export function timeStamp(): string {
+	return new Date().toISOString().replace(/[:.]/g, '-');
+}
+
 /** Copies a file. Returns false when the source doesn't exist. */
 export async function copy(folder: Folder, from: string, to: string): Promise<boolean> {
 	const bytes = await folder.read(from);

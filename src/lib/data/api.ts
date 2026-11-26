@@ -17,6 +17,7 @@ import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, type KeyInfo } from '#lib/data/usage.ts';
 import { OpenRouterError } from '#lib/data/openrouter.ts';
 import { handleFolder } from '#lib/data/folder-fsa.ts';
+import { migrateLibrary } from '#lib/data/migrate.ts';
 import { createWorkspace, ensureDefaultWorkspace, listWorkspaces, requireWorkspace, updateWorkspace } from '#lib/data/workspaces.ts';
 
 export async function models(): Promise<{ models: ModelInfo[]; chain: string[] }> {
@@ -287,9 +288,14 @@ export function folderContents(handle: FileSystemDirectoryHandle): Promise<'libr
 	return lib.folderContents(handleFolder(handle));
 }
 
-/** Readies the connected folder as a library: an empty folder gets its Default workspace file. */
-export function openLibrary(): Promise<void> {
-	return ensureDefaultWorkspace();
+/**
+ * Readies the connected folder as a library: files in an older format are converted (their originals copied into
+ * backup/<time>/), and an empty folder gets its Default workspace file. Returns what was converted.
+ */
+export async function openLibrary(): Promise<{ files: number; backup: string | null }> {
+	const converted = await migrateLibrary();
+	await ensureDefaultWorkspace();
+	return converted;
 }
 
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */

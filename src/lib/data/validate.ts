@@ -1,10 +1,11 @@
 import { MAX_RECIPE_NAME_LENGTH, recipeProblem } from '#lib/recipe-rules.ts';
 import { MAX_TITLE_LENGTH, sessionProblem } from '#lib/session-changes.ts';
-import { ASPECTS, FORMAT, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
+import { ASPECTS, FORMATS, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
 import type {
 	Aspect,
 	ChatEntry,
 	ChatMarker,
+	FileKind,
 	KeepEntry,
 	KeepItem,
 	OutputSidecar,
@@ -39,9 +40,9 @@ function fields(value: unknown, what: string): Fields {
 }
 
 /** Throws the distinct "another version" message when `format` isn't this app's. */
-function checkFormat(o: Fields): typeof FORMAT {
-	if (o.format !== FORMAT) throw new Error(OTHER_VERSION);
-	return FORMAT;
+function checkFormat<K extends FileKind>(o: Fields, kind: K): (typeof FORMATS)[K] {
+	if (o.format !== FORMATS[kind]) throw new Error(OTHER_VERSION);
+	return FORMATS[kind];
 }
 
 function text(o: Fields, key: string): string {
@@ -130,7 +131,7 @@ function recipeUse(value: unknown): RecipeUse {
 /** An image record from outputs/<month>/; `path` is where its file is, which becomes its `id`. */
 export function checkRecord(value: unknown, path: string): OutputSidecar {
 	const o = fields(value, 'the record');
-	const format = checkFormat(o);
+	const format = checkFormat(o, 'record');
 	const files = texts(o, 'files');
 	const sha256 = texts(o, 'sha256');
 	if (files.length === 0) throw new Error('"files" is empty');
@@ -169,7 +170,7 @@ const USAGE_KINDS: Record<UsageEntry['kind'], true> = { image: true, cleanup: tr
 /** One line of usage/usage.jsonl. */
 export function checkUsageLine(value: unknown): UsageEntry {
 	const o = fields(value, 'the line');
-	const format = checkFormat(o);
+	const format = checkFormat(o, 'usage');
 	const kind = text(o, 'kind');
 	if (!Object.hasOwn(USAGE_KINDS, kind)) throw new Error(`"kind" is not a known kind of call`);
 	return {
@@ -189,7 +190,7 @@ export function checkUsageLine(value: unknown): UsageEntry {
 /** A workspace's workspaces/<id>/workspace.json. */
 export function checkWorkspace(value: unknown): Workspace {
 	const o = fields(value, 'the workspace');
-	const format = checkFormat(o);
+	const format = checkFormat(o, 'workspace');
 	const name = text(o, 'name');
 	if (!name.trim()) throw new Error('"name" is empty');
 	const sourceDir = text(o, 'sourceDir');
@@ -359,7 +360,7 @@ function chatEntry(value: unknown): ChatEntry {
  */
 export function checkSession(value: unknown, workspace: string, id: string): Session {
 	const o = fields(value, 'the session');
-	const format = checkFormat(o);
+	const format = checkFormat(o, 'session');
 	if (matching(o, 'id', SESSION) !== id) throw new Error('its id does not match its file name');
 	if (matching(o, 'workspace', WORKSPACE) !== workspace) throw new Error('it names a different workspace');
 	const title = text(o, 'title');
@@ -418,7 +419,7 @@ function recipeContent(o: Fields): RecipeContent {
  */
 export function checkRecipe(value: unknown, id: string): Recipe {
 	const o = fields(value, 'the recipe');
-	const format = checkFormat(o);
+	const format = checkFormat(o, 'recipe');
 	if (matching(o, 'id', RECIPE) !== id) throw new Error('its id does not match its file name');
 	const name = text(o, 'name');
 	if (!name.trim()) throw new Error('"name" is empty');

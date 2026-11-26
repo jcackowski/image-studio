@@ -6,19 +6,19 @@ import { Composer } from '#lib/client/composer.svelte.ts';
 import { plural } from '#lib/client/format.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
-import { Toasts, type ToastLink } from '#lib/client/toasts.svelte.ts';
+import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
 import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
-import { FORMAT } from '#lib/types.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
 const WORKSPACE_KEY = 'workspace';
 /** Stands in for Default until the workspace files have been read. */
-const DEFAULT_WORKSPACE: Workspace = { format: FORMAT, id: 'default', name: 'Default', createdAt: '', trashedAt: null, sourceDir: 'source', cleanupModel: null, description: '', rules: [] };
+const DEFAULT_WORKSPACE: Workspace = { format: FORMATS.workspace, id: 'default', name: 'Default', createdAt: '', trashedAt: null, sourceDir: 'source', cleanupModel: null, description: '', rules: [] };
 
 /**
  * The app's state while a library folder is connected: models, workspaces, the Library, the open sessions and
@@ -84,15 +84,15 @@ export class StudioState {
 	// ---------- Messages ----------
 
 	/** A message about the Library, Trash or workspaces rather than one session; with `link`, it stays until dismissed. */
-	say(text: string, link?: ToastLink) {
-		this.toasts.set('app:status', 'status', text, undefined, link);
+	say(text: string, opts: Pick<ToastOptions, 'link' | 'stays'> = {}) {
+		this.toasts.set('app:status', 'status', text, opts);
 	}
-	sayError(text: string, link?: ToastLink) {
-		this.toasts.set('app:error', 'error', text, undefined, link);
+	sayError(text: string, opts: Pick<ToastOptions, 'link'> = {}) {
+		this.toasts.set('app:error', 'error', text, opts);
 	}
 	/** Says which files couldn't be read and what is left out, with a link to move them out of the way in All trash. */
 	sayUnreadable(files: SkippedFile[], what: string) {
-		this.sayError(`Couldn't read ${files.map((f) => f.path).join(', ')}. ${what}`, { href: routes.allTrash, label: 'Review unreadable files' });
+		this.sayError(`Couldn't read ${files.map((f) => f.path).join(', ')}. ${what}`, { link: { href: routes.allTrash, label: 'Review unreadable files' } });
 	}
 
 	// ---------- Start-up ----------
@@ -101,8 +101,9 @@ export class StudioState {
 	async init() {
 		this.workspace = readPref(WORKSPACE_KEY) ?? 'default';
 		const failures: string[] = [];
+		let converted: { files: number; backup: string | null } = { files: 0, backup: null };
 		try {
-			await api.openLibrary();
+			converted = await api.openLibrary();
 			await this.loadWorkspaces();
 		} catch (e) {
 			this.workspace = 'default';
@@ -120,6 +121,7 @@ export class StudioState {
 		this.ready = true;
 		await this.reloadCards().catch((e) => failures.push((e as Error).message));
 		if (failures.length) this.sayError(failures.join(' '));
+		if (converted.backup) this.say(`Updated ${plural(converted.files, 'library file')} for this version of the app. The originals are in ${converted.backup}.`, { stays: true });
 		this.loadSource();
 		this.trash.load();
 		this.loadRecipes();
@@ -182,7 +184,7 @@ export class StudioState {
 		// Messages show as toasts, one status and one error per session; another session's are named.
 		c.onmessage = (kind, text) => {
 			const shown = text && c !== this.cur ? `${c.title}: ${text}` : text;
-			this.toasts.set(`${c.key}:${kind}`, kind, shown, () => c.working);
+			this.toasts.set(`${c.key}:${kind}`, kind, shown, { hold: () => c.working });
 		};
 		return c;
 	}
