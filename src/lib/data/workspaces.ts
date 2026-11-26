@@ -1,5 +1,5 @@
 import { FORMAT } from '#lib/types.ts';
-import type { SkippedFile, Workspace } from '#lib/types.ts';
+import type { SkippedFile, Workspace, WorkspaceDetails, WorkspaceEdit } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
@@ -7,6 +7,9 @@ import { checkWorkspace } from '#lib/data/validate.ts';
 
 export const DEFAULT_WORKSPACE = 'default';
 export const MAX_NAME_LENGTH = 60;
+export const MAX_DESCRIPTION_LENGTH = 2000;
+export const MAX_RULE_LENGTH = 300;
+export const MAX_RULES = 20;
 
 const ID = /^ws_[a-f0-9]{6}$/;
 
@@ -23,6 +26,26 @@ export function nameProblem(name: string, taken: string[]): string | null {
 	if (!n) return 'Enter a name for the workspace.';
 	if (n.length > MAX_NAME_LENGTH) return `Use at most ${MAX_NAME_LENGTH} characters.`;
 	if (taken.some((t) => nameKey(t) === nameKey(n))) return `A workspace called "${n}" already exists.`;
+	return null;
+}
+
+/** A rule as saved: trimmed, on one line. */
+export function tidyRule(rule: string): string {
+	return rule.trim().replace(/\s+/g, ' ');
+}
+
+/** A workspace's details as saved: the description trimmed, each rule tidied, empty rules dropped. */
+export function tidyDetails(d: WorkspaceDetails): WorkspaceDetails {
+	return { description: d.description.trim(), rules: d.rules.map(tidyRule).filter((r) => r !== '') };
+}
+
+/** The reason a workspace's details can't be saved (checked as tidyDetails leaves them), or null when they can. */
+export function detailsProblem(d: WorkspaceDetails): string | null {
+	const { description, rules } = tidyDetails(d);
+	if (description.length > MAX_DESCRIPTION_LENGTH) return `Shorten the description to at most ${MAX_DESCRIPTION_LENGTH.toLocaleString('en')} characters.`;
+	if (rules.length > MAX_RULES) return `Use at most ${MAX_RULES} rules.`;
+	const long = rules.findIndex((r) => r.length > MAX_RULE_LENGTH);
+	if (long >= 0) return `Shorten rule ${long + 1} to at most ${MAX_RULE_LENGTH} characters.`;
 	return null;
 }
 
@@ -90,7 +113,9 @@ export function ensureDefaultWorkspace(): Promise<void> {
 			createdAt: new Date().toISOString(),
 			trashedAt: null,
 			sourceDir: 'source',
-			cleanupModel: null
+			cleanupModel: null,
+			description: '',
+			rules: []
 		});
 	});
 }
@@ -135,7 +160,7 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		let dir = base;
 		for (let n = 2; used.has(dir.toLowerCase()); n++) dir = `${base} ${n}`;
 
-		const w: Workspace = { format: FORMAT, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, sourceDir: `source/${dir}`, cleanupModel: null };
+		const w: Workspace = { format: FORMAT, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, sourceDir: `source/${dir}`, cleanupModel: null, description: '', rules: [] };
 		await f.makeDir(w.sourceDir);
 		// The file is written last, so a workspace only appears once its source folder exists.
 		await writeWorkspaceFile(w);
@@ -143,18 +168,23 @@ export function createWorkspace(name: string): Promise<Workspace> {
 	});
 }
 
-/** Renames a workspace. Only its file changes: no results move, and its source folder keeps its name. */
-export function renameWorkspace(id: string, name: string): Promise<Workspace> {
+/**
+ * Saves a workspace's name, description and rules in one write, the name trimmed and the details tidied (see
+ * tidyDetails); throws with the reason when one can't be used, writing nothing. Only its file changes: no results
+ * move, and its source folder keeps its name.
+ */
+export function updateWorkspace(id: string, edit: WorkspaceEdit): Promise<Workspace> {
 	return queued(async () => {
 		const all = (await listWorkspaces()).workspaces;
 		const w = all.find((x) => x.id === id);
 		if (!w) throw new Error(`There is no workspace with the id "${id}".`);
-		const problem = nameProblem(
-			name,
-			all.filter((x) => x.id !== id).map((x) => x.name)
-		);
+		const problem =
+			nameProblem(
+				edit.name,
+				all.filter((x) => x.id !== id).map((x) => x.name)
+			) ?? detailsProblem(edit);
 		if (problem) throw new Error(problem);
-		const next: Workspace = { ...w, name: name.trim() };
+		const next: Workspace = { ...w, name: edit.name.trim(), ...tidyDetails(edit) };
 		await writeWorkspaceFile(next);
 		return next;
 	});

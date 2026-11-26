@@ -100,7 +100,18 @@ describe('checkWorkspace', () => {
 		expect(() => checkWorkspace({ ...logo, format: 2 })).toThrow(OTHER_VERSION);
 	});
 
-	it.each(['id', 'name', 'createdAt', 'trashedAt', 'sourceDir', 'cleanupModel'])('refuses a workspace without %s', (key) => {
+	it('keeps a description and rules', () => {
+		const detailed = { ...logo, description: 'Logos for the cafe.', rules: ['White background', 'No gradients'] };
+		expect(checkWorkspace(detailed)).toEqual(detailed);
+	});
+
+	it('refuses a description that is not text and rules that are not a list of text', () => {
+		expect(() => checkWorkspace({ ...logo, description: null })).toThrow(/"description"/);
+		expect(() => checkWorkspace({ ...logo, rules: 'White background' })).toThrow(/"rules"/);
+		expect(() => checkWorkspace({ ...logo, rules: ['ok', 3] })).toThrow(/"rules"/);
+	});
+
+	it.each(['id', 'name', 'createdAt', 'trashedAt', 'sourceDir', 'cleanupModel', 'description', 'rules'])('refuses a workspace without %s', (key) => {
 		expect(() => checkWorkspace(without(logo, key))).toThrow(new RegExp(`"${key}"`));
 	});
 

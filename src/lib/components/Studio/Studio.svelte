@@ -13,6 +13,7 @@
 	import ResizeHandle from '#lib/components/ResizeHandle.svelte';
 	import Sidebar from '#lib/components/Sidebar/index.ts';
 	import Toasts from '#lib/components/Toasts.svelte';
+	import WorkspaceDetails from '#lib/components/WorkspaceDetails/index.ts';
 	import { StudioState, setStudio } from './studio.svelte.ts';
 	import UpdateBanner from './UpdateBanner.svelte';
 
@@ -183,13 +184,11 @@
 		onsave={(name) => studio.createWorkspace(name)}
 		onclose={() => (studio.wsDialog = null)}
 	/>
-{:else if studio.wsDialog === 'rename'}
-	<NameDialog
-		heading="Rename workspace"
-		hint={`Up to ${MAX_NAME_LENGTH} characters. Its results and source folder stay where they are.`}
-		maxLength={MAX_NAME_LENGTH}
-		initial={studio.currentWorkspace.name}
-		onsave={(name) => studio.renameWorkspace(name)}
+{:else if studio.wsDialog === 'details'}
+	<WorkspaceDetails
+		initial={studio.currentWorkspace}
+		otherNames={studio.workspaces.filter((w) => w.id !== studio.workspace).map((w) => w.name)}
+		onsave={(edit) => studio.updateWorkspace(edit)}
 		onclose={() => (studio.wsDialog = null)}
 	/>
 {/if}

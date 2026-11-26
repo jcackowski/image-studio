@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCleanupBody, cacheKey, parseDraft, type CleanupInput } from '#lib/data/cleanup-core.ts';
+import { buildCleanupBody, cacheKey, parseDraft, systemPrompt, type CleanupInput } from '#lib/data/cleanup-core.ts';
 import type { CatalogModel } from '#lib/types.ts';
 
 const target: CatalogModel = {
@@ -19,7 +19,8 @@ const input: CleanupInput = {
 		{ id: 'aaa', url: 'data:image/jpeg;base64,AA' },
 		{ id: 'bbb', url: 'data:image/jpeg;base64,BB' }
 	],
-	target
+	target,
+	workspace: { description: '', rules: [] }
 };
 
 describe('parseDraft', () => {
@@ -157,6 +158,37 @@ describe('buildCleanupBody', () => {
 		expect(none).toBe((buildCleanupBody(input, 'm').messages[1].content as { text?: string }[])[0].text!);
 	});
 
+	it("tells it what the workspace is for and its rules, for a new image and a change alike", () => {
+		const workspace = { description: 'Stickers for a cafe.', rules: ['White background', 'Flat colours only'] };
+		for (const edit of [false, true]) {
+			const body = buildCleanupBody({ ...input, edit, workspace }, 'm');
+			expect(body.messages[0].content).toBe(
+				[
+					systemPrompt(target, edit, { description: '', rules: [] }),
+					'',
+					'This workspace:',
+					"What it is for, in the person's words: Stickers for a cafe.",
+					'Every image in it is sent with these rules after the prompt, word for word:',
+					'- White background',
+					'- Flat colours only',
+					'Nothing you write may contradict these rules. Do not repeat them: the image request already has them.'
+				].join('\n')
+			);
+			expect(body.messages[1]).toEqual(buildCleanupBody({ ...input, edit }, 'm').messages[1]);
+		}
+		const onlyRules = buildCleanupBody({ ...input, workspace: { description: '', rules: ['White background'] } }, 'm').messages[0].content;
+		expect(onlyRules).not.toContain('What it is for');
+		const onlyDescription = buildCleanupBody({ ...input, workspace: { description: 'Stickers.', rules: [] } }, 'm').messages[0].content;
+		expect(onlyDescription).toContain("What it is for, in the person's words: Stickers.");
+		expect(onlyDescription).not.toContain('sent with these rules');
+	});
+
+	it('has no workspace section when the workspace has neither a description nor rules', () => {
+		const system = buildCleanupBody({ ...input, workspace: { description: ' ', rules: ['  '] } }, 'm').messages[0].content;
+		expect(system).not.toContain('This workspace');
+		expect(system).toMatch(/- Reply with JSON only, matching the schema\.$/);
+	});
+
 	it('leaves out seed and temperature for a model that does not list them, so it is not ruled out', () => {
 		const body = buildCleanupBody(input, 'm', ['structured_outputs']);
 		expect('seed' in body).toBe(false);
@@ -186,6 +218,9 @@ describe('cacheKey', () => {
 		const recipes = { lines: [{ aspect: 'style' as const, detail: 'ink', recipe: 'Ink wash' }], notes: [] };
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, recipes }, 'm'));
 		expect(await cacheKey(input, 'm')).toBe(await cacheKey({ ...input, recipes: { lines: [], notes: [] } }, 'm'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, workspace: { description: 'Stickers.', rules: [] } }, 'm'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, workspace: { description: '', rules: ['White background'] } }, 'm'));
+		expect(await cacheKey(input, 'm')).toBe(await cacheKey({ ...input, workspace: { description: ' ', rules: [''] } }, 'm'));
 		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
 	});
 });

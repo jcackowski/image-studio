@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 
-	/** A quiet icon button for a heading's actions (Rename, Delete), named for screen readers by `label`. */
+	/** A quiet icon button for a heading's actions (Workspace details, Delete), named for screen readers by `label`. */
 	interface Props {
 		icon: 'edit' | 'trash' | 'recipe';
 		label: string;

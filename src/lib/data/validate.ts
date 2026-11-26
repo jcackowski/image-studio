@@ -207,7 +207,9 @@ export function checkWorkspace(value: unknown): Workspace {
 		createdAt: time(o, 'createdAt'),
 		trashedAt: timeOrNull(o, 'trashedAt'),
 		sourceDir,
-		cleanupModel: textOrNull(o, 'cleanupModel')
+		cleanupModel: textOrNull(o, 'cleanupModel'),
+		description: text(o, 'description'),
+		rules: texts(o, 'rules')
 	};
 }
 

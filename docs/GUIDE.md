@@ -27,9 +27,15 @@ It works in one tab or window at a time. Opening it a second time offers **Use i
 
 ## Workspaces
 
-Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the pencil or trash at the right of the Library heading to rename or delete the current one; when the sidebar shows names they are also beside the current workspace. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
+Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the buttons at the right of the Library heading to edit the current one's details (pencil) or delete it (trash). **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
 
-**Deleting a workspace:** the trash button beside the current workspace's name, or at the right of the Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
+**Workspace details:** the pencil opens the current workspace's name, description and rules, Default's included. **Save** writes all three; **Cancel** leaves them as they were.
+
+- **Name** (up to 60 characters, different from every other workspace's, including those in the trash): renaming changes only the workspace's file; its results and source folder stay where they are.
+- **Description** (up to 2,000 characters): what the workspace is for and what kinds of images go in it. Clean up and Plan image are told it; the image model isn't. It shows under the Library heading, shortened to three lines.
+- **Rules** (up to 20, each up to 300 characters): **Add a rule** adds one, Enter in a rule starts the next, and × removes one; empty ones are left out. Every image request in the workspace is sent with them, after the Keep block and before the reference lines, as "Rules for every image in this workspace:" and one line per rule. Clean up and Plan image are told them too, so they don't contradict or repeat them. A change applies to the next message in every session of the workspace; images already made keep the prompt they were sent with, rules included.
+
+**Deleting a workspace:** the trash button at the right of the Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
 
 ## The Library
 
@@ -135,7 +141,7 @@ Everything is in the folder you picked. Image records, session, workspace and re
 | `outputs/<yyyy-mm>/` | Generated images as `<title>-<yyyymmdd-hhmmss>.<ext>`, each with a `.json` record of the same name (prompt, model, settings, references, kept aspects, recipes, cost, tokens, the image it was made from, its shot, workspace and session) |
 | `refs/` | Reference images, stored once each under their SHA-256 hash |
 | `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
-| `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, and when it went to the trash. Default's is made when a folder is first opened |
+| `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, its description and rules, and when it went to the trash. Default's is made when a folder is first opened |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, the image the next message works on, references board (with each reference's role), settings, what is kept and where from, chat messages with what each was sent with, and the plan its first prompt came from |
 | `broken/<time>/` | Unreadable files moved out of the way from All trash, each at its own path inside |
 | `recipes/<id>.json` | One file per recipe: its name, summary, Always lines, notes, references (label, role and note; the images are in `refs/`), starter message, defaults, earlier versions, and when it went to the trash |

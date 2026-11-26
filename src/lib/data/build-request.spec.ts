@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest, composePrompt, SUBJECT_FIRST, type BuildInput } from '#lib/data/build-request.ts';
+import { buildRequest, composePrompt, rulesBlock, SUBJECT_FIRST, type BuildInput } from '#lib/data/build-request.ts';
 import { stripReferenceLines } from '#lib/prompt.ts';
 import { keepPlan } from '#lib/request-plan.ts';
 import type { CatalogModel, Draft, KeepEntry, SessionRecipe } from '#lib/types.ts';
@@ -38,6 +38,7 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
 		refs: [],
 		ui: {},
 		defaults: { aspect_ratio: '1:1', resolution: '1K' },
+		rules: [],
 		...over
 	};
 }
@@ -255,7 +256,7 @@ describe('buildRequest with a Keep plan', () => {
 		];
 		const theo = recipe({ id: 'rc_theo', name: 'Theo', always: [{ aspect: 'subject', detail: 'a tall man in a grey cap' }], notes: '  He is always\n  smiling ' });
 		const plan = keepPlan({ working: 'out', keep, described: [], recipes: [recipe({ notes: 'Never shown barefoot.' }), theo] });
-		expect(composePrompt('Two friends.', [{ id: 'out', role: 'subject', note: '' }], plan)).toBe(
+		expect(composePrompt('Two friends.', [{ id: 'out', role: 'subject', note: '' }], plan, [])).toBe(
 			[
 				'Two friends.',
 				'',
@@ -278,14 +279,14 @@ describe('buildRequest with a Keep plan', () => {
 			{ aspect: 'lighting', from: { kind: 'image' } }
 		];
 		const plan = keepPlan({ working: 'out', keep, described: [], recipes: [recipe()] });
-		const prompt = composePrompt('A woman.', [], plan);
+		const prompt = composePrompt('A woman.', [], plan, []);
 		expect(prompt).toBe(
 			'A woman.\n\nKeep these in this image:\n- Subject (Mara): a red-haired woman in her thirties, scar over her left brow\nEnsure these remain completely unchanged; everything else follows the description above.'
 		);
 	});
 
 	it("says the subject's own colours win only when a recipe keeps the subject and another source keeps colour or style", () => {
-		const withLines = (keep: KeepEntry[], recipes: SessionRecipe[]) => composePrompt('A woman.', [], keepPlan({ working: null, keep, described: [], recipes }));
+		const withLines = (keep: KeepEntry[], recipes: SessionRecipe[]) => composePrompt('A woman.', [], keepPlan({ working: null, keep, described: [], recipes }), []);
 		const mara = recipe({ always: [{ aspect: 'subject', detail: 'red hair' }, { aspect: 'style', detail: 'gouache' }] });
 		const own: KeepEntry[] = [
 			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
@@ -301,12 +302,50 @@ describe('buildRequest with a Keep plan', () => {
 
 	it('has no Keep block for a new shot with nothing from a recipe, as today', () => {
 		const plan = keepPlan({ working: null, keep: [], described: [], recipes: [recipe()] });
-		expect(composePrompt('A fox.', [], plan)).toBe('A fox.');
+		expect(composePrompt('A fox.', [], plan, [])).toBe('A fox.');
 	});
 
 	it('produces a merged block that stripReferenceLines removes', () => {
 		const keep: KeepEntry[] = [{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } }];
 		const plan = keepPlan({ working: 'out', keep, described: [], recipes: [recipe({ notes: 'Calm.' })] });
 		expect(stripReferenceLines(buildRequest(input({ refs, draft: base, keep: plan })).prompt)).toBe('A red fox in snow');
+	});
+});
+
+describe("the workspace's rules", () => {
+	const refs = [{ id: 'out', url: 'out' }];
+	const refined: Draft = { ...draft, references: [{ id: 'out', role: 'subject', note: 'result #2' }], keep: { ref: 'out', items: [{ aspect: 'pose', detail: '' }] } };
+	const keepAndRefs = [
+		'A red fox in snow',
+		'',
+		'From image 1, keep these exactly as they are:',
+		'- Pose: as in image 1',
+		'Ensure these remain completely unchanged; everything else follows the description above.'
+	];
+
+	it('puts one line per rule after the Keep block and before the reference lines', () => {
+		const prompt = buildRequest(input({ refs, draft: refined, rules: ['No text or logos', '  Square crops  '] })).prompt;
+		expect(prompt).toBe(
+			[...keepAndRefs, '', 'Rules for every image in this workspace:', '- No text or logos', '- Square crops', '', 'Image 1 is the subject: result #2.'].join('\n')
+		);
+	});
+
+	it('adds the rules to a first image with no Keep block or references', () => {
+		expect(buildRequest(input({ rules: ['No text'] })).prompt).toBe('A red fox in snow\n\nRules for every image in this workspace:\n- No text');
+	});
+
+	it('leaves the prompt byte-identical without rules, empty ones included', () => {
+		const plain = buildRequest(input({ refs, draft: refined })).prompt;
+		expect(plain).toBe([...keepAndRefs, '', 'Image 1 is the subject: result #2.'].join('\n'));
+		expect(buildRequest(input({ refs, draft: refined, rules: ['', '  '] })).prompt).toBe(plain);
+		expect(rulesBlock([' ', ''])).toBeNull();
+	});
+
+	it('puts a rule written over several lines on one', () => {
+		expect(rulesBlock(['No text\n  anywhere'])).toBe('Rules for every image in this workspace:\n- No text anywhere');
+	});
+
+	it('is removed with the Keep block and reference lines for the alt text', () => {
+		expect(stripReferenceLines(buildRequest(input({ refs, draft: refined, rules: ['No text'] })).prompt)).toBe('A red fox in snow');
 	});
 });

@@ -4,7 +4,8 @@
  * (3) Write the prompt from the story and the answers. Pure: builds requests and checks replies.
  */
 import { PLAN_TOPICS } from '#lib/types.ts';
-import type { CatalogModel, PlanAnswer, PlanDraft, PlanOption, PlanQuestion, PlanStart, PlanTopic } from '#lib/types.ts';
+import type { CatalogModel, PlanAnswer, PlanDraft, PlanOption, PlanQuestion, PlanStart, PlanTopic, WorkspaceDetails } from '#lib/types.ts';
+import { workspaceContext } from '#lib/data/build-request.ts';
 import { allowed } from '#lib/data/cleanup-core.ts';
 import { extractJson, jsonRequest } from '#lib/data/chat-body.ts';
 import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
@@ -136,6 +137,12 @@ function fixed(recipes: RecipeLines | undefined): string {
 	return `\n\n${[intro, ...recipeLinesText(recipes)].join('\n')}`;
 }
 
+/** A step's instructions, then what the model is told about the workspace when there is anything to tell. */
+function system(rules: string, workspace: WorkspaceDetails) {
+	const context = workspaceContext(workspace);
+	return { role: 'system', content: context ? `${rules}\n\n${context}` : rules };
+}
+
 function user(text: string) {
 	return [{ role: 'user', content: text }];
 }
@@ -145,6 +152,8 @@ export interface PlanStartInput {
 	target: CatalogModel;
 	/** The Keep lines and notes from the session's recipes. */
 	recipes: RecipeLines;
+	/** The workspace's description and rules, as they are when the step runs. */
+	workspace: WorkspaceDetails;
 }
 
 export interface PlanQuestionsInput extends PlanStartInput {
@@ -164,7 +173,7 @@ export function startBody(input: PlanStartInput, model: string, params: readonly
 		...SAMPLING,
 		schemaName: 'plan_moment',
 		schema: START_SCHEMA,
-		messages: [{ role: 'system', content: startSystem(input.target) }, ...user(`Story:\n\n${input.story.trim()}${fixed(input.recipes)}`)]
+		messages: [system(startSystem(input.target), input.workspace), ...user(`Story:\n\n${input.story.trim()}${fixed(input.recipes)}`)]
 	});
 }
 
@@ -174,7 +183,7 @@ export function questionsBody(input: PlanQuestionsInput, model: string, params: 
 		schemaName: 'plan_questions',
 		schema: questionsSchema(input.target),
 		messages: [
-			{ role: 'system', content: questionsSystem(input.target) },
+			system(questionsSystem(input.target), input.workspace),
 			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}${fixed(input.recipes)}\n\nChosen moment: ${answerText(input.moment, input.answer)}`)
 		]
 	});
@@ -189,7 +198,7 @@ export function promptBody(input: PlanPromptInput, model: string, params: readon
 		schemaName: 'image_prompt',
 		schema: PROMPT_SCHEMA,
 		messages: [
-			{ role: 'system', content: promptSystem(input.target) },
+			system(promptSystem(input.target), input.workspace),
 			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}${fixed(input.recipes)}\n\nAnswers about the image:\n\n${qa}`)
 		]
 	});

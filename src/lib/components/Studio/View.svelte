@@ -13,10 +13,12 @@
 		crumb?: 'link' | 'text' | 'none';
 		/** Buttons at the right of the heading, such as Rename and Delete. */
 		actions?: Snippet;
+		/** Text under the heading, shortened to a few lines; nothing shows when it is empty. */
+		description?: string;
 		children: Snippet;
 	}
 
-	let { heading, crumb = 'none', actions, children }: Props = $props();
+	let { heading, crumb = 'none', actions, description = '', children }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -31,6 +33,9 @@
 			</h1>
 			{#if actions}
 				<div class="head-actions">{@render actions()}</div>
+			{/if}
+			{#if description.trim()}
+				<p class="view-description">{description.trim()}</p>
 			{/if}
 		</div>
 	</header>
@@ -63,9 +68,11 @@
 	.view-head-grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-areas: 'title actions';
+		grid-template-areas:
+			'title actions'
+			'description description';
 		align-items: center;
-		gap: var(--s-4);
+		gap: 0 var(--s-4);
 		min-height: calc(3.5rem - 2 * var(--s-3));
 	}
 	h1 {
@@ -92,6 +99,7 @@
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-areas:
 				'title'
+				'description'
 				'actions';
 			row-gap: 0;
 		}
@@ -99,6 +107,20 @@
 		.head-actions {
 			margin: var(--s-1) 0 0 calc((16px - var(--target-main)) / 2);
 		}
+	}
+	/* The workspace's own words, run together and kept to three lines so the view's content stays near the top. */
+	.view-description {
+		grid-area: description;
+		margin: var(--s-1) 0 0;
+		max-width: 70ch;
+		color: var(--text-2);
+		font-size: var(--step--1);
+		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		overflow: hidden;
 	}
 	.ws-crumb {
 		margin-right: 0.3em;

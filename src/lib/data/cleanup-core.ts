@@ -1,8 +1,8 @@
 import { sha256Hex } from '#lib/data/hash.ts';
 import { ASPECT_INFO, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.ts';
 import { REF_ROLES } from '#lib/types.ts';
-import type { Aspect, CatalogModel, Draft, KeepItem, RefRole } from '#lib/types.ts';
-import { isLegal, maxReferences } from '#lib/data/build-request.ts';
+import type { Aspect, CatalogModel, Draft, KeepItem, RefRole, WorkspaceDetails } from '#lib/types.ts';
+import { isLegal, maxReferences, workspaceContext } from '#lib/data/build-request.ts';
 import { enumOrAuto, extractJson, jsonRequest } from '#lib/data/chat-body.ts';
 import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
 
@@ -20,6 +20,8 @@ export interface CleanupInput {
 	edit?: boolean;
 	/** The Keep lines and notes from recipes, which the image request adds after the prompt. */
 	recipes: RecipeLines;
+	/** The workspace's description and rules, as they are when the cleanup runs. */
+	workspace: WorkspaceDetails;
 }
 
 /** The aspects set by recipe lines, in the order of the lines. */
@@ -40,10 +42,16 @@ export function allowed(target: CatalogModel, name: string): string[] | null {
 	return spec?.type === 'enum' ? spec.values.map(String) : null;
 }
 
-export function systemPrompt(target: CatalogModel, edit = false): string {
+/** The instructions for the model, then what it is told about the workspace when there is anything to tell. */
+export function systemPrompt(target: CatalogModel, edit: boolean, workspace: WorkspaceDetails): string {
+	const context = workspaceContext(workspace);
+	const base = edit ? editPrompt(target) : newPrompt(target);
+	return context ? `${base}\n\n${context}` : base;
+}
+
+function newPrompt(target: CatalogModel): string {
 	const ar = allowed(target, 'aspect_ratio');
 	const res = allowed(target, 'resolution');
-	if (edit) return editPrompt(target, ar, res);
 	return [
 		`You turn a person's rough idea and reference images into one clear, detailed prompt for the image model "${target.name}" (${target.id}).`,
 		'',
@@ -62,7 +70,9 @@ export function systemPrompt(target: CatalogModel, edit = false): string {
 }
 
 /** For a message about an existing image: the reply says what to change in image 1, not what the whole picture is. */
-function editPrompt(target: CatalogModel, ar: string[] | null, res: string[] | null): string {
+function editPrompt(target: CatalogModel): string {
+	const ar = allowed(target, 'aspect_ratio');
+	const res = allowed(target, 'resolution');
 	return [
 		`You turn a person's rough request for changes to an existing image into one clear instruction for the image model "${target.name}" (${target.id}). Image 1 is the current image, the one to change. Any further images are references.`,
 		'',
@@ -180,7 +190,7 @@ export function buildCleanupBody(input: CleanupInput, model: string, params: rea
 		schemaName: 'image_prompt_draft',
 		schema: responseSchema(input.target, input.refs.length, refineTarget(input)?.pins),
 		messages: [
-			{ role: 'system', content: systemPrompt(input.target, input.edit) },
+			{ role: 'system', content: systemPrompt(input.target, input.edit ?? false, input.workspace) },
 			{
 				role: 'user',
 				content: [
@@ -201,7 +211,8 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.target.id,
 		input.refine ?? null,
 		input.edit ?? false,
-		input.recipes?.lines.length ? input.recipes : null
+		input.recipes?.lines.length ? input.recipes : null,
+		workspaceContext(input.workspace)
 	]);
 	return sha256Hex(material);
 }

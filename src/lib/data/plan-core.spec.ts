@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { answerText, chosenAspect, parsePrompt, parseQuestions, parseStart, promptBody, questionsBody, startBody } from '#lib/data/plan-core.ts';
-import type { CatalogModel, PlanQuestion } from '#lib/types.ts';
+import type { CatalogModel, PlanQuestion, WorkspaceDetails } from '#lib/types.ts';
 
 const target: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -20,24 +20,25 @@ const moment: PlanQuestion = {
 };
 
 const NO_RECIPES = { lines: [], notes: [] };
+const NO_DETAILS: WorkspaceDetails = { description: '', rules: [] };
 const opt = (label: string) => ({ label, detail: `${label} detail` });
 
 describe('request bodies', () => {
 	it('send seed and temperature only to models that list them', () => {
-		const withAll = startBody({ story: 'A story', target, recipes: NO_RECIPES }, 'm', ['seed', 'temperature']);
+		const withAll = startBody({ story: 'A story', target, recipes: NO_RECIPES, workspace: NO_DETAILS }, 'm', ['seed', 'temperature']);
 		expect(withAll).toMatchObject({ seed: 7, temperature: 0.3, provider: { require_parameters: true } });
-		const without = startBody({ story: 'A story', target, recipes: NO_RECIPES }, 'm', []);
+		const without = startBody({ story: 'A story', target, recipes: NO_RECIPES, workspace: NO_DETAILS }, 'm', []);
 		expect('seed' in without || 'temperature' in without).toBe(false);
 	});
 
 	it('asks about the shape only with the image model ratios, and not at all without them', () => {
-		const body = questionsBody({ story: 's', target, assumed: [], moment, answer: { choice: 1 }, recipes: NO_RECIPES }, 'm');
+		const body = questionsBody({ story: 's', target, assumed: [], moment, answer: { choice: 1 }, recipes: NO_RECIPES, workspace: NO_DETAILS }, 'm');
 		expect(body.messages[0].content).toContain('labels must be ratios from: 1:1, 2:3, 16:9');
 		expect(body.messages[1].content).toContain('Chosen moment: Night market: She stands among lanterns.');
 		const items = body.response_format.json_schema.schema.properties.questions.items;
 		expect(items.properties.topic.enum).toContain('aspect');
 
-		const noShape = questionsBody({ story: 's', target: square, assumed: [], moment, answer: { choice: 0 }, recipes: NO_RECIPES }, 'm');
+		const noShape = questionsBody({ story: 's', target: square, assumed: [], moment, answer: { choice: 0 }, recipes: NO_RECIPES, workspace: NO_DETAILS }, 'm');
 		expect(noShape.response_format.json_schema.schema.properties.questions.items.properties.topic.enum).not.toContain('aspect');
 		expect(noShape.messages[0].content).toContain('Do not ask about the shape.');
 	});
@@ -45,7 +46,7 @@ describe('request bodies', () => {
 	it('gives the prompt step every question with its answer', () => {
 		const style: PlanQuestion = { topic: 'style', question: 'Which style?', options: [opt('Oil'), opt('Ink')], default: 1 };
 		const body = promptBody(
-			{ story: 's', target, assumed: ['She has a white streak.'], questions: [moment, style], answers: [{ other: 'On the roof' }, { decide: true }], recipes: NO_RECIPES },
+			{ story: 's', target, assumed: ['She has a white streak.'], questions: [moment, style], answers: [{ other: 'On the roof' }, { decide: true }], recipes: NO_RECIPES, workspace: NO_DETAILS },
 			'm'
 		);
 		const text = body.messages[1].content;
@@ -65,14 +66,45 @@ describe('request bodies', () => {
 			'Mara: Always barefoot.'
 		].join('\n');
 		const bodies = [
-			startBody({ story: 'A story', target, recipes }, 'm'),
-			questionsBody({ story: 's', target, assumed: [], moment, answer: { choice: 1 }, recipes }, 'm'),
-			promptBody({ story: 's', target, assumed: [], questions: [moment], answers: [{ choice: 0 }], recipes }, 'm')
+			startBody({ story: 'A story', target, recipes, workspace: NO_DETAILS }, 'm'),
+			questionsBody({ story: 's', target, assumed: [], moment, answer: { choice: 1 }, recipes, workspace: NO_DETAILS }, 'm'),
+			promptBody({ story: 's', target, assumed: [], questions: [moment], answers: [{ choice: 0 }], recipes, workspace: NO_DETAILS }, 'm')
 		];
 		for (const body of bodies) expect(body.messages[1].content).toContain(`\n\n${block}`);
 		expect(bodies[1].messages[1].content).toContain(`${block}\n\nChosen moment:`);
 		expect(bodies[0].messages[0].content).toContain('Leave out anything the recipe lines set');
-		expect(startBody({ story: 'A story', target, recipes: { lines: [], notes: [] } }, 'm').messages[1].content).toBe('Story:\n\nA story');
+		expect(startBody({ story: 'A story', target, recipes: { lines: [], notes: [] }, workspace: NO_DETAILS }, 'm').messages[1].content).toBe('Story:\n\nA story');
+	});
+});
+
+describe('workspace context', () => {
+	const details = { description: 'Covers for a fantasy book series.', rules: ['No text on the image'] };
+	const steps = (workspace: WorkspaceDetails) => [
+		startBody({ story: 'A story', target, recipes: NO_RECIPES, workspace }, 'm'),
+		questionsBody({ story: 's', target, assumed: [], moment, answer: { choice: 1 }, recipes: NO_RECIPES, workspace }, 'm'),
+		promptBody({ story: 's', target, assumed: [], questions: [moment], answers: [{ choice: 0 }], recipes: NO_RECIPES, workspace }, 'm')
+	];
+
+	it("adds the workspace's description and rules after every step's instructions", () => {
+		const plain = steps(NO_DETAILS);
+		steps(details).forEach((body, i) => {
+			expect(body.messages[0].content).toBe(
+				[
+					plain[i].messages[0].content,
+					'',
+					'This workspace:',
+					"What it is for, in the person's words: Covers for a fantasy book series.",
+					'Every image in it is sent with these rules after the prompt, word for word:',
+					'- No text on the image',
+					'Nothing you write may contradict these rules. Do not repeat them: the image request already has them.'
+				].join('\n')
+			);
+			expect(body.messages[1]).toEqual(plain[i].messages[1]);
+		});
+	});
+
+	it('leaves every step unchanged when the workspace has neither', () => {
+		for (const body of steps({ description: '  ', rules: ['', ' '] })) expect(body.messages[0].content).not.toContain('This workspace');
 	});
 });
 

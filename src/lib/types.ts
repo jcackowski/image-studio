@@ -483,4 +483,14 @@ export interface Workspace {
 	sourceDir: string;
 	/** The model tried first for prompt cleanup in this workspace, or null for the free chain. */
 	cleanupModel: string | null;
+	/** What the workspace is for, as context for the helper models (never sent to the image model); empty for none. */
+	description: string;
+	/** Sent with every image request in the workspace, one per line, in order. */
+	rules: string[];
 }
+
+/** What the helper models are told about a workspace. */
+export type WorkspaceDetails = Pick<Workspace, 'description' | 'rules'>;
+
+/** What the Workspace details dialog edits: the name, description and rules. */
+export type WorkspaceEdit = Pick<Workspace, 'name' | 'description' | 'rules'>;

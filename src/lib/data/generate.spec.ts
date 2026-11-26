@@ -44,10 +44,12 @@ vi.mock('./library', async (importOriginal) => {
 		saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)
 	};
 });
+/** Each workspace's rules as its file holds them now. */
+const RULES = new Map<string, string[]>();
 vi.mock('./workspaces', () => ({
 	requireWorkspace: async (id: string) => {
 		if (!['default', 'ws_aaaaaa'].includes(id)) throw new Error(`There is no workspace with the id "${id}".`);
-		return { id, name: id, sourceDir: 'source' };
+		return { id, name: id, sourceDir: 'source', description: '', rules: RULES.get(id) ?? [] };
 	}
 }));
 /** The sessions that exist, as workspace/id. */
@@ -61,7 +63,7 @@ vi.mock('./sessions', () => ({
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
 
-const { generate } = await import('#lib/data/generate.ts');
+const { generate, preview } = await import('#lib/data/generate.ts');
 const { OpenRouterError } = await import('#lib/data/openrouter.ts');
 
 const ok = { data: [{ b64_json: 'AAAA', media_type: 'image/png' }], usage: { cost: 0.04, total_tokens: 1290 } };
@@ -91,6 +93,7 @@ beforeEach(() => {
 	saveOutputs.mockClear();
 	recordUsage.mockClear();
 	results.clear();
+	RULES.clear();
 });
 
 describe('generate: workspaces', () => {
@@ -138,6 +141,29 @@ describe('generate: workspaces', () => {
 		await generate(input(GENERATION_CHAIN[0]));
 		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ format: 1, keep, recipes, trashedAt: null, trashedWithWorkspace: false, trashedWithSession: false });
 		expect(saveOutputs.mock.calls[1][1]).toMatchObject({ keep: [], recipes: [] });
+	});
+
+	it("sends the workspace's rules as they are when the message is sent, and saves the prompt with them", async () => {
+		failFor([], transient);
+		const sentPrompt = (i: number) => (request.mock.calls[i][1] as { body: { prompt: string } }).body.prompt;
+		await generate(input(GENERATION_CHAIN[0]));
+		expect(sentPrompt(0)).toBe('A fox.');
+		RULES.set('default', ['No text']);
+		await generate(input(GENERATION_CHAIN[0]));
+		expect(sentPrompt(1)).toBe('A fox.\n\nRules for every image in this workspace:\n- No text');
+		expect(saveOutputs.mock.calls[1][1].prompt).toBe(sentPrompt(1));
+		const shown = await preview({ ...input(GENERATION_CHAIN[0]) });
+		expect(shown.prompt).toBe(sentPrompt(1));
+	});
+
+	it("refines with the rules of the parent's workspace", async () => {
+		failFor([], transient);
+		RULES.set('ws_aaaaaa', ['Flat colours']);
+		results.set('r_000000000000aaaa', { uid: 'r_000000000000aaaa', workspace: 'ws_aaaaaa', shot: 'sh_00000000000a' });
+		const refine = { ...input(GENERATION_CHAIN[0]), ...IN_A, workspace: 'default', parentId: 'r_000000000000aaaa' };
+		await generate(refine);
+		expect((request.mock.calls[0][1] as { body: { prompt: string } }).body.prompt).toContain('- Flat colours');
+		expect((await preview(refine)).prompt).toContain('- Flat colours');
 	});
 
 	it('refuses a session from another workspace before anything is sent', async () => {

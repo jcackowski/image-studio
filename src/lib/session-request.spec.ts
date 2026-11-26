@@ -37,7 +37,7 @@ function input(seq: number | null, refs: Ref[] = [], keep: KeepEntry[] = [], ove
 }
 const build = (i: NextMessageInput, text: string) => {
 	const req = messageRequest(nextMessage(i), text);
-	return buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan });
+	return buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan, rules: [] });
 };
 
 describe('the image request, as today', () => {
@@ -103,8 +103,8 @@ describe('the image request, as today', () => {
 		const req = messageRequest(nextMessage(input(null, [], [], { cleaned })), 'Wide shot');
 		const wide = { ...model, supported_parameters: { ...model.supported_parameters, aspect_ratio: { type: 'enum' as const, values: ['1:1', '16:9'] } } };
 		const refs = req.refIds.map((id) => ({ id, url: id }));
-		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: {}, defaults: {} }).settings.aspect_ratio).toBe('16:9');
-		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: { aspect_ratio: '1:1' }, defaults: {} }).settings.aspect_ratio).toBe('1:1');
+		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: {}, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('16:9');
+		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: { aspect_ratio: '1:1' }, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('1:1');
 	});
 
 	it('gives a byte-identical body for the same input', () => {

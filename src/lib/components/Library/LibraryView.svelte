@@ -16,13 +16,13 @@
 	let pickingRecipe = $state(false);
 </script>
 
-<View heading="Library" crumb="text">
+<View heading="Library" crumb="text" description={studio.currentWorkspace.description}>
 	{#snippet actions()}
 		<WorkspaceActions
 			name={studio.currentWorkspace.name}
 			isDefault={studio.workspace === 'default'}
 			disabled={studio.libBusy}
-			onrename={() => (studio.wsDialog = 'rename')}
+			ondetails={() => (studio.wsDialog = 'details')}
 			ondelete={() => studio.askDeleteWorkspace()}
 		/>
 	{/snippet}

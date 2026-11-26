@@ -12,13 +12,13 @@ import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.t
 import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMAT } from '#lib/types.ts';
-import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace } from '#lib/types.ts';
+import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
 const WORKSPACE_KEY = 'workspace';
 /** Stands in for Default until the workspace files have been read. */
-const DEFAULT_WORKSPACE: Workspace = { format: FORMAT, id: 'default', name: 'Default', createdAt: '', trashedAt: null, sourceDir: 'source', cleanupModel: null };
+const DEFAULT_WORKSPACE: Workspace = { format: FORMAT, id: 'default', name: 'Default', createdAt: '', trashedAt: null, sourceDir: 'source', cleanupModel: null, description: '', rules: [] };
 
 /**
  * The app's state while a library folder is connected: models, workspaces, the Library, the open sessions and
@@ -51,8 +51,8 @@ export class StudioState {
 	/** Set once start-up has loaded the workspaces and models, so views can open what the address names. */
 	ready = $state(false);
 
-	/** The open New workspace or Rename workspace dialog. */
-	wsDialog = $state<'create' | 'rename' | null>(null);
+	/** The open New workspace or Workspace details dialog. */
+	wsDialog = $state<'create' | 'details' | null>(null);
 	/** The open warning: deleting the current workspace, or deleting a trashed one forever. */
 	wsConfirm = $state<{ kind: 'trash' | 'forever'; workspace: Workspace; results: number } | null>(null);
 	/** Every recipe that isn't in the trash, by name. Recipes belong to no workspace. */
@@ -387,10 +387,11 @@ export class StudioState {
 		this.say(`Created ${w.name}. Its source artwork folder is ${w.sourceDir}.`);
 	}
 
-	async renameWorkspace(name: string) {
-		const w = await api.renameWorkspace(this.workspace, name);
+	/** Saves the current workspace's name, description and rules; the next request in any of its sessions uses them. */
+	async updateWorkspace(edit: WorkspaceEdit) {
+		const w = await api.updateWorkspace(this.workspace, edit);
 		await this.loadWorkspaces();
-		this.say(`Renamed to ${w.name}.`);
+		this.say(`Saved the details of ${w.name}.`);
 	}
 
 	/** Opens the warning for deleting the current workspace; Default and a workspace with a task running are refused. */
