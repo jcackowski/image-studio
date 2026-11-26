@@ -81,20 +81,24 @@
 			{#each refs as ref, i (ref.id)}
 				<li class="item">
 					<img class="thumb" src={previews[ref.id] || libUrl(ref.path)} alt={ref.label} />
-					<div class="fields">
-						<p class="label"><span class="mono pos" aria-hidden="true">{i + 1}</span>{ref.label}</p>
-						<RolePicker role={ref.role} label={ref.label} {disabled} onchange={(role) => (refs[i].role = role)} />
-						<label class="note">
-							<span class="note-label">Note<span class="visually-hidden"> for {ref.label}</span></span>
-							<input id="{uid}-note-{ref.id}" type="text" maxlength="80" bind:value={refs[i].note} {disabled} placeholder="What to take from it, in a few words" />
-						</label>
+					<div class="main">
+						<div class="top">
+							<p class="label"><span class="mono pos" aria-hidden="true">{i + 1}</span>{ref.label}</p>
+							<span class="tools">
+								<IconButton icon="edit" label="Rename" detail={ref.label} {disabled} onclick={() => onrename(i)} />
+								<span id="{uid}-up-{ref.id}"><IconButton icon="up" label="Move up" detail={ref.label} disabled={disabled || i === 0} onclick={() => move(i, -1)} /></span>
+								<span id="{uid}-down-{ref.id}"><IconButton icon="down" label="Move down" detail={ref.label} disabled={disabled || i === refs.length - 1} onclick={() => move(i, 1)} /></span>
+								<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" {disabled} onclick={() => remove(i)} />
+							</span>
+						</div>
+						<div class="fields">
+							<RolePicker role={ref.role} label={ref.label} {disabled} onchange={(role) => (refs[i].role = role)} />
+							<label class="note">
+								<span class="note-label">Note<span class="visually-hidden"> for {ref.label}</span></span>
+								<input id="{uid}-note-{ref.id}" type="text" maxlength="80" bind:value={refs[i].note} {disabled} placeholder="What to take from it, in a few words" />
+							</label>
+						</div>
 					</div>
-					<span class="tools">
-						<IconButton icon="edit" label="Rename" detail={ref.label} {disabled} onclick={() => onrename(i)} />
-						<span id="{uid}-up-{ref.id}"><IconButton icon="up" label="Move up" detail={ref.label} disabled={disabled || i === 0} onclick={() => move(i, -1)} /></span>
-						<span id="{uid}-down-{ref.id}"><IconButton icon="down" label="Move down" detail={ref.label} disabled={disabled || i === refs.length - 1} onclick={() => move(i, 1)} /></span>
-						<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" {disabled} onclick={() => remove(i)} />
-					</span>
 				</li>
 			{/each}
 		</ol>
@@ -119,14 +123,16 @@
 			<Icon name="plus" />
 			<span>Add, paste or drop images</span>
 		</button>
-		<button class="btn small" type="button" {disabled} onclick={onpick}>Pick from this workspace…</button>
+		<button class="tile pick" type="button" {disabled} onclick={onpick}><Icon name="library" /><span>Pick from this workspace…</span></button>
 	</div>
 </div>
 
 <style>
+	/* Laid out by the space it gets (a side column, a phone), not by the window. */
 	.refs {
 		display: grid;
 		gap: var(--s-3);
+		container-type: inline-size;
 	}
 	.list {
 		list-style: none;
@@ -137,7 +143,7 @@
 	}
 	.item {
 		display: grid;
-		grid-template-columns: 5rem minmax(0, 1fr) auto;
+		grid-template-columns: 5rem minmax(0, 1fr);
 		align-items: start;
 		gap: var(--s-3);
 		padding: var(--s-2);
@@ -152,9 +158,18 @@
 		background: var(--surface-2);
 		border-radius: var(--r-thumb);
 	}
-	.fields {
+	.main {
 		display: grid;
 		gap: var(--s-2);
+		min-width: 0;
+	}
+	/* The name, then its buttons in one row at the right. */
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-1) var(--s-2);
 		min-width: 0;
 	}
 	.label {
@@ -162,6 +177,7 @@
 		align-items: baseline;
 		gap: var(--s-2);
 		min-width: 0;
+		margin: 0;
 		font-size: var(--step--1);
 		font-weight: 600;
 		overflow-wrap: anywhere;
@@ -172,21 +188,32 @@
 		font-weight: 500;
 		color: var(--text-2);
 	}
-	.note {
+	.tools {
 		display: flex;
-		flex-wrap: wrap;
+		gap: var(--s-1);
+		margin-left: auto;
+	}
+	/* Role and Note share two columns, so both labels and both fields line up. */
+	.fields {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		gap: var(--s-1) var(--s-2);
-		min-width: 0;
+		gap: var(--s-2);
+	}
+	.fields :global(.role-picker),
+	.note {
+		display: contents;
+	}
+	.fields :global(.role-picker select) {
+		width: 100%;
 	}
 	.note-label {
-		flex: none;
 		font-size: var(--step--2);
 		font-weight: 600;
 		color: var(--text-2);
 	}
 	.note input {
-		flex: 1 1 10rem;
+		width: 100%;
 		min-width: 0;
 		min-height: 32px;
 		padding: 0 var(--s-2);
@@ -196,33 +223,31 @@
 		border: 1px solid var(--control);
 		border-radius: var(--r-control);
 	}
-	.tools {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: var(--s-1);
-		max-width: 4.5rem;
-	}
-	@media (max-width: 30rem) {
+	@container (max-width: 30rem) {
 		.item {
 			grid-template-columns: 4rem minmax(0, 1fr);
 		}
 		.thumb {
 			width: 4rem;
 		}
-		.tools {
-			grid-column: 1 / -1;
-			justify-content: flex-start;
-			max-width: none;
+		.add {
+			display: grid;
+		}
+		.add .drop-btn,
+		.add .tile {
+			width: 100%;
+			min-height: 3rem;
 		}
 	}
+	/* Two ways to add, as two tiles of the same height. */
 	.add {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--s-3);
+		align-items: stretch;
+		gap: var(--s-2);
 	}
-	.drop-btn {
+	.drop-btn,
+	.tile {
 		display: flex;
 		align-items: center;
 		gap: var(--s-2);
@@ -236,7 +261,14 @@
 		border-radius: var(--r-control);
 		cursor: pointer;
 	}
+	.tile {
+		flex: 0 1 auto;
+		border-style: solid;
+		border-color: var(--grid);
+		background: var(--surface);
+	}
 	.drop-btn:hover:not(:disabled),
+	.tile:hover:not(:disabled),
 	.drop-btn.dragging {
 		color: var(--text);
 		border-color: var(--accent);
@@ -246,11 +278,13 @@
 		border-width: 2px;
 		background: var(--accent-soft);
 	}
-	.drop-btn:focus-visible {
+	.drop-btn:focus-visible,
+	.tile:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
 	}
-	.drop-btn:disabled {
+	.drop-btn:disabled,
+	.tile:disabled {
 		cursor: not-allowed;
 		opacity: 0.5;
 	}

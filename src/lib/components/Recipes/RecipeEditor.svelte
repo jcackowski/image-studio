@@ -272,109 +272,148 @@
 			<p class="error save-error" role="alert" tabindex="-1" bind:this={errorBox}>{saveError}</p>
 		{/if}
 
-		<section class="panel" aria-labelledby="{uid}-about-h">
-			<h2 class="panel-title" id="{uid}-about-h">Name and summary</h2>
-			<div class="fields">
-				<label class="field" for="{uid}-name">
-					Name
-					<input
-						id="{uid}-name"
-						type="text"
-						autocomplete="off"
-						maxlength={MAX_RECIPE_NAME_LENGTH}
-						bind:value={draft.name}
-						disabled={busy}
-						aria-invalid={nameProblem ? 'true' : undefined}
-						aria-describedby={nameProblem ? `${uid}-name-error` : `${uid}-name-hint`}
-					/>
-					{#if nameProblem}
-						<span class="error" id="{uid}-name-error">{nameProblem}</span>
-					{:else}
-						<span class="hint" id="{uid}-name-hint">Up to {MAX_RECIPE_NAME_LENGTH} characters, different from every other recipe's. Keep lines and chips show it.</span>
-					{/if}
-				</label>
-				<label class="field" for="{uid}-summary">
-					Summary
-					<input id="{uid}-summary" type="text" autocomplete="off" maxlength="160" bind:value={draft.summary} disabled={busy} placeholder="One line: what it makes" />
-				</label>
-			</div>
-		</section>
+		<div class="sheet">
+			<section class="part" aria-labelledby="{uid}-about-h">
+				<div class="about">
+					<h2 class="part-h" id="{uid}-about-h">Name and summary</h2>
+					<p class="hint">How the recipe is listed, and named in sessions that use it.</p>
+				</div>
+				<div class="body fields">
+					<label class="field" for="{uid}-name">
+						Name
+						<input
+							id="{uid}-name"
+							type="text"
+							autocomplete="off"
+							maxlength={MAX_RECIPE_NAME_LENGTH}
+							bind:value={draft.name}
+							disabled={busy}
+							aria-invalid={nameProblem ? 'true' : undefined}
+							aria-describedby={nameProblem ? `${uid}-name-error` : `${uid}-name-hint`}
+						/>
+						{#if nameProblem}
+							<span class="error" id="{uid}-name-error">{nameProblem}</span>
+						{:else}
+							<span class="hint" id="{uid}-name-hint">Up to {MAX_RECIPE_NAME_LENGTH} characters, different from every other recipe's.</span>
+						{/if}
+					</label>
+					<label class="field" for="{uid}-summary">
+						Summary
+						<input id="{uid}-summary" type="text" autocomplete="off" maxlength="160" bind:value={draft.summary} disabled={busy} placeholder="One line: what it makes" />
+					</label>
+				</div>
+			</section>
 
-		<section class="panel" aria-labelledby="{uid}-always-h" aria-describedby="{uid}-always-hint">
-			<h2 class="panel-title" id="{uid}-always-h">Always</h2>
-			<p class="hint" id="{uid}-always-hint">
-				What must hold in every image made with this recipe, one line per aspect. They are sent with every message while the recipe is on, as Keep lines named after it.
-			</p>
-			<AlwaysLines bind:lines={draft.always} disabled={busy} />
-		</section>
+			<section class="group" aria-labelledby="{uid}-sent-h">
+				<h2 class="group-h" id="{uid}-sent-h">Sent with every message</h2>
+				<section class="part" aria-labelledby="{uid}-always-h">
+					<div class="about">
+						<h3 class="part-h" id="{uid}-always-h">Always</h3>
+						<p class="hint" id="{uid}-always-hint">What must hold in every image, one line per aspect. Sessions keep these parts from the recipe, named after it.</p>
+					</div>
+					<div class="body" role="group" aria-labelledby="{uid}-always-h" aria-describedby="{uid}-always-hint">
+						<AlwaysLines bind:lines={draft.always} disabled={busy} />
+					</div>
+				</section>
 
-		<section class="panel" aria-labelledby="{uid}-refs-h">
-			<h2 class="panel-title" id="{uid}-refs-h">References <span class="hint mono">{draft.references.length}</span></h2>
-			<p class="hint">
-				Sent after the image being worked on and before the session's own references, in this order. They count toward the model's limit, so a few strong images work best.
-			</p>
-			<RecipeRefs bind:refs={draft.references} previews={ed.previews} disabled={busy} onfiles={(files) => addFiles(files)} onpick={() => (picking = true)} onrename={(i) => (renamingRef = i)} />
-		</section>
+				<section class="part" aria-labelledby="{uid}-refs-h">
+					<div class="about">
+						<h3 class="part-h" id="{uid}-refs-h">References <span class="hint mono">{draft.references.length}</span></h3>
+						<p class="hint">Sent after the image being worked on and before the session's own, in this order. They count toward the model's limit, so a few strong images work best.</p>
+					</div>
+					<div class="body">
+						<RecipeRefs bind:refs={draft.references} previews={ed.previews} disabled={busy} onfiles={(files) => addFiles(files)} onpick={() => (picking = true)} onrename={(i) => (renamingRef = i)} />
+					</div>
+				</section>
 
-		<section class="panel" aria-labelledby="{uid}-notes-h">
-			<h2 class="panel-title"><label id="{uid}-notes-h" for="{uid}-notes">Notes</label></h2>
-			<p class="hint" id="{uid}-notes-hint">Anything else the model should know, sent after the Always lines. Optional.</p>
-			<textarea id="{uid}-notes" rows="3" bind:value={draft.notes} disabled={busy} aria-describedby="{uid}-notes-hint"></textarea>
-		</section>
+				<section class="part" aria-labelledby="{uid}-notes-h">
+					<div class="about">
+						<h3 class="part-h"><label id="{uid}-notes-h" for="{uid}-notes">Notes</label></h3>
+						<p class="hint" id="{uid}-notes-hint">Anything else the model should know, sent after the Always lines. Optional.</p>
+					</div>
+					<div class="body">
+						<textarea id="{uid}-notes" rows="3" bind:value={draft.notes} disabled={busy} aria-describedby="{uid}-notes-hint"></textarea>
+					</div>
+				</section>
+			</section>
 
-		<section class="panel" aria-labelledby="{uid}-starter-h">
-			<h2 class="panel-title"><label id="{uid}-starter-h" for="{uid}-starter">Starter message</label></h2>
-			<p class="hint" id="{uid}-starter-hint">Put in the message box when a session starts from this recipe, to edit before sending. Optional.</p>
-			<textarea id="{uid}-starter" rows="3" bind:value={draft.starter} disabled={busy} aria-describedby="{uid}-starter-hint"></textarea>
-		</section>
+			<section class="group" aria-labelledby="{uid}-start-h">
+				<h2 class="group-h" id="{uid}-start-h">Starting a session</h2>
+				<section class="part" aria-labelledby="{uid}-starter-h">
+					<div class="about">
+						<h3 class="part-h"><label id="{uid}-starter-h" for="{uid}-starter">Starter message</label></h3>
+						<p class="hint" id="{uid}-starter-hint">Put in the message box when a session starts from this recipe, to edit before sending. Optional.</p>
+					</div>
+					<div class="body">
+						<textarea id="{uid}-starter" rows="3" bind:value={draft.starter} disabled={busy} aria-describedby="{uid}-starter-hint"></textarea>
+					</div>
+				</section>
 
-		<section class="panel" aria-labelledby="{uid}-defaults-h">
-			<h2 class="panel-title" id="{uid}-defaults-h">Defaults</h2>
-			<RecipeDefaults bind:defaults={draft.defaults} {covered} disabled={busy} />
-		</section>
+				<section class="part" aria-labelledby="{uid}-defaults-h">
+					<div class="about">
+						<h3 class="part-h" id="{uid}-defaults-h">Defaults</h3>
+						<p class="hint">The model, shape and parts to keep that a session from this recipe starts with.</p>
+					</div>
+					<div class="body">
+						<RecipeDefaults bind:defaults={draft.defaults} {covered} disabled={busy} />
+					</div>
+				</section>
+			</section>
 
-		<section class="panel" aria-labelledby="{uid}-examples-h">
-			<h2 class="panel-title" id="{uid}-examples-h">Examples <span class="hint mono">{examples.length}</span></h2>
-			{#if origin}
-				<p class="hint">
-					Saved from
-					{#if origin.workspace === studio.workspace}
-						<a href={routes.session(origin.session)}>{origin.title}</a>.
-					{:else}
-						{origin.title}{originWorkspace ? ` in ${originWorkspace}` : ''}.
-					{/if}
-				</p>
-			{/if}
-			{#if examples.length}
-				<p class="hint">Images made while this recipe was on, in any workspace.</p>
-				<ul class="examples">
-					{#each examples as ex (ex.uid)}
-						{@const url = thumbUrl(ex.files[0], ex.sha256[0])}
-						<li>
-							{#if ex.workspace === studio.workspace}
-								<a class="example" href={routes.session(ex.session)}>
-									<span class="img">{#if url}<img src={url} alt="" />{/if}</span>
-									<span class="title">{ex.title}<span class="visually-hidden"> (opens its session)</span></span>
-								</a>
-							{:else}
-								<span class="example">
-									<span class="img">{#if url}<img src={url} alt="" />{/if}</span>
-									<span class="title">{ex.title}</span>
-								</span>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="hint">None yet. Every image made while this recipe is on in a session is listed here.</p>
-			{/if}
-		</section>
+			<section class="group" aria-labelledby="{uid}-history-h">
+				<h2 class="group-h" id="{uid}-history-h">History</h2>
+				<section class="part" aria-labelledby="{uid}-examples-h">
+					<div class="about">
+						<h3 class="part-h" id="{uid}-examples-h">Examples <span class="hint mono">{examples.length}</span></h3>
+						<p class="hint">Images made with this recipe, in any workspace.</p>
+						{#if origin}
+							<p class="hint">
+								Saved from
+								{#if origin.workspace === studio.workspace}
+									<a href={routes.session(origin.session)}>{origin.title}</a>.
+								{:else}
+									{origin.title}{originWorkspace ? ` in ${originWorkspace}` : ''}.
+								{/if}
+							</p>
+						{/if}
+					</div>
+					<div class="body">
+						{#if examples.length}
+							<ul class="examples">
+								{#each examples as ex (ex.uid)}
+									{@const url = thumbUrl(ex.files[0], ex.sha256[0])}
+									<li>
+										{#if ex.workspace === studio.workspace}
+											<a class="example" href={routes.session(ex.session)}>
+												<span class="img">{#if url}<img src={url} alt="" />{/if}</span>
+												<span class="title">{ex.title}<span class="visually-hidden"> (opens its session)</span></span>
+											</a>
+										{:else}
+											<span class="example">
+												<span class="img">{#if url}<img src={url} alt="" />{/if}</span>
+												<span class="title">{ex.title}</span>
+											</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{:else}
+							<p class="hint empty">None yet. Every image made in a session that uses this recipe is listed here.</p>
+						{/if}
+					</div>
+				</section>
 
-		<section class="panel" aria-labelledby="{uid}-versions-h">
-			<h2 class="panel-title" id="{uid}-versions-h">Versions</h2>
-			<p class="hint">Each save that changes what the recipe holds is a new version. Restoring an earlier one saves it as the newest; sessions keep the version they were started with.</p>
-			<RecipeVersions recipe={ed.saved} disabled={busy} onrestore={(v) => (askRestore = v)} />
-		</section>
+				<section class="part" aria-labelledby="{uid}-versions-h">
+					<div class="about">
+						<h3 class="part-h" id="{uid}-versions-h">Versions</h3>
+						<p class="hint">Each save that changes what the recipe holds is a new version. Restoring an earlier one saves it as the newest; sessions keep the version they started with.</p>
+					</div>
+					<div class="body">
+						<RecipeVersions recipe={ed.saved} disabled={busy} onrestore={(v) => (askRestore = v)} />
+					</div>
+				</section>
+			</section>
+		</div>
 	{:else}
 		<p class="panel hint" role="status">Reading the recipe…</p>
 	{/if}
@@ -490,20 +529,75 @@
 		outline: var(--focus-ring);
 		outline-offset: -2px;
 	}
-	.panel {
-		max-width: 60rem;
+	/*
+	 * A spec sheet: each part's title and help in a narrow left column, its controls on one shared edge to the
+	 * right. Groups (what is sent with every message, how a session starts, history) are set apart by a rule;
+	 * parts within a group by space alone. Narrow, each part stacks.
+	 */
+	.sheet {
+		container-type: inline-size;
+		padding-bottom: var(--s-7);
 	}
-	.panel-title .hint {
+	.group {
+		border-top: 1px solid var(--grid);
+	}
+	.group-h {
+		margin: 0;
+		padding: var(--s-5) var(--s-5) 0;
+		font-size: var(--step-0);
+		font-weight: 600;
+		color: var(--text);
+	}
+	.part {
+		display: grid;
+		gap: var(--s-3);
+		padding: var(--s-5);
+		min-width: 0;
+	}
+	/* Within a group, parts are set apart by space alone, and the first sits close under the group's heading. */
+	.group > .part {
+		padding-top: var(--s-3);
+	}
+	.about {
+		display: grid;
+		align-content: start;
+		gap: var(--s-1);
+		min-width: 0;
+	}
+	.about .hint {
+		margin: 0;
+		max-width: 60ch;
+	}
+	.part-h {
+		margin: 0;
+		font-size: var(--step--1);
+		font-weight: 600;
+		color: var(--text);
+	}
+	.part-h .hint {
 		margin-left: var(--s-1);
 		font-weight: 400;
 	}
-	.panel > .hint {
-		max-width: 70ch;
+	.body {
+		min-width: 0;
+	}
+	@container (min-width: 52rem) {
+		.part {
+			grid-template-columns: 15rem minmax(0, 46rem);
+			gap: var(--s-6);
+		}
 	}
 	.fields {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		align-items: start;
 		gap: var(--s-3) var(--s-4);
+	}
+	.field {
+		align-content: start;
+	}
+	.empty {
+		margin: 0;
 	}
 	input[type='text'] {
 		width: 100%;

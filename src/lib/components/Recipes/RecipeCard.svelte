@@ -20,7 +20,7 @@
 	let { recipe, busy, onstart }: Props = $props();
 
 	const uid = $props.id();
-	/** Images made while the recipe was on; the first is the cover. Read again when the recipe changes. */
+	/** Images made with the recipe; the first is the cover. Read again when the recipe changes. */
 	const examples = $derived(api.recipeExamples(recipe.id).catch(() => []));
 	const firstRef = $derived(recipe.references[0]);
 	const lines = $derived(recipe.always.length);
