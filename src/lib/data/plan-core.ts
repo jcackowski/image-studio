@@ -32,7 +32,7 @@ function startSystem(target: CatalogModel): string {
 		'',
 		'Rules:',
 		'- "summary": one or two sentences, addressed to the person, on what image they seem to want.',
-		'- "assumed": short statements of visual facts the story already settles (appearance, clothing, key objects), so they need not be asked.',
+		'- "assumed": short statements of visual facts the story itself settles (appearance, clothing, key objects), so they need not be asked. Leave out anything the recipe lines set, if any are given: those are fixed already.',
 		'- "moment": one question with 3 or 4 options. Each option is a distinct scene from the story, or a distinct kind of picture (for example a plain character portrait) if the person seems to want that.',
 		...OPTION_RULES,
 		'- Reply with JSON only, matching the schema.'

@@ -71,6 +71,7 @@ describe('request bodies', () => {
 		];
 		for (const body of bodies) expect(body.messages[1].content).toContain(`\n\n${block}`);
 		expect(bodies[1].messages[1].content).toContain(`${block}\n\nChosen moment:`);
+		expect(bodies[0].messages[0].content).toContain('Leave out anything the recipe lines set');
 		expect(startBody({ story: 'A story', target, recipes: { lines: [], notes: [] } }, 'm').messages[1].content).toBe('Story:\n\nA story');
 	});
 });

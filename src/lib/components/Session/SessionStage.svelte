@@ -66,7 +66,11 @@
 		</p>
 	{:else}
 		<div class="big empty">
-			<p>Your first image appears here. Describe it in the chat; tick any references you want it to use.</p>
+			{#if items.length}
+				<p>New shot: the next image starts afresh, without an earlier one attached. Describe it in the chat, or pick an image to work on from the history.</p>
+			{:else}
+				<p>Your first image appears here. Describe it in the chat; tick any references you want it to use.</p>
+			{/if}
 		</div>
 	{/if}
 </section>
