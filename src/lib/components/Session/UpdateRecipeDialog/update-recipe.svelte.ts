@@ -107,7 +107,7 @@ export class UpdateRecipeState {
 			if (this.addWorking && this.working) {
 				const info = await api.addOutputRef(this.c.workspace, this.working.files[0]);
 				if (!references.some((r) => r.id === info.id)) {
-					const label = refLabel(`${this.c.session.title} ${this.working.seq}`) || `image-${this.working.seq}`;
+					const label = refLabel(`${this.saved.name} ${this.working.seq}`) || `image-${this.working.seq}`;
 					references.push({ id: info.id, path: info.path, label, role: 'subject', note: '' });
 				}
 			}
