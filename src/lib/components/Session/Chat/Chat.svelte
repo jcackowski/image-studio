@@ -8,7 +8,7 @@
 
 	/**
 	 * A session's chat: its messages, oldest first, and a text box that is always there. Above the box are
-	 * the references and pins for the next message; under it, Clean up, Send and the request Details.
+	 * the references and pins for the next message; under it, Clean up, Send, and the request's models and image size.
 	 */
 	interface Props {
 		c: Composer;

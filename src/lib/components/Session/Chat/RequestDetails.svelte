@@ -8,7 +8,7 @@
 	import { changeAspect, changeResolution, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 
-	/** The request's Details: image and cleanup models, aspect and resolution, and what it will cost and send. */
+	/** Models and image size for the request: image and cleanup models, aspect and resolution, and what it will cost and send. */
 	interface Props {
 		c: Composer;
 		maxRefs: number;
@@ -67,7 +67,7 @@
 
 <details class="details" bind:open>
 	<summary>
-		<span class="summary-h"><span class="marker" aria-hidden="true"><Icon name="right" size={14} /></span>Details</span>
+		<span class="summary-h"><span class="marker" aria-hidden="true"><Icon name="right" size={14} /></span>Models and image size</span>
 		{#if !open}<span class="summary-settings">{summary}</span>{/if}
 		<span class="mono summary-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>
 	</summary>
@@ -189,7 +189,7 @@
 	.field .hint {
 		font-weight: 400;
 	}
-	/* A rule above sets Details apart from the send controls; the row's chevron turns down when it opens. */
+	/* A rule above sets Models and image size apart from the send controls; the row's chevron turns down when it opens. */
 	.details {
 		padding-top: var(--s-2);
 		border-top: 1px solid var(--grid);

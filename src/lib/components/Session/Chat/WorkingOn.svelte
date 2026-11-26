@@ -27,9 +27,11 @@
 		groups: WorkGroup[];
 		/** The uid of the working image, marked in the Change list. */
 		current: string | null;
-		/** Kept aspects and where each comes from: `#4` for the image, or a recipe's name. */
-		keep: { label: string; source: string }[];
 		disabled: boolean;
+		/** The message box is hidden: the row still says what is worked on, without Change and New shot. */
+		collapsed: boolean;
+		/** The button that shows or hides the message box, at the end of the row. */
+		toggle: Snippet;
 		/** Makes an image the one the next message works on. */
 		onwork: (uid: string) => void;
 		/** Starts a new shot; the button shows only when this is given. */
@@ -38,132 +40,135 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { DropdownMenu } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 
 	/**
-	 * The top of the message box: what the next message works on, Change to pick another image, and New shot;
-	 * then what is kept, in brief.
+	 * The message box's heading row: what the next message works on (its thumbnail, number and whether it is edited
+	 * or redrawn, or a new image), which opens the Change list of the session's images; New shot; then the show/hide
+	 * button. Hidden, the box keeps the row as plain text, without the list or New shot.
 	 */
-	let { working, groups, current, keep, disabled, onwork, onnewshot }: Props = $props();
+	let { working, groups, current, disabled, onwork, onnewshot, collapsed, toggle }: Props = $props();
 
 	const hasItems = $derived(groups.some((g) => g.items.length > 0));
 
 	const uid = $props.id();
-
-	/** Kept aspects grouped by source, in the order the sources first appear: "Subject · Lighting (#4)". */
-	const keepGroups = $derived.by(() => {
-		const groups: { source: string; labels: string[] }[] = [];
-		for (const k of keep) {
-			const g = groups.find((x) => x.source === k.source);
-			if (g) g.labels.push(k.label);
-			else groups.push({ source: k.source, labels: [k.label] });
-		}
-		return groups;
-	});
 </script>
 
-<div class="working" role="group" aria-labelledby="{uid}-h">
-	<div class="top">
-		<p class="what" id="{uid}-what">
-			<span class="lead" id="{uid}-h">Working on</span>
-			{#if working}
-				<span class="thumb">{#if working.thumb}<img src={working.thumb} alt="" />{/if}</span>
-				<span class="name"><span class="mono seq">#{working.seq}</span><span class="mode"><span aria-hidden="true">·</span> {working.mode}</span></span>
-			{:else}
-				<span class="thumb new"><Icon name="plus" size={14} /></span>
-				<span class="name">New image</span>
-			{/if}
-		</p>
-		{#if hasItems || onnewshot}
-			<span class="actions">
-				{#if hasItems}
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger class="btn small" {disabled} aria-describedby="{uid}-what">
-							Change<span class="visually-hidden"> working image</span><Icon name="down" size={14} />
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
-							<DropdownMenu.Content class="work-menu" align="end" sideOffset={4}>
-								{#each groups as group, g (g)}
-								{#if g}<DropdownMenu.Separator class="work-menu-sep" />{/if}
-								<DropdownMenu.RadioGroup value={group.items.some((i) => i.uid === current) ? (current ?? '') : ''} onValueChange={(v) => v && onwork(v)}>
-									<DropdownMenu.GroupHeading class="work-menu-h">{group.heading}</DropdownMenu.GroupHeading>
-									{#each group.items as item (item.uid)}
-										<DropdownMenu.RadioItem class="work-menu-item" value={item.uid}>
-											{#snippet children({ checked })}
-												<span class={['work-menu-dot', { checked }]} aria-hidden="true"></span>
-												<span class="work-menu-thumb">{#if item.thumb}<img src={item.thumb} alt="" />{/if}</span>
-												<span class="work-menu-text">
-													<span class="mono work-menu-seq">#{item.seq}</span>
-													{#if item.parentSeq !== null}<span class="work-menu-from">from #{item.parentSeq}</span>{/if}
-												</span>
-												{#if checked}<span class="work-menu-tag">Working on</span>{/if}
-											{/snippet}
-										</DropdownMenu.RadioItem>
-									{/each}
-								</DropdownMenu.RadioGroup>
+<div class="head" role="group" aria-labelledby="{uid}-what">
+	<div class="row">
+		{#if hasItems && !collapsed}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger class="what trigger" {disabled}>
+					{@render state()}<Icon name="down" size={14} /><span class="visually-hidden">, change the working image</span>
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Portal>
+					<DropdownMenu.Content class="work-menu" align="start" sideOffset={4}>
+						{#each groups as group, g (g)}
+							{#if g}<DropdownMenu.Separator class="work-menu-sep" />{/if}
+							<DropdownMenu.RadioGroup value={group.items.some((i) => i.uid === current) ? (current ?? '') : ''} onValueChange={(v) => v && onwork(v)}>
+								<DropdownMenu.GroupHeading class="work-menu-h">{group.heading}</DropdownMenu.GroupHeading>
+								{#each group.items as item (item.uid)}
+									<DropdownMenu.RadioItem class="work-menu-item" value={item.uid}>
+										{#snippet children({ checked })}
+											<span class={['work-menu-dot', { checked }]} aria-hidden="true"></span>
+											<span class="work-menu-thumb">{#if item.thumb}<img src={item.thumb} alt="" />{/if}</span>
+											<span class="work-menu-text">
+												<span class="mono work-menu-seq">#{item.seq}</span>
+												{#if item.parentSeq !== null}<span class="work-menu-from">from #{item.parentSeq}</span>{/if}
+											</span>
+											{#if checked}<span class="work-menu-tag">Working on</span>{/if}
+										{/snippet}
+									</DropdownMenu.RadioItem>
 								{/each}
-							</DropdownMenu.Content>
-						</DropdownMenu.Portal>
-					</DropdownMenu.Root>
-				{/if}
-				{#if onnewshot}
-					<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New shot</button>
-				{/if}
+							</DropdownMenu.RadioGroup>
+						{/each}
+					</DropdownMenu.Content>
+				</DropdownMenu.Portal>
+			</DropdownMenu.Root>
+		{:else}
+			<p class="what">{@render state()}</p>
+		{/if}
+		{#if onnewshot && !collapsed}
+			<span class="actions">
+				<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New shot</button>
 			</span>
 		{/if}
+		<span class="toggle">{@render toggle()}</span>
 	</div>
-
-	{#if keep.length || working}
-		<p class="line">
-			<span class="key">Keep</span>
-			{#if keep.length}
-				{#each keepGroups as g (g.source)}
-					<span class="group">{#each g.labels as label, i (i)}{#if i}<span class="sep" aria-hidden="true"> · </span>{/if}<span>{label}</span>{/each}
-						<span class="source">({g.source})</span></span>
-				{/each}
-			{:else}
-				<span class="none">Nothing kept</span>
-			{/if}
-		</p>
-	{/if}
 </div>
 
+{#snippet state()}
+	{#if working}
+		<span class="thumb">{#if working.thumb}<img src={working.thumb} alt="" />{/if}</span>
+		<span class="name" id="{uid}-what"
+			><span class="visually-hidden">Working on </span><span class="mono seq">#{working.seq}</span><span class="mode"><span aria-hidden="true">·</span> {working.mode}</span></span
+		>
+	{:else}
+		<span class="thumb new"><Icon name="plus" size={14} /></span>
+		<span class="name" id="{uid}-what">New image</span>
+	{/if}
+{/snippet}
+
 <style>
-	.working {
-		display: grid;
-		gap: var(--s-1);
-		min-width: 0;
+	/* One row: what is worked on, Change and New shot, the show/hide button. Narrow, the buttons go to a second row. */
+	.head {
+		container-type: inline-size;
 		font-size: var(--step--1);
+	}
+	.row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-areas: 'what actions toggle';
+		align-items: center;
+		gap: var(--s-2);
 	}
 	p {
 		margin: 0;
 	}
-	.top {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-2) var(--s-3);
-		margin-bottom: var(--s-1);
-	}
-	.what {
+	.row > :global(.what) {
+		grid-area: what;
 		display: flex;
 		align-items: center;
+		justify-self: start;
 		gap: var(--s-2);
 		min-width: 0;
+		max-width: 100%;
+		margin: 0;
 	}
-	.lead {
-		flex: none;
-		font-weight: 600;
+	/* The working image opens the Change list: a quiet button that shows its edge on hover and focus. */
+	.row > :global(.trigger) {
+		padding: 2px var(--s-2) 2px 2px;
+		font: inherit;
 		color: var(--text-2);
+		background: none;
+		border: 1px solid transparent;
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.row > :global(.trigger:hover:not(:disabled)),
+	.row > :global(.trigger[data-state='open']) {
+		border-color: var(--control);
+		background: var(--surface);
+	}
+	.row > :global(.trigger:focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.row > :global(.trigger:disabled) {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.row > :global(.trigger svg) {
+		flex: none;
 	}
 	.thumb {
 		display: grid;
 		place-items: center;
 		flex: none;
-		width: 36px;
-		height: 36px;
+		width: 32px;
+		height: 32px;
 		color: var(--text-2);
 		background: var(--surface-2);
 		border: 1px solid var(--grid);
@@ -182,6 +187,8 @@
 	}
 	.name {
 		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font-size: var(--step-0);
 		font-weight: 600;
 		color: var(--text);
@@ -194,36 +201,26 @@
 		margin-left: var(--s-1);
 	}
 	.actions {
+		grid-area: actions;
 		display: flex;
-		flex-wrap: wrap;
 		gap: var(--s-2);
-		margin-left: auto;
 	}
 	.actions :global(.btn) {
 		min-height: 32px;
 		gap: var(--s-1);
 	}
-	.line {
+	.toggle {
+		grid-area: toggle;
 		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 2px var(--s-2);
-		min-width: 0;
-		color: var(--text);
-		line-height: 1.4;
 	}
-	.key {
-		font-weight: 600;
-		color: var(--text-2);
-	}
-	.group {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	.sep,
-	.source,
-	.none {
-		color: var(--text-2);
+	@container (max-width: 19rem) {
+		.row {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas: 'what toggle' 'actions actions';
+		}
+		.actions {
+			justify-content: flex-end;
+		}
 	}
 
 	/* The Change list renders in a portal, so these rules are global. */

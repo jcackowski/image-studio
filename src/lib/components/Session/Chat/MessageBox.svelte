@@ -33,10 +33,15 @@
 	import Progress from './Progress.svelte';
 	import RecipeChip from './RecipeChip.svelte';
 	import RequestDetails from './RequestDetails.svelte';
+	import KeepLine from './KeepLine.svelte';
 	import WorkingOn from './WorkingOn.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
 
-	/** The box for the next message: its recipes, references and Keep, the text, Clean up (or Plan image) with what it does in a tooltip, and Send, then the Details. */
+	/**
+	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then
+	 * Keep, recipes and references, the text, Clean up (or Plan image) with what it does in a tooltip, and Send, then
+	 * the models and image size.
+	 */
 	interface Props {
 		c: Composer;
 		current: SessionItem | null;
@@ -131,30 +136,31 @@
 </script>
 
 <div class="composer">
-	<div class="composer-head">
-		<span class="chips-h titled"><Icon name="chat" size={16} />{current ? `Change #${current.seq}` : 'Describe a new image'}</span>
-		<IconButton
-			icon={box.hidden ? 'up' : 'down'}
-			label={box.hidden ? 'Show message box' : 'Hide message box'}
-			expanded={!box.hidden}
-			controls="{uid}-body"
-			onclick={() => box.toggle()}
-		/>
-	</div>
-	<div class="collapsible composer-body" id="{uid}-body" hidden={box.hidden}>
-		{#if c.items.length}
-			<WorkingOn
-				working={next.working ? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.working.inPlace ? 'editing' : 'redrawing' } : null}
-				groups={workGroups}
-				current={next.working?.item.uid ?? null}
-				keep={next.lines.map((l) => ({ label: l.label, source: l.sourceName }))}
-				disabled={busy}
-				onwork={(id) => {
-					const item = c.items.find((i) => i.uid === id);
-					if (item) workOn(studio, c, item);
-				}}
-				onnewshot={next.working ? () => newShot(studio, c) : undefined}
+	<WorkingOn
+		working={next.working ? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.working.inPlace ? 'editing' : 'redrawing' } : null}
+		groups={workGroups}
+		current={next.working?.item.uid ?? null}
+		disabled={busy}
+		collapsed={box.hidden}
+		onwork={(id) => {
+			const item = c.items.find((i) => i.uid === id);
+			if (item) workOn(studio, c, item);
+		}}
+		onnewshot={next.working ? () => newShot(studio, c) : undefined}
+	>
+		{#snippet toggle()}
+			<IconButton
+				icon={box.hidden ? 'up' : 'down'}
+				label={box.hidden ? 'Show message box' : 'Hide message box'}
+				expanded={!box.hidden}
+				controls="{uid}-body"
+				onclick={() => box.toggle()}
 			/>
+		{/snippet}
+	</WorkingOn>
+	<div class="collapsible composer-body" id="{uid}-body" hidden={box.hidden}>
+		{#if c.items.length && (next.lines.length || next.working)}
+			<KeepLine keep={next.lines.map((l) => ({ label: l.label, source: l.sourceName }))} />
 		{/if}
 		{#if recipeChips.length || studio.recipes.length}
 			<div class="chips" role="group" aria-labelledby={recipeChips.length ? `${uid}-recipes-h` : undefined} aria-label={recipeChips.length ? undefined : 'Recipes'}>
@@ -307,12 +313,6 @@
 			position: sticky;
 			bottom: calc(-1 * var(--s-4));
 		}
-	}
-	.composer-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-3);
 	}
 	.composer-body {
 		display: grid;
