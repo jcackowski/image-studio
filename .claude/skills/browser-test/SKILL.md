@@ -54,10 +54,7 @@ For one-off steps, pass code inline: `playwright-cli run-code "async (page) => {
 
 ## The pass before calling UI work done
 
-For each touched view or dialog: light and dark, at 1440, 390 and 320 px wide.
-1. Set the theme at desktop width first (the theme radios are in the sidebar, which collapses into a menu on phones): `getByRole('radio', { name: 'Dark' }).check()`.
-2. `playwright-cli resize <w> 860`, open the view or dialog, run `layout-check.js` (expect `pageScrollsSideways: false` and no `dialogOverflow`), and take a screenshot with `--filename=.playwright-cli/<name>.png` and look at it.
-3. Put the theme back to System.
+The visual part is the `design-review` skill: each touched view or dialog in light and dark at 1440, 390 and 320 px, measured, screenshotted and looked at, with objective faults fixed and subjective ones reported. Set the theme at desktop width first (the theme radios are in the sidebar, which collapses into a menu on phones). `layout-check.js` stays for a quick overflow check on its own.
 
 Also run `npm run check`, `npm test`, `npm run build`, and `npx @sveltejs/mcp svelte-autofixer <file>` on each touched `.svelte`/`.svelte.ts` file.
 
