@@ -97,7 +97,7 @@ export interface NextMessage {
 	lines: PlannedKeepLine[];
 	/** The Keep block as the request builder takes it. */
 	keepPlan: KeepPlan;
-	/** The recipes that are on, as records store them. */
+	/** The session's recipes, as records store them. */
 	recipes: RecipeUse[];
 	/** Aspect ratio and resolution the message suggests (your own choices still win); see fromCleanup. */
 	suggested: Draft['suggested'];
@@ -149,7 +149,7 @@ export function nextMessage(input: NextMessageInput): NextMessage {
 		keep,
 		lines,
 		keepPlan: plan,
-		recipes: session.recipes.filter((r) => r.on).map((r) => ({ id: r.id, version: r.version })),
+		recipes: session.recipes.map((r) => ({ id: r.id, version: r.version })),
 		suggested: notes.suggested,
 		cleanedBy: notes.cleanedBy ?? null
 	};

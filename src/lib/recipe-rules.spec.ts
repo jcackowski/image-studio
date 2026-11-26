@@ -65,8 +65,7 @@ const sessionRecipe = (id: string, always: KeepItem[], references: Ref[] = []): 
 	always,
 	notes: '',
 	references,
-	keepFromImage: [],
-	on: true
+	keepFromImage: []
 });
 
 describe('contentFromSession', () => {

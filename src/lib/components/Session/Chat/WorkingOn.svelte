@@ -29,10 +29,6 @@
 		current: string | null;
 		/** Kept aspects and where each comes from: `#4` for the image, or a recipe's name. */
 		keep: { label: string; source: string }[];
-		/** References that will be sent, in send order, with their "Image N" number. */
-		refs: { badge: number; label: string }[];
-		/** References left out because they are past the model's limit. */
-		dropped: { label: string }[];
 		disabled: boolean;
 		/** Makes an image the one the next message works on. */
 		onwork: (uid: string) => void;
@@ -47,9 +43,9 @@
 
 	/**
 	 * The top of the message box: what the next message works on, Change to pick another image, and New shot;
-	 * then what is kept and which references go with it, in brief.
+	 * then what is kept, in brief.
 	 */
-	let { working, groups, current, keep, refs, dropped, disabled, onwork, onnewshot }: Props = $props();
+	let { working, groups, current, keep, disabled, onwork, onnewshot }: Props = $props();
 
 	const hasItems = $derived(groups.some((g) => g.items.length > 0));
 
@@ -129,25 +125,6 @@
 			{:else}
 				<span class="none">Nothing kept</span>
 			{/if}
-		</p>
-	{/if}
-
-	{#if refs.length}
-		<p class="line">
-			<span class="key">References</span>
-			{#each refs as r (r.badge)}
-				<span class="ref"><span class="badge">Image {r.badge}</span> <span class="label" title={r.label}>{r.label}</span></span>
-			{/each}
-		</p>
-	{/if}
-
-	{#if dropped.length}
-		<p class="line">
-			<span class="key">Not sent</span>
-			{#each dropped as d, i (i)}
-				<span class="ref"><span class="label gone" title={d.label}>{d.label}</span></span>
-			{/each}
-			<span class="none">over the model's limit</span>
 		</p>
 	{/if}
 </div>
@@ -247,36 +224,6 @@
 	.source,
 	.none {
 		color: var(--text-2);
-	}
-	.ref {
-		display: inline-flex;
-		align-items: baseline;
-		gap: var(--s-1);
-		min-width: 0;
-		max-width: 100%;
-	}
-	.badge {
-		flex: none;
-		padding: 0 var(--s-1);
-		font-size: var(--step--2);
-		font-weight: 600;
-		color: var(--text-2);
-		border: 1px solid var(--grid);
-		border-radius: var(--r-thumb);
-	}
-	/* Long labels are cut short on screen; the full label stays in the text for screen readers and in the tooltip. */
-	.label {
-		display: inline-block;
-		min-width: 0;
-		max-width: 16ch;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		vertical-align: bottom;
-	}
-	.gone {
-		color: var(--text-2);
-		text-decoration: line-through;
 	}
 
 	/* The Change list renders in a portal, so these rules are global. */

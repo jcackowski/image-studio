@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { shortModel } from '#lib/client/format.ts';
+	import { priceTagged, shortModel } from '#lib/client/format.ts';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
 	import { shotGroups } from '#lib/series.ts';
-	import type { CleanupModelInfo, Recipe, SessionItem } from '#lib/types.ts';
+	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import {
 		cleanUp,
@@ -20,7 +21,6 @@
 		schedulePreview,
 		send,
 		setKeep,
-		setRecipeOn,
 		togglePin,
 		toggleRef,
 		undoCleanup,
@@ -35,9 +35,8 @@
 	import RequestDetails from './RequestDetails.svelte';
 	import WorkingOn from './WorkingOn.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
-	import UpdateRecipeDialog from '#lib/components/Session/UpdateRecipeDialog/index.ts';
 
-	/** The box for the next message: its recipes, references and Keep, the text, Clean up (or Plan image) and Send, then the Details. */
+	/** The box for the next message: its recipes, references and Keep, the text, Clean up (or Plan image) with what it does in a tooltip, and Send, then the Details. */
 	interface Props {
 		c: Composer;
 		current: SessionItem | null;
@@ -60,10 +59,8 @@
 
 	const busy = $derived(studio.isBusy);
 	let applying = $state(false);
-	/** The saved recipe being updated from this session. */
-	let updating = $state<Recipe | null>(null);
-	const refs = $derived(c.boardRefs);
-	const ticked = $derived(refs.filter((r) => !c.session.refsOff.includes(r.id)).length);
+	/** The Clean up and Plan image explanation is showing. */
+	let aboutShown = $state(false);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
 	/**
 	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
@@ -77,6 +74,14 @@
 	const planChoice = $derived(c.session.planModel || PLAN_CHAIN[0]);
 	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
 	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
+	/** What Clean up and Plan image do, with the models they use. */
+	const about = $derived.by(() => {
+		const cleanup = priceTagged(shortName(cleanupChoice), cleanupFree);
+		const plan = priceTagged(shortName(planChoice), planFree);
+		if (current) return `Clean up rewrites your message with ${cleanup} and sends nothing.`;
+		const planning = `Plan image asks about your idea with ${plan} and writes a prompt.`;
+		return locked ? `${planning} It sends nothing.` : `Clean up rewrites your message with ${cleanup}. ${planning} Neither sends anything.`;
+	});
 	/** What the next message works on, keeps and sends, as the request will be built. */
 	const next = $derived(studio.nextMessage(c));
 	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
@@ -87,25 +92,34 @@
 		if (shots.length < 2) return [{ heading: 'Work on, newest first', items: [...c.items].reverse().map(toItem) }];
 		return shots.map((g) => ({ heading: `Shot ${g.number}${g.current ? ' (working on)' : ''}`, items: g.items.map(toItem) }));
 	});
-	/** Each recipe in the session with its references as the next message treats them: ticked, numbered, or over the limit. */
+	/** Each recipe in the session, with its saved version when that is newer than the session's copy. */
 	const recipeChips = $derived(
 		c.session.recipes.map((r) => {
-			const mine = (x: { source: CandidateSource }) => typeof x.source === 'object' && x.source.recipe === r.id;
-			return {
-				recipe: r,
-				/** The recipe as saved in the library, or undefined when it is gone or in the trash. */
-				saved: studio.recipes.find((x) => x.id === r.id),
-				refs: r.references.map((x) => ({
-					id: x.id,
-					label: x.label,
-					path: x.path,
-					on: !c.session.refsOff.includes(x.id),
-					badge: next.sent.find((s) => s.id === x.id && mine(s))?.badge ?? null,
-					dropped: next.dropped.some((d) => d.id === x.id && mine(d))
-				}))
-			};
+			const saved = studio.recipes.find((x) => x.id === r.id);
+			return { recipe: r, saved, newer: saved && saved.version > r.version ? saved.version : null };
 		})
 	);
+	/**
+	 * The references the next message can send, in send order: each recipe's, named after it, then the board's.
+	 * Each is ticked or left out, with its "Image N" number when sent, or over the model's limit.
+	 */
+	const refPills = $derived.by(() => {
+		const fromRecipes = c.session.recipes.flatMap((r) =>
+			r.references.map((x) => ({ id: x.id, label: x.label, src: libUrl(x.path), from: r.name, source: { recipe: r.id } as CandidateSource }))
+		);
+		const fromBoard = c.boardRefs.map((r) => ({ id: r.id, label: r.label, src: r.preview || libUrl(r.path), from: '', source: 'board' as CandidateSource }));
+		const same = (a: CandidateSource, b: CandidateSource) => (typeof a === 'object' && typeof b === 'object' ? a.recipe === b.recipe : a === b);
+		return [...fromRecipes, ...fromBoard].map((p) => {
+			const on = !c.session.refsOff.includes(p.id);
+			// An image sent from somewhere earlier in the order, such as the working image, is sent there only.
+			const sentAs = next.sent.find((s) => s.id === p.id && same(s.source, p.source)) ?? next.sent.find((s) => s.id === p.id);
+			const badge = sentAs?.badge ?? null;
+			const dropped = next.dropped.some((d) => d.id === p.id && same(d.source, p.source));
+			const tip = !on ? 'Left out of this message' : dropped ? "Not sent: over the model's limit" : badge !== null ? `Sent as Image ${badge}` : 'Not sent';
+			return { ...p, key: `${typeof p.source === 'object' ? p.source.recipe : 'board'}:${p.id}`, on, dropped, tip };
+		});
+	});
+	const ticked = $derived(refPills.filter((p) => p.on).length);
 	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
 	function onkeydown(e: KeyboardEvent) {
@@ -134,8 +148,6 @@
 				groups={workGroups}
 				current={next.working?.item.uid ?? null}
 				keep={next.lines.map((l) => ({ label: l.label, source: l.sourceName }))}
-				refs={next.sent.map((r) => ({ badge: r.badge, label: r.name }))}
-				dropped={next.dropped.map((r) => ({ label: r.name }))}
 				disabled={busy}
 				onwork={(id) => {
 					const item = c.items.find((i) => i.uid === id);
@@ -145,35 +157,34 @@
 			/>
 		{/if}
 		{#if recipeChips.length || studio.recipes.length}
-			<div class="recipes" role="group" aria-label="Recipes in this session">
-				{#each recipeChips as rc (rc.recipe.id)}
-					<RecipeChip
-						recipe={rc.recipe}
-						refs={rc.refs}
-						max={maxRefs}
-						disabled={busy}
-						ontoggle={(on) => setRecipeOn(studio, c, rc.recipe.id, on)}
-						onremove={() => removeRecipe(studio, c, rc.recipe.id)}
-						onref={(id) => toggleRef(studio, c, id)}
-						newer={rc.saved && rc.saved.version > rc.recipe.version ? rc.saved.version : null}
-						onusenewer={() => rc.saved && useRecipeVersion(studio, c, rc.saved)}
-						onupdate={rc.saved && c.saved ? () => (updating = rc.saved ?? null) : null}
-					/>
-				{/each}
-				{#if studio.recipes.length}
-					<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
-				{/if}
+			<div class="chips" role="group" aria-labelledby={recipeChips.length ? `${uid}-recipes-h` : undefined} aria-label={recipeChips.length ? undefined : 'Recipes'}>
+				{#if recipeChips.length}<span class="chips-h" id="{uid}-recipes-h">Recipes</span>{/if}
+				<span class="chip-list">
+					{#each recipeChips as rc (rc.recipe.id)}
+						<RecipeChip
+							recipe={rc.recipe}
+							disabled={busy}
+							onremove={() => removeRecipe(studio, c, rc.recipe.id)}
+							newer={rc.newer}
+							onusenewer={() => rc.saved && useRecipeVersion(studio, c, rc.saved)}
+						/>
+					{/each}
+					{#if studio.recipes.length}
+						<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
+					{/if}
+				</span>
 			</div>
 		{/if}
-		{#if refs.length}
+		{#if refPills.length}
 			<div class="chips" role="group" aria-labelledby="{uid}-refs-h">
-				<span class="chips-h" id="{uid}-refs-h">References for this message <span class="mono hint">{ticked}/{refs.length}</span></span>
+				<span class="chips-h" id="{uid}-refs-h">References for this message <span class="mono hint">{ticked}/{refPills.length}</span></span>
 				<span class="chip-list">
-					{#each refs as r (r.id)}
-						{@const on = !c.session.refsOff.includes(r.id)}
-						<button class="chip ref" type="button" aria-pressed={on} disabled={busy} onclick={() => toggleRef(studio, c, r.id)}>
-							<img src={r.preview || libUrl(r.path)} alt="" />{r.label}
-						</button>
+					{#each refPills as r (r.key)}
+						<Tip text={r.tip}>
+							<button class="chip ref" type="button" aria-pressed={r.on} disabled={busy} onclick={() => toggleRef(studio, c, r.id)}>
+								<img src={r.src} alt="" /><span class="label">{r.label}</span>{#if r.from}<span class="from"><span aria-hidden="true">·</span> {r.from}</span>{/if}{#if r.dropped}<span class="gone" aria-hidden="true"> (not sent)</span>{/if}<span class="visually-hidden">, {r.tip}</span>
+							</button>
+						</Tip>
 					{/each}
 				</span>
 			</div>
@@ -220,7 +231,23 @@
 			{/if}
 			<FallbackNotice {c} />
 			<div class="send-row">
-				<span class="hint" id="{uid}-send-hint">{locked ? 'Plan the image to send it' : 'Ctrl+Enter sends'}</span>
+				<span class="hint-row">
+					<span class="hint" id="{uid}-send-hint">{locked ? 'Plan the image to send it' : 'Ctrl+Enter sends'}</span>
+					<Tip text={about} wide bind:show={aboutShown}>
+						<button
+							class="about"
+							type="button"
+							aria-describedby="{uid}-cleanup-hint"
+							onclick={(e) => {
+								// A mouse already shows it on hover; a tap, Enter or Space opens and closes it.
+								if (!(e instanceof PointerEvent && e.pointerType === 'mouse')) aboutShown = !aboutShown;
+							}}
+						>
+							<Icon name="info" size={16} /><span class="visually-hidden">About {current ? 'Clean up' : locked ? 'Plan image' : 'Clean up and Plan image'}</span>
+						</button>
+					</Tip>
+					<span class="visually-hidden" id="{uid}-cleanup-hint">{about}</span>
+				</span>
 				<span class="buttons">
 					{#if current}
 						<button class="btn" type="button" disabled={!canAct} onclick={() => cleanUp(studio, c)}>
@@ -255,14 +282,6 @@
 					</button>
 				</span>
 			</div>
-			<p class="hint" id="{uid}-cleanup-hint">
-				{#if current}
-					Clean up rewrites your message with {shortName(cleanupChoice)} ({cleanupFree ? 'free' : 'paid'}) and sends nothing.
-				{:else}
-					{#if !locked}Clean up rewrites your message with {shortName(cleanupChoice)} ({cleanupFree ? 'free' : 'paid'}).{/if}
-					Plan image asks about your idea with {shortName(planChoice)} ({planFree ? 'free' : 'paid'}) and writes a prompt. Neither sends anything.
-				{/if}
-			</p>
 		{/if}
 
 		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} />
@@ -271,9 +290,6 @@
 
 {#if applying}
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
-{/if}
-{#if updating}
-	<UpdateRecipeDialog {c} recipe={updating} onclose={() => (updating = null)} />
 {/if}
 
 <style>
@@ -402,13 +418,32 @@
 		opacity: 0.6;
 	}
 	.apply {
-		justify-self: start;
+		gap: var(--s-1);
+		min-height: 28px;
+	}
+	.hint-row {
+		display: inline-flex;
+		align-items: center;
 		gap: var(--s-1);
 	}
-	.recipes {
-		display: grid;
-		gap: var(--s-2);
-		min-width: 0;
+	.about {
+		display: inline-grid;
+		place-items: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		color: var(--text-2);
+		background: none;
+		border: 0;
+		border-radius: 999px;
+		cursor: help;
+	}
+	.about:hover {
+		color: var(--text);
+	}
+	.about:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 1px;
 	}
 	.chips {
 		display: grid;
@@ -441,6 +476,10 @@
 	}
 	.chip.ref {
 		padding-left: 2px;
+	}
+	.from,
+	.gone {
+		font-weight: 400;
 	}
 	.chip img {
 		width: 22px;

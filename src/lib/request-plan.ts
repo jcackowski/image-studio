@@ -9,7 +9,7 @@ import type { Aspect, KeepEntry, KeepItem, Ref, RefRole, SessionRecipe } from '#
  * The request builder, the reference badges and the Working on header all read it, so what is shown is what is sent.
  */
 
-/** Where a reference comes from: the image being worked on, the session's board, or a recipe that is on. */
+/** Where a reference comes from: the image being worked on, the session's board, or one of the session's recipes. */
 export type CandidateSource = 'working' | 'board' | { recipe: string };
 
 /** A reference that may be sent with the next message. */
@@ -35,8 +35,8 @@ export interface CandidatesInput {
 }
 
 /**
- * The references a message could send, in the fixed order: the working image, then the references of the
- * recipes that are on (in recipe order), then the board (in board order). References in `refsOff` are left out,
+ * The references a message could send, in the fixed order: the working image, then the references of
+ * the session's recipes (in recipe order), then the board (in board order). References in `refsOff` are left out,
  * except the working image, and a reference that appears twice is kept where it first appears. With a working
  * image, its role follows the aspects kept from it (see refinedRef), and unless it is edited in place
  * no other reference is the image to edit.
@@ -58,7 +58,6 @@ export function candidates(input: CandidatesInput): Candidate[] {
 	const role = (r: RefRole): RefRole => (input.working && !editInPlace && r === 'edit-target' ? 'subject' : r);
 	const usable = (r: Ref) => !input.refsOff.includes(r.id);
 	for (const recipe of input.recipes) {
-		if (!recipe.on) continue;
 		for (const r of recipe.references.filter(usable)) {
 			add({ id: r.id, label: r.label, role: role(r.role), note: r.note, source: { recipe: recipe.id } });
 		}
@@ -114,11 +113,11 @@ export interface KeepPlanInput {
 
 /**
  * The Keep lines in aspect order. An aspect kept from the image takes the cleanup's description (or none yet);
- * one kept from a recipe that is on takes that recipe's Always lines for it. Image lines need a working image.
+ * one kept from a recipe takes that recipe's Always lines for it. Image lines need a working image.
  * Notes come from each recipe that has a line, in recipe order.
  */
 export function keepPlan(input: KeepPlanInput): KeepPlan {
-	const byId = new Map(input.recipes.filter((r) => r.on).map((r) => [r.id, r]));
+	const byId = new Map(input.recipes.map((r) => [r.id, r]));
 	const lines: KeepLine[] = [];
 	for (const aspect of ASPECTS) {
 		for (const entry of input.keep.filter((e) => e.aspect === aspect)) {

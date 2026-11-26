@@ -74,10 +74,6 @@
 				const item = byKey.get(m.result);
 				return item ? `Applied ${name} to #${item.seq}` : `Applied ${name}`;
 			}
-			case 'recipe-on':
-				return `${recipe} on`;
-			case 'recipe-off':
-				return `${recipe} off`;
 		}
 	}
 </script>

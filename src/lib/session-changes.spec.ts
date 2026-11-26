@@ -15,8 +15,7 @@ const mara: SessionRecipe = {
 	always: [{ aspect: 'subject', detail: 'red hair' }],
 	notes: '',
 	references: [{ ...ref('m'), role: 'subject', note: '' }],
-	keepFromImage: [],
-	on: true
+	keepFromImage: []
 };
 const blank = (init: change.SessionInit = {}): Session => change.blankSession('default', 's_0123456789ab', NOW, init);
 const message = (id = 'm_0123456789ab'): ChatMessageEntry => ({
@@ -179,10 +178,10 @@ describe('recipes', () => {
 	const theo: Recipe = recipeFile('Theo', { id: INK, always: [{ aspect: 'subject', detail: 'grey beard' }], references: [{ ...ref('t'), role: 'subject', note: '' }] });
 	const subjectFrom = (s: Session) => s.keep.filter((e) => e.aspect === 'subject').map((e) => e.from);
 
-	it('copies a recipe into the session, turned on, and keeps the aspects it covers from it', () => {
+	it('copies a recipe into the session and keeps the aspects it covers from it', () => {
 		const s = change.addRecipe(blank(), maraRecipe);
 		expect(s.recipes).toEqual([
-			{ id: MARA, version: 2, name: 'Mara', always: maraRecipe.always, notes: 'Barefoot.', references: maraRecipe.references, keepFromImage: ['pose'], on: true }
+			{ id: MARA, version: 2, name: 'Mara', always: maraRecipe.always, notes: 'Barefoot.', references: maraRecipe.references, keepFromImage: ['pose'] }
 		]);
 		expect(s.keep).toEqual([
 			{ aspect: 'subject', from: { kind: 'recipe', id: MARA } },
@@ -214,19 +213,6 @@ describe('recipes', () => {
 		expect(s.keep.filter((e) => e.from.kind === 'recipe' && e.from.id === MARA).map((e) => e.aspect)).toEqual(['subject', 'lighting']);
 		expect(s.refsOff).toEqual([]);
 		expect(() => change.addRecipe(s, { ...theo, trashedAt: NOW })).toThrow(/in the trash/);
-	});
-
-	it('turns a recipe off, turning its aspects off without restoring anything, and on again', () => {
-		let s = change.resultSaved(blank(), UID);
-		s = change.addRecipe(s, maraRecipe);
-		s = change.setRecipeOn(s, MARA, false);
-		expect(s.recipes[0].on).toBe(false);
-		expect(s.keep).toEqual([]);
-		expect(s.refsOff).toEqual([]);
-		s = change.setRecipeOn(s, MARA, true);
-		expect(s.recipes[0].on).toBe(true);
-		expect(s.keep.map((e) => e.aspect)).toEqual(['subject', 'style']);
-		expect(() => change.setRecipeOn(s, INK, true)).toThrow(/not in the session/);
 	});
 
 	it('removes a recipe, its Keep entries and its left-out references, unless the board has them', () => {
@@ -287,10 +273,6 @@ describe('the first image with recipes', () => {
 		]);
 	});
 
-	it('ignores recipes that are off', () => {
-		const off = change.setRecipeOn(change.addRecipe(blank(), recipe), recipe.id, false);
-		expect(change.resultSaved(off, UID).keep).toEqual([{ aspect: 'subject', from: { kind: 'image' } }]);
-	});
 });
 
 describe('chat, title and plan', () => {
@@ -373,21 +355,44 @@ describe('chat markers', () => {
 		expect(markers(s)).toEqual([]);
 	});
 
-	it('marks a recipe turned on or off once there are messages, and cancels a toggle back', () => {
-		let s = change.addRecipe(blank(), recipeFile('Mara', { always: [{ aspect: 'style', detail: 'ink' }] }));
-		const id = s.recipes[0].id;
-		expect(change.setRecipeOn(s, id, false, stamp(1)).chat).toEqual([]);
-		s = change.resultSaved(change.addChat(s, sent(UID)), UID);
-		s = change.setRecipeOn(s, id, false, stamp(2));
-		expect(markers(s)).toEqual([['recipe-off', null, 'Mara']]);
-		s = change.setRecipeOn(s, id, true, stamp(3));
+	it('marks a recipe applied, or a newer version used, before the message that first sends it', () => {
+		const mara = recipeFile('Mara', { always: [{ aspect: 'style', detail: 'ink' }] });
+		const uses = (id: string, recipes: { id: string; version: number }[], result: string | null, working: Session['working']) => ({
+			...sent(result, working),
+			id,
+			setup: { ...sent(result, working).setup, recipes }
+		});
+		let s = change.addRecipe(afterFirst(), mara);
+		let n = 0;
+		const next = () => stamp(++n);
+		s = change.resultSaved(change.addMessage(s, uses('m_bbbbbbbbbbbb', [{ id: mara.id, version: 1 }], OTHER, { kind: 'image', result: UID }), next), OTHER);
+		expect(markers(s)).toEqual([['applied', UID, 'Mara']]);
+		expect(s.chat.map((e) => e.kind)).toEqual(['message', 'marker', 'message']);
+		expect(s.chat[1].at).toBe(s.chat[2].at);
+		s = change.addMessage(s, uses('m_cccccccccccc', [{ id: mara.id, version: 1 }], null, { kind: 'image', result: OTHER }), next);
+		expect(markers(s)).toHaveLength(1);
+		s = change.addMessage(s, uses('m_dddddddddddd', [{ id: mara.id, version: 2 }], null, { kind: 'image', result: OTHER }), next);
+		expect(s.chat.at(-2)).toMatchObject({ marker: 'applied', result: OTHER, recipe: { id: mara.id, version: 2, name: 'Mara' } });
+	});
+
+	it('marks nothing for the first message, and an applied recipe that is never sent leaves no marker', () => {
+		const mara = recipeFile('Mara', { always: [{ aspect: 'style', detail: 'ink' }] });
+		const first = { ...sent(UID), setup: { ...sent(UID).setup, recipes: [{ id: mara.id, version: 1 }] } };
+		expect(change.addMessage(change.addRecipe(blank(), mara), first, () => stamp(1)).chat.map((e) => e.kind)).toEqual(['message']);
+		const s = change.removeRecipe(change.applyRecipe(afterFirst(), mara, { kind: 'new-shot' }), mara.id);
 		expect(markers(s)).toEqual([]);
-		expect(change.setRecipeOn(s, id, true, stamp(4)).chat).toBe(s.chat);
+	});
+
+	it('replaces an unsent New shot marker with the recipe applied in a new shot', () => {
+		const mara = recipeFile('Mara', { always: [{ aspect: 'style', detail: 'ink' }] });
+		let s = change.addRecipe(change.steer(afterFirst(), { kind: 'new-shot' }, stamp(1)), mara);
+		const msg = { ...sent(OTHER), setup: { ...sent(OTHER).setup, recipes: [{ id: mara.id, version: 1 }] } };
+		s = change.addMessage(s, msg, () => stamp(2));
+		expect(markers(s)).toEqual([['applied', null, 'Mara']]);
 	});
 });
 
 describe('applyRecipe', () => {
-	const stamp = { id: 'm_000000000009', at: NOW };
 	const ink: Recipe = recipeFile('Ink wash', {
 		id: 'rc_ffffffffffff',
 		version: 3,
@@ -399,56 +404,47 @@ describe('applyRecipe', () => {
 
 	it('restyles the working image: ticked aspects switch to the recipe, the rest stay', () => {
 		const before = working();
-		const s = change.applyRecipe(before, ink, { kind: 'restyle', aspects: ['style'] }, stamp);
+		const s = change.applyRecipe(before, ink, { kind: 'restyle', aspects: ['style'] });
 		expect(s.working).toEqual({ kind: 'image', result: UID });
 		expect(s.keep.find((e) => e.aspect === 'style')?.from).toEqual({ kind: 'recipe', id: ink.id });
 		expect(s.keep.some((e) => e.aspect === 'colour')).toBe(false);
 		expect(s.keep.filter((e) => e.from.kind === 'image').map((e) => e.aspect)).toEqual(before.keep.filter((e) => e.aspect !== 'style').map((e) => e.aspect));
-		expect(s.recipes.map((r) => [r.name, r.version, r.on])).toEqual([['Ink wash', 3, true]]);
-		expect(s.chat.at(-1)).toEqual({ kind: 'marker', ...stamp, marker: 'applied', result: UID, recipe: { id: ink.id, version: 3, name: 'Ink wash' } });
+		expect(s.recipes.map((r) => [r.name, r.version])).toEqual([['Ink wash', 3]]);
+		expect(s.chat).toEqual(before.chat);
 	});
 
 	it('ignores ticked aspects the recipe has no line for, and needs an image to restyle', () => {
-		const s = change.applyRecipe(working(), ink, { kind: 'restyle', aspects: ['subject', 'colour'] }, stamp);
+		const s = change.applyRecipe(working(), ink, { kind: 'restyle', aspects: ['subject', 'colour'] });
 		expect(s.keep.filter((e) => e.from.kind === 'recipe').map((e) => e.aspect)).toEqual(['colour']);
-		expect(() => change.applyRecipe(blank(), ink, { kind: 'restyle', aspects: ['style'] }, stamp)).toThrow(/no image/);
+		expect(() => change.applyRecipe(blank(), ink, { kind: 'restyle', aspects: ['style'] })).toThrow(/no image/);
 	});
 
 	it('starts a new shot with the recipe: nothing kept from the image, all its aspects on', () => {
-		const s = change.applyRecipe(working(), ink, { kind: 'new-shot' }, stamp);
+		const s = change.applyRecipe(working(), ink, { kind: 'new-shot' });
 		expect(s.working).toEqual({ kind: 'new-shot' });
 		expect(s.keep).toEqual([
 			{ aspect: 'colour', from: { kind: 'recipe', id: ink.id } },
 			{ aspect: 'style', from: { kind: 'recipe', id: ink.id } }
 		]);
-		expect(s.chat.at(-1)).toMatchObject({ marker: 'applied', result: null });
 	});
 
-	it('replaces an unsent New shot marker', () => {
+	it('drops an unsent New shot marker for a new shot', () => {
 		let s = change.resultSaved(change.addChat(blank(), { ...message('m_aaaaaaaaaaa1'), result: UID }), UID);
 		s = change.steer(s, { kind: 'new-shot' }, { id: 'm_000000000001', at: NOW });
-		s = change.applyRecipe(s, ink, { kind: 'new-shot' }, stamp);
-		expect(s.chat.map((e) => (e.kind === 'marker' ? e.marker : e.kind))).toEqual(['message', 'applied']);
+		s = change.applyRecipe(s, ink, { kind: 'new-shot' });
+		expect(s.chat.map((e) => (e.kind === 'marker' ? e.marker : e.kind))).toEqual(['message']);
 	});
 });
 
 describe('useRecipeVersion', () => {
-	const stamp = { id: 'm_000000000007', at: NOW };
 	const v1: Recipe = recipeFile('Mara', { always: [{ aspect: 'subject', detail: 'red hair' }], references: [{ ...ref('m'), role: 'subject', note: '' }] });
 	const v2: Recipe = { ...v1, version: 2, always: [{ aspect: 'subject', detail: 'red hair, scar' }, { aspect: 'style', detail: 'gouache' }], references: [{ ...ref('n'), role: 'subject', note: '' }] };
 
 	it('replaces the copy with the new version and applies its aspects again', () => {
-		const s = change.useRecipeVersion(change.resultSaved(change.addRecipe(blank(), v1), UID), v2, stamp);
+		const s = change.useRecipeVersion(change.resultSaved(change.addRecipe(blank(), v1), UID), v2);
 		expect(s.recipes.map((r) => [r.version, r.always.length, r.references[0].id])).toEqual([[2, 2, sha('n')]]);
 		expect(s.keep.filter((e) => e.from.kind === 'recipe').map((e) => e.aspect)).toEqual(['subject', 'style']);
-		expect(s.chat.at(-1)).toMatchObject({ marker: 'applied', result: UID, recipe: { version: 2 } });
-	});
-
-	it('leaves a copy that is off turned off', () => {
-		const off = change.setRecipeOn(change.addRecipe(blank(), v1), v1.id, false);
-		const s = change.useRecipeVersion(off, v2, stamp);
-		expect(s.recipes[0]).toMatchObject({ version: 2, on: false });
-		expect(s.keep).toEqual([]);
-		expect(() => change.useRecipeVersion(blank(), v2, stamp)).toThrow(/not in the session/);
+		expect(s.chat).toEqual([]);
+		expect(() => change.useRecipeVersion(blank(), v2)).toThrow(/not in the session/);
 	});
 });

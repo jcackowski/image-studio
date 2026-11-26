@@ -47,7 +47,7 @@
 	const preview = $derived.by(() => {
 		if (!recipe) return null;
 		try {
-			const after = change.applyRecipe(c.session, recipe, mode, { id: 'm_000000000000', at: new Date(0).toISOString() });
+			const after = change.applyRecipe(c.session, recipe, mode);
 			return { changes: applyChanges(c.session, after, recipe.id, working ? `#${working.seq}` : 'the image'), problem: '' };
 		} catch (e) {
 			return { changes: null, problem: (e as Error).message };
@@ -81,7 +81,7 @@
 				<h2 id={headingId}>Apply a recipe</h2>
 				<p class="hint" id="{uid}-intro">
 					{recipes.length
-						? 'A copy of the recipe goes into this session, turned on. Nothing is sent until your next message.'
+						? 'A copy of the recipe goes into this session. Nothing is sent until your next message.'
 						: 'There are no recipes yet. A recipe keeps a character, style or place the same across sessions.'}
 				</p>
 			</div>

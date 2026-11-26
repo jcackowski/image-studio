@@ -234,15 +234,6 @@ function keepSourceName(c: Composer, source: KeepSource): string {
 	return item ? `#${item.seq}` : 'the image';
 }
 
-/** Turns a recipe in the session on (its aspects switch to it) or off (its aspects become off; nothing is restored). */
-export async function setRecipeOn(s: S, c: Composer, id: string, on: boolean) {
-	const name = c.session.recipes.find((r) => r.id === id)?.name ?? 'The recipe';
-	if (!(await changed(s, c, (x) => change.setRecipeOn(x, id, on, stamp())))) return;
-	c.status = on
-		? `${name} is on: its Always lines and references go with the next message.`
-		: `${name} is off: its aspects are no longer kept and its references are left out. Keep any of them from the image if you want.`;
-}
-
 /** Takes a recipe and its references out of the session; the recipe itself is unchanged. */
 export async function removeRecipe(s: S, c: Composer, id: string) {
 	const name = c.session.recipes.find((r) => r.id === id)?.name ?? 'the recipe';
@@ -287,17 +278,13 @@ export async function workOn(s: S, c: Composer, item: SessionItem) {
 /** Starts a new shot: the next message makes a new image, with no image attached and nothing kept from one. */
 export async function newShot(s: S, c: Composer) {
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'new-shot' }, stamp())))) return;
-	c.status = 'New shot: your next message makes a new image. Recipes that are on still apply.';
+	c.status = "New shot: your next message makes a new image. The session's recipes still apply.";
 	await s.reloadCards();
 }
 
-/**
- * Uses the saved version of a recipe in place of the session's older copy (see useRecipeVersion in
- * session-changes.ts). `quiet` leaves the saying to the caller, such as Update recipe's own message.
- */
-export async function useRecipeVersion(s: S, c: Composer, recipe: Recipe, quiet = false) {
-	if (!(await changed(s, c, (x) => change.useRecipeVersion(x, recipe, stamp())))) return;
-	if (!quiet) c.status = `Now using ${recipe.name} v${recipe.version} in this session.`;
+/** Uses the saved version of a recipe in place of the session's older copy (see useRecipeVersion in session-changes.ts). */
+export async function useRecipeVersion(s: S, c: Composer, recipe: Recipe) {
+	if (await changed(s, c, (x) => change.useRecipeVersion(x, recipe))) c.status = `Now using ${recipe.name} v${recipe.version} in this session.`;
 }
 
 /**
@@ -305,7 +292,7 @@ export async function useRecipeVersion(s: S, c: Composer, recipe: Recipe, quiet 
  * session-changes.ts). Throws for the dialog.
  */
 export async function applyRecipe(s: S, c: Composer, recipe: Recipe, mode: change.ApplyMode) {
-	await changeOrThrow(c, (x) => change.applyRecipe(x, recipe, mode, stamp()));
+	await changeOrThrow(c, (x) => change.applyRecipe(x, recipe, mode));
 	await refreshPreview(s, c);
 	await s.reloadCards();
 	c.status =
@@ -381,7 +368,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			const r = res.sidecar;
 			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
 			await s.reloadItems(c);
-			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addChat(x, entry), r.title), r.uid));
+			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
 			if (c.workspace === s.workspace) await s.reloadCards();
 			const cost = r.costUsd === null ? 'Cost not reported' : `Cost ${costLabel(r.costUsd)}`;
 			const skipped = res.attempts.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
@@ -389,12 +376,12 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			await refreshPreview(s, c);
 		} else if (res.kind === 'unsaved') {
 			const meta = res.unsaved.meta;
-			await s.change(c, (x) => change.addChat(x, messageEntry(id, pending.at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message })));
+			await s.change(c, (x) => change.addMessage(x, messageEntry(id, pending.at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message }), stamp));
 			showUnsaved(s, c, res.unsaved, res.message, id);
 		} else {
 			const message = `${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`;
 			const planned = { refIds: plan.sent.map((x) => x.id), model: modelId, settings: {} };
-			await s.change(c, (x) => change.addChat(x, messageEntry(id, pending.at, text, plan, planned, { result: null, costUsd: null, error: message })));
+			await s.change(c, (x) => change.addMessage(x, messageEntry(id, pending.at, text, plan, planned, { result: null, costUsd: null, error: message }), stamp));
 			if (!c.text) c.text = text;
 			c.fail(message);
 		}
@@ -575,7 +562,7 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 }
 
 /**
- * Starts a session in the current workspace from a recipe: a copy of the recipe, turned on, with its defaults
+ * Starts a session in the current workspace from a recipe: a copy of the recipe, with its defaults
  * and Keep, and its starter message in the message box. The session's file is written straight away. Throws for
  * the dialog that started it.
  */

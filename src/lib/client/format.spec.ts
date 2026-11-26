@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costLabel, formatBytes, formatUsd, plural, shortModel } from '#lib/client/format.ts';
+import { costLabel, formatBytes, formatUsd, plural, priceTagged, shortModel } from '#lib/client/format.ts';
 
 describe('format', () => {
 	it('formats money', () => {
@@ -22,5 +22,11 @@ describe('format', () => {
 		expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
 		expect(shortModel('google/gemini-x')).toBe('gemini-x');
 		expect(shortModel('plain')).toBe('plain');
+	});
+
+	it('tags a model free or paid once', () => {
+		expect(priceTagged('Gemma 4 (free)', true)).toBe('Gemma 4 (free)');
+		expect(priceTagged('vendor/model:free', true)).toBe('vendor/model (free)');
+		expect(priceTagged('GPT-6 Luna', false)).toBe('GPT-6 Luna (paid)');
 	});
 });

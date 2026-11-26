@@ -143,7 +143,7 @@ function user(text: string) {
 export interface PlanStartInput {
 	story: string;
 	target: CatalogModel;
-	/** The Keep lines and notes from recipes that are on. */
+	/** The Keep lines and notes from the session's recipes. */
 	recipes: RecipeLines;
 }
 

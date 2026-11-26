@@ -31,6 +31,14 @@ export function shortModel(id: string): string {
 	return id.split('/').pop() || id;
 }
 
+/**
+ * A model's name and whether it is free or paid, "Gemma 4 (free)". OpenRouter's names for free models already end
+ * in "(free)", and a model known only by its id ends in ":free"; either is dropped first.
+ */
+export function priceTagged(name: string, free: boolean): string {
+	return `${name.replace(/(\s*\(free\)|:free)\s*$/i, '')} (${free ? 'free' : 'paid'})`;
+}
+
 /** An image's aspect ratio and resolution, e.g. "16:9, 2K", or "defaults" when neither was set. */
 export function settingsLabel(settings: { aspect_ratio?: string; resolution?: string }): string {
 	return [settings.aspect_ratio, settings.resolution].filter(Boolean).join(', ') || 'defaults';
