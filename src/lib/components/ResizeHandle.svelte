@@ -87,7 +87,7 @@
 		.handle {
 			display: block;
 			position: fixed;
-			top: 0;
+			top: var(--banner-h, 0px);
 			bottom: 0;
 			z-index: 10;
 			width: 9px;

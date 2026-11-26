@@ -23,6 +23,8 @@ The key is kept in this browser's storage (IndexedDB) and is only sent to `openr
 
 It works in one tab or window at a time. Opening it a second time offers **Use it here**, which moves it from the other one.
 
+**Updates:** an open tab or app window keeps running the version it started with. When a newer one is published, a banner across the top says so; **Refresh** loads it. It never reloads by itself, and while an image is being generated or planned it suggests waiting for that to finish. Dismissing it hides it until the page is next loaded.
+
 ## Workspaces
 
 Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the pencil or trash on the current one, also at the right of the Library heading, to rename or delete it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
