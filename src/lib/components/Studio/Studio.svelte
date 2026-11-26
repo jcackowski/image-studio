@@ -240,7 +240,10 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
+	/* The sidebar's parts switch to their icon layout by this column's width (a container query), so the
+	   grid below is the only place that decides when the sidebar shrinks to icons. */
 	.side {
+		container: sidebar / inline-size;
 		border-right: 1px solid var(--grid);
 	}
 	.center {

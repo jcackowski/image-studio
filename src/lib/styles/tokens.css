@@ -1,29 +1,33 @@
 /*
  * Cool, technical app-shell tokens with one electric-blue accent.
  * Light: pale blue-white chrome, white panels. Dark: deep blue-black.
- * Theme: follows the system unless <html data-theme="light|dark"> pins it.
+ * Theme: follows the system unless <html data-theme="light|dark"> pins it. Each themed token is
+ * light-dark(light, dark), which picks by the root's color-scheme.
  * Contrast pairs are measured by scripts/contrast.mjs.
  */
 
 :root {
-	color-scheme: light;
+	color-scheme: light dark;
 
-	--bg: #f3f6fa; /* app chrome: sidebar, rail ground */
-	--surface: #ffffff; /* main panels */
-	--surface-2: #eaeff6; /* hover, wells, image backdrops */
-	--grid: #d9e0ea; /* 1px grid lines between panels (decorative) */
-	--control: #7a879b; /* control outlines: inputs, buttons */
-	--text: #0e1523;
-	--text-2: #4a566b;
+	--bg: light-dark(#f3f6fa, #0b0f17); /* app chrome: sidebar, rail ground */
+	--surface: light-dark(#ffffff, #111723); /* main panels */
+	--surface-2: light-dark(#eaeff6, #182031); /* hover, wells, image backdrops */
+	--grid: light-dark(#d9e0ea, #222c3d); /* 1px grid lines between panels (decorative) */
+	--control: light-dark(#7a879b, #66748c); /* control outlines: inputs, buttons */
+	--text: light-dark(#0e1523, #e5eaf3);
+	--text-2: light-dark(#4a566b, #9aa5ba);
 	/* The chevron every select draws (global.css), in --text-2: the down icon from Icon.svelte. */
-	--select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%234a566b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-	--accent: #1d5bf0; /* electric blue: primary action, selection, focus */
-	--accent-text: #ffffff;
-	--accent-soft: #e3ebfe; /* selected nav item */
-	--ticket: #e9effc; /* work ticket panel */
-	--danger: #c22a3e;
-	--ok: #17804f;
-	--focus: #1d5bf0;
+	--select-chevron: light-dark(
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%234a566b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E"),
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239aa5ba' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E")
+	);
+	--accent: light-dark(#1d5bf0, #4f86ff); /* electric blue: primary action, selection, focus */
+	--accent-text: light-dark(#ffffff, #050b1a);
+	--accent-soft: light-dark(#e3ebfe, #16244a); /* selected nav item */
+	--ticket: light-dark(#e9effc, #121d36); /* work ticket panel */
+	--danger: light-dark(#c22a3e, #ff7a8a);
+	--ok: light-dark(#17804f, #4fd08f);
+	--focus: light-dark(#1d5bf0, #6e9bff);
 
 	/* Type */
 	--font-ui: 'Geist Variable', system-ui, sans-serif;
@@ -63,42 +67,9 @@
 	--backdrop-strong: rgb(0 0 0 / 0.7);
 }
 
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme='light']) {
-		color-scheme: dark;
-		--bg: #0b0f17;
-		--surface: #111723;
-		--surface-2: #182031;
-		--grid: #222c3d;
-		--control: #66748c;
-		--text: #e5eaf3;
-		--text-2: #9aa5ba;
-		--select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239aa5ba' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-		--accent: #4f86ff;
-		--accent-text: #050b1a;
-		--accent-soft: #16244a;
-		--ticket: #121d36;
-		--danger: #ff7a8a;
-		--ok: #4fd08f;
-		--focus: #6e9bff;
-	}
+:root[data-theme='light'] {
+	color-scheme: light;
 }
-
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--bg: #0b0f17;
-	--surface: #111723;
-	--surface-2: #182031;
-	--grid: #222c3d;
-	--control: #66748c;
-	--text: #e5eaf3;
-	--text-2: #9aa5ba;
-	--select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239aa5ba' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5l5 5 5-5'/%3E%3C/svg%3E");
-	--accent: #4f86ff;
-	--accent-text: #050b1a;
-	--accent-soft: #16244a;
-	--ticket: #121d36;
-	--danger: #ff7a8a;
-	--ok: #4fd08f;
-	--focus: #6e9bff;
 }

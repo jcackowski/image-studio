@@ -55,8 +55,8 @@
 		color: var(--text-2);
 	}
 
-	/* Icon rail between phone and wide desktop */
-	@media (min-width: 50.01rem) and (max-width: 75rem) {
+	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
+	@container sidebar (width < 10rem) {
 		.label,
 		.count {
 			position: absolute;
