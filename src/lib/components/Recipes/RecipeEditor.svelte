@@ -593,9 +593,6 @@
 		align-items: start;
 		gap: var(--s-3) var(--s-4);
 	}
-	.field {
-		align-content: start;
-	}
 	.empty {
 		margin: 0;
 	}

@@ -169,8 +169,10 @@ svg {
 }
 
 /* Fields */
+/* A label, its control and any hint, packed to the top: a field beside a taller one keeps its control's own height. */
 .field {
 	display: grid;
+	align-content: start;
 	gap: var(--s-1);
 	font-size: var(--step--1);
 	font-weight: 500;
