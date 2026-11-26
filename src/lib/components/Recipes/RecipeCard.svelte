@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as api from '#lib/data/api.ts';
 	import { plural } from '#lib/client/format.ts';
-	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
+	import { thumbUrl } from '#lib/client/library-image.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Recipe } from '#lib/types.ts';
@@ -20,9 +20,12 @@
 	let { recipe, busy, onstart }: Props = $props();
 
 	const uid = $props.id();
-	/** Images made with the recipe; the first is the cover. Read again when the recipe changes. */
-	const examples = $derived(api.recipeExamples(recipe.id).catch(() => []));
+	/**
+	 * The cover: a thumbnail of the recipe's first reference, so it changes only when the recipe is edited. A recipe
+	 * with no references shows its newest example instead (an image made with it), else a placeholder.
+	 */
 	const firstRef = $derived(recipe.references[0]);
+	const examples = $derived(firstRef ? Promise.resolve([]) : api.recipeExamples(recipe.id).catch(() => []));
 	const lines = $derived(recipe.always.length);
 </script>
 
@@ -30,7 +33,7 @@
 	<span class="cover" aria-hidden="true">
 		{#await examples then list}
 			{@const ex = list[0]}
-			{@const url = ex ? thumbUrl(ex.files[0], ex.sha256[0]) : firstRef ? libUrl(firstRef.path) : undefined}
+			{@const url = firstRef ? thumbUrl(firstRef.path, firstRef.id) : ex ? thumbUrl(ex.files[0], ex.sha256[0]) : undefined}
 			{#if url}<img src={url} alt="" />{:else if !ex && !firstRef}<span class="placeholder"><Icon name="recipe" size={28} /></span>{/if}
 		{/await}
 	</span>

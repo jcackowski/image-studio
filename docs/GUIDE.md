@@ -72,7 +72,7 @@ If an image is paid for but can't be saved to the folder, it stays on screen wit
 
 ## Recipes
 
-A recipe is a reusable starting point: what must stay the same in every image (a character, a style, a place), the reference images that show it, and the settings to start with. Recipes belong to no workspace; **Recipes** in the sidebar lists them by name, each with a cover (an image made with it, else its first reference), summary and version. **New recipe** asks for a name (up to 60 characters, different from every other recipe's, including those in the trash) and opens the new recipe.
+A recipe is a reusable starting point: what must stay the same in every image (a character, a style, a place), the reference images that show it, and the settings to start with. Recipes belong to no workspace; **Recipes** in the sidebar lists them by name, each with a cover (its first reference, else the newest image made with it), summary and version. **New recipe** asks for a name (up to 60 characters, different from every other recipe's, including those in the trash) and opens the new recipe.
 
 **Editing a recipe** (**Edit** on its card, or its name): each part has its title and what it does on the left and its fields on the right (stacked on narrow screens), grouped into what is sent with every message, what a session starts with, and history.
 
