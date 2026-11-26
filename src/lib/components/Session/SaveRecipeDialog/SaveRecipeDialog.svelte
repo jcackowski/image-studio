@@ -41,7 +41,7 @@
 		const recipe = await st.save();
 		if (recipe) {
 			close();
-			studio.say(`Saved ${recipe.name} as a recipe. This session is unchanged.`, { href: routes.recipe(recipe.id), label: `Open ${recipe.name}` });
+			studio.say(`Saved ${recipe.name} as a recipe. This session is unchanged.`, { link: { href: routes.recipe(recipe.id), label: `Open ${recipe.name}` } });
 			return;
 		}
 		await tick();

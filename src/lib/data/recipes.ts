@@ -1,5 +1,5 @@
 import { emptyContent, recipeNameProblem, recipeProblem } from '#lib/recipe-rules.ts';
-import { FORMAT } from '#lib/types.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { OutputSidecar, Recipe, RecipeContent, SkippedFile } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
@@ -116,7 +116,7 @@ export function createRecipe(init: {
 		while (taken.has(`${id}.json`)) id = newId();
 		const now = new Date().toISOString();
 		return write({
-			format: FORMAT,
+			format: FORMATS.recipe,
 			id,
 			name: init.name.trim(),
 			summary: (init.summary ?? '').trim(),

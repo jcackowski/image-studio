@@ -62,7 +62,7 @@ describe('Toasts', () => {
 	it('keeps a status toast while hold() is true', () => {
 		const t = new Toasts();
 		let running = true;
-		t.set('a:status', 'status', 'Generating…', () => running);
+		t.set('a:status', 'status', 'Generating…', { hold: () => running });
 		vi.advanceTimersByTime(TOAST_MS * 3);
 		expect(t.items).toHaveLength(1);
 		running = false;
@@ -87,12 +87,25 @@ describe('Toasts', () => {
 
 	it('keeps a status toast with a link until it is dismissed', () => {
 		const t = new Toasts();
-		t.set('a:status', 'status', 'Saved Mara as a recipe.', undefined, { href: '/recipes/rc_1', label: 'Open Mara' });
+		t.set('a:status', 'status', 'Saved Mara as a recipe.', { link: { href: '/recipes/rc_1', label: 'Open Mara' } });
 		vi.advanceTimersByTime(TOAST_MS * 3);
 		expect(t.items[0].link).toEqual({ href: '/recipes/rc_1', label: 'Open Mara' });
 		t.set('a:status', 'status', 'Renamed.');
 		expect(t.items[0].link).toBeUndefined();
 		vi.advanceTimersByTime(TOAST_MS);
+		expect(t.items).toHaveLength(0);
+	});
+
+	it('keeps a status toast set to stay until it is dismissed, and lets a later message under its key go as usual', () => {
+		const t = new Toasts();
+		t.set('a:status', 'status', 'Updated 2 library files.', { stays: true });
+		vi.advanceTimersByTime(TOAST_MS * 3);
+		expect(t.items.map((i) => i.text)).toEqual(['Updated 2 library files.']);
+		t.set('a:status', 'status', 'Switched to Logo.');
+		vi.advanceTimersByTime(TOAST_MS);
+		expect(t.items).toHaveLength(0);
+		t.set('a:status', 'status', 'Updated 1 library file.', { stays: true });
+		t.dismiss(t.items[0].id);
 		expect(t.items).toHaveLength(0);
 	});
 });

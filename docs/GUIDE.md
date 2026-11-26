@@ -134,7 +134,7 @@ Paid generations show an estimate in **Models and image size** before you send (
 
 ## Where files go
 
-Everything is in the folder you picked. Image records, session, workspace and recipe files, and usage lines carry a format number; a file with a different number was made by another version of the app and isn't read, and neither is a damaged one or one that no longer passes its check after a change to what it holds (see Unreadable files under Trash).
+Everything is in the folder you picked. Image records, session, workspace and recipe files, and usage lines carry a format number for their kind. When a newer version of the app changes what a kind holds, opening the library converts older files to the new format, copies each original into `backup/<time>/`, and says how many it updated in a message that stays until you close it. A file that can't be converted without losing what it holds, one from a newer version of the app, or a damaged one isn't read (see Unreadable files under Trash).
 
 | Path | Contents |
 |---|---|
@@ -144,6 +144,7 @@ Everything is in the folder you picked. Image records, session, workspace and re
 | `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, its description and rules, and when it went to the trash. Default's is made when a folder is first opened |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, the image the next message works on, references board (with each reference's role), settings, what is kept and where from, chat messages with what each was sent with, and the plan its first prompt came from |
 | `broken/<time>/` | Unreadable files moved out of the way from All trash, each at its own path inside |
+| `backup/<time>/` | The originals of files converted to a newer format when the library was opened, each at its own path inside. Safe to delete once you're happy with the converted library |
 | `recipes/<id>.json` | One file per recipe: its name, summary, Always lines, notes, references (label, role and note; the images are in `refs/`), starter message, defaults, earlier versions, and when it went to the trash |
 | `usage/usage.jsonl` | One line per OpenRouter call, kept even when images are deleted; the Usage view reads it |
 | `cache/` | Saved cleanup drafts and reference names, so the same input doesn't call the model twice, and Library thumbnails (`cache/thumbs/`). Safe to delete; it's rebuilt as needed |

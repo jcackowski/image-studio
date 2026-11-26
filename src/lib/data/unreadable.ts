@@ -1,6 +1,6 @@
 import type { SkippedFile } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
-import { move, walk } from '#lib/data/folder.ts';
+import { move, timeStamp, walk } from '#lib/data/folder.ts';
 import { listAllResults, moveResults } from '#lib/data/library.ts';
 import { listRecipes } from '#lib/data/recipes.ts';
 import { listSessions } from '#lib/data/sessions.ts';
@@ -44,11 +44,6 @@ export async function listUnreadable(): Promise<UnreadableFile[]> {
 	return out;
 }
 
-/** A folder name for this move: the time, so moves never land on each other. */
-function stamp(): string {
-	return new Date().toISOString().replace(/[:.]/g, '-');
-}
-
 /**
  * Moves an unreadable file into broken/<time>/, keeping its path there: a session with its results, a workspace
  * with its whole folder (its sessions too) and every result in it, a recipe on its own. It must still be
@@ -58,7 +53,7 @@ export function moveUnreadable(path: string): Promise<{ to: string; images: numb
 	return queued(async () => {
 		const file = (await listUnreadable()).find((f) => f.path === path);
 		if (!file) throw new Error(`${path} can be read now, or is gone, so it was left where it is.`);
-		const to = `${BROKEN_DIR}/${stamp()}`;
+		const to = `${BROKEN_DIR}/${timeStamp()}`;
 		const f = folder();
 		let images = 0;
 		if (file.kind === 'session') {

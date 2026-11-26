@@ -1,0 +1,47 @@
+import { FORMATS, type FileKind } from '#lib/types.ts';
+
+/*
+ * The only code that knows what older library files looked like. Each step turns a file of one format into the
+ * next (it doesn't set `format`; upgrade does), losing nothing the new shape can hold. A null step means files of
+ * that format can't be converted without real loss, so they stay unreadable. Every format below a kind's current
+ * one has an entry, null or not; the tests check that.
+ */
+
+/** A file's parsed contents. A step returns a new object; it never changes the one it is given. */
+export type FileData = Record<string, unknown>;
+export type Step = (file: FileData) => FileData;
+
+/** For each kind, by the format a file is in, the step that turns it into the next format. */
+export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
+	workspace: {
+		// Format 2 added the description (context for the helper models) and the rules sent with every image.
+		1: (w) => ({ ...w, description: '', rules: [] })
+	},
+	session: {},
+	recipe: {},
+	record: {},
+	usage: {}
+};
+
+/** Kinds with at least one step that converts: only their files can be older than the current format and convertible. */
+export function convertible(): FileKind[] {
+	return (Object.keys(STEPS) as FileKind[]).filter((k) => Object.values(STEPS[k]).some((step) => step !== null));
+}
+
+/**
+ * The file brought up to its kind's current format, or null when it needn't or can't be: already current, from
+ * another version of the app (a newer or unknown format), not an object with a format number, or a format whose
+ * step is null. Anything left as it is gets the usual check when it is read.
+ */
+export function upgrade(kind: FileKind, value: unknown): FileData | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	let file = value as FileData;
+	const current = FORMATS[kind];
+	if (typeof file.format !== 'number' || !Number.isInteger(file.format) || file.format >= current) return null;
+	while ((file.format as number) < current) {
+		const step = STEPS[kind][file.format as number];
+		if (!step) return null;
+		file = { ...step(file), format: (file.format as number) + 1 };
+	}
+	return file;
+}

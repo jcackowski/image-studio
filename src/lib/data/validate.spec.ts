@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankSession } from '#lib/session-changes.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { OutputSidecar, Session } from '#lib/types.ts';
 import { DEFAULT_WORKSPACE_FILE, recipeFile, resultMeta, usageLine } from '#lib/data/test-library.ts';
 import { checkRecipe, checkRecord, checkSession, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
@@ -97,7 +98,7 @@ describe('checkWorkspace', () => {
 	});
 
 	it('says a workspace with another format was made by another version of the app', () => {
-		expect(() => checkWorkspace({ ...logo, format: 2 })).toThrow(OTHER_VERSION);
+		expect(() => checkWorkspace({ ...logo, format: FORMATS.workspace + 1 })).toThrow(OTHER_VERSION);
 	});
 
 	it('keeps a description and rules', () => {

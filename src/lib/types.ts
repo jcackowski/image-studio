@@ -11,8 +11,15 @@ export interface KeepItem {
 	detail: string;
 }
 
-/** The format every stored file is written in. A file with another number was made by a different version of the app. */
-export const FORMAT = 1;
+/**
+ * The shape each kind of stored file is written in. When what a kind holds changes, its number goes up and a step in
+ * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
+ * the app.
+ */
+export const FORMATS = { workspace: 2, session: 1, recipe: 1, record: 1, usage: 1 } as const;
+
+/** The kinds of stored file, each with its own format number. */
+export type FileKind = keyof typeof FORMATS;
 
 /** A reference image as a session board or a recipe holds it. */
 export interface Ref {
@@ -60,7 +67,7 @@ export interface RecipeContent {
 
 /** A reusable starting point. Stored in recipes/<id>.json. */
 export interface Recipe extends RecipeContent {
-	format: typeof FORMAT;
+	format: typeof FORMATS.recipe;
 	/** rc_ plus 12 hex characters; never changes. */
 	id: string;
 	name: string;
@@ -311,7 +318,7 @@ export type CleanupResult =
 
 /** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {
-	format: typeof FORMAT;
+	format: typeof FORMATS.usage;
 	at: string;
 	kind: 'image' | 'cleanup' | 'plan' | 'naming' | 'recipe';
 	model: string;
@@ -363,7 +370,7 @@ export interface ModelInfo {
 }
 
 export interface OutputSidecar {
-	format: typeof FORMAT;
+	format: typeof FORMATS.record;
 	/** The record's library path, e.g. outputs/2026-11/<stamp>-<model>.json. Set from where the file is; it can change if the file moves. */
 	id: string;
 	/** Random id that never changes, e.g. r_0123456789abcdef. Everything that links to a result uses it. */
@@ -406,7 +413,7 @@ export interface OutputSidecar {
 
 /** One image being worked on. Stored in workspaces/<workspace id>/sessions/<id>.json. */
 export interface Session {
-	format: typeof FORMAT;
+	format: typeof FORMATS.session;
 	/** s_ plus 12 hex characters; never changes. */
 	id: string;
 	workspace: string;
@@ -472,7 +479,7 @@ export interface TrashedResult extends OutputSidecar {
 
 /** A workspace: its own Library, Trash and source folder. Stored in workspaces/<id>/workspace.json. */
 export interface Workspace {
-	format: typeof FORMAT;
+	format: typeof FORMATS.workspace;
 	/** Short, random and never changes, e.g. ws_7f3a2c. Default's is "default". */
 	id: string;
 	name: string;

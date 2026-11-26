@@ -1,4 +1,4 @@
-import { FORMAT } from '#lib/types.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { Recipe, UsageEntry, Workspace } from '#lib/types.ts';
 import { useFolder } from '#lib/data/context.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
@@ -7,7 +7,7 @@ import type { ResultMeta } from '#lib/data/library.ts';
 /** For tests: stored files in their current shape, and an in-memory library to keep them in. */
 
 export const DEFAULT_WORKSPACE_FILE: Workspace = {
-	format: FORMAT,
+	format: FORMATS.workspace,
 	id: 'default',
 	name: 'Default',
 	createdAt: '2026-11-01T00:00:00.000Z',
@@ -31,7 +31,7 @@ export const ANY_SESSION = 's_000000000000';
 /** A result's metadata as saveOutputs takes it, in Default and a session of its own unless `changes` say otherwise. */
 export function resultMeta(title: string, changes: Partial<ResultMeta> = {}): ResultMeta {
 	return {
-		format: FORMAT,
+		format: FORMATS.record,
 		parentId: null,
 		shot: 'sh_000000000001',
 		title,
@@ -57,7 +57,7 @@ export function resultMeta(title: string, changes: Partial<ResultMeta> = {}): Re
 /** A usage line for a cleanup call unless `changes` say otherwise. */
 export function usageLine(changes: Partial<UsageEntry> = {}): UsageEntry {
 	return {
-		format: FORMAT,
+		format: FORMATS.usage,
 		at: '2026-11-23T10:00:00.000Z',
 		kind: 'cleanup',
 		model: 'free/model',
@@ -74,7 +74,7 @@ export function usageLine(changes: Partial<UsageEntry> = {}): UsageEntry {
 /** A valid recipe file's contents, named `name`, unless `changes` say otherwise. */
 export function recipeFile(name: string, changes: Partial<Recipe> = {}): Recipe {
 	return {
-		format: FORMAT,
+		format: FORMATS.recipe,
 		id: 'rc_0123456789ab',
 		name,
 		summary: '',
