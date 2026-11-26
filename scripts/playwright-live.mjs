@@ -1,9 +1,9 @@
 // Browser tests against the real OpenRouter: every image costs money. Like playwright-setup.js, the folder picker
 // returns a browser-private folder (`pw-live-library`), but nothing is mocked and the app is connected with a test key.
 //
-// The key is read from `.env.test.local` (gitignored) as OPENROUTER_TEST_KEY=sk-or-... Use a key made only for
-// testing, with a small credit limit set on OpenRouter, never your main key. It reaches the browser through a
-// temporary file that is deleted straight after, and it is blanked out of everything this script prints.
+// The key is read from `.env.test.local` (gitignored) as OPENROUTER_TEST_KEY=sk-or-..., the key used to develop
+// this app. It reaches the browser through a temporary file that is deleted straight after, and it is blanked out
+// of everything this script prints.
 //
 // Usage (dev server on 5198 running, in a browser opened for this, without playwright-setup.js):
 //   playwright-cli open --headed
@@ -22,7 +22,7 @@ function fail(message) {
 	process.exit(1);
 }
 
-if (!existsSync(ENV_FILE)) fail(`No ${ENV_FILE}. Create it with one line: OPENROUTER_TEST_KEY=<a test key with a small credit limit>`);
+if (!existsSync(ENV_FILE)) fail(`No ${ENV_FILE}. Create it with one line: OPENROUTER_TEST_KEY=<your OpenRouter development key>`);
 const line = readFileSync(ENV_FILE, 'utf8')
 	.split(/\r?\n/)
 	.find((l) => l.startsWith('OPENROUTER_TEST_KEY='));
