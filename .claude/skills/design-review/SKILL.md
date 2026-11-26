@@ -67,3 +67,14 @@ At the end of the UI pass, before the summary of changes:
 - **Not checked**: views, themes or widths you skipped, and why.
 
 If a check found nothing, say so in one line rather than leaving it out.
+
+## Ask which subjective changes to make
+
+After the report, when there are subjective findings, ask with `AskUserQuestion` so the user ticks boxes instead of typing:
+
+- One `multiSelect: true` question per group of up to 4 findings, and up to 4 questions per call (16 findings). Group by view, most important group first. With more than 16, ask about the 16 most important and list the rest in the report.
+- Each question stands on its own: "Which changes should I make to <view>?" with a header such as the view name (12 characters at most).
+- Each option is one finding. The label is the change in a few words ("Merge the two Save buttons"). The description says what you saw, why it matters, and the screenshot path. Option previews don't work with multiSelect, so the path goes in the description.
+- No "None" or "Skip" option: ticking nothing means leave it. The automatic "Other" field takes notes or a different change.
+
+Then make the ticked changes, run the loop again on those views (one round), and report what changed. Changes left unticked stay as they are, and aren't raised again in this session unless the view changes again.
