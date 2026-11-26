@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest } from '#lib/data/build-request.ts';
+import { buildRequest, SUBJECT_FIRST } from '#lib/data/build-request.ts';
 import { cleanupInput, fromCleanup, messageRequest, messageSetup, nextMessage, uiChoices, type CleanupNotes, type NextMessageInput } from '#lib/session-request.ts';
 import { resultMeta } from '#lib/data/test-library.ts';
 import type { Aspect, CatalogModel, KeepEntry, Ref, RefRole, SessionItem, SessionRecipe } from '#lib/types.ts';
@@ -223,6 +223,7 @@ describe('the image request with recipes', () => {
 					'- Colour (Ink wash): muted indigo and sepia',
 					'- Style (Ink wash): loose ink wash, visible brush texture',
 					'Ink wash: Leave the paper showing.',
+					SUBJECT_FIRST,
 					'Ensure these remain completely unchanged; everything else follows the description above.'
 				].join('\n'),
 				[

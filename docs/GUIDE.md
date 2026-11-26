@@ -104,6 +104,12 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 
 **What changes** lists the parts whose source switches, any references added, and whether a new shot starts, before you **Apply**. Nothing is sent. Applying a recipe already in the session replaces its copy with the recipe's current version.
 
+**Updating a recipe from a session:** **Update recipe…** in the recipe's box (once the session is saved) shows the saved Always lines beside new ones to edit. **Redraft from #N** has a free vision model rewrite the new lines from the image being worked on, for you to compare and edit (a line you change while it drafts is kept). Untick references to take them out of the recipe, or tick **Add #N** to add the working image as a subject reference. **Save new version** saves the next version if anything changed, and this session uses it; other sessions keep their copy.
+
+**Newer versions:** when the recipe has been saved since the session copied it, its box says **Version N is saved** with **Use vN**, which replaces the session's copy (a copy that is off stays off) and marks the change in the chat.
+
+**Several recipes in a session:** apply more with **Apply recipe…**. Subject can come from several recipes, one per character; for any other part, its menu picks which recipe it comes from. When a recipe keeps the subject and another source keeps colour or style, the prompt tells the image model that the subject's own colours (hair, eyes, skin, clothes) come first, so a style doesn't recolour a character.
+
 **In the session**, the recipe's box in the message box turns it on or off with **Use**. Off sets the parts it kept to off (nothing is restored; keep any of them from the image with one click) and leaves its references out, though they stay listed under its name. **Remove** takes the recipe and its references out of the session; the recipe itself is unchanged.
 
 **Deleting a recipe:** the trash button by its name in the editor, after asking. It goes to **All trash**, where **Restore recipe** brings it back and **Delete forever** removes its file (its reference images stay, and sessions keep their copy).

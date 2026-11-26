@@ -431,3 +431,24 @@ describe('applyRecipe', () => {
 		expect(s.chat.map((e) => (e.kind === 'marker' ? e.marker : e.kind))).toEqual(['message', 'applied']);
 	});
 });
+
+describe('useRecipeVersion', () => {
+	const stamp = { id: 'm_000000000007', at: NOW };
+	const v1: Recipe = recipeFile('Mara', { always: [{ aspect: 'subject', detail: 'red hair' }], references: [{ ...ref('m'), role: 'subject', note: '' }] });
+	const v2: Recipe = { ...v1, version: 2, always: [{ aspect: 'subject', detail: 'red hair, scar' }, { aspect: 'style', detail: 'gouache' }], references: [{ ...ref('n'), role: 'subject', note: '' }] };
+
+	it('replaces the copy with the new version and applies its aspects again', () => {
+		const s = change.useRecipeVersion(change.resultSaved(change.addRecipe(blank(), v1), UID), v2, stamp);
+		expect(s.recipes.map((r) => [r.version, r.always.length, r.references[0].id])).toEqual([[2, 2, sha('n')]]);
+		expect(s.keep.filter((e) => e.from.kind === 'recipe').map((e) => e.aspect)).toEqual(['subject', 'style']);
+		expect(s.chat.at(-1)).toMatchObject({ marker: 'applied', result: UID, recipe: { version: 2 } });
+	});
+
+	it('leaves a copy that is off turned off', () => {
+		const off = change.setRecipeOn(change.addRecipe(blank(), v1), v1.id, false);
+		const s = change.useRecipeVersion(off, v2, stamp);
+		expect(s.recipes[0]).toMatchObject({ version: 2, on: false });
+		expect(s.keep).toEqual([]);
+		expect(() => change.useRecipeVersion(blank(), v2, stamp)).toThrow(/not in the session/);
+	});
+});

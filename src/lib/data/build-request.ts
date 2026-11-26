@@ -91,8 +91,20 @@ export function mergedKeepBlock(image: number, lines: KeepLine[], notes: RecipeN
 		'Keep these in this image:',
 		...out,
 		...notes.filter((n) => n.text.trim() !== '').map((n) => `${n.name}: ${sentence(n.text)}`),
+		...(subjectFirst(lines, image) ? [SUBJECT_FIRST] : []),
 		'Ensure these remain completely unchanged; everything else follows the description above.'
 	].join('\n');
+}
+
+/** Said when a character comes from a recipe and the palette or style from elsewhere, so a style doesn't recolour the character. */
+export const SUBJECT_FIRST =
+	"Where these overlap, the Subject lines win: keep each subject's own colours (hair, eyes, skin, clothes) as described; the Colour and Style lines set the rest of the palette and how everything is drawn.";
+
+/** True when a recipe keeps the subject and a different source keeps colour or style. */
+function subjectFirst(lines: KeepLine[], image: number): boolean {
+	const key = (l: KeepLine) => (l.from.kind === 'recipe' ? l.from.id : 'image');
+	const subjects = new Set(lines.filter((l) => l.aspect === 'subject' && l.from.kind === 'recipe').map(key));
+	return lines.some((l) => (l.aspect === 'colour' || l.aspect === 'style') && (l.from.kind === 'recipe' || image > 0) && [...subjects].some((s) => s !== key(l)));
 }
 
 function keepText(refs: { id?: string }[], keep: NonNullable<Draft['keep']> | KeepPlan): string | null {

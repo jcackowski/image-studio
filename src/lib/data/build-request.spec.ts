@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRequest, composePrompt, type BuildInput } from '#lib/data/build-request.ts';
+import { buildRequest, composePrompt, SUBJECT_FIRST, type BuildInput } from '#lib/data/build-request.ts';
 import { stripReferenceLines } from '#lib/prompt.ts';
 import { keepPlan } from '#lib/request-plan.ts';
 import type { CatalogModel, Draft, KeepEntry, SessionRecipe } from '#lib/types.ts';
@@ -239,6 +239,7 @@ describe('buildRequest with a Keep plan', () => {
 				'- Lighting (from image 1): soft window light from the left',
 				'- Colour (Ink wash): muted indigo and sepia',
 				'- Style (Ink wash): loose ink wash, visible brush texture',
+				SUBJECT_FIRST,
 				'Ensure these remain completely unchanged; everything else follows the description above.',
 				'',
 				'Image 1 is the subject: result #2.',
@@ -282,6 +283,21 @@ describe('buildRequest with a Keep plan', () => {
 		expect(prompt).toBe(
 			'A woman.\n\nKeep these in this image:\n- Subject (Mara): a red-haired woman in her thirties, scar over her left brow\nEnsure these remain completely unchanged; everything else follows the description above.'
 		);
+	});
+
+	it("says the subject's own colours win only when a recipe keeps the subject and another source keeps colour or style", () => {
+		const withLines = (keep: KeepEntry[], recipes: SessionRecipe[]) => composePrompt('A woman.', [], keepPlan({ working: null, keep, described: [], recipes }));
+		const mara = recipe({ always: [{ aspect: 'subject', detail: 'red hair' }, { aspect: 'style', detail: 'gouache' }] });
+		const own: KeepEntry[] = [
+			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
+			{ aspect: 'style', from: { kind: 'recipe', id: 'rc_mara' } }
+		];
+		expect(withLines(own, [mara])).not.toContain(SUBJECT_FIRST);
+		const mixed: KeepEntry[] = [
+			{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
+			{ aspect: 'colour', from: { kind: 'recipe', id: 'rc_ink' } }
+		];
+		expect(withLines(mixed, [mara, inkWash])).toContain(SUBJECT_FIRST);
 	});
 
 	it('has no Keep block for a new shot with nothing from a recipe, as today', () => {

@@ -84,9 +84,11 @@
 </div>
 
 <style>
+	/* Lines stack by the space they get (a side-by-side column, a phone), not by the window. */
 	.always {
 		display: grid;
 		gap: var(--s-3);
+		container-type: inline-size;
 	}
 	.lines {
 		list-style: none;
@@ -105,9 +107,12 @@
 	.line select {
 		font-weight: 600;
 	}
+	/* Grows with its text up to a limit, so a long line can be read whole. */
 	.line textarea {
 		min-height: var(--target-main);
+		max-height: 14rem;
 		padding-block: var(--s-2);
+		field-sizing: content;
 	}
 	.line textarea[aria-invalid='true']:not(:focus) {
 		border-style: dashed;
@@ -115,7 +120,7 @@
 	.remove {
 		padding-top: 4px;
 	}
-	@media (max-width: 30rem) {
+	@container (max-width: 30rem) {
 		.line {
 			grid-template-columns: minmax(0, 1fr) auto;
 		}
