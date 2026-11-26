@@ -36,6 +36,7 @@ There is no back end. The browser does everything:
 | `src/service-worker/` | The service worker |
 | `scripts/contrast.mjs` | Checks the colour-token pairs against WCAG contrast minimums |
 | `scripts/playwright-setup.js` | Starting point for browser tests with `playwright-cli`: a browser-private folder and mocked OpenRouter calls |
+| `scripts/playwright-live.mjs` | Starting point for paid browser tests: a browser-private folder, real OpenRouter calls, and a test key from `.env.test.local` |
 
 ## Changing the models
 
@@ -52,4 +53,4 @@ Any image model from OpenRouter's catalog can also be picked in the app's model 
 
 `npm run dev` serves the app on `http://127.0.0.1:5198`. `npm run check` type-checks the app and the service worker and runs the contrast check, `npm test` runs the unit tests, and `npm run build` writes the static site to `build/`. The README lists every command.
 
-Browser testing uses Playwright, started from `scripts/playwright-setup.js`: the folder picker is replaced by a browser-private folder and OpenRouter responses are mocked, so automated runs never spend money.
+Browser testing uses Playwright, started from `scripts/playwright-setup.js`: the folder picker is replaced by a browser-private folder and OpenRouter responses are mocked, so automated runs never spend money. Tests that need real images (does a recipe keep a character the same?) start from `scripts/playwright-live.mjs` instead: nothing is mocked, and the app is connected with a test key read from `.env.test.local` (gitignored, `OPENROUTER_TEST_KEY=…`), which should have a small credit limit on OpenRouter.
