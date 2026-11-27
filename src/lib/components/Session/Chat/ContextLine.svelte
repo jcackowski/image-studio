@@ -9,6 +9,8 @@
 		/** The group's name, for its section and sheet. */
 		title: string;
 		icon?: 'recipe' | 'pin';
+		/** Small images shown as an overlapping stack before the text, in place of an icon; undefined while one loads. */
+		thumbs?: (string | undefined)[];
 		content: Snippet;
 	}
 </script>
@@ -21,7 +23,8 @@
 	/**
 	 * What the next message uses, as one line of chips. Each chip opens its group, one at a time: under the line on
 	 * wide screens, as a sheet on phones. Open groups close when `closeKey` changes (a message was sent). `action` is a
-	 * chip that does something instead of opening a group, such as Apply recipe….
+	 * chip that does something instead of opening a group, such as Apply recipe…; it comes first, where the group it
+	 * stands in for appears once it has something in it.
 	 */
 	interface Props {
 		label: string;
@@ -48,14 +51,29 @@
 	}
 </script>
 
+{#snippet lead(s: ContextSection)}
+	{#if s.thumbs?.length}
+		<span class="stack" aria-hidden="true">
+			{#each s.thumbs as src, i (i)}
+				{#if src}<img {src} alt="" />{:else}<span class="blank"></span>{/if}
+			{/each}
+		</span>
+	{:else if s.icon}
+		<Icon name={s.icon} size={14} />
+	{/if}
+{/snippet}
+
 {#if sections.length || action}
 	<div class="context" role="group" aria-label={label}>
 		<span class="line">
+			{#if action}
+				<button class="ctx" type="button" {disabled} onclick={action.onclick}><Icon name="recipe" size={14} /><span class="text">{action.label}</span></button>
+			{/if}
 			{#each sections as s (s.key)}
 				{@const expanded = phone.current ? sheet === s.key : open === s.key}
 				{#if phone.current}
 					<button class={['ctx', { expanded }]} type="button" popovertarget="{uid}-{s.key}" {disabled}>
-						{#if s.icon}<Icon name={s.icon} size={14} />{/if}<span class="text">{s.label}</span><Icon name="down" size={14} />
+						{@render lead(s)}<span class="text">{s.label}</span><Icon name="down" size={14} />
 					</button>
 				{:else}
 					<button
@@ -66,13 +84,10 @@
 						{disabled}
 						onclick={() => toggle(s.key)}
 					>
-						{#if s.icon}<Icon name={s.icon} size={14} />{/if}<span class="text">{s.label}</span><Icon name={expanded ? 'up' : 'down'} size={14} />
+						{@render lead(s)}<span class="text">{s.label}</span><Icon name={expanded ? 'up' : 'down'} size={14} />
 					</button>
 				{/if}
 			{/each}
-			{#if action}
-				<button class="ctx" type="button" {disabled} onclick={action.onclick}><Icon name="recipe" size={14} /><span class="text">{action.label}</span></button>
-			{/if}
 		</span>
 		{#if !phone.current && shown}
 			<div class="section" id="{uid}-section" role="region" aria-label={shown.title}>{@render shown.content()}</div>
@@ -114,6 +129,26 @@
 	.ctx :global(svg) {
 		flex: none;
 		color: var(--text-2);
+	}
+	/* Overlapping round thumbnails, each ringed in the chip's colour so the edges read. */
+	.stack {
+		display: inline-flex;
+		flex: none;
+		margin-left: calc(-1 * var(--s-1));
+	}
+	.stack > * {
+		width: 22px;
+		height: 22px;
+		object-fit: cover;
+		background: var(--surface-2);
+		border: 2px solid var(--surface);
+		border-radius: 999px;
+	}
+	.stack > * + * {
+		margin-left: -8px;
+	}
+	.ctx.expanded .stack > * {
+		border-color: var(--accent-soft);
 	}
 	.text {
 		min-width: 0;

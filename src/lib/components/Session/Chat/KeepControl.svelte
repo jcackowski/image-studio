@@ -70,7 +70,8 @@
 
 {#if rows.length}
 	<div class="keep" role="group" aria-labelledby="{uid}-h" aria-describedby="{uid}-mode">
-		<span class="keep-h" id="{uid}-h">{withRecipes || !working ? 'Keep for the next image' : `Keep from #${working.seq}`}</span>
+		<!-- In a panel (a sheet on phones) the panel's title says it already; screen readers still get the group's name. -->
+		<span class={['keep-h', { 'visually-hidden': portal }]} id="{uid}-h">{withRecipes || !working ? 'Keep for the next image' : `Keep from #${working.seq}`}</span>
 		<span class="chip-list">
 			{#each rows as row (row.aspect)}
 				{@const info = ASPECT_INFO[row.aspect]}
