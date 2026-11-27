@@ -22,7 +22,9 @@ The key and folder can't be changed while an image is being made or planned. The
 
 The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window. The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and connect again.
 
-**What's new:** the megaphone beside the gear lists the notes for the last five releases of the version you are running.
+**Help:** the **?** beside the gear opens common questions about using the app, by topic; choose a question to show its answer.
+
+**What's new:** the megaphone beside the **?** lists the notes for the last five releases of the version you are running.
 
 ### Installing and tabs
 

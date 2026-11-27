@@ -1,0 +1,177 @@
+import { SETTINGS_LABEL } from '#lib/labels.ts';
+
+/**
+ * The Help view's questions and answers, grouped by topic. Each answer is a list of paragraphs; `**words**` marks
+ * the name of something on screen. Keep them in step with docs/GUIDE.md.
+ */
+export interface FaqItem {
+	q: string;
+	a: string[];
+}
+
+export interface FaqGroup {
+	title: string;
+	items: FaqItem[];
+}
+
+export const FAQ: FaqGroup[] = [
+	{
+		title: 'Getting started',
+		items: [
+			{
+				q: 'What do I need to start?',
+				a: [
+					'Chrome or Edge on a computer, an OpenRouter account with credits, and a folder on your computer for your library.',
+					'The app itself is free. OpenRouter charges your account for each image you make.'
+				]
+			},
+			{
+				q: 'How do I connect OpenRouter?',
+				a: [
+					'On the first screen, choose a spending cap for the key and choose **Connect OpenRouter**. Sign in or create an account on OpenRouter, approve the new key (you can change its cap and 90-day expiry there), and you are sent back.',
+					'Already have a key? Open **Use my own API key** and paste it.'
+				]
+			},
+			{
+				q: 'Which folder should I pick?',
+				a: [
+					'An empty folder starts a new library. The folder of a library you already have opens it. When the browser asks to let the page edit files in that folder, allow it.',
+					'Everything the app makes is saved in that folder, and nowhere else.'
+				]
+			},
+			{
+				q: 'Why does it ask for folder access again?',
+				a: ['The browser asks again after it has been restarted, and sometimes on a later visit. Choose **Open library** and allow it. Your files are untouched.']
+			},
+			{
+				q: 'Can I install it as an app?',
+				a: ['Yes, in Chrome: use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one to make images.']
+			}
+		]
+	},
+	{
+		title: 'Making images',
+		items: [
+			{
+				q: 'How do I make my first image?',
+				a: [
+					'In the Library, choose **New session**. Describe the image in the message box and choose **Send** (or press Ctrl+Enter).',
+					'Each message after that says what to change in the current image. Every version is kept.'
+				]
+			},
+			{
+				q: 'How do I go back to an earlier version?',
+				a: [
+					'Find it in the **Refinement history** under the image and choose **Work on this**. Your next message changes that image instead.',
+					'**New shot** in the message box starts afresh: the next message makes a new image without using the current one.'
+				]
+			},
+			{
+				q: 'How do I keep parts of the image the same?',
+				a: [
+					'Use **Keep** above the text box. Pin the parts to keep, such as subject, pose, lighting or style; everything else follows your message.',
+					'Keeping composition, camera and setting together edits the image in place. Otherwise a new picture is drawn.'
+				]
+			},
+			{
+				q: 'How do I change just one area of an image?',
+				a: [
+					'Choose **Mark changes** on the image. Draw around each area to change (up to five) and say what to change in each, then **Done** and **Send**. The rest of the image stays as it is.',
+					'Notes work best when they also say what to keep, for example "make the sign read NOODLES, same sign".'
+				]
+			},
+			{
+				q: 'How do I use my own pictures as references?',
+				a: [
+					'Add them to the **References** board: click the **Add, paste or drop images** box to pick files, drop or paste images onto it, or pick from the workspace’s source folder.',
+					'Each reference has a **Send with messages** toggle and a **Role** (subject, style, composition or image to edit).'
+				]
+			},
+			{
+				q: 'What does Clean up do?',
+				a: ['**Clean up** rewrites your message so the image model understands it better, using a free model by default. You can edit the result or choose **Undo cleanup**. It never sends anything on its own.']
+			},
+			{
+				q: 'Why can’t I send my long text?',
+				a: ['Text of 1,500 characters or more, like a story or character notes, goes through **Plan image** first. It asks which moment to show and a few questions about it, then writes a prompt you can send.']
+			}
+		]
+	},
+	{
+		title: 'Recipes and workspaces',
+		items: [
+			{
+				q: 'How do I keep a character or style the same across sessions?',
+				a: [
+					'Make a recipe: lines describing what must stay the same, the reference images that show it, and the settings to start with. Choose **Save as recipe** in a session, or **New recipe** under **Recipes**.',
+					'Start a session from it with **New session from recipe…** in the Library, or add it to a session with **Apply recipe…** in the message box.'
+				]
+			},
+			{
+				q: 'What are workspaces for?',
+				a: ['Keeping projects apart. Each workspace has its own Library, Trash and source folder. Choose **New workspace…** in the sidebar to add one; **Default** is always there for one-off images.']
+			}
+		]
+	},
+	{
+		title: 'Costs',
+		items: [
+			{
+				q: 'How much does an image cost?',
+				a: [
+					'It depends on the model and size. **Models and image size**, under the text box, shows an estimate before you send, and each image shows what it actually cost.',
+					'Clean up, Plan image and naming references use free models by default.'
+				]
+			},
+			{
+				q: 'Where do I see what I’ve spent?',
+				a: [
+					'**Usage** in the sidebar shows today, this week, this month and overall, broken down by model, with a filter for each workspace.',
+					`To add credits, use the link in **${SETTINGS_LABEL}**, which goes to OpenRouter.`
+				]
+			}
+		]
+	},
+	{
+		title: 'Your files',
+		items: [
+			{
+				q: 'Where are my images saved?',
+				a: ['In your library folder, under outputs, by month. Each image has a record beside it with its prompt, model, settings and cost. You can browse, back up or move the folder like any other.']
+			},
+			{
+				q: 'I deleted something by mistake. Can I get it back?',
+				a: [
+					'Yes, until the trash is emptied. **Trash** in the sidebar holds the current workspace’s deleted sessions and images; **All trash** holds every workspace’s, and deleted recipes.',
+					'**Delete forever** and **Empty trash** remove files for good. Spending records are always kept.'
+				]
+			},
+			{
+				q: 'How do I move my library to another computer?',
+				a: [
+					`Copy the library folder over, then open it there: choose it at setup, or use **Choose a different folder** in **${SETTINGS_LABEL}**.`,
+					'You need to connect OpenRouter on the new computer too.'
+				]
+			},
+			{
+				q: 'Is my OpenRouter key safe on a shared computer?',
+				a: [
+					`The key is kept in this browser and only sent to OpenRouter. On a shared computer, untick **Remember on this device** in **${SETTINGS_LABEL}**, and the key is forgotten when the page is closed.`,
+					'**Remove key** removes it from this browser. The key itself works until it expires, unless you delete it on OpenRouter.'
+				]
+			},
+			{
+				q: 'Why does it say the app is open somewhere else?',
+				a: ['It works in one tab or window at a time. Choose **Use it here** to move it to this one.']
+			}
+		]
+	}
+];
+
+/** An answer's paragraph split into plain and emphasised runs, from its `**words**` marks. */
+export function emphasis(text: string): { text: string; strong: boolean }[] {
+	return text
+		.split('**')
+		.map((part, i) => ({ text: part, strong: i % 2 === 1 }))
+		.filter((run) => run.text !== '');
+}
