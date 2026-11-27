@@ -16,13 +16,13 @@
 		elapsed: number;
 		/** Models Clean up can use, for their names. */
 		cleanupOptions: CleanupModelInfo[];
-		/** Moves focus to an image's frame in the refinement history. */
-		onshowframe: (uid: string) => void;
+		/** Shows a result image on the stage. */
+		onview: (item: SessionItem) => void;
 		/** Makes an image the one the next message works on. */
 		onworkon: (item: SessionItem) => void;
 	}
 
-	let { c, elapsed, cleanupOptions, onshowframe, onworkon }: Props = $props();
+	let { c, elapsed, cleanupOptions, onview, onworkon }: Props = $props();
 
 	const studio = getStudio();
 	const byKey = $derived(new Map(c.items.map((i) => [i.uid, i])));
@@ -92,13 +92,13 @@
 			{#if item}
 				{@const url = thumbUrl(item.files[0], item.sha256[0])}
 				<div class="result-row">
-					<button class="result" type="button" onclick={() => onshowframe(item.uid)}>
+					<button class="result" type="button" onclick={() => onview(item)}>
 						<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
 						<span>
 							<span class="seq">Image #{item.seq}</span>
 							<span class="mono cost">{costLabel(item.costUsd)}</span>
 						</span>
-						<span class="visually-hidden">, show it in the refinement history</span>
+						<span class="visually-hidden">, show it large</span>
 					</button>
 					<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || onworkon(item)} />
 				</div>

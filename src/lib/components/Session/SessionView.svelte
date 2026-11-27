@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { DropdownMenu } from 'bits-ui';
 	import { routes } from '#lib/client/routes.ts';
@@ -17,7 +17,6 @@
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import Chat from './Chat/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
-	import ImageDialog from './ImageDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
 	import SaveRecipeDialog from './SaveRecipeDialog/index.ts';
 	import References from './References.svelte';
@@ -26,8 +25,8 @@
 	import UnsavedPanel from './UnsavedPanel.svelte';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { stripReferenceLines } from '#lib/prompt.ts';
-	import { shotGroups } from '#lib/series.ts';
 	import * as act from './session-actions.ts';
+	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
 
 	/**
@@ -65,8 +64,17 @@
 	const c = $derived(studio.cur);
 	/** The image the next message works on. */
 	const current = $derived(c ? studio.workingItem(c) : null);
-	/** The session's images in the history's order (by shot, newest first), for stepping through them full size. */
-	const historyOrder = $derived(c ? shotGroups(c.items, current?.uid ?? null).flatMap((s) => s.items) : []);
+	/**
+	 * The image being viewed on the stage instead of the working one, in this visit. It lapses when the session
+	 * changes or the working image does (a new image, Work on), so the stage then shows the working image again.
+	 */
+	let view = $state<{ c: Composer; uid: string; working: string | null } | null>(null);
+	/** The image on the stage. */
+	const shown = $derived.by(() => {
+		if (!c) return null;
+		if (view && view.c === c && view.working === (current?.uid ?? null)) return c.items.find((i) => i.uid === view?.uid) ?? current;
+		return current;
+	});
 	const maxRefs = $derived(c ? studio.maxRefs(c.session.target) : 0);
 	/** What the next message sends, for the "Image N" badges on the board. */
 	const next = $derived(c ? studio.messagePlan(c) : null);
@@ -82,7 +90,6 @@
 	/** The board reference being renamed, by its place on the board. */
 	let renamingRef = $state<number | null>(null);
 	let trashAsk = $state<{ kind: 'session' } | { kind: 'image'; item: SessionItem } | null>(null);
-	let viewing = $state<SessionItem | null>(null);
 	let pickFor = $state<SessionItem | null>(null);
 
 	function onPaste(e: ClipboardEvent) {
@@ -98,14 +105,20 @@
 		pickFor = item;
 	}
 
-	function showFrame(key: string) {
-		// On phones the history is in its sheet, which opens over the chat's.
+	/**
+	 * Shows an image on the stage (null: the working image again) and moves focus there, so the arrow keys step on
+	 * from it. On phones the sheet it was chosen in closes, so the stage is in view.
+	 */
+	async function viewImage(item: SessionItem | null) {
+		if (!c) return;
+		view = item && item.uid !== current?.uid ? { c, uid: item.uid, working: current?.uid ?? null } : null;
 		if (phone.current) {
+			closeSheet('history');
 			closeSheet('chat');
-			openPopup(sheet('history'));
 		}
-		const el = document.getElementById(`frame-${key}`);
-		el?.scrollIntoView({ block: 'center' });
+		await tick();
+		const el = document.querySelector<HTMLElement>('[data-stage-image]');
+		el?.closest('section')?.scrollIntoView({ block: 'nearest' });
 		el?.focus({ preventScroll: true });
 	}
 
@@ -167,7 +180,7 @@
 				{@render stage('image')}
 				<div class="dock">
 					<div class="dock-box" id="chat-rail">
-						<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="box" docked />
+						<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} part="box" docked />
 					</div>
 					<nav class="tools" aria-label="Session panels">
 						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('history'))} disabled={!c.items.length}>
@@ -197,10 +210,10 @@
 	{#if phone.current}
 		<Popup id={sheet('history')} label="Refinement history" tall>{@render stage('history')}</Popup>
 		<Popup id={sheet('refs')} label="References" tall>{@render board(true)}</Popup>
-		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="messages" /></Popup>
+		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} part="messages" /></Popup>
 	{:else}
 		<aside class="rail" id="chat-rail" aria-label="Chat">
-			<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} onshowrefs={() => boardPanel?.reveal()} />
+			<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} onshowrefs={() => boardPanel?.reveal()} />
 		</aside>
 	{/if}
 
@@ -208,11 +221,12 @@
 		<SessionStage
 			items={c.items}
 			{current}
+			{shown}
 			busy={studio.isBusy}
 			onworkon={workOn}
 			onuseelsewhere={useElsewhere}
 			ondelete={(item) => (trashAsk = { kind: 'image', item })}
-			onopen={(item) => (viewing = item)}
+			onview={viewImage}
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
 			{part}
@@ -284,17 +298,6 @@
 			confirmLabel={ask.kind === 'session' ? 'Delete session' : 'Delete image'}
 			onconfirm={() => (ask.kind === 'session' ? act.trashSession(studio, c) : act.trashImage(studio, c, ask.item))}
 			onclose={() => (trashAsk = null)}
-		/>
-	{/if}
-
-	{#if viewing}
-		<ImageDialog
-			item={viewing}
-			items={historyOrder}
-			onstep={(item) => (viewing = item)}
-			currentUid={current?.uid ?? null}
-			onmark={() => (c.marking = true)}
-			onclose={() => (viewing = null)}
 		/>
 	{/if}
 
