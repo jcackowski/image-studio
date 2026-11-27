@@ -24,6 +24,7 @@
 	import { keepsLayout } from '#lib/prompt.ts';
 	import { ASPECTS } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import { getPortal } from '#lib/client/portal.ts';
 
 	/**
 	 * What the next image keeps, one chip per aspect. An aspect that only the image can keep is a pin toggle, as it
@@ -33,6 +34,7 @@
 	let { keep, working, recipes, disabled, ontoggle, onset, onremove }: Props = $props();
 
 	const uid = $props.id();
+	const portal = getPortal();
 	const IMAGE: KeepSource = { kind: 'image' };
 
 	const pins = $derived(fromImage(keep));
@@ -86,7 +88,7 @@
 							<span class="visually-hidden">, change where it is kept from</span>
 							<Icon name="down" size={14} />
 						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
+						<DropdownMenu.Portal to={portal?.el ?? 'body'}>
 							<DropdownMenu.Content class="keep-menu" align="start" sideOffset={4}>
 								{#if row.multi}
 									<DropdownMenu.Group>
@@ -195,10 +197,11 @@
 		cursor: pointer;
 		overflow-wrap: anywhere;
 	}
+	/* Kept is light blue, so Send stays the message box's only solid accent. */
 	.chip-list :global(.chip[aria-pressed='true']),
 	.chip-list :global(.source-chip.kept) {
-		color: var(--accent-text);
-		background: var(--accent);
+		color: var(--text);
+		background: var(--accent-soft);
 		border-color: var(--accent);
 	}
 	.chip-list :global(.source-chip .source) {

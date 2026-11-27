@@ -4,11 +4,16 @@
 	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import Popup from '#lib/components/Popup.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { changeAspect, changeResolution, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 
-	/** Models and image size for the request: image and cleanup models, aspect and resolution, and what it will cost and send. */
+	/**
+	 * Models and image size for the request: one row with the model, size and estimate, which opens a panel of its own
+	 * (above the row; a sheet on phones) with the image and cleanup models, aspect and resolution, and what it will
+	 * cost and send.
+	 */
 	interface Props {
 		c: Composer;
 		maxRefs: number;
@@ -36,7 +41,9 @@
 	const refLabel = (id: string) => [...session.references, ...session.recipes.flatMap((r) => r.references)].find((r) => r.id === id)?.label;
 
 	let open = $state(false);
-	/** What the closed row shows, so the settings can be read without opening it. */
+	/** The row's anchor name, which places the panel above it. */
+	const anchor = `--${uid}-settings`;
+	/** What the row shows, so the settings can be read without opening them. */
 	const summary = $derived.by(() => {
 		const model = studio.models.find((m) => m.id === session.target)?.name ?? (session.target ? shortModel(session.target) : '');
 		const chosen = [session.aspect, session.resolution].filter(Boolean);
@@ -65,116 +72,115 @@
 	}
 </script>
 
-<details class="details" bind:open>
-	<summary>
-		<span class="summary-h"><span class="marker" aria-hidden="true"><Icon name="right" size={14} /></span>Models and image size</span>
-		{#if !open}<span class="summary-settings">{summary}</span>{/if}
-		<span class="mono summary-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>
-	</summary>
-	<div class="details-body">
+<button class="row" type="button" popovertarget="{uid}-panel" style:anchor-name={anchor}>
+	<span class="row-h"><Icon name="gear" size={14} />Models and image size</span>
+	<span class="row-settings" title={summary}>{summary}</span>
+	<span class="mono row-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>
+	<span class="row-chevron" aria-hidden="true"><Icon name={open ? 'down' : 'up'} size={14} /></span>
+</button>
+<Popup id="{uid}-panel" label="Models and image size" {anchor} ontoggle={(o) => (open = o)}>
+	<div class="field">
+		<label for="{uid}-model">Image model</label>
+		<ModelPicker
+			id="{uid}-model"
+			models={studio.models}
+			chain={studio.chain}
+			value={session.target}
+			detail={(m) => {
+				const spec = m.supported_parameters.input_references;
+				const max = spec?.type === 'range' ? spec.max : 0;
+				return max ? `${max} refs` : 'no refs';
+			}}
+			chainHeading="Usual image models (auto fallback)"
+			placeholder="Search 70+ image models"
+			listLabel="Show all image models"
+			disabled={busy || studio.models.length === 0}
+			onchange={(id) => changeTarget(studio, c, id)}
+		/>
+	</div>
+	<div class="pair">
+		<label class="field" for="{uid}-aspect">
+			Aspect
+			<select id="{uid}-aspect" value={session.aspect} disabled={busy || aspectValues.length === 0} onchange={(e) => changeAspect(studio, c, e.currentTarget.value)}>
+				<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
+				{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
+			</select>
+		</label>
+		<label class="field" for="{uid}-resolution">
+			Resolution
+			<select id="{uid}-resolution" value={session.resolution} disabled={busy || resolutionValues.length === 0} onchange={(e) => changeResolution(studio, c, e.currentTarget.value)}>
+				<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
+				{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
+			</select>
+		</label>
+	</div>
+	<div class="field">
+		<label for="{uid}-cleanup-model">Clean up model</label>
+		<ModelPicker
+			id="{uid}-cleanup-model"
+			models={cleanupOptions}
+			chain={CLEANUP_CHAIN}
+			value={cleanupChoice}
+			detail={priceLabel}
+			chainHeading="Free chain (fallback when your choice fails)"
+			placeholder="Search models that read images"
+			listLabel="Show all prompt cleanup models"
+			disabled={busy}
+			onchange={pickCleanupModel}
+		/>
+		<span class="hint">
+			{#if cleanupFree}Free. The free chain takes over if it fails.{:else}Paid: {cleanupInfo ? priceLabel(cleanupInfo) : 'price unknown'}. Each cleanup is logged in Usage; the free chain takes over if it fails.{/if}
+		</span>
+	</div>
+	{#if c.items.length === 0}
 		<div class="field">
-			<label for="{uid}-model">Image model</label>
+			<label for="{uid}-plan-model">Plan image model</label>
 			<ModelPicker
-				id="{uid}-model"
-				models={studio.models}
-				chain={studio.chain}
-				value={session.target}
-				detail={(m) => {
-					const spec = m.supported_parameters.input_references;
-					const max = spec?.type === 'range' ? spec.max : 0;
-					return max ? `${max} refs` : 'no refs';
-				}}
-				chainHeading="Usual image models (auto fallback)"
-				placeholder="Search 70+ image models"
-				listLabel="Show all image models"
-				disabled={busy || studio.models.length === 0}
-				onchange={(id) => changeTarget(studio, c, id)}
-			/>
-		</div>
-		<div class="pair">
-			<label class="field" for="{uid}-aspect">
-				Aspect
-				<select id="{uid}-aspect" value={session.aspect} disabled={busy || aspectValues.length === 0} onchange={(e) => changeAspect(studio, c, e.currentTarget.value)}>
-					<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
-					{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
-				</select>
-			</label>
-			<label class="field" for="{uid}-resolution">
-				Resolution
-				<select id="{uid}-resolution" value={session.resolution} disabled={busy || resolutionValues.length === 0} onchange={(e) => changeResolution(studio, c, e.currentTarget.value)}>
-					<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
-					{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
-				</select>
-			</label>
-		</div>
-		<div class="field">
-			<label for="{uid}-cleanup-model">Clean up model</label>
-			<ModelPicker
-				id="{uid}-cleanup-model"
-				models={cleanupOptions}
-				chain={CLEANUP_CHAIN}
-				value={cleanupChoice}
+				id="{uid}-plan-model"
+				models={planOptions}
+				chain={PLAN_CHAIN}
+				value={planChoice}
 				detail={priceLabel}
 				chainHeading="Free chain (fallback when your choice fails)"
-				placeholder="Search models that read images"
-				listLabel="Show all prompt cleanup models"
+				placeholder="Search models"
+				listLabel="Show all image planning models"
 				disabled={busy}
-				onchange={pickCleanupModel}
+				onchange={pickPlanModel}
 			/>
 			<span class="hint">
-				{#if cleanupFree}Free. The free chain takes over if it fails.{:else}Paid: {cleanupInfo ? priceLabel(cleanupInfo) : 'price unknown'}. Each cleanup is logged in Usage; the free chain takes over if it fails.{/if}
+				{#if planFree}Free. The free chain takes over if it fails.{:else}Paid: {planInfo ? priceLabel(planInfo) : 'price unknown'}. Each planning call is logged in Usage; the free chain takes over if it fails.{/if}
 			</span>
 		</div>
-		{#if c.items.length === 0}
-			<div class="field">
-				<label for="{uid}-plan-model">Plan image model</label>
-				<ModelPicker
-					id="{uid}-plan-model"
-					models={planOptions}
-					chain={PLAN_CHAIN}
-					value={planChoice}
-					detail={priceLabel}
-					chainHeading="Free chain (fallback when your choice fails)"
-					placeholder="Search models"
-					listLabel="Show all image planning models"
-					disabled={busy}
-					onchange={pickPlanModel}
-				/>
-				<span class="hint">
-					{#if planFree}Free. The free chain takes over if it fails.{:else}Paid: {planInfo ? priceLabel(planInfo) : 'price unknown'}. Each planning call is logged in Usage; the free chain takes over if it fails.{/if}
-				</span>
-			</div>
-		{/if}
-		{#if session.target && !studio.chain.includes(session.target)}
-			<p class="hint">This model isn't one of the usual image models, so it is tried on its own with no automatic fallback.</p>
-		{/if}
-		{#if c.preview}
-			{@const p = c.preview}
-			<dl class="fields">
-				<dt>Estimate</dt>
-				<dd><span class="mono">{p.estimate ? formatUsd(p.estimate.usd) : 'No estimate yet'}</span> <span class="hint">{estimateHint(p)}</span></dd>
-				{#if c.cleaned && (c.cleaned.suggested.aspect_ratio || c.cleaned.suggested.resolution)}
-					<dt>Suggested</dt>
-					<dd><span class="mono">{settingsLabel(c.cleaned.suggested)}</span> <span class="hint">by the cleanup; your own choice wins</span></dd>
-				{/if}
-				<dt>Sends</dt>
-				<dd class="mono">{p.settings.aspect_ratio ?? 'default'}, {p.settings.resolution ?? 'default'}, {p.usedRefIds.length} of {maxRefs} images</dd>
-			</dl>
-			{#if p.adjustments.length || p.droppedRefIds.length}
-				<ul class="adjusted">
-					{#each p.adjustments as a (a.param)}
-						<li>{a.param === 'aspect_ratio' ? 'Aspect' : 'Resolution'} {a.requested}: {a.reason}{a.used ? ` (${a.used})` : ''}.</li>
-					{/each}
-					{#if p.droppedRefIds.length}
-						<li>Left out, because this model takes {maxRefs}: {p.droppedRefIds.map((id) => refLabel(id) ?? 'the current image').join(', ')}.</li>
-					{/if}
-				</ul>
+	{/if}
+	{#if session.target && !studio.chain.includes(session.target)}
+		<p class="hint">This model isn't one of the usual image models, so it is tried on its own with no automatic fallback.</p>
+	{/if}
+	{#if c.preview}
+		{@const p = c.preview}
+		<dl class="fields">
+			<dt>Estimate</dt>
+			<dd><span class="mono">{p.estimate ? formatUsd(p.estimate.usd) : 'No estimate yet'}</span> <span class="hint">{estimateHint(p)}</span></dd>
+			{#if c.cleaned && (c.cleaned.suggested.aspect_ratio || c.cleaned.suggested.resolution)}
+				<dt>Suggested</dt>
+				<dd><span class="mono">{settingsLabel(c.cleaned.suggested)}</span> <span class="hint">by the cleanup; your own choice wins</span></dd>
 			{/if}
-		{:else}
-			<p class="hint">The estimate shows once there's a message to send.</p>
+			<dt>Sends</dt>
+			<dd class="mono">{p.settings.aspect_ratio ?? 'default'}, {p.settings.resolution ?? 'default'}, {p.usedRefIds.length} of {maxRefs} images</dd>
+		</dl>
+		{#if p.adjustments.length || p.droppedRefIds.length}
+			<ul class="adjusted">
+				{#each p.adjustments as a (a.param)}
+					<li>{a.param === 'aspect_ratio' ? 'Aspect' : 'Resolution'} {a.requested}: {a.reason}{a.used ? ` (${a.used})` : ''}.</li>
+				{/each}
+				{#if p.droppedRefIds.length}
+					<li>Left out, because this model takes {maxRefs}: {p.droppedRefIds.map((id) => refLabel(id) ?? 'the current image').join(', ')}.</li>
+				{/if}
+			</ul>
 		{/if}
-	</div>
-</details>
+	{:else}
+		<p class="hint">The estimate shows once there's a message to send.</p>
+	{/if}
+</Popup>
 
 <style>
 	p {
@@ -183,50 +189,39 @@
 	.field .hint {
 		font-weight: 400;
 	}
-	/* A rule above sets Models and image size apart from the send controls; the row's chevron turns down when it opens. */
-	.details {
-		padding-top: var(--s-2);
-		border-top: 1px solid var(--grid);
-	}
-	.details summary {
+	/* A rule above sets the row apart from the send controls. It opens the panel; the chevron at the end, like the
+	   message box's, points the way it opens. */
+	.row {
 		display: flex;
-		gap: var(--s-2) var(--s-3);
-		min-height: 32px;
 		align-items: center;
-		font-size: var(--step--1);
-		font-weight: 600;
-		list-style: none;
+		gap: var(--s-2) var(--s-3);
+		width: 100%;
+		min-height: 40px;
+		margin: 0;
+		padding: var(--s-2) 0 0;
+		font: 600 var(--step--1) / 1.2 var(--font-ui);
+		color: var(--text);
+		text-align: left;
+		background: none;
+		border: 0;
+		border-top: 1px solid var(--grid);
 		cursor: pointer;
 	}
-	.details summary::-webkit-details-marker {
-		display: none;
-	}
-	.details summary:focus-visible {
+	.row:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
 	}
-	.summary-h {
+	.row-h {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--s-1);
 		flex: none;
 	}
-	.marker {
-		display: grid;
-		place-items: center;
-		color: var(--text-2);
-		transition: rotate 0.15s ease;
-	}
-	.details[open] .marker {
-		rotate: 90deg;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.marker {
-			transition: none;
-		}
+	.row:hover .row-h {
+		color: var(--accent);
 	}
 	/* A zero base width keeps the unwrapped text from widening the rail; it takes the room left and truncates. */
-	.summary-settings {
+	.row-settings {
 		flex: 1 1 0;
 		width: 0;
 		overflow: hidden;
@@ -235,18 +230,25 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.summary-cost {
-		margin-left: auto;
+	/* At the narrowest widths there is no room left for it; the panel says the same in full. */
+	@media (max-width: 24rem) {
+		.row-settings {
+			display: none;
+		}
+		.row-cost {
+			margin-left: auto;
+		}
+	}
+	.row-cost {
 		font-weight: 400;
 		color: var(--text-2);
 	}
-	.details summary:hover .summary-h {
-		color: var(--accent);
-	}
-	.details-body {
+	.row-chevron {
 		display: grid;
-		gap: var(--s-3);
-		padding-top: var(--s-2);
+		place-items: center;
+		width: var(--target-min);
+		height: var(--target-min);
+		color: var(--text-2);
 	}
 	.pair {
 		display: grid;
