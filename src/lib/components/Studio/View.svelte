@@ -35,6 +35,8 @@
 <main id="main" class={['main', { fill }]} tabindex="-1" aria-labelledby={headingId}>
 	{#if phoneHead}
 		<div class="phone-head">{@render phoneHead()}</div>
+		<!-- Screen readers get the description from the hidden heading below. -->
+		{#if description.trim()}<p class="phone-description" aria-hidden="true">{description.trim()}</p>{/if}
 	{/if}
 	<header class={['view-head', { 'phone-hidden': !!phoneHead }]}>
 		<div class="view-head-grid">
@@ -60,7 +62,8 @@
 		outline: var(--focus-ring);
 		outline-offset: -2px;
 	}
-	.phone-head {
+	.phone-head,
+	.phone-description {
 		display: none;
 	}
 	@media (max-width: 50rem) {
@@ -83,6 +86,22 @@
 			gap: var(--s-2);
 			padding: var(--s-2) max(var(--s-3), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-3), env(safe-area-inset-left, 0px));
 			background: var(--bg);
+			border-bottom: 1px solid var(--grid);
+		}
+		/* A title that starts the bar (no back button before it) lines its text up with the content below. */
+		.phone-head > :global(.bar-title:first-child) {
+			margin-inline-start: calc(var(--s-5) - var(--s-3) - var(--s-2));
+		}
+		/* The view's description under its bar, on one line. */
+		.phone-description {
+			display: block;
+			margin: 0;
+			padding: var(--s-2) max(var(--s-5), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-5), env(safe-area-inset-left, 0px));
+			color: var(--text-2);
+			font-size: var(--step--1);
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 			border-bottom: 1px solid var(--grid);
 		}
 		/* Still the main region's name for screen readers, but out of sight. */

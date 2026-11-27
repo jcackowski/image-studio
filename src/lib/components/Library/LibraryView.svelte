@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DropdownMenu } from 'bits-ui';
 	import { plural } from '#lib/client/format.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -14,17 +15,36 @@
 	const studio = getStudio();
 
 	let pickingRecipe = $state(false);
+	const isDefault = $derived(studio.workspace === 'default');
 </script>
 
 <View heading="Library" crumb="text" description={studio.currentWorkspace.description}>
 	{#snippet actions()}
 		<WorkspaceActions
 			name={studio.currentWorkspace.name}
-			isDefault={studio.workspace === 'default'}
+			{isDefault}
 			disabled={studio.libBusy}
 			ondetails={() => (studio.wsDialog = 'details')}
 			ondelete={() => studio.askDeleteWorkspace()}
 		/>
+	{/snippet}
+	{#snippet phoneHead()}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger class="bar-title" disabled={studio.libBusy}>
+				<span class="bar-title-text">{studio.currentWorkspace.name}</span><Icon name="down" size={16} /><span class="visually-hidden">, workspace actions</span>
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Portal>
+				<DropdownMenu.Content class="menu-content" align="start" sideOffset={4}>
+					<DropdownMenu.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><span class="menu-name">Workspace details</span></DropdownMenu.Item>
+					<!-- Default stays selectable so the reason is read, and choosing it says so again. -->
+					<DropdownMenu.Item class={isDefault ? 'menu-item unavailable' : 'menu-item'} aria-disabled={isDefault ? 'true' : undefined} onSelect={() => studio.askDeleteWorkspace()}>
+						<span class="menu-name">Delete workspace</span>
+						{#if isDefault}<span class="menu-meta">Unavailable: there must always be one workspace</span>{/if}
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Portal>
+		</DropdownMenu.Root>
+		<button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button>
 	{/snippet}
 	<section class="panel" aria-label="Sessions">
 		<div class="panel-head">
@@ -53,6 +73,9 @@
 {/if}
 
 <style>
+	:global(.menu-item.unavailable .menu-name) {
+		color: var(--text-2);
+	}
 	.empty-library {
 		display: grid;
 		gap: var(--s-2);
