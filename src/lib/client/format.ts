@@ -16,6 +16,11 @@ export function formatDateTime(iso: string): string {
 	return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** A date in the reader's locale, e.g. "24 Nov 2026". */
+export function formatDate(iso: string): string {
+	return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+
 /** "1 image", "3 images", "1,200 tokens". The plural is the noun plus "s". */
 export function plural(n: number, noun: string): string {
 	return `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;

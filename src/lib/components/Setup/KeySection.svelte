@@ -83,6 +83,7 @@
 			<p class="hint"><a href="https://openrouter.ai/credits" target="_blank" rel="noopener noreferrer">Add credits on OpenRouter (opens in a new tab)</a></p>
 		{/if}
 	</div>
+	{@render remembering()}
 	<div>
 		<button class="btn" type="button" disabled={busy} onclick={onremove}>Remove key</button>
 	</div>
@@ -123,13 +124,17 @@
 			</p>
 		</div>
 	</details>
+	{@render remembering()}
 {/if}
 
-<label class="remember">
-	<input type="checkbox" bind:checked={remember} disabled={busy} />
-	<span>Remember on this device</span>
-</label>
-<p class="hint remember-hint">Untick on a shared computer: the key is then forgotten when this page closes.</p>
+<!-- Where the key is kept: under a connected key's details, or after the ways to get a key. -->
+{#snippet remembering()}
+	<label class="remember">
+		<input type="checkbox" bind:checked={remember} disabled={busy} />
+		<span>Remember on this device</span>
+	</label>
+	<p class="hint remember-hint">Untick on a shared computer: the key is then forgotten when this page closes.</p>
+{/snippet}
 
 <style>
 	a {
@@ -265,6 +270,13 @@
 		padding: var(--s-3);
 		background: var(--surface-2);
 		border-radius: var(--r-control);
+	}
+	/* Wider than a phone, the box hugs its text instead of stretching across the view. */
+	@media (min-width: 50.01rem) {
+		.connected {
+			width: fit-content;
+			max-width: 100%;
+		}
 	}
 
 	.status {
