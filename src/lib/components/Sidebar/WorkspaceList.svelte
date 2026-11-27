@@ -54,7 +54,7 @@
 				</button>
 			</li>
 		{/each}
-		<li>
+		<li class="ws-row">
 			<button class="ws new" type="button" disabled={studio.libBusy} onclick={() => (studio.wsDialog = 'create')} title={studio.libBusy ? busyNote : 'New workspace'}>
 				<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="rail-hidden">New workspace…</span>
 			</button>
