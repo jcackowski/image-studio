@@ -1,3 +1,13 @@
 {
-	"releases": []
+	"releases": [
+		{
+			"id": "2026-11-27T02:03:16.635Z",
+			"notes": [
+				"Settings is now a view, opened with the gear in the sidebar: key, library folder, free-model choice and theme",
+				"What's new, from the megaphone in the sidebar or the update banner, lists what each release adds",
+				"Heading buttons show their names when there's room, such as Details, Rename and Delete",
+				"Workspace tiles show one letter, so they no longer overflow"
+			]
+		}
+	]
 }
