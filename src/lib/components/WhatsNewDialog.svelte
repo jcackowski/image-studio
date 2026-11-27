@@ -1,15 +1,22 @@
 <script lang="ts">
 	import Modal from '#lib/components/Modal.svelte';
 	import { formatDateTime } from '#lib/client/format.ts';
-	import type { Unseen } from '#lib/whats-new.ts';
+	import type { Release } from '#lib/whats-new.ts';
 
-	/** The releases deployed since this tab's build, newest first, with a way to refresh to them. */
+	/**
+	 * Release notes, newest first. The update banner shows the releases a tab missed, with Refresh to get them;
+	 * the sidebar shows the ones this version knows about.
+	 */
 	interface Props {
-		unseen: Unseen;
+		releases: Release[];
+		/** Releases older than these may have been dropped from the list. */
+		cutOff?: boolean;
+		/** Reloads to the newer version; without it there's no Refresh button. */
+		onrefresh?: () => void;
 		onclose: () => void;
 	}
 
-	let { unseen, onclose }: Props = $props();
+	let { releases, cutOff = false, onrefresh, onclose }: Props = $props();
 
 	let heading = $state<HTMLHeadingElement>();
 </script>
@@ -18,17 +25,19 @@
 <Modal --modal-width="32rem" backdropClose initialFocus={() => heading} {onclose}>
 	{#snippet children({ headingId, close })}
 		<h2 id={headingId} tabindex="-1" bind:this={heading}>What's new</h2>
-		{#each unseen.releases as release (release.id)}
+		{#each releases as release (release.id)}
 			<section>
 				<h3>{formatDateTime(release.id)}</h3>
 				<ul>
 					{#each release.notes as note, i (i)}<li>{note}</li>{/each}
 				</ul>
 			</section>
+		{:else}
+			<p class="empty">No release notes yet.</p>
 		{/each}
-		{#if unseen.cutOff}<p class="earlier">Earlier changes aren't listed.</p>{/if}
+		{#if cutOff}<p class="earlier">Earlier changes aren't listed.</p>{/if}
 		<div class="row">
-			<button class="btn primary" type="button" onclick={() => location.reload()}>Refresh</button>
+			{#if onrefresh}<button class="btn primary" type="button" onclick={onrefresh}>Refresh</button>{/if}
 			<button class="btn" type="button" onclick={close}>Close</button>
 		</div>
 	{/snippet}
@@ -54,6 +63,10 @@
 		display: grid;
 		gap: var(--s-1);
 		overflow-wrap: anywhere;
+	}
+	.empty {
+		margin: 0;
+		color: var(--text-2);
 	}
 	.earlier {
 		margin: var(--s-4) 0 0;

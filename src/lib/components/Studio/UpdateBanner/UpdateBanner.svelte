@@ -9,7 +9,7 @@
 	import { loadUnseen } from '#lib/client/whats-new.ts';
 	import type { Unseen } from '#lib/whats-new.ts';
 	import { getStudio } from '../studio.svelte.ts';
-	import WhatsNewDialog from './WhatsNewDialog.svelte';
+	import WhatsNewDialog from '#lib/components/WhatsNewDialog.svelte';
 
 	/** Offers a refresh once a newer build of the app has been deployed, and what it adds. It never reloads by itself. */
 	const studio = getStudio();
@@ -56,7 +56,7 @@
 {/if}
 
 {#if dialogOpen && unseen}
-	<WhatsNewDialog {unseen} onclose={() => (dialogOpen = false)} />
+	<WhatsNewDialog releases={unseen.releases} cutOff={unseen.cutOff} onrefresh={() => location.reload()} onclose={() => (dialogOpen = false)} />
 {/if}
 
 <style>

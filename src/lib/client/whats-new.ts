@@ -2,7 +2,7 @@ import bundledFile from '../../../static/whats-new.json';
 import { parseWhatsNew, unseenReleases, type Unseen } from '#lib/whats-new.ts';
 
 /** This build's own notes: Vite inlines the JSON, so the tab keeps the copy it was built with. */
-const bundled = parseWhatsNew(bundledFile) ?? { releases: [] };
+export const bundled = parseWhatsNew(bundledFile) ?? { releases: [] };
 
 /**
  * The deployed releases this tab hasn't seen, or null when the deployed notes can't be read. The query string

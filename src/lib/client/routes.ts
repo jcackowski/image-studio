@@ -9,10 +9,11 @@ export const routes = {
 	usage: '/usage',
 	/** Every recipe; recipes belong to no workspace. */
 	recipes: '/recipes',
-	recipe: (id: string) => `/recipes/${id}`
+	recipe: (id: string) => `/recipes/${id}`,
+	settings: '/settings'
 } as const;
 
-export type View = 'library' | 'session' | 'trash' | 'alltrash' | 'usage' | 'recipes';
+export type View = 'library' | 'session' | 'trash' | 'alltrash' | 'usage' | 'recipes' | 'settings';
 
 /** The view a route id shows (`page.route.id` from $app/state). */
 export function viewOf(routeId: string | null): View {
@@ -21,5 +22,6 @@ export function viewOf(routeId: string | null): View {
 	if (routeId === '/trash') return 'trash';
 	if (routeId === '/all-trash') return 'alltrash';
 	if (routeId === '/usage') return 'usage';
+	if (routeId === '/settings') return 'settings';
 	return 'library';
 }

@@ -1,17 +1,17 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
-	import { setTheme, type Theme } from '#lib/client/theme.ts';
+	import { readTheme, setTheme, type Theme } from '#lib/client/theme.ts';
 
-	/** System, Light and Dark as a segmented radio group; choosing one applies and remembers it. */
+	/** System, Light and Dark as a segmented radio group; choosing one applies and remembers it in this browser. */
 	interface Props {
-		/** The chosen theme, shared by every copy of the switch. */
-		theme: Theme;
+		/** The id of the section heading that names the group. */
+		titleId: string;
 	}
 
-	let { theme = $bindable() }: Props = $props();
+	let { titleId }: Props = $props();
 
-	// Each copy of the switch has its own group name, so two sets of radios don't merge.
 	const uid = $props.id();
+	let theme = $state<Theme>(readTheme());
 
 	const THEMES: { value: Theme; label: string }[] = [
 		{ value: 'system', label: 'System' },
@@ -25,13 +25,13 @@
 	}
 </script>
 
-<fieldset class="theme">
-	<legend class="label-sm">Theme</legend>
+<fieldset class="theme" aria-labelledby={titleId} aria-describedby="{uid}-lead">
+	<p class="lead" id="{uid}-lead">System follows your computer's light or dark setting. Saved in this browser.</p>
 	<div class="seg">
 		{#each THEMES as t (t.value)}
-			<label class="seg-item" title={t.label}>
+			<label class="seg-item">
 				<input type="radio" name={`${uid}-theme`} value={t.value} checked={theme === t.value} onchange={() => choose(t.value)} />
-				<Icon name={t.value} size={16} /><span class="rail-hidden">{t.label}</span>
+				<Icon name={t.value} size={16} /><span>{t.label}</span>
 			</label>
 		{/each}
 	</div>
@@ -39,22 +39,23 @@
 
 <style>
 	.theme {
+		display: grid;
+		gap: var(--s-2);
 		border: 0;
 		margin: 0;
 		padding: 0;
 		min-width: 0;
 	}
-	.label-sm {
-		padding: 0 var(--s-2);
-		margin-bottom: var(--s-1);
-		font-size: var(--step--2);
-		font-weight: 500;
+	.lead {
+		margin: 0;
+		font-size: var(--step--1);
 		color: var(--text-2);
 	}
 	.seg {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 2px;
+		max-width: 24rem;
 		padding: 2px;
 		border: 1px solid var(--control);
 		border-radius: var(--r-control);
@@ -65,8 +66,8 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--s-1);
-		min-height: 32px;
-		font-size: var(--step--2);
+		min-height: var(--target-main);
+		font-size: var(--step--1);
 		font-weight: 500;
 		color: var(--text-2);
 		border-radius: 4px;
@@ -86,16 +87,5 @@
 	.seg-item:has(input:focus-visible) {
 		outline: var(--focus-ring);
 		outline-offset: 1px;
-	}
-
-	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
-	@container sidebar (width < 10rem) {
-		.seg {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.label-sm {
-			text-align: center;
-			padding: 0;
-		}
 	}
 </style>

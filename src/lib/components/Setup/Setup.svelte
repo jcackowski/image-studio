@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { checkKey, folderContents, type KeyInfo } from '#lib/data/api.ts';
-	import { DEV_KEY, forgetKey, hasAccess, pickFolder, requestAccess, saveFolder, saveKey, savePending } from '#lib/client/settings.ts';
-	import { authUrl, challengeFor, randomToken } from '#lib/client/oauth.ts';
-	import { SETTINGS_LABEL } from '#lib/labels.ts';
+	import { checkKey, type KeyInfo } from '#lib/data/api.ts';
+	import { DEV_KEY, forgetKey, hasAccess, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
+	import { describeFolder, describeKey, pickerError, startConnect, type FolderContents } from '#lib/client/connect.ts';
 	import KeySection from './KeySection.svelte';
 	import FolderSection from './FolderSection.svelte';
-	import FallbackSection from './FallbackSection.svelte';
 
+	/** First run, or a return without a usable folder or key: OpenRouter and the library folder, then Open library. */
 	interface Props {
 		/** The folder and key this browser remembers, if any. */
 		savedFolder: FileSystemDirectoryHandle | null;
@@ -16,15 +15,12 @@
 		remembered: boolean;
 		/** Why the last Connect OpenRouter didn't finish, if it didn't. */
 		connectError: string;
-		/** True when opened from the app, so Cancel can go back without changes. */
-		canCancel: boolean;
 		onready: (folder: FileSystemDirectoryHandle, key: string, remember: boolean) => void;
-		oncancel: () => void;
 		/** Called once the saved key has been deleted from this browser. */
 		onkeyremoved: () => void;
 	}
 
-	let { savedFolder, savedKey, remembered, connectError, canCancel, onready, oncancel, onkeyremoved }: Props = $props();
+	let { savedFolder, savedKey, remembered, connectError, onready, onkeyremoved }: Props = $props();
 
 	const uid = $props.id();
 
@@ -34,14 +30,12 @@
 	let pasted = $state('');
 	let remember = $state(true);
 	let notice = $state('');
-	/** Set once Remove key has run: the app can't be used again until a key is entered. */
-	let keyRemoved = $state(false);
 	let keyInfo = $state<KeyInfo | null>(null);
 	let keyProblem = $state('');
 	let pasteOpen = $state(false);
 	let keySection = $state<KeySection>();
 	let chosen = $state<FileSystemDirectoryHandle | null>(null);
-	let contents = $state<'library' | 'empty' | 'other' | null>(null);
+	let contents = $state<FolderContents | null>(null);
 	let busy = $state(false);
 	let error = $state('');
 	let heading = $state<HTMLHeadingElement>();
@@ -52,32 +46,20 @@
 		chosen = savedFolder;
 		error = connectError;
 		if (savedFolder) describe(savedFolder);
-		if (savedKey && savedKey !== DEV_KEY) describeKey(savedKey);
+		if (savedKey && savedKey !== DEV_KEY) showKey(savedKey);
 		heading?.focus();
 	});
 
-	/** The key's limit and expiry, from OpenRouter's free GET /key. Left out when OpenRouter can't be reached. */
-	async function describeKey(key: string) {
+	/** The key's limit and expiry, from OpenRouter's free GET /key. */
+	async function showKey(key: string) {
 		keyInfo = null;
 		keyProblem = '';
-		try {
-			const info = await checkKey(key);
-			if (info) keyInfo = info;
-			else keyProblem = 'OpenRouter no longer accepts this key. It may have expired or been deleted. Remove it and connect again.';
-		} catch {
-			// Nothing to show: the key may still work once OpenRouter can be reached.
-		}
+		({ info: keyInfo, problem: keyProblem } = await describeKey(key));
 	}
 
-	/** Says whether the folder already holds a library, when it can be read without asking. */
 	async function describe(handle: FileSystemDirectoryHandle) {
 		contents = null;
-		try {
-			if (!(await hasAccess(handle))) return;
-			contents = await folderContents(handle);
-		} catch {
-			contents = null;
-		}
+		contents = await describeFolder(handle);
 	}
 
 	async function choose() {
@@ -87,22 +69,15 @@
 			chosen = handle;
 			await describe(handle);
 		} catch (e) {
-			// The browser reports a closed picker and a blocked picker the same way, so neither is shown as an error.
-			if ((e as DOMException).name === 'AbortError') error = 'No folder was chosen. If no folder window opened, this browser window is blocking it; open the app in a normal Chrome or Edge window.';
-			else error = `Could not open that folder: ${(e as Error).message}`;
+			error = pickerError(e);
 		}
 	}
 
-	/** Leaves for openrouter.ai, which sends the tab back here with a code for a new key. */
 	async function connectOpenRouter(limit: number) {
 		error = '';
 		notice = '';
 		try {
-			const verifier = randomToken(48);
-			const state = randomToken(16);
-			const challenge = await challengeFor(verifier);
-			await savePending({ verifier, state, remember, folder: chosen, at: Date.now() });
-			location.assign(authUrl({ callback: `${location.origin}/`, challenge, state, limit }));
+			await startConnect(limit, remember, chosen);
 		} catch (err) {
 			fail(`Could not start connecting to OpenRouter: ${(err as Error).message}`);
 		}
@@ -122,7 +97,6 @@
 		pasted = '';
 		keyInfo = null;
 		keyProblem = '';
-		keyRemoved = true;
 		onkeyremoved();
 		notice = 'Key removed from this browser.';
 		await tick();
@@ -180,7 +154,7 @@
 </script>
 
 <main class="setup" aria-labelledby="{uid}-h">
-	<h1 id="{uid}-h" tabindex="-1" bind:this={heading}>{canCancel ? SETTINGS_LABEL : 'Set up AI Image Studio'}</h1>
+	<h1 id="{uid}-h" tabindex="-1" bind:this={heading}>Set up AI Image Studio</h1>
 	<p class="lead">Your images, prompts and spending records are saved as files in a folder on this PC. Nothing is kept on a server.</p>
 
 	<form onsubmit={submit} novalidate>
@@ -206,12 +180,6 @@
 				<h2 class="step-title" id="{uid}-folder">Library folder</h2>
 				<FolderSection titleId="{uid}-folder" {chosen} {contents} {busy} onchoose={choose} />
 			</li>
-			{#if canCancel}
-				<li class="step">
-					<h2 class="step-title" id="{uid}-slow">When free models are slow</h2>
-					<FallbackSection titleId="{uid}-slow" />
-				</li>
-			{/if}
 		</ol>
 
 		<div class="alert">
@@ -225,9 +193,6 @@
 
 		<div class="actions">
 			<button class="btn primary" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open library'}</button>
-			{#if canCancel && !keyRemoved}
-				<button class="btn" type="button" disabled={busy} onclick={oncancel}>Cancel</button>
-			{/if}
 		</div>
 	</form>
 </main>

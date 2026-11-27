@@ -11,6 +11,7 @@
 	import { claim } from '#lib/client/session.ts';
 	import { DEV_KEY, devKeyRequested, forgetKey, hasAccess, isSupported, loadSaved, saveFolder, saveKey, takePending } from '#lib/client/settings.ts';
 	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
+	import { setConnection } from '#lib/client/connection.ts';
 	import { setApiKey, useFolder } from '#lib/data/context.ts';
 	import { handleFolder } from '#lib/data/folder-fsa.ts';
 	import type { LayoutProps } from './$types';
@@ -127,20 +128,6 @@
 		await start();
 	}
 
-	/** The control that opened settings, focused again on Cancel. */
-	let returnFocus: HTMLElement | null = null;
-
-	function openSettings() {
-		returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		phase = 'setup';
-	}
-
-	async function cancelSettings() {
-		phase = 'ready';
-		await tick();
-		returnFocus?.focus();
-	}
-
 	/** The key was deleted from this browser; nothing can call OpenRouter until a new one is entered. */
 	function keyRemoved() {
 		setApiKey('');
@@ -160,6 +147,26 @@
 		connection += 1;
 		phase = 'ready';
 	}
+
+	// The Settings view changes the folder and key through these.
+	setConnection({
+		get folder() {
+			return savedFolder;
+		},
+		get key() {
+			return savedKey;
+		},
+		get remembered() {
+			return remembered;
+		},
+		connect,
+		keyRemoved,
+		async rememberKey(remember: boolean) {
+			if (remember) await saveKey(savedKey);
+			else await forgetKey();
+			remembered = remember;
+		}
+	});
 </script>
 
 <svelte:head>
@@ -180,15 +187,15 @@
 		<button class="btn primary" type="button" onclick={useHere}>Use it here</button>
 	</main>
 {:else if phase === 'setup'}
-	<Setup savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} canCancel={connection > 0} onready={connect} oncancel={cancelSettings} onkeyremoved={keyRemoved} />
+	<Setup savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} onready={connect} onkeyremoved={keyRemoved} />
 {/if}
 
 {#if connection > 0}
-	<!-- Hidden rather than removed while settings are open, so open sessions and running tasks carry on. -->
+	<!-- Hidden while another tab has the library. -->
 	<div class="app" hidden={phase !== 'ready'}>
 		<!-- A new connection (another folder or key) starts a fresh studio: nothing from the previous folder carries over. -->
 		{#key connection}
-			<Studio {folderName} onsettings={openSettings}>
+			<Studio {folderName}>
 				{@render children()}
 			</Studio>
 		{/key}
