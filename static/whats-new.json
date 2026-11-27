@@ -1,6 +1,12 @@
 {
 	"releases": [
 		{
+			"id": "2026-11-27T17:50:57.012Z",
+			"notes": [
+				"The full-size image viewer steps through the history with ← and →, its arrows, or a swipe on phones"
+			]
+		},
+		{
 			"id": "2026-11-27T17:23:41.947Z",
 			"notes": [
 				"Tapping outside a panel or the open message box now only closes it, instead of also opening what's underneath",
