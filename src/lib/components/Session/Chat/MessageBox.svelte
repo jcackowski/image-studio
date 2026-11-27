@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { plural, priceTagged, shortModel } from '#lib/client/format.ts';
@@ -60,21 +61,50 @@
 		planOptions: CleanupModelInfo[];
 		/** Shows the References board, from the line's references chip; without it (phones, where the bar does it) there is no chip. */
 		onshowrefs?: () => void;
+		/**
+		 * Docked at the foot of a phone's screen: it starts collapsed, and while it is open the page above it is dimmed,
+		 * and a tap there (or Escape) collapses it rather than reaching what is underneath.
+		 */
+		docked?: boolean;
 	}
 
-	let { c, current, elapsed, maxRefs, cleanupOptions, planOptions, onshowrefs }: Props = $props();
+	let { c, current, elapsed, maxRefs, cleanupOptions, planOptions, onshowrefs, docked = false }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
 
 	/** The message box can be hidden to give the messages more room; remembered in this browser. */
 	const box = new Collapsible('chat-composer-collapsed');
+	/** Docked (phones), it is open only while you use it, so the image is clear when you arrive. */
+	let dockOpen = $state(false);
+	const hidden = $derived(docked ? !dockOpen : box.hidden);
+
+	function setOpen(open: boolean) {
+		if (docked) dockOpen = open;
+		else if (box.hidden === open) box.toggle();
+	}
+
+	/** Opens the box from its collapsed bar, with the cursor in the text box. */
+	async function expand() {
+		setOpen(true);
+		await tick();
+		document.getElementById(`${uid}-message`)?.focus();
+	}
 
 	const busy = $derived(studio.isBusy);
 	let applying = $state(false);
 	/** The Clean up and Plan image explanation is showing. */
 	let aboutShown = $state(false);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
+	/** What the collapsed bar reads: your unsent text, the marked changes, or what the text box asks. */
+	const barText = $derived(
+		c.text.trim() ||
+			(c.marks.length && current
+				? `${plural(c.marks.length, 'marked change')} on #${current.seq}`
+				: current
+					? `What should change in #${current.seq}?`
+					: 'Describe the image you want')
+	);
 	/**
 	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
 	 * Text that Plan or Clean up wrote is never held back, whatever its length.
@@ -176,8 +206,22 @@
 	}
 </script>
 
-<div class="composer">
-	<div class={['composer-head', { open: !box.hidden }]}>
+<!-- Escape collapses a docked box; the dimmed page above it does the same on a tap (see .scrim). -->
+<div class="composer" role="presentation" onkeydown={(e) => docked && !hidden && e.key === 'Escape' && !e.defaultPrevented && setOpen(false)}>
+	{#if docked && !hidden}
+		<!-- The dimmed page above the open box: a tap here only collapses the box. Keyboard users have Escape and the box's own Hide. -->
+		<div class="scrim" aria-hidden="true" onclick={() => setOpen(false)}></div>
+	{/if}
+	{#if hidden}
+		<!-- Collapsed, the whole bar opens the box; it looks like the text box it opens. -->
+		<button class="bar" type="button" aria-expanded="false" aria-controls="{uid}-body" onclick={expand}>
+			<span class="bar-thumb">{#if next.working}{@const t = thumbOf(next.working.item)}{#if t}<img src={t} alt="" />{/if}{:else}<Icon name="plus" size={14} />{/if}</span>
+			<span class="bar-field">{barText}</span>
+			<Icon name="up" size={16} />
+			<span class="visually-hidden">, show message box</span>
+		</button>
+	{:else}
+	<div class={['composer-head', 'open']}>
 		<WorkingOn
 			working={next.working
 				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : next.working.inPlace ? 'editing' : 'redrawing' }
@@ -185,7 +229,6 @@
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
 			disabled={busy}
-			collapsed={box.hidden}
 			onwork={(id) => {
 				const item = c.items.find((i) => i.uid === id);
 				if (item) workOn(studio, c, item);
@@ -193,17 +236,12 @@
 			onnewshot={next.working ? () => newShot(studio, c) : undefined}
 		>
 			{#snippet toggle()}
-				<IconButton
-					icon={box.hidden ? 'up' : 'down'}
-					label={box.hidden ? 'Show message box' : 'Hide message box'}
-					expanded={!box.hidden}
-					controls="{uid}-body"
-					onclick={() => box.toggle()}
-				/>
+				<IconButton icon="down" label="Hide message box" expanded={true} controls="{uid}-body" onclick={() => setOpen(false)} />
 			{/snippet}
 		</WorkingOn>
 	</div>
-	<div class="collapsible composer-body" id="{uid}-body" hidden={box.hidden}>
+	{/if}
+	<div class="collapsible composer-body" id="{uid}-body" hidden={hidden}>
 		<!-- Marked changes set recipes, references and Keep aside; the session keeps them for after. -->
 		{#if !marks}
 			<ContextLine
@@ -381,6 +419,74 @@
 		margin-inline: calc(-1 * var(--s-4));
 		padding: 0 var(--s-4) var(--s-3);
 		border-bottom: 1px solid var(--grid);
+	}
+	/* Collapsed: one button the width of the box, shaped like the text box it opens. */
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		width: 100%;
+		min-height: 48px;
+		padding: 0;
+		font: inherit;
+		color: var(--text-2);
+		text-align: left;
+		background: none;
+		border: 0;
+		cursor: text;
+	}
+	.bar:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.bar-thumb {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		overflow: hidden;
+		color: var(--text-2);
+		background: var(--surface-2);
+		border-radius: var(--r-thumb);
+	}
+	.bar-thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.bar-field {
+		flex: 1;
+		min-width: 0;
+		padding: var(--s-2) var(--s-3);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: var(--r-control);
+	}
+	.bar:hover .bar-field {
+		border-color: var(--accent);
+	}
+	/* The page above a docked box while it is open: dimmed, and a tap on it collapses the box. It sits under the
+	   dock's own contents (the dock raises itself over the session bar while this is there). */
+	.scrim {
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		background: var(--backdrop);
+		animation: fade-in 150ms ease-out;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.scrim {
+			animation: none;
+		}
+	}
+	@keyframes fade-in {
+		from {
+			opacity: 0;
+		}
 	}
 	.composer-body {
 		display: grid;

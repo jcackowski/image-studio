@@ -28,8 +28,6 @@
 		/** The uid of the working image, marked in the Change list. */
 		current: string | null;
 		disabled: boolean;
-		/** The message box is hidden: the row still says what is worked on, without Change and New shot. */
-		collapsed: boolean;
 		/** The button that shows or hides the message box, at the end of the row. */
 		toggle: Snippet;
 		/** Makes an image the one the next message works on. */
@@ -46,10 +44,10 @@
 
 	/**
 	 * The message box's heading row: what the next message works on (its thumbnail, number and whether it is edited
-	 * or redrawn, or a new image), which opens the Change list of the session's images; New shot; then the show/hide
-	 * button. Hidden, the box keeps the row as plain text, without the list or New shot.
+	 * or redrawn, or a new image), which opens the Change list of the session's images; New shot; then the Hide
+	 * button. While the box is hidden, its collapsed bar (MessageBox) takes this row's place.
 	 */
-	let { working, groups, current, disabled, onwork, onnewshot, collapsed, toggle }: Props = $props();
+	let { working, groups, current, disabled, onwork, onnewshot, toggle }: Props = $props();
 
 	const hasItems = $derived(groups.some((g) => g.items.length > 0));
 
@@ -58,7 +56,7 @@
 
 <div class="head" role="group" aria-labelledby="{uid}-what">
 	<div class="row">
-		{#if hasItems && !collapsed}
+		{#if hasItems}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger class="what trigger" {disabled}>
 					{@render state()}<Icon name="down" size={14} /><span class="visually-hidden">, change the working image</span>
@@ -90,7 +88,7 @@
 		{:else}
 			<p class="what">{@render state()}</p>
 		{/if}
-		{#if onnewshot && !collapsed}
+		{#if onnewshot}
 			<span class="actions">
 				<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New shot</button>
 			</span>

@@ -20,7 +20,7 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import Icon from '#lib/components/Icon.svelte';
-	import Popup from '#lib/components/Popup.svelte';
+	import Popup, { openPopup } from '#lib/components/Popup.svelte';
 
 	/**
 	 * What the next message uses, as one line of chips. Each chip opens its group, one at a time: under the line on
@@ -78,7 +78,7 @@
 						{@render lead(s)}<span class="text">{s.label}</span><Icon name="arrow" size={14} />
 					</button>
 				{:else if phone.current}
-					<button class={['ctx', { expanded }]} type="button" popovertarget="{uid}-{s.key}" {disabled}>
+					<button class={['ctx', { expanded }]} type="button" aria-haspopup="dialog" {disabled} onclick={() => openPopup(`${uid}-${s.key}`)}>
 						{@render lead(s)}<span class="text">{s.label}</span><Icon name="down" size={14} />
 					</button>
 				{:else}
