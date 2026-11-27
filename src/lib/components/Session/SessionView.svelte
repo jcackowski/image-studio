@@ -103,11 +103,14 @@
 		el?.focus({ preventScroll: true });
 	}
 
-	/** Works on an image; on phones the history's sheet closes, so the image it chose is in view. */
+	/** Works on an image; on phones the sheet it was chosen in closes, so the image is in view. */
 	function workOn(item: SessionItem) {
 		if (!c) return;
 		act.workOn(studio, c, item);
-		if (phone.current) closeSheet('history');
+		if (phone.current) {
+			closeSheet('history');
+			closeSheet('chat');
+		}
 	}
 
 	const messages = $derived(c ? c.chat.filter((e) => e.kind === 'message').length : 0);
@@ -155,7 +158,7 @@
 				{@render stage('image')}
 				<div class="dock">
 					<div class="dock-box" id="chat-rail">
-						<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} part="box" />
+						<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="box" />
 					</div>
 					<nav class="tools" aria-label="Session panels">
 						<button class="tool" type="button" popovertarget={sheet('history')} disabled={!c.items.length}>
@@ -178,10 +181,10 @@
 	{#if phone.current}
 		<Popup id={sheet('history')} label="Refinement history" tall>{@render stage('history')}</Popup>
 		<Popup id={sheet('refs')} label="References" tall>{@render board(true)}</Popup>
-		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} part="messages" /></Popup>
+		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="messages" /></Popup>
 	{:else}
 		<aside class="rail" id="chat-rail" aria-label="Chat">
-			<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} />
+			<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} />
 		</aside>
 	{/if}
 
