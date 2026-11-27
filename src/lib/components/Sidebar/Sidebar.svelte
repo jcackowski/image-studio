@@ -7,7 +7,7 @@
 	import { bundled } from '#lib/client/whats-new.ts';
 	import Tip from '#lib/components/Tip.svelte';
 	import WhatsNewDialog from '#lib/components/WhatsNewDialog.svelte';
-	import { SETTINGS_LABEL } from '#lib/labels.ts';
+	import { HELP_LABEL, SETTINGS_LABEL } from '#lib/labels.ts';
 	import NavItem from './NavItem.svelte';
 	import WorkspaceList from './WorkspaceList.svelte';
 
@@ -123,6 +123,11 @@
 				<Icon name="gear" /><span class="visually-hidden">{SETTINGS_LABEL}</span>
 			</a>
 		</Tip>
+		<Tip text={HELP_LABEL}>
+			<a class="foot-button" href={routes.help} aria-current={view === 'help' ? 'page' : undefined} onclick={chose}>
+				<Icon name="help" /><span class="visually-hidden">{HELP_LABEL}</span>
+			</a>
+		</Tip>
 		<Tip text="What's new">
 			<button
 				class="foot-button"
@@ -213,7 +218,7 @@
 		gap: 2px;
 		align-content: start;
 	}
-	/* Settings and What's new: icon buttons that look like the navigation links above them. */
+	/* Settings, Help and What's new: icon buttons that look like the navigation links above them. */
 	.foot {
 		align-self: end;
 		display: flex;
