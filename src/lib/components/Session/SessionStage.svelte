@@ -251,7 +251,7 @@
 					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', working on' : ''}{isViewed ? ', viewing' : ''}, show it large</span>
 				</button>
 				<p class="label">
-					<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isCurrent}<span class="tag">Working on</span>{:else if isViewed}<span class="tag viewing-tag">Viewing</span>{/if}
+					<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isViewed}<span class="tag">Viewing</span>{/if}
 				</p>
 				<div class="work">
 					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
@@ -565,15 +565,14 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--s-2);
+		/* The height of the from #N hint's line, so cards with and without it keep their buttons level. */
+		min-height: 1.5em;
 		margin: 0;
 		font-size: var(--step--1);
 	}
 	.tag {
 		font-size: var(--step--2);
 		font-weight: 600;
-		color: var(--accent);
-	}
-	.tag.viewing-tag {
 		color: var(--text);
 	}
 	/* Its own row, the full width of the card, so every card's buttons line up the same way. */

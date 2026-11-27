@@ -11,13 +11,13 @@
 <script lang="ts">
 	/**
 	 * The text button on history cards and chat images that makes an image the one the next message works on.
-	 * On the working image it is pressed; its name stays the same, as a toggle's should.
+	 * On the working image it reads Working on, so its name carries the state (no aria-pressed: a toggle's name stays fixed).
 	 */
 	let { seq, current, disabled, onclick }: Props = $props();
 </script>
 
-<button class={['work-on', { current }]} type="button" aria-pressed={current} {disabled} {onclick}>
-	Work on this<span class="visually-hidden"> (#{seq})</span>
+<button class={['work-on', { current }]} type="button" {disabled} {onclick}>
+	{current ? 'Working on' : 'Work on this'}<span class="visually-hidden"> (#{seq})</span>
 </button>
 
 <style>
