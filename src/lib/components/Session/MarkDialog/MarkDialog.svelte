@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import { addMark, badgeAt, extend, isTap, MAX_MARKS, MARK_COLOURS, position, removeMark, setNote, tapCircle, type Mark, type Point } from '#lib/touch-up.ts';
+	import { addMark, badgeAt, extend, isTap, MAX_MARKS, MARK_COLOURS, position, removeMark, setNote, tapCircle, type Mark, type Point } from '#lib/marks.ts';
 
 	/**
 	 * Mark changes: the working image large, where drawing around an area (or tapping one) adds it with the

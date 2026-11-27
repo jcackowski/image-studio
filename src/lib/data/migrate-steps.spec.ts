@@ -70,7 +70,7 @@ describe('conversion steps', () => {
 		expect(upgrade('workspace', old)).toEqual({ ...old, format: 2, description: '', rules: [] });
 	});
 
-	it("records that an old session's messages sent no Touch up guide, keeping everything else", () => {
+	it("records that an old session's messages sent no guide for marked changes, keeping everything else", () => {
 		const old = OLD[1].file;
 		const next = upgrade('session', old)!;
 		const chat = next.chat as FileData[];

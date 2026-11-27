@@ -9,7 +9,7 @@ import { routes } from '#lib/client/routes.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
-import { nextMessage, touchUpMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
+import { nextMessage, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMATS } from '#lib/types.ts';
 import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
@@ -311,16 +311,16 @@ export class StudioState {
 	}
 
 	/**
-	 * What the next message sends: with marked changes, only the working image and its guide (touchUpMessage, the
+	 * What the next message sends: with marked changes, only the working image and its guide (markedMessage, the
 	 * guide planned under a placeholder); otherwise nextMessage's.
 	 */
 	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
-		return c.marks.length ? this.touchUpPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
+		return c.marks.length ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 
-	/** The next message as marked changes (touchUpMessage); `guide` is the saved guide, null until Send draws it. */
-	touchUpPlan(c: Composer, modelId = c.session.target, guide: { id: string; path: string } | null = null): NextMessage {
-		return touchUpMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned: null }, guide);
+	/** The next message as marked changes (markedMessage); `guide` is the saved guide, null until Send draws it. */
+	markedPlan(c: Composer, modelId = c.session.target, guide: { id: string; path: string } | null = null): NextMessage {
+		return markedMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned: null }, guide);
 	}
 
 	/** Frees a paid image that couldn't be saved. */

@@ -28,7 +28,7 @@
 	--danger: light-dark(#c22a3e, #ff7a8a);
 	--ok: light-dark(#17804f, #4fd08f);
 	--focus: light-dark(#1d5bf0, #6e9bff);
-	/* Touch up: each marked area's colour, by number (red, blue, green, orange, purple, as the prompt names them).
+	/* Marked changes: each marked area's colour, by number (red, blue, green, orange, purple, as the prompt names them).
 	   The same in both themes, since they are drawn on the image and on the copy sent to the image model. */
 	--mark-1: #d32f2f;
 	--mark-2: #1f5fe0;

@@ -55,9 +55,9 @@ const PAIRS = [
 	['accent', 'accent-soft', 3, 'Change list: working-image mark on the highlighted image'],
 	['danger', 'accent-soft', 3, 'recipe pill: Remove icon on hover'],
 	...[1, 2, 3, 4, 5].flatMap((n) => [
-		['mark-text', `mark-${n}`, 4.5, `Touch up: area ${n}'s number on its badge`],
-		[`mark-${n}`, 'surface', 3, `Touch up: area ${n}'s badge in the dialog's list`],
-		[`mark-${n}`, 'ticket', 3, `Touch up: area ${n}'s badge in the message box`]
+		['mark-text', `mark-${n}`, 4.5, `Marked changes: area ${n}'s number on its badge`],
+		[`mark-${n}`, 'surface', 3, `Marked changes: area ${n}'s badge in the dialog's list`],
+		[`mark-${n}`, 'ticket', 3, `Marked changes: area ${n}'s badge in the message box`]
 	]),
 ];
 

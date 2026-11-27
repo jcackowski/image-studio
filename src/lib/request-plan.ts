@@ -11,7 +11,7 @@ import type { Aspect, KeepEntry, KeepItem, Ref, RefRole, SessionRecipe } from '#
 
 /**
  * Where a reference comes from: the image being worked on, the session's board, one of the session's recipes, or
- * the Touch up guide (the working image with the marked areas outlined).
+ * the guide for marked changes (the working image with the marked areas outlined).
  */
 export type CandidateSource = 'working' | 'board' | 'guide' | { recipe: string };
 

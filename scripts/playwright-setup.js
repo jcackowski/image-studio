@@ -6,7 +6,9 @@
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
 //   recipe Always lines for whichever aspects are asked for, after 1 s.
 // - Each image request is summed up on the page as `window.__lastImageRequest` (model, prompt, and each image's
-//   type and size), and one whose prompt contains "[fail]" gets a 400 error, to test a failed send.
+//   type and size), and one whose prompt contains "[fail]" gets a 400 error, to test a failed send. One whose prompt
+//   contains "[flaky]" gets a 503 from Nano Banana 2.1 only, so the model offer appears; "Edit Test Model" (which
+//   takes 4 images) then answers, to test a retry with another model.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -31,7 +33,8 @@ async (page) => {
 	const enumParam = (values) => ({ type: 'enum', values });
 	const models = [
 		{ id: 'google/gemini-nano-banana-2.1', name: 'Nano Banana 2.1', supported_parameters: { input_references: { type: 'range', min: 0, max: 14 }, aspect_ratio: enumParam(['1:1', '16:9']), resolution: enumParam(['1K', '2K']) } },
-		{ id: 'other/test-image', name: 'Test Image Model', supported_parameters: {} }
+		{ id: 'other/test-image', name: 'Test Image Model', supported_parameters: {} },
+		{ id: 'other/edit-test', name: 'Edit Test Model', supported_parameters: { input_references: { type: 'range', min: 0, max: 4 } } }
 	];
 	const option = (label, detail) => ({ label, detail });
 	/** Plan image's three steps, by the schema each request asks for. */
@@ -75,6 +78,7 @@ async (page) => {
 				return { type: url.slice(5, url.indexOf(';')), kb: Math.round((url.length * 3) / 4 / 1024) };
 			});
 			await page.evaluate((s) => (window.__lastImageRequest = s), { model: body.model, prompt: body.prompt, images }).catch(() => {});
+			if (String(body.prompt).includes('[flaky]') && body.model === 'google/gemini-nano-banana-2.1') return route.fulfill({ status: 503, body: 'mocked: [flaky]' });
 			if (String(body.prompt).includes('[fail]')) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'mocked: [fail] in the prompt' } }) });
 			return route.fulfill(json({ data: [{ b64_json: png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
 		}

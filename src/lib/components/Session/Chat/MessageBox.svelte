@@ -3,8 +3,8 @@
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { priceTagged, shortModel } from '#lib/client/format.ts';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
-	import { touchUpSendable } from '#lib/session-request.ts';
-	import { missingNotes, readyToSend } from '#lib/touch-up.ts';
+	import { markedSendable } from '#lib/session-request.ts';
+	import { missingNotes, readyToSend } from '#lib/marks.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
@@ -36,7 +36,7 @@
 	import Progress from './Progress.svelte';
 	import RecipeChip from './RecipeChip.svelte';
 	import RequestDetails from './RequestDetails.svelte';
-	import TouchUpPanel from './TouchUpPanel.svelte';
+	import MarksPanel from './MarksPanel.svelte';
 	import WorkingOn from './WorkingOn.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
 
@@ -81,7 +81,7 @@
 	/** Why marked changes can't be sent yet, or empty when they can. */
 	const touchBlock = $derived.by(() => {
 		if (!marks) return '';
-		if (!touchUpSendable(next)) return 'This image model takes only one image: choose another to send marked changes';
+		if (!markedSendable(next)) return 'This image model takes only one image: choose another to send marked changes';
 		const missing = missingNotes(marks);
 		return missing.length ? `Say what to change in area ${missing.join(', ')}` : '';
 	});
@@ -152,7 +152,7 @@
 	<div class={['composer-head', { open: !box.hidden }]}>
 		<WorkingOn
 			working={next.working
-				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.touchUp ? 'marked edits' : next.working.inPlace ? 'editing' : 'redrawing' }
+				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : next.working.inPlace ? 'editing' : 'redrawing' }
 				: null}
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
@@ -222,7 +222,7 @@
 		/>
 		{/if}
 		{#if marks && current}
-			<TouchUpPanel {marks} seq={current.seq} disabled={busy} onmark={() => (c.marking = true)} onclear={() => setMarks(studio, c, [])} />
+			<MarksPanel {marks} seq={current.seq} disabled={busy} onmark={() => (c.marking = true)} onclear={() => setMarks(studio, c, [])} />
 		{/if}
 
 		{#if c.planning}
