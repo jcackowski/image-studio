@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 
-	type IconName = 'plus' | 'close' | 'edit' | 'eye' | 'arrow' | 'download' | 'up' | 'down';
+	type IconName = 'plus' | 'close' | 'edit' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'checked' | 'unchecked';
 
 	/**
 	 * A square icon button with a tooltip that names it. The tooltip shows on hover and on keyboard
@@ -19,7 +19,8 @@
 		expanded?: boolean;
 		controls?: string;
 		disabled?: boolean;
-		tone?: 'default' | 'danger';
+		/** `danger` turns red on hover (a removal); `ok` shows its pressed state in green (something switched on). */
+		tone?: 'default' | 'danger' | 'ok';
 		onclick: () => void;
 	}
 
@@ -57,8 +58,7 @@
 
 <span class="wrap" role="presentation" onpointerenter={() => (show = true)} onpointerleave={() => (show = false)}>
 	<button
-		class="icon-btn"
-		class:danger={tone === 'danger'}
+		class={['icon-btn', { danger: tone === 'danger', ok: tone === 'ok' }]}
 		type="button"
 		aria-pressed={pressed === undefined ? undefined : pressed}
 		aria-expanded={expanded === undefined ? undefined : expanded}
@@ -100,6 +100,10 @@
 	.icon-btn[aria-pressed='true'] {
 		color: var(--accent);
 		border-color: var(--accent);
+	}
+	.icon-btn.ok[aria-pressed='true'] {
+		color: var(--ok);
+		border-color: var(--ok);
 	}
 	.icon-btn.danger:hover:not(:disabled) {
 		color: var(--danger);
