@@ -24,9 +24,11 @@
 		onshowrefs?: () => void;
 		/** What to show: the messages and the box (the rail), the messages alone (a phone sheet), or the box alone (the phone dock). */
 		part?: 'all' | 'messages' | 'box';
+		/** The box is docked at the foot of a phone's screen (see MessageBox). */
+		docked?: boolean;
 	}
 
-	let { c, current, maxRefs, elapsed, onshowframe, onworkon, onshowrefs, part = 'all' }: Props = $props();
+	let { c, current, maxRefs, elapsed, onshowframe, onworkon, onshowrefs, part = 'all', docked = false }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -49,7 +51,7 @@
 <section class="chat" aria-labelledby="{uid}-h">
 	<h2 id="{uid}-h" class="visually-hidden">Chat</h2>
 	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onshowframe} {onworkon} />{/if}
-	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} />{/if}
+	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} {docked} />{/if}
 </section>
 
 <style>

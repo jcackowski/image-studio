@@ -4,7 +4,7 @@
 	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
-	import Popup from '#lib/components/Popup.svelte';
+	import Popup, { openPopup } from '#lib/components/Popup.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { changeAspect, changeResolution, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
@@ -72,7 +72,7 @@
 	}
 </script>
 
-<button class="row" type="button" popovertarget="{uid}-panel" style:anchor-name={anchor}>
+<button class="row" type="button" aria-haspopup="dialog" style:anchor-name={anchor} onclick={() => openPopup(`${uid}-panel`)}>
 	<span class="row-h"><Icon name="gear" size={14} />Models and image size</span>
 	<span class="row-settings" title={summary}>{summary}</span>
 	<span class="mono row-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>

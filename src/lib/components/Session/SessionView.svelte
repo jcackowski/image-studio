@@ -4,7 +4,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import { routes } from '#lib/client/routes.ts';
 	import Icon from '#lib/components/Icon.svelte';
-	import Popup from '#lib/components/Popup.svelte';
+	import Popup, { closePopup, openPopup } from '#lib/components/Popup.svelte';
 	import { plural } from '#lib/client/format.ts';
 	import { isImageFile } from '#lib/client/images.ts';
 	import { Clock } from '#lib/client/clock.svelte.ts';
@@ -46,7 +46,7 @@
 	const phone = new MediaQuery('max-width: 50rem');
 	const sheet = (name: 'history' | 'refs' | 'chat') => `${uid}-${name}`;
 	/** Closes a phone sheet, when one is open. */
-	const closeSheet = (name: 'history' | 'refs' | 'chat') => document.getElementById(sheet(name))?.hidePopover();
+	const closeSheet = (name: 'history' | 'refs' | 'chat') => closePopup(sheet(name));
 
 	// The address names the session; opening it loads its file (or reuses its open copy) once the studio is ready.
 	// An effect because it follows the URL, which changes without this component remounting (a new session getting
@@ -97,7 +97,10 @@
 
 	function showFrame(key: string) {
 		// On phones the history is in its sheet, which opens over the chat's.
-		if (phone.current) document.getElementById(sheet('history'))?.showPopover();
+		if (phone.current) {
+			closeSheet('chat');
+			openPopup(sheet('history'));
+		}
 		const el = document.getElementById(`frame-${key}`);
 		el?.scrollIntoView({ block: 'center' });
 		el?.focus({ preventScroll: true });
@@ -162,13 +165,13 @@
 				{@render stage('image')}
 				<div class="dock">
 					<div class="dock-box" id="chat-rail">
-						<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="box" />
+						<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="box" docked />
 					</div>
 					<nav class="tools" aria-label="Session panels">
-						<button class="tool" type="button" popovertarget={sheet('history')} disabled={!c.items.length}>
+						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('history'))} disabled={!c.items.length}>
 							<Icon name="history" /><span class="tool-label">History <span class="mono count">{c.items.length}</span></span>
 						</button>
-						<button class="tool" type="button" popovertarget={sheet('refs')}>
+						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('refs'))}>
 							{#if boardOn.length}
 								<span class="stack" aria-hidden="true">
 									{#each boardOn.slice(0, 3) as r (r.id)}<img src={r.preview || thumbUrl(r.path, r.id)} alt="" />{/each}
@@ -178,7 +181,7 @@
 							{/if}
 							<span class="tool-label">References <span class="mono count">{boardOn.length}/{c.boardRefs.length}</span></span>
 						</button>
-						<button class="tool" type="button" popovertarget={sheet('chat')}>
+						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('chat'))}>
 							<Icon name="chat" /><span class="tool-label">Chat <span class="mono count">{messages}</span></span>
 						</button>
 					</nav>
@@ -347,6 +350,10 @@
 		z-index: 4;
 		background: var(--ticket);
 		box-shadow: 0 -8px 24px rgb(5 10 20 / 0.12);
+	}
+	/* While the message box is open its dimmed backdrop covers the page, the session bar included. */
+	.dock:has(:global(.scrim)) {
+		z-index: 6;
 	}
 	/* The message box's own edges reach out by this much, as in the rail. */
 	.dock-box {

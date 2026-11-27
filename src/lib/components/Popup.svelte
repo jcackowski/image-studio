@@ -1,12 +1,28 @@
+<script lang="ts" module>
+	/** Each panel on the page, by id, with what opens and closes it. */
+	const panels = new Map<string, { open: () => void; close: () => void }>();
+
+	/** Opens the panel with this id (a button's onclick). */
+	export function openPopup(id: string): void {
+		panels.get(id)?.open();
+	}
+
+	/** Closes the panel with this id, if it is open. */
+	export function closePopup(id: string): void {
+		panels.get(id)?.close();
+	}
+</script>
+
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { setPortal } from '#lib/client/portal.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 
 	/**
-	 * A panel over the page, opened by a button with `popovertarget={id}`: above that button on wide screens (the
-	 * button sets `anchor-name` to `anchor`), a sheet along the bottom on phones. Escape, a click outside and × close it,
-	 * and the browser puts focus back on the button. Menus inside it open inside it (see portal.ts).
+	 * A panel over the page, opened with openPopup(id): above the button that opens it on wide screens (the button sets
+	 * `anchor-name` to `anchor`), a sheet along the bottom on phones. It is a modal dialog, so a tap or click outside it
+	 * lands on its backdrop and only closes it; Escape and × close it too, and focus goes back to where it was. Menus
+	 * inside it open inside it (see portal.ts).
 	 */
 	interface Props {
 		id: string;
@@ -25,7 +41,7 @@
 	let { id, label, anchor, ontoggle, tall = false, atEnd = false, children }: Props = $props();
 
 	const uid = $props.id();
-	let panel = $state<HTMLElement>();
+	let panel = $state<HTMLDialogElement>();
 	let body = $state<HTMLElement>();
 	setPortal({
 		get el() {
@@ -33,39 +49,49 @@
 		}
 	});
 
-	function toggled(e: ToggleEvent) {
-		const open = e.newState === 'open';
+	function open() {
+		if (!panel || panel.open) return;
+		panel.showModal();
 		// Focus moves to the panel so it is announced and the next Tab reaches its controls.
-		if (open) panel?.focus();
-		if (open && atEnd && body) body.scrollTop = body.scrollHeight;
-		ontoggle?.(open);
+		panel.focus();
+		if (atEnd && body) body.scrollTop = body.scrollHeight;
+		ontoggle?.(true);
 	}
+
+	onMount(() => {
+		panels.set(id, { open, close: () => panel?.close() });
+		return () => panels.delete(id);
+	});
 </script>
 
-<div
+<!-- A click that lands on the dialog itself is on its backdrop (its contents fill it), so it only closes it. -->
+<dialog
 	bind:this={panel}
 	{id}
 	class={['popup', { anchored: !!anchor, tall }]}
 	style:position-anchor={anchor}
-	popover="auto"
-	role="dialog"
 	aria-labelledby="{uid}-h"
 	tabindex="-1"
-	ontoggle={toggled}
+	onclick={(e) => e.target === panel && panel.close()}
+	onclose={() => ontoggle?.(false)}
 >
 	<div class="head">
 		<h3 id="{uid}-h">{label}</h3>
-		<IconButton icon="close" label="Close" detail={label} onclick={() => panel?.hidePopover()} />
+		<IconButton icon="close" label="Close" detail={label} onclick={() => panel?.close()} />
 	</div>
 	<div class="body" bind:this={body}>{@render children()}</div>
-</div>
+</dialog>
 
 <style>
 	/* Its own surface, raised off the message box, so its controls read as separate from the message. Only the body
 	   scrolls: menus open in the frame (portal.ts), which must not clip them. */
-	.popup:popover-open {
+	.popup[open] {
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
+	}
+	/* Wide screens: the page stays as it is behind the panel; the backdrop is there only to catch a click outside. */
+	.popup::backdrop {
+		background: transparent;
 	}
 	.popup {
 		margin: auto;
@@ -137,11 +163,11 @@
 			background: var(--backdrop);
 		}
 		/* It slides up from the bottom edge, so it reads as lying over the page, which is still underneath. */
-		.popup:popover-open {
+		.popup[open] {
 			animation: sheet-up 200ms ease-out;
 		}
 		@media (prefers-reduced-motion: reduce) {
-			.popup:popover-open {
+			.popup[open] {
 				animation: none;
 			}
 		}
