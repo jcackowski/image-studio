@@ -23,7 +23,7 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		1: (w) => ({ ...w, description: '', rules: [] })
 	},
 	session: {
-		// Format 2 records, for each message, the Touch up guide it sent (none before Touch up existed).
+		// Format 2 records, for each message, the guide for marked changes it sent (none before they existed).
 		1: (s) => ({
 			...s,
 			chat: Array.isArray(s.chat) ? s.chat.map((e) => (isMessage(e) ? { ...e, setup: { ...(e.setup as FileData), guide: null } } : e)) : s.chat

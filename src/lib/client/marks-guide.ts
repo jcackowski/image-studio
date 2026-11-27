@@ -1,4 +1,4 @@
-import { badgeAt, type Mark } from '#lib/touch-up.ts';
+import { badgeAt, type Mark } from '#lib/marks.ts';
 
 /** An area's colour, from its --mark-N token (tokens.css), so the copy matches the badges on screen. */
 export function markColour(i: number): string {
@@ -6,7 +6,7 @@ export function markColour(i: number): string {
 }
 
 /**
- * The Touch up guide: the working image at full size with each marked area's outline and numbered badge drawn
+ * The guide for marked changes: the working image at full size with each marked area's outline and numbered badge drawn
  * on, as a PNG. The image model is sent it beside the untouched image, so the marks never have to be removed.
  */
 export async function renderGuide(source: Blob, marks: readonly Mark[]): Promise<Blob> {

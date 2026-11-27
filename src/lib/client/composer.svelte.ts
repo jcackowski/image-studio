@@ -1,5 +1,5 @@
 import type { CleanupNotes } from '#lib/session-request.ts';
-import type { Mark } from '#lib/touch-up.ts';
+import type { Mark } from '#lib/marks.ts';
 import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
@@ -41,8 +41,8 @@ export interface PendingMessage {
 	at: string;
 	/** The cleanup it was sent with, so a retry with another model sends the same Keep descriptions and suggestions. */
 	cleaned: CleanupNotes | null;
-	/** Its marked changes, the note for all of them and the saved guide, so a retry sends the same; null for a plain message. */
-	touchUp: { marks: Mark[]; note: string; guide: { id: string; path: string } } | null;
+	/** Its marked changes, the note for all of them and the guide once saved, so a retry sends the same; null for a plain message. */
+	marked: { marks: Mark[]; note: string; guide: { id: string; path: string } | null } | null;
 }
 
 /** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
@@ -80,7 +80,7 @@ export class Composer {
 	pending = $state<PendingMessage | null>(null);
 	/**
 	 * Areas marked on the working image for the next message, in number order. While there are any, the message
-	 * changes only those areas (touchUpMessage) and recipes, references and Keep wait. Only the page has them: they
+	 * changes only those areas (markedMessage) and recipes, references and Keep wait. Only the page has them: they
 	 * are cleared once a message is sent and when another image is worked on. Each change replaces the list.
 	 */
 	marks = $state.raw<Mark[]>([]);

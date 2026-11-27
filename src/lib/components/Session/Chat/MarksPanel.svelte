@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MAX_MARKS, MARK_COLOURS, position, type Mark } from '#lib/touch-up.ts';
+	import { MAX_MARKS, MARK_COLOURS, position, type Mark } from '#lib/marks.ts';
 
 	/**
 	 * The marked changes in the message box, while there are any: each area's number, colour and note, with Edit
@@ -20,7 +20,7 @@
 	const uid = $props.id();
 </script>
 
-<section class="touch" aria-labelledby="{uid}-h">
+<section class="marks" aria-labelledby="{uid}-h">
 	<div class="head">
 		<h3 class="title" id="{uid}-h">Marked changes on #{seq} <span class="mono hint">{marks.length}/{MAX_MARKS}</span></h3>
 		<span class="actions">
@@ -43,7 +43,7 @@
 </section>
 
 <style>
-	.touch {
+	.marks {
 		display: grid;
 		gap: var(--s-2);
 		min-width: 0;

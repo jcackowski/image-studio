@@ -8,7 +8,7 @@ import * as api from '#lib/data/api.ts';
 import { MIME, sniffImage } from '#lib/data/library.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { makePreview, isImageFile } from '#lib/client/images.ts';
-import { renderGuide } from '#lib/client/touch-up-guide.ts';
+import { renderGuide } from '#lib/client/marks-guide.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
 import type { Composer, PendingMessage } from '#lib/client/composer.svelte.ts';
@@ -16,8 +16,8 @@ import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
-import { cleanupInput, messageRequest, messageSetup, touchUpText, uiChoices, type NextMessage } from '#lib/session-request.ts';
-import { readyToSend, type Mark } from '#lib/touch-up.ts';
+import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
+import { marksSummary, readyToSend, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import type { Aspect, ChatMessageEntry, KeepSource, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
@@ -59,7 +59,7 @@ export async function refreshPreview(s: S, c: Composer) {
 	const run = (previewRuns.get(c) ?? 0) + 1;
 	previewRuns.set(c, run);
 	const plan = s.messagePlan(c);
-	const text = c.marks.length ? touchUpText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
+	const text = c.marks.length ? markedText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
 	const req = messageRequest(plan, text);
 	let preview: Composer['preview'] = null;
 	try {
@@ -336,17 +336,18 @@ function messageEntry(
 }
 
 /**
- * Draws the guide for marked changes (the working image with the marked areas outlined) and saves it in refs/, unless the
- * pending message already has one from an earlier try.
+ * The guide for marked changes (the working image with the areas outlined), drawn and saved in refs/ unless an
+ * earlier try already did. It is kept on the pending message, through `c.pending` so a retry sees it.
  */
-async function guideFor(s: S, c: Composer, pending: PendingMessage, marks: Mark[], note: string) {
-	if (pending.touchUp) return pending.touchUp.guide;
+async function guideFor(s: S, c: Composer, marked: NonNullable<PendingMessage['marked']>): Promise<{ id: string; path: string }> {
+	if (marked.guide) return marked.guide;
 	const item = s.workingItem(c);
-	if (!item) throw new Error('There is no image to touch up.');
+	if (!item) throw new Error('There is no image to mark changes on.');
 	c.status = 'Drawing the marked areas…';
-	const info = await api.addRefFile(await renderGuide(await api.readImage(item.files[0], item.sha256[0]), marks));
-	pending.touchUp = { marks, note, guide: { id: info.id, path: info.path } };
-	return pending.touchUp.guide;
+	const info = await api.addRefFile(await renderGuide(await api.readImage(item.files[0], item.sha256[0]), marked.marks));
+	const guide = { id: info.id, path: info.path };
+	if (c.pending?.marked) c.pending.marked.guide = guide;
+	return guide;
 }
 
 /**
@@ -356,18 +357,17 @@ async function guideFor(s: S, c: Composer, pending: PendingMessage, marks: Mark[
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
 	const retry = c.pending;
-	const marks = retry ? (retry.touchUp?.marks ?? null) : c.marks.length ? c.marks : null;
-	const note = retry ? (retry.touchUp?.note ?? '') : marks ? c.text.trim() : '';
-	if (marks && !readyToSend(marks)) return;
-	// Marked changes need the images' numbers, which the plan without its saved guide already has.
-	const text = retry ? retry.text : marks ? touchUpText(s.touchUpPlan(c, modelId, null), marks, note) : c.text.trim();
+	const marked: PendingMessage['marked'] = retry ? retry.marked : c.marks.length ? { marks: c.marks, note: c.text.trim(), guide: null } : null;
+	if (marked && !readyToSend(marked.marks)) return;
+	/** The message as the chat shows it; marked changes show their notes, and their prompt is built once the plan is known. */
+	const text = retry ? retry.text : marked ? marksSummary(marked.marks, marked.note) : c.text.trim();
 	if (!text) return;
 	/** What goes back in the text box if nothing is sent: your own text, or the note for the marked changes. */
-	const yours = marks ? note : text;
+	const yours = marked ? marked.note : text;
 	c.busy = 'generate';
 	c.startedAt = Date.now();
 	c.error = '';
-	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marks ? null : c.cleaned, touchUp: null };
+	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marked ? null : c.cleaned, marked };
 	c.pending = pending;
 	if (!retry) {
 		c.text = '';
@@ -378,13 +378,13 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	const id = `m_${randomHex(6)}`;
 	try {
 		await s.ensureSession(c);
-		const plan = marks ? s.touchUpPlan(c, modelId, await guideFor(s, c, pending, marks, note)) : s.nextMessage(c, modelId, pending.cleaned);
+		const plan = marked ? s.markedPlan(c, modelId, await guideFor(s, c, marked)) : s.nextMessage(c, modelId, pending.cleaned);
 		if (plan.working) {
 			// The working image goes in refs/ like any reference; its id there is the checksum it was planned with.
 			const info = await api.addOutputRef(c.workspace, plan.working.item.files[0]);
 			if (info.id !== plan.working.ref) throw new Error(`Image #${plan.working.item.seq} doesn't match its checksum.`);
 		}
-		const req = messageRequest(plan, text, c.session.title || undefined);
+		const req = messageRequest(plan, marked ? markedText(plan, marked.marks, marked.note) : text, c.session.title || undefined);
 		c.status = `Generating with ${name}. This can take a minute…`;
 		const res = await api.generate({
 			idea: text,
@@ -411,7 +411,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			const r = res.sidecar;
 			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
 			// The new image is the one worked on next, so marks drawn on the old one go.
-			if (marks) c.marks = [];
+			if (marked) c.marks = [];
 			await s.reloadItems(c);
 			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
 			if (c.workspace === s.workspace) await s.reloadCards();
@@ -443,7 +443,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 /** Closing the model offer sends nothing; the message goes back in the text box. */
 export function closeFallback(c: Composer) {
 	c.fallback = null;
-	if (c.pending && !c.text) c.text = c.pending.touchUp ? c.pending.touchUp.note : c.pending.text;
+	if (c.pending && !c.text) c.text = c.pending.marked ? c.pending.marked.note : c.pending.text;
 	c.pending = null;
 }
 

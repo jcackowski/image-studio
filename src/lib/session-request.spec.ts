@@ -7,9 +7,9 @@ import {
 	messageRequest,
 	messageSetup,
 	nextMessage,
-	touchUpMessage,
-	touchUpSendable,
-	touchUpText,
+	markedMessage,
+	markedSendable,
+	markedText,
 	uiChoices,
 	type CleanupNotes,
 	type NextMessageInput
@@ -319,7 +319,7 @@ describe('message helpers', () => {
 	});
 });
 
-describe('a Touch up', () => {
+describe('marked changes', () => {
 	const GUIDE = { id: sha('g'), path: `refs/${sha('g')}.png` };
 	const marks = [
 		{ points: [], note: 'Make the sign read NOODLES' },
@@ -339,8 +339,8 @@ describe('a Touch up', () => {
 	};
 
 	it('sends only the working image to edit and the guide, setting Keep, references and recipes aside', () => {
-		const plan = touchUpMessage(busy(), GUIDE);
-		expect(plan.touchUp).toBe(true);
+		const plan = markedMessage(busy(), GUIDE);
+		expect(plan.marked).toBe(true);
 		expect(plan.working?.inPlace).toBe(true);
 		expect(plan.sent.map((r) => [r.id, r.role, r.badge])).toEqual([
 			[CUR, 'edit-target', 1],
@@ -354,18 +354,18 @@ describe('a Touch up', () => {
 
 	it('leaves the usual next message as it was', () => {
 		const plan = nextMessage(busy());
-		expect(plan.touchUp).toBe(false);
+		expect(plan.marked).toBe(false);
 		expect(plan.sent.length).toBeGreaterThan(2);
 	});
 
 	it('plans the guide under a placeholder until it is saved', () => {
-		const plan = touchUpMessage(busy(), null);
+		const plan = markedMessage(busy(), null);
 		expect(plan.sent[1]).toMatchObject({ id: GUIDE_PLACEHOLDER, source: 'guide', name: 'marks' });
 	});
 
 	it('builds the request: the marked changes, then the two images described', () => {
-		const plan = touchUpMessage(busy(), GUIDE);
-		const req = messageRequest(plan, touchUpText(plan, marks, ''));
+		const plan = markedMessage(busy(), GUIDE);
+		const req = messageRequest(plan, markedText(plan, marks, ''));
 		const r = buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan, rules: ['No watermarks'] });
 		expect(r.usedRefIds).toEqual([CUR, GUIDE.id]);
 		const blocks = r.prompt.split('\n\n');
@@ -382,19 +382,19 @@ describe('a Touch up', () => {
 	});
 
 	it('records no Keep or recipes, and the guide among the references', () => {
-		const plan = touchUpMessage(busy(), GUIDE);
+		const plan = markedMessage(busy(), GUIDE);
 		const setup = messageSetup(plan, { refIds: [CUR, GUIDE.id], model: 'm', settings: {} });
 		expect(setup).toMatchObject({ keep: [], recipes: [], refIds: [CUR, GUIDE.id], guide: GUIDE.id, working: { kind: 'image' } });
 		expect(messageSetup(nextMessage(busy()), { refIds: [], model: 'm', settings: {} }).guide).toBeNull();
 	});
 
 	it("can't be sent when the model takes fewer than two images", () => {
-		expect(touchUpSendable(touchUpMessage(busy(), GUIDE))).toBe(true);
-		expect(touchUpSendable(touchUpMessage({ ...busy(), maxRefs: 1 }, GUIDE))).toBe(false);
-		expect(touchUpSendable(nextMessage(busy()))).toBe(false);
+		expect(markedSendable(markedMessage(busy(), GUIDE))).toBe(true);
+		expect(markedSendable(markedMessage({ ...busy(), maxRefs: 1 }, GUIDE))).toBe(false);
+		expect(markedSendable(nextMessage(busy()))).toBe(false);
 	});
 
 	it('is the usual next message without a working image', () => {
-		expect(touchUpMessage(input(null, [board('a')]), GUIDE).touchUp).toBe(false);
+		expect(markedMessage(input(null, [board('a')]), GUIDE).marked).toBe(false);
 	});
 });

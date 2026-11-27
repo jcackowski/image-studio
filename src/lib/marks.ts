@@ -1,7 +1,7 @@
 /*
- * Touch up: areas marked on the working image, each with a note saying what to change there. The areas are
+ * Marked changes: areas marked on the working image, each with a note saying what to change there. The areas are
  * outlines in image space (0 to 1 across and down), numbered by their place in the list; the image model is
- * sent the image and a copy with the outlines drawn on (see client/touch-up-guide.ts) and the prompt below.
+ * sent the image and a copy with the outlines drawn on (see client/marks-guide.ts) and the prompt below.
  */
 
 /** A point in the image, 0 to 1 from the left and from the top. */
@@ -104,10 +104,10 @@ function sentence(text: string): string {
 }
 
 /**
- * The message a Touch up sends: each area's change by number and colour, the note for all of them when there
+ * The message marked changes send: each area's change by number and colour, the note for all of them when there
  * is one, and how to read the outlined copy. `image` and `guide` are their numbers in the request.
  */
-export function touchUpPrompt(marks: readonly Mark[], note: string, image: number, guide: number): string {
+export function marksPrompt(marks: readonly Mark[], note: string, image: number, guide: number): string {
 	const lines = marks.map((m, i) => `${i + 1} (${MARK_COLOURS[i]} outline): ${sentence(m.note)}`);
 	return [
 		`Make these changes to image ${image}, each inside its numbered outline in image ${guide}:`,
@@ -115,6 +115,11 @@ export function touchUpPrompt(marks: readonly Mark[], note: string, image: numbe
 		...(note.trim() ? [`For all of them: ${sentence(note)}`] : []),
 		`Image ${guide} is image ${image} with numbered coloured outlines that only show where each change goes. The outlines and numbers are not part of the picture: do not draw them. Leave everything outside the outlined areas exactly as it is in image ${image}.`
 	].join('\n');
+}
+
+/** How a message with marked changes reads in the chat: each area's note by number and colour, then the note for all of them. */
+export function marksSummary(marks: readonly Mark[], note: string): string {
+	return [...marks.map((m, i) => `${i + 1} (${MARK_COLOURS[i]}): ${sentence(m.note)}`), ...(note.trim() ? [`For all of them: ${sentence(note)}`] : [])].join('\n');
 }
 
 /** How the prompt describes the outlined copy, in its "Image N is a reference" line. */

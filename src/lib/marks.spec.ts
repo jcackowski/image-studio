@@ -4,6 +4,7 @@ import {
 	badgeAt,
 	extend,
 	guideNote,
+	marksSummary,
 	isTap,
 	MAX_MARKS,
 	missingNotes,
@@ -12,10 +13,10 @@ import {
 	removeMark,
 	setNote,
 	tapCircle,
-	touchUpPrompt,
+	marksPrompt,
 	type Mark,
 	type Point
-} from '#lib/touch-up.ts';
+} from '#lib/marks.ts';
 
 const square = (x: number, y: number, s = 0.1): Point[] => [
 	[x, y],
@@ -98,9 +99,9 @@ describe('position', () => {
 	});
 });
 
-describe('touchUpPrompt', () => {
+describe('marksPrompt', () => {
 	it('lists each change by number and colour, and says how to read the guide', () => {
-		const p = touchUpPrompt([mark('Make the sign read NOODLES'), mark('make the case matte black.')], '', 1, 2);
+		const p = marksPrompt([mark('Make the sign read NOODLES'), mark('make the case matte black.')], '', 1, 2);
 		expect(p).toBe(
 			[
 				'Make these changes to image 1, each inside its numbered outline in image 2:',
@@ -112,8 +113,13 @@ describe('touchUpPrompt', () => {
 	});
 
 	it('adds the note for all the areas when there is one', () => {
-		const p = touchUpPrompt([mark('Fix the hand')], '  keep the painterly   style ', 1, 2);
+		const p = marksPrompt([mark('Fix the hand')], '  keep the painterly   style ', 1, 2);
 		expect(p.split('\n')[2]).toBe('For all of them: keep the painterly style.');
+	});
+
+	it('sums the notes up for the chat, without the instructions to the model', () => {
+		expect(marksSummary([mark('Make the sign read NOODLES'), mark('matte black case.')], '')).toBe('1 (red): Make the sign read NOODLES.\n2 (blue): matte black case.');
+		expect(marksSummary([mark('Fix the hand')], ' keep the style ')).toBe('1 (red): Fix the hand.\nFor all of them: keep the style.');
 	});
 
 	it('describes the guide by the image number', () => {

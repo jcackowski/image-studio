@@ -103,7 +103,7 @@ export interface Setup {
 	keep: KeepEntry[];
 	/** Reference ids in request order, as sent. */
 	refIds: string[];
-	/** For a Touch up, the reference id of the guide (the image with the marked areas outlined); otherwise null. */
+	/** For marked changes, the reference id of the guide (the image with the marked areas outlined); otherwise null. */
 	guide: string | null;
 	recipes: RecipeUse[];
 	model: string;
@@ -115,7 +115,7 @@ export interface ChatMessageEntry {
 	kind: 'message';
 	id: string;
 	at: string;
-	/** The text as sent. */
+	/** What you sent: your message, or for marked changes their notes (marksSummary); the full prompt is in the image's record. */
 	text: string;
 	/** The model that cleaned the text up before it was sent, if any. */
 	cleanedBy: string | null;
