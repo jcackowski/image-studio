@@ -29,22 +29,23 @@
 		/>
 	{/snippet}
 	{#snippet phoneHead()}
+		<button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger class="bar-title" disabled={studio.libBusy}>
 				<span class="bar-title-text">{studio.currentWorkspace.name}</span><Icon name="down" size={16} /><span class="visually-hidden">, workspace actions</span>
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Portal>
-				<DropdownMenu.Content class="menu-content" align="start" sideOffset={4}>
-					<DropdownMenu.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><span class="menu-name">Workspace details</span></DropdownMenu.Item>
+				<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
+					<DropdownMenu.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><Icon name="edit" size={16} /><span class="menu-name">Workspace details</span></DropdownMenu.Item>
 					<!-- Default stays selectable so the reason is read, and choosing it says so again. -->
 					<DropdownMenu.Item class={isDefault ? 'menu-item unavailable' : 'menu-item'} aria-disabled={isDefault ? 'true' : undefined} onSelect={() => studio.askDeleteWorkspace()}>
+						<Icon name="trash" size={16} />
 						<span class="menu-name">Delete workspace</span>
 						{#if isDefault}<span class="menu-meta">Unavailable: there must always be one workspace</span>{/if}
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Portal>
 		</DropdownMenu.Root>
-		<button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button>
 	{/snippet}
 	<section class="panel" aria-label="Sessions">
 		<div class="panel-head">
