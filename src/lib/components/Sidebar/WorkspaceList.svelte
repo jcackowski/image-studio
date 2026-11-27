@@ -19,12 +19,9 @@
 
 	const busyNote = 'Wait for the Library to finish loading';
 
-	/** One or two letters for a workspace's tile: the first letters of its first two words, or of its one word. */
-	function initials(name: string): string {
-		const words = name.trim().split(/\s+/);
-		if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
-		const s = [...words[0]].slice(0, 2).join('');
-		return s.charAt(0).toUpperCase() + s.slice(1);
+	/** The workspace's tile letter: the first character of its name, in capitals. One letter always fits the tile. */
+	function initial(name: string): string {
+		return ([...name.trim()][0] ?? '').toUpperCase();
 	}
 </script>
 
@@ -50,7 +47,7 @@
 						else if (global) goto(routes.library);
 					}}
 				>
-					<span class="tile" aria-hidden="true">{initials(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="ws-name rail-hidden">{w.name}</span>
+					<span class="tile" aria-hidden="true">{initial(w.name)}{#if work}<span class="working-dot"></span>{/if}</span><span class="ws-name rail-hidden">{w.name}</span>
 				</button>
 			</li>
 		{/each}

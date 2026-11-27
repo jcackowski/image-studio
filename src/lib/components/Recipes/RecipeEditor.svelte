@@ -245,7 +245,7 @@
 <View heading={ed ? ed.saved.name : 'Recipe'}>
 	{#snippet actions()}
 		{#if ed}
-			<HeadButton icon="trash" label="Delete this recipe" disabled={busy} onclick={() => (askDelete = true)} />
+			<HeadButton icon="trash" label="Delete this recipe" text="Delete" disabled={busy} onclick={() => (askDelete = true)} />
 		{/if}
 	{/snippet}
 
