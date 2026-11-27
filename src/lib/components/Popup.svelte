@@ -15,13 +15,18 @@
 		anchor?: string;
 		/** Told when it opens or closes. */
 		ontoggle?: (open: boolean) => void;
+		/** On phones, as tall as it may be whatever it holds, for a list such as the history or the chat. */
+		tall?: boolean;
+		/** Opens scrolled to the end, for a list whose newest item is last (the chat). */
+		atEnd?: boolean;
 		children: Snippet;
 	}
 
-	let { id, label, anchor, ontoggle, children }: Props = $props();
+	let { id, label, anchor, ontoggle, tall = false, atEnd = false, children }: Props = $props();
 
 	const uid = $props.id();
 	let panel = $state<HTMLElement>();
+	let body = $state<HTMLElement>();
 	setPortal({
 		get el() {
 			return panel;
@@ -32,6 +37,7 @@
 		const open = e.newState === 'open';
 		// Focus moves to the panel so it is announced and the next Tab reaches its controls.
 		if (open) panel?.focus();
+		if (open && atEnd && body) body.scrollTop = body.scrollHeight;
 		ontoggle?.(open);
 	}
 </script>
@@ -39,7 +45,7 @@
 <div
 	bind:this={panel}
 	{id}
-	class={['popup', { anchored: !!anchor }]}
+	class={['popup', { anchored: !!anchor, tall }]}
 	style:position-anchor={anchor}
 	popover="auto"
 	role="dialog"
@@ -51,7 +57,7 @@
 		<h3 id="{uid}-h">{label}</h3>
 		<IconButton icon="close" label="Close" detail={label} onclick={() => panel?.hidePopover()} />
 	</div>
-	<div class="body">{@render children()}</div>
+	<div class="body" bind:this={body}>{@render children()}</div>
 </div>
 
 <style>
@@ -123,8 +129,29 @@
 			border-width: 1px 0 0;
 			border-radius: 12px 12px 0 0;
 		}
+		.popup.tall {
+			height: 85vh;
+			height: 85dvh;
+		}
 		.popup::backdrop {
 			background: var(--backdrop);
+		}
+		/* It slides up from the bottom edge, so it reads as lying over the page, which is still underneath. */
+		.popup:popover-open {
+			animation: sheet-up 200ms ease-out;
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.popup:popover-open {
+				animation: none;
+			}
+		}
+	}
+	@keyframes sheet-up {
+		from {
+			transform: translateY(100%);
+		}
+		to {
+			transform: none;
 		}
 	}
 </style>

@@ -15,18 +15,28 @@
 		actions?: Snippet;
 		/** Text under the heading, shortened to a few lines; nothing shows when it is empty. */
 		description?: string;
+		/**
+		 * On phones, a bar of the view's own in place of the app's top bar and this heading (which stays for screen
+		 * readers): a session's back arrow, title menu and main menu.
+		 */
+		phoneHead?: Snippet;
+		/** On phones, the content fills the rest of the screen as a column (a session's image above its dock). */
+		fill?: boolean;
 		children: Snippet;
 	}
 
-	let { heading, crumb = 'none', actions, description = '', children }: Props = $props();
+	let { heading, crumb = 'none', actions, description = '', phoneHead, fill = false, children }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
 	const headingId = `${uid}-h`;
 </script>
 
-<main id="main" class="main" tabindex="-1" aria-labelledby={headingId}>
-	<header class="view-head">
+<main id="main" class={['main', { fill }]} tabindex="-1" aria-labelledby={headingId}>
+	{#if phoneHead}
+		<div class="phone-head">{@render phoneHead()}</div>
+	{/if}
+	<header class={['view-head', { 'phone-hidden': !!phoneHead }]}>
 		<div class="view-head-grid">
 			<h1 id={headingId}>
 				{#if crumb === 'link'}<a class="ws-crumb" href={routes.library}>{studio.currentWorkspace.name}<span class="visually-hidden"> Library</span></a><span class="ws-crumb sep" aria-hidden="true">/</span>{:else if crumb === 'text'}<span class="ws-crumb">{studio.currentWorkspace.name}<span aria-hidden="true">&nbsp;/</span><span class="visually-hidden"> workspace, </span></span>{/if}{heading}
@@ -50,9 +60,41 @@
 		outline: var(--focus-ring);
 		outline-offset: -2px;
 	}
+	.phone-head {
+		display: none;
+	}
 	@media (max-width: 50rem) {
 		.main {
 			background: var(--surface);
+		}
+		.main.fill {
+			display: flex;
+			flex-direction: column;
+			flex: 1;
+			min-height: 0;
+		}
+		/* The view's own bar, where the app's top bar was; it stays at the top as the page scrolls. */
+		.phone-head {
+			position: sticky;
+			top: 0;
+			z-index: 5;
+			display: flex;
+			align-items: center;
+			gap: var(--s-2);
+			padding: var(--s-2) max(var(--s-3), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-3), env(safe-area-inset-left, 0px));
+			background: var(--bg);
+			border-bottom: 1px solid var(--grid);
+		}
+		/* Still the main region's name for screen readers, but out of sight. */
+		.view-head.phone-hidden {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+			border: 0;
 		}
 	}
 

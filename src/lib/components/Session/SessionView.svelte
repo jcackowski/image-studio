@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { DropdownMenu } from 'bits-ui';
+	import { routes } from '#lib/client/routes.ts';
+	import Icon from '#lib/components/Icon.svelte';
+	import Popup from '#lib/components/Popup.svelte';
 	import { plural } from '#lib/client/format.ts';
 	import { isImageFile } from '#lib/client/images.ts';
 	import { Clock } from '#lib/client/clock.svelte.ts';
@@ -24,7 +29,11 @@
 	import * as act from './session-actions.ts';
 	import type { SessionItem } from '#lib/types.ts';
 
-	/** One session: its current image, history and references, and the chat in the rail. */
+	/**
+	 * One session: its current image, history and references, and the chat in the rail. On phones the image fills the
+	 * screen under a bar of its own (back, the title's menu, the main menu), with the message box docked below it and a
+	 * bar of History, References and Chat, each opening a sheet over the image.
+	 */
 	interface Props {
 		/** The session's id, or null for a new one. */
 		id: string | null;
@@ -33,6 +42,11 @@
 	let { id }: Props = $props();
 
 	const studio = getStudio();
+	const uid = $props.id();
+	const phone = new MediaQuery('max-width: 50rem');
+	const sheet = (name: 'history' | 'refs' | 'chat') => `${uid}-${name}`;
+	/** Closes a phone sheet, when one is open. */
+	const closeSheet = (name: 'history' | 'refs' | 'chat') => document.getElementById(sheet(name))?.hidePopover();
 
 	// The address names the session; opening it loads its file (or reuses its open copy) once the studio is ready.
 	// An effect because it follows the URL, which changes without this component remounting (a new session getting
@@ -81,17 +95,28 @@
 		pickFor = item;
 	}
 
-	function showFrame(uid: string) {
-		const el = document.getElementById(`frame-${uid}`);
+	function showFrame(key: string) {
+		// On phones the history is in its sheet, which opens over the chat's.
+		if (phone.current) document.getElementById(sheet('history'))?.showPopover();
+		const el = document.getElementById(`frame-${key}`);
 		el?.scrollIntoView({ block: 'center' });
 		el?.focus({ preventScroll: true });
 	}
+
+	/** Works on an image; on phones the history's sheet closes, so the image it chose is in view. */
+	function workOn(item: SessionItem) {
+		if (!c) return;
+		act.workOn(studio, c, item);
+		if (phone.current) closeSheet('history');
+	}
+
+	const messages = $derived(c ? c.chat.filter((e) => e.kind === 'message').length : 0);
 </script>
 
 <svelte:window onpaste={onPaste} onfocus={() => studio.loadSource()} />
 
 {#if c}
-	<View heading={c.title} crumb="link">
+	<View heading={c.title} crumb="link" fill={phone.current}>
 		{#snippet actions()}
 			{#if c.saved}
 				<HeadButton icon="recipe" label="Save as recipe" text="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
@@ -100,46 +125,105 @@
 			{/if}
 		{/snippet}
 
+		{#snippet phoneHead()}
+			<a class="bar-button" href={routes.library}><Icon name="left" /><span class="visually-hidden">Back to the Library</span></a>
+			{#if c.saved}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger class="bar-title" disabled={studio.isBusy}>
+						<span class="bar-title-text">{c.title}</span><Icon name="down" size={16} /><span class="visually-hidden">, session actions</span>
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4}>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (renaming = true)}><span class="menu-name">Rename</span></DropdownMenu.Item>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (savingRecipe = true)}><span class="menu-name">Save as recipe</span></DropdownMenu.Item>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (trashAsk = { kind: 'session' })}><span class="menu-name">Delete session</span></DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			{:else}
+				<span class="bar-title"><span class="bar-title-text">{c.title}</span></span>
+			{/if}
+			<button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button>
+		{/snippet}
+
 		{#if c.unsaved}
 			<UnsavedPanel unsaved={c.unsaved} busy={studio.isBusy} onretry={() => act.retrySave(studio, c)} ondiscard={() => studio.discardUnsaved(c)} />
 		{/if}
 
+		{#if phone.current}
+			<div class="phone">
+				{@render stage('image')}
+				<div class="dock">
+					<div class="dock-box" id="chat-rail">
+						<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} part="box" />
+					</div>
+					<nav class="tools" aria-label="Session panels">
+						<button class="tool" type="button" popovertarget={sheet('history')} disabled={!c.items.length}>
+							<Icon name="history" /><span class="tool-label">History <span class="mono count">{c.items.length}</span></span>
+						</button>
+						<button class="tool" type="button" popovertarget={sheet('refs')}>
+							<Icon name="studio" /><span class="tool-label">References <span class="mono count">{c.boardRefs.length}</span></span>
+						</button>
+						<button class="tool" type="button" popovertarget={sheet('chat')}>
+							<Icon name="chat" /><span class="tool-label">Chat <span class="mono count">{messages}</span></span>
+						</button>
+					</nav>
+				</div>
+			</div>
+		{:else}
+			{@render stage('all')}
+		{/if}
+	</View>
+
+	{#if phone.current}
+		<Popup id={sheet('history')} label="Refinement history" tall>{@render stage('history')}</Popup>
+		<Popup id={sheet('refs')} label="References" tall>{@render board(true)}</Popup>
+		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} part="messages" /></Popup>
+	{:else}
+		<aside class="rail" id="chat-rail" aria-label="Chat">
+			<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} />
+		</aside>
+	{/if}
+
+	{#snippet stage(part: 'all' | 'image' | 'history')}
 		<SessionStage
 			items={c.items}
 			{current}
 			busy={studio.isBusy}
-			onworkon={(item) => act.workOn(studio, c, item)}
+			onworkon={workOn}
 			onuseelsewhere={useElsewhere}
 			ondelete={(item) => (trashAsk = { kind: 'image', item })}
 			onopen={(item) => (viewing = item)}
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
+			{part}
 		>
-			<References
-				refs={c.boardRefs}
-				{maxRefs}
-				sourceFiles={studio.sourceFiles}
-				sourceDir={studio.sourceDir}
-				folderName={studio.folderName}
-				busy={studio.isBusy}
-				onfiles={(files) => act.addFiles(studio, c, files)}
-				onsource={(name) => act.addSource(studio, c, name)}
-				onresult={(key) => {
-					const item = c.items.find((i) => i.uid === key);
-					if (item) act.addResultRef(studio, c, item);
-				}}
-				onrename={(i) => (renamingRef = i)}
-				onremove={(i) => act.removeRef(studio, c, i)}
-				onrole={(i, role) => act.setRefRole(studio, c, c.session.references[i].id, role)}
-				{badges}
-				dropped={(next?.dropped ?? []).map((r) => r.id)}
-			/>
+			{@render board(false)}
 		</SessionStage>
-	</View>
+	{/snippet}
 
-	<aside class="rail" id="chat-rail" aria-label="Chat">
-		<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} />
-	</aside>
+	{#snippet board(inSheet: boolean)}
+		<References
+			refs={c.boardRefs}
+			{maxRefs}
+			sourceFiles={studio.sourceFiles}
+			sourceDir={studio.sourceDir}
+			folderName={studio.folderName}
+			busy={studio.isBusy}
+			onfiles={(files) => act.addFiles(studio, c, files)}
+			onsource={(name) => act.addSource(studio, c, name)}
+			onresult={(key) => {
+				const item = c.items.find((i) => i.uid === key);
+				if (item) act.addResultRef(studio, c, item);
+			}}
+			onrename={(i) => (renamingRef = i)}
+			onremove={(i) => act.removeRef(studio, c, i)}
+			onrole={(i, role) => act.setRefRole(studio, c, c.session.references[i].id, role)}
+			{badges}
+			dropped={(next?.dropped ?? []).map((r) => r.id)}
+			{inSheet}
+		/>
+	{/snippet}
 
 	{#if renaming && c.saved}
 		<NameDialog
@@ -232,6 +316,105 @@
 		border-left: 1px solid var(--grid);
 		padding: var(--s-4);
 		background: var(--bg);
+	}
+	/* Phones: the image fills the room between the session bar and the dock, which stays at the bottom. */
+	.phone {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.dock {
+		position: sticky;
+		bottom: 0;
+		z-index: 4;
+		background: var(--ticket);
+		box-shadow: 0 -8px 24px rgb(5 10 20 / 0.12);
+	}
+	/* The message box's own edges reach out by this much, as in the rail. */
+	.dock-box {
+		padding: 0 var(--s-4) var(--s-4);
+	}
+	.tools {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		background: var(--bg);
+		border-top: 1px solid var(--grid);
+	}
+	.tool {
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 2px;
+		min-height: 56px;
+		padding: var(--s-1);
+		font: 500 var(--step--2) / 1.2 var(--font-ui);
+		color: var(--text-2);
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.tool:hover:not(:disabled) {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.tool:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: -2px;
+	}
+	.tool:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+	.count {
+		color: var(--text-2);
+	}
+	/* The session bar: back, the title (its menu), the main menu. */
+	.bar-button {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: var(--target-main);
+		height: var(--target-main);
+		padding: 0;
+		color: var(--text);
+		background: transparent;
+		border: 1px solid var(--grid);
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.bar-button:hover {
+		background: var(--surface-2);
+	}
+	.bar-button:focus-visible,
+	:global(.bar-title:focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	:global(.bar-title) {
+		display: flex;
+		align-items: center;
+		gap: var(--s-1);
+		flex: 1;
+		min-width: 0;
+		min-height: var(--target-main);
+		padding: 0 var(--s-2);
+		font: 600 var(--step-0) / 1.2 var(--font-ui);
+		color: var(--text);
+		background: none;
+		border: 0;
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	:global(.bar-title:hover:not(:disabled)) {
+		background: var(--surface-2);
+	}
+	:global(.bar-title-text) {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	@media (max-width: 50rem) {
 		.rail {

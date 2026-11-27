@@ -44,13 +44,17 @@
 	}
 
 	onMount(() => {
+		studio.menuOpener = openMenu;
 		// The flyout only exists on phones; widening the window past the phone layout closes it.
 		const phone = matchMedia('(max-width: 50rem)');
 		const onChange = () => {
 			if (!phone.matches) closeMenu();
 		};
 		phone.addEventListener('change', onChange);
-		return () => phone.removeEventListener('change', onChange);
+		return () => {
+			phone.removeEventListener('change', onChange);
+			if (studio.menuOpener === openMenu) studio.menuOpener = null;
+		};
 	});
 </script>
 
@@ -289,6 +293,10 @@
 		.topbar .brand {
 			padding: 0 var(--s-1);
 			min-width: 0;
+		}
+		/* A view with its own phone bar (View's phoneHead, such as a session's) takes this bar's place. */
+		:global(.shell:has(.phone-head)) .topbar {
+			display: none;
 		}
 		.flyout[open] {
 			display: block;
