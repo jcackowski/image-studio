@@ -17,8 +17,9 @@
 	 *
 	 * The stage shows the working image (the one the next message changes: accent edge and a Working on tag) unless
 	 * another is being viewed. Previous and Next, the left and right arrow keys while focus is on the stage, and a
-	 * sideways swipe step through the history's order without changing the working image; Work on makes the viewed
-	 * image the working one. Clicking the image opens it full size in a new tab.
+	 * sideways swipe step through the history's order without changing the working image (Work on this, on the
+	 * history cards and in the chat, changes it). Clicking anywhere on the stage focuses it, so the arrow keys step
+	 * from there; Open in new tab shows the image full size.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -126,9 +127,10 @@
 </script>
 
 {#if part !== 'history'}
-<!-- The arrow keys step while focus is anywhere on the stage (its buttons); the stage itself is not a control. -->
+<!-- The arrow keys step while focus is anywhere on the stage. It takes focus from a click (tabindex -1) but isn't a
+     tab stop: keyboard users reach it through its buttons. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class={['panel', 'stage', { fill: part === 'image' }]} aria-labelledby="{uid}-stage-h" {onkeydown}>
+<section class={['panel', 'stage', { fill: part === 'image' }]} aria-labelledby="{uid}-stage-h" tabindex="-1" data-stage aria-keyshortcuts={stepping ? 'ArrowLeft ArrowRight' : undefined} {onkeydown}>
 	<h2 id="{uid}-stage-h" class="visually-hidden">{working || !shown ? 'Current image' : `Viewing image #${shown.seq}`}</h2>
 	{#if shown}
 		{@const url = libUrl(shown.files[0], shown.sha256[0])}
@@ -137,18 +139,18 @@
 			{#if damaged}
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
-				<button class="big" type="button" data-stage-image aria-keyshortcuts={stepping ? 'ArrowLeft ArrowRight' : undefined} onclick={() => open(shown)}>
+				<div class="big">
 					{#if url}<img src={url} alt={stripReferenceLines(shown.prompt)} />{:else}<span class="loading" role="img" aria-label={stripReferenceLines(shown.prompt)}></span>{/if}
-					<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''} (opens full size in a new tab)</span>
-				</button>
+					<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
+				</div>
 			{/if}
 			<span class={['stage-tag', { on: working }]} aria-hidden="true">{working ? 'Working on' : `#${shown.seq}`}</span>
 			<div class="over-actions">
 				{#if working && !damaged}{@render markButton()}{/if}
 				{#if !damaged}
-					<button class="btn small tool-btn" type="button" title="Open in new tab" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="tool-text">Open in new tab</span></button>
+					<button class="btn small over-btn" type="button" title="Open in new tab" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="over-label">Open in new tab</span></button>
 					{#if url}
-						<a class="btn small tool-btn" href={url} download={shown.files[0].split('/').pop() ?? 'image.png'} title="Download"><Icon name="download" size={16} /><span class="tool-text">Download</span></a>
+						<a class="btn small over-btn" href={url} download={shown.files[0].split('/').pop() ?? 'image.png'} title="Download"><Icon name="download" size={16} /><span class="over-label">Download</span></a>
 					{/if}
 				{/if}
 			</div>
@@ -168,17 +170,6 @@
 			</p>
 			{#if stepping}{@render stepButton('inline', 1)}{/if}
 		</div>
-		{#if !working}
-			<div class="viewing">
-				<p class="viewing-text">{current ? `The next message changes #${current.seq}.` : 'The next message starts a new shot.'}</p>
-				<div class="viewing-actions">
-					<button class="btn small" type="button" onclick={() => onview(null)}>{current ? `Back to #${current.seq}` : 'Back to new shot'}</button>
-					<button class="btn small primary" type="button" disabled={busy || damaged} onclick={() => onworkon(shown)}>
-						Work on #{shown.seq}{#if marked}<span class="clears">&nbsp;(clears {marked} {marked === 1 ? 'mark' : 'marks'})</span>{/if}
-					</button>
-				</div>
-			</div>
-		{/if}
 	{:else}
 		<div class="big empty">
 			{#if items.length}
@@ -228,8 +219,9 @@
 {/snippet}
 
 {#snippet markButton()}
-	<button class="btn small mark" type="button" disabled={busy} onclick={onmark}>
-		<Icon name="edit" size={14} />{marked ? `Edit marks (${marked})` : 'Mark changes'}
+	{@const label = marked ? `Edit marks (${marked})` : 'Mark changes'}
+	<button class="btn small over-btn" type="button" title={label} disabled={busy} onclick={onmark}>
+		<Icon name="edit" size={16} /><span class="over-label">{label}</span>{#if marked}<span class="over-count mono" aria-hidden="true">{marked}</span>{/if}
 	</button>
 {/snippet}
 
@@ -327,17 +319,14 @@
 	.big-wrap.working .big {
 		box-shadow: 0 0 0 2px var(--accent);
 	}
-	button.big {
-		cursor: pointer;
-	}
-	button.big:focus-visible,
 	.thumb:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
 	}
-	/* Clear of the working image's accent edge, so the two never read as one. */
-	button.big:focus-visible {
-		outline-offset: 5px;
+	/* Shown when focus comes to the stage from the keyboard (choosing an image), not from a click on it. */
+	.stage:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
 	}
 	.big img {
 		display: block;
@@ -384,7 +373,14 @@
 		background: var(--accent);
 		border-color: var(--accent);
 	}
-	/* Mark changes, Open in new tab and Download, on the image's top right corner. */
+	/* The image's box sets whether its corner buttons have room for their labels. */
+	.big-wrap {
+		container: stage-image / inline-size;
+	}
+	/*
+	 * Mark changes, Open in new tab and Download, on the image's top right corner: icons (with Mark changes' count of
+	 * marked areas) while the image is narrow, and labelled once it has room.
+	 */
 	.over-actions {
 		position: absolute;
 		top: var(--s-2);
@@ -399,6 +395,35 @@
 	}
 	.over-actions .btn:hover:not(:disabled) {
 		background: var(--surface-2);
+	}
+	.over-btn {
+		min-width: var(--target-main);
+		min-height: var(--target-main);
+		padding: 0 var(--s-2);
+	}
+	.over-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	@container stage-image (min-width: 34rem) {
+		.over-btn {
+			min-width: 0;
+			min-height: var(--target-min);
+		}
+		.over-label {
+			position: static;
+			width: auto;
+			height: auto;
+			overflow: visible;
+			clip-path: none;
+		}
+		.over-count {
+			display: none;
+		}
 	}
 	.step {
 		display: grid;
@@ -468,30 +493,6 @@
 	}
 	.pos {
 		margin-left: auto;
-	}
-	/* While another image is viewed: what the next message changes, and the two ways out. */
-	.viewing {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-2) var(--s-3);
-		padding: var(--s-2) var(--s-3);
-		background: var(--surface-2);
-		border-radius: var(--r-control);
-	}
-	.viewing-text {
-		margin: 0;
-		font-size: var(--step--1);
-		color: var(--text);
-	}
-	.viewing-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-2);
-	}
-	.clears {
-		font-weight: 400;
 	}
 	.history-body {
 		display: grid;
@@ -586,7 +587,7 @@
 	}
 	/*
 	 * Phones: the arrows sit either side of the caption instead of over the image, the caption keeps only the number
-	 * and position, and Open and Download are icons. Swiping the image steps too.
+	 * and position. Swiping the image steps too.
 	 */
 	@media (max-width: 50rem) {
 		.step.over,
@@ -607,23 +608,6 @@
 		}
 		.stage.fill .pos {
 			margin-left: 0;
-		}
-		.tool-btn {
-			width: var(--target-main);
-			min-height: var(--target-main);
-			padding: 0;
-		}
-		.tool-text {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-			white-space: nowrap;
-		}
-		.over-actions .mark,
-		.viewing .btn {
-			min-height: var(--target-main);
 		}
 	}
 </style>

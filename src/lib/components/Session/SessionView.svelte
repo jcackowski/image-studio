@@ -117,8 +117,8 @@
 			closeSheet('chat');
 		}
 		await tick();
-		const el = document.querySelector<HTMLElement>('[data-stage-image]');
-		el?.closest('section')?.scrollIntoView({ block: 'nearest' });
+		const el = document.querySelector<HTMLElement>('[data-stage]');
+		el?.scrollIntoView({ block: 'nearest' });
 		el?.focus({ preventScroll: true });
 	}
 
