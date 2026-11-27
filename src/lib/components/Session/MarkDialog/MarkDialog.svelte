@@ -5,7 +5,7 @@
 	import { addMark, badgeAt, extend, isTap, MAX_MARKS, MARK_COLOURS, position, removeMark, setNote, tapCircle, type Mark, type Point } from '#lib/touch-up.ts';
 
 	/**
-	 * Touch up's marking: the working image large, where drawing around an area (or tapping one) adds it with the
+	 * Mark changes: the working image large, where drawing around an area (or tapping one) adds it with the
 	 * next number and colour, and a list with a note box per area. Closing it, by Done or otherwise, keeps the areas.
 	 */
 	interface Props {
@@ -72,7 +72,7 @@
 >
 	{#snippet children({ headingId, close: done })}
 		<div class="bar">
-			<h2 id={headingId}>Mark areas on #{seq}</h2>
+			<h2 id={headingId}>Mark changes on #{seq}</h2>
 			<button class="btn primary small" type="button" onclick={done}>Done</button>
 		</div>
 		<p class="hint" id="{uid}-how">

@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { MAX_MARKS, MARK_COLOURS, position, type Mark } from '#lib/touch-up.ts';
 
-	/** Touch up's marked areas in the message box: each one's number, colour and note, with Mark areas or Edit marks, and Clear. */
+	/**
+	 * The marked changes in the message box, while there are any: each area's number, colour and note, with Edit
+	 * marks and Clear, which brings recipes, references and Keep back.
+	 */
 	interface Props {
 		marks: Mark[];
 		/** The working image's number. */
 		seq: number;
 		disabled: boolean;
-		/** Opens the Mark areas dialog. */
+		/** Opens the Mark changes dialog. */
 		onmark: () => void;
 		onclear: () => void;
 	}
@@ -19,27 +22,24 @@
 
 <section class="touch" aria-labelledby="{uid}-h">
 	<div class="head">
-		<h3 class="title" id="{uid}-h">Marked areas <span class="mono hint">{marks.length}/{MAX_MARKS}</span></h3>
+		<h3 class="title" id="{uid}-h">Marked changes on #{seq} <span class="mono hint">{marks.length}/{MAX_MARKS}</span></h3>
 		<span class="actions">
-			{#if marks.length}<button class="btn small" type="button" {disabled} onclick={onclear}>Clear</button>{/if}
-			<button class="btn small" type="button" {disabled} onclick={onmark}>{marks.length ? 'Edit marks' : 'Mark areas…'}</button>
+			<button class="btn small" type="button" {disabled} onclick={onclear}>Clear</button>
+			<button class="btn small" type="button" {disabled} onclick={onmark}>Edit marks</button>
 		</span>
 	</div>
-	{#if marks.length === 0}
-		<p class="hint">Mark the areas of #{seq} to change, and say what to change in each. Everything else stays as it is.</p>
-	{:else}
-		<ol class="list">
-			{#each marks as m, i (i)}
-				<li>
-					<span class="badge" aria-hidden="true" style:background="var(--mark-{i + 1})">{i + 1}</span>
-					<span class="text">
-						<span class="visually-hidden">Area {i + 1}, {MARK_COLOURS[i]}, {position(m.points)}: </span>
-						{#if m.note.trim()}{m.note}{:else}<span class="missing">No note yet</span>{/if}
-					</span>
-				</li>
-			{/each}
-		</ol>
-	{/if}
+	<ol class="list">
+		{#each marks as m, i (i)}
+			<li>
+				<span class="badge" aria-hidden="true" style:background="var(--mark-{i + 1})">{i + 1}</span>
+				<span class="text">
+					<span class="visually-hidden">Area {i + 1}, {MARK_COLOURS[i]}, {position(m.points)}: </span>
+					{#if m.note.trim()}{m.note}{:else}<span class="missing">No note yet</span>{/if}
+				</span>
+			</li>
+		{/each}
+	</ol>
+	<p class="hint">Only these areas change. Recipes, references and Keep apply again once the marks are cleared.</p>
 </section>
 
 <style>

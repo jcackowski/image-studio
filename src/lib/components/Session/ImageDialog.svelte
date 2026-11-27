@@ -5,13 +5,18 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import type { SessionItem } from '#lib/types.ts';
 
-	/** One session image at full size, with Download and Close. Escape or a click outside closes it. */
+	/**
+	 * One session image at full size, with Download and Close, and Mark changes when it is the image worked on.
+	 * Escape or a click outside closes it.
+	 */
 	interface Props {
 		item: SessionItem;
+		/** Closes the viewer and opens Mark changes; given only for the image worked on. */
+		onmark?: () => void;
 		onclose: () => void;
 	}
 
-	let { item, onclose }: Props = $props();
+	let { item, onmark, onclose }: Props = $props();
 
 	const path = $derived(item.files[0]);
 	const url = $derived(libUrl(path, item.sha256[0]));
@@ -24,6 +29,16 @@
 		<div class="bar">
 			<h2 id={headingId}>Image #{item.seq}{#if item.title}<span class="title">{`, ${item.title}`}</span>{/if}</h2>
 			<div class="actions">
+				{#if onmark && !isDamaged(path)}
+					<button
+						class="btn small"
+						type="button"
+						onclick={() => {
+							close();
+							onmark();
+						}}><Icon name="edit" size={16} />Mark changes</button
+					>
+				{/if}
 				{#if url}
 					<a class="btn small" href={url} download={fileName}><Icon name="download" size={16} />Download</a>
 				{/if}
