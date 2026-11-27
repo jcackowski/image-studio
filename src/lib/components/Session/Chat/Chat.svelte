@@ -20,11 +20,13 @@
 		onshowframe: (uid: string) => void;
 		/** Makes an image the one the next message works on, from a message's result. */
 		onworkon: (item: SessionItem) => void;
+		/** Shows the References board (desktop); the message box's references chip uses it. */
+		onshowrefs?: () => void;
 		/** What to show: the messages and the box (the rail), the messages alone (a phone sheet), or the box alone (the phone dock). */
 		part?: 'all' | 'messages' | 'box';
 	}
 
-	let { c, current, maxRefs, elapsed, onshowframe, onworkon, part = 'all' }: Props = $props();
+	let { c, current, maxRefs, elapsed, onshowframe, onworkon, onshowrefs, part = 'all' }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -47,7 +49,7 @@
 <section class="chat" aria-labelledby="{uid}-h">
 	<h2 id="{uid}-h" class="visually-hidden">Chat</h2>
 	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onshowframe} {onworkon} />{/if}
-	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} />{/if}
+	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} />{/if}
 </section>
 
 <style>

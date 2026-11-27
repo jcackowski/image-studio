@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
-	import { libUrl } from '#lib/client/library-image.ts';
+	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import type { ClientRef, RefRole } from '#lib/types.ts';
@@ -28,16 +29,29 @@
 		badges: Record<string, number>;
 		/** Ids of references the next message leaves out because they are past the model's limit. */
 		dropped: string[];
+		/** Ids of references switched off: the session keeps them, but messages don't send them. */
+		off: string[];
+		/** Switches a reference on or off for the messages that follow. */
+		ontoggle: (id: string) => void;
 		/** In a sheet (phones): no panel of its own, no heading and no Hide, since the sheet has them. */
 		inSheet?: boolean;
 	}
 
-	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove, onrole, badges, dropped, inSheet = false }: Props = $props();
+	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove, onrole, badges, dropped, off, ontoggle, inSheet = false }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
 
 	const section = new Collapsible('references-collapsed');
 	const uid = $props.id();
+
+	/** Shows the board: opens it if it is hidden, scrolls to it and moves focus to its heading (the message box's shortcut). */
+	export async function reveal() {
+		if (section.hidden) section.toggle();
+		await tick();
+		const heading = document.getElementById(`${uid}-h`);
+		heading?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		heading?.focus({ preventScroll: true });
+	}
 
 	let fileInput: HTMLInputElement;
 	let zone = $state<HTMLElement>();
@@ -80,7 +94,7 @@
 	<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
 	{#if !inSheet}
 		<div class="panel-head">
-			<h2 id="{uid}-h" class="panel-title titled"><Icon name="studio" size={16} />References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
+			<h2 id="{uid}-h" class="panel-title titled" tabindex="-1"><Icon name="studio" size={16} />References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
 			<IconButton icon={section.hidden ? 'down' : 'up'} label={section.hidden ? 'Show References' : 'Hide References'} expanded={!section.hidden} controls="{uid}-body" onclick={() => section.toggle()} />
 		</div>
 	{/if}
@@ -92,14 +106,20 @@
 
 		<ul class="grid">
 			{#each refs as ref, i (ref.id)}
-				<li class="tile">
+				{@const sent = !off.includes(ref.id)}
+				<li class={['tile', { unsent: !sent }]}>
 					<div class="pic">
-						<img class="thumb" src={ref.preview || libUrl(ref.path)} alt={ref.label} />
-						{#if badges[ref.id]}
+						<img class="thumb" src={ref.preview || thumbUrl(ref.path, ref.id)} alt={ref.label} />
+						{#if !sent}
+							<span class="badge off">Not sent</span>
+						{:else if badges[ref.id]}
 							<span class="badge">Image {badges[ref.id]}</span>
 						{:else if dropped.includes(ref.id)}
 							<span class="badge off">Not sent: over the limit</span>
 						{/if}
+						<label class="send">
+							<input type="checkbox" checked={sent} disabled={busy} onchange={() => ontoggle(ref.id)} />Send<span class="visually-hidden"> {ref.label} with messages</span>
+						</label>
 					</div>
 					<div class="meta">
 						<span class="role">{ref.label}</span>
@@ -195,6 +215,37 @@
 		min-width: 0;
 	}
 	/* The reference's number in the next request, over the thumbnail's corner. */
+	/* Send sits on the image's top right, across from its number. */
+	.send {
+		position: absolute;
+		top: var(--s-1);
+		right: var(--s-1);
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s-1);
+		min-height: var(--target-min);
+		padding: 0 var(--s-2);
+		font: 500 var(--step--2) / 1 var(--font-ui);
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.send:has(input:focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.send input {
+		margin: 0;
+	}
+	/* Switched off: the picture dims, the card stays in full so it can be switched back on. */
+	.unsent .thumb {
+		opacity: 0.45;
+	}
+	.panel-title:focus {
+		outline: none;
+	}
 	.badge {
 		position: absolute;
 		top: var(--s-1);
