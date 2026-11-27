@@ -295,6 +295,14 @@ export class StudioState {
 		if (c.saved) c.items = await api.sessionItems(c.workspace, c.session.id);
 	}
 
+	/** Opens the main menu on phones; the sidebar sets it while it is on the page. */
+	menuOpener: (() => void) | null = null;
+
+	/** Opens the main menu (the sidebar's flyout), for a view's own phone bar (View's phoneHead). */
+	openMenu() {
+		this.menuOpener?.();
+	}
+
 	/** The image a session's next message works on; null for a new shot or when that image is gone. */
 	workingItem(c: Composer): SessionItem | null {
 		return api.workingOf(c.session, c.items);

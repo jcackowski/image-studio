@@ -32,10 +32,15 @@
 		marked: number;
 		/** Opens Mark changes for the current image. */
 		onmark: () => void;
+		/**
+		 * What to show: everything (the image, the history, then `children`), the image alone filling its space (phones),
+		 * or the history alone, without its heading (a phone sheet).
+		 */
+		part?: 'all' | 'image' | 'history';
 		children?: Snippet;
 	}
 
-	let { items, current, busy, onworkon, onuseelsewhere, ondelete, onopen, marked, onmark, children }: Props = $props();
+	let { items, current, busy, onworkon, onuseelsewhere, ondelete, onopen, marked, onmark, part = 'all', children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
@@ -50,7 +55,8 @@
 	}
 </script>
 
-<section class="panel stage" aria-labelledby="{uid}-stage-h">
+{#if part !== 'history'}
+<section class={['panel', 'stage', { fill: part === 'image' }]} aria-labelledby="{uid}-stage-h">
 	<h2 id="{uid}-stage-h" class="visually-hidden">Current image</h2>
 	{#if current}
 		{@const url = libUrl(current.files[0], current.sha256[0])}
@@ -86,7 +92,9 @@
 	{/if}
 </section>
 
-{#if items.length}
+{/if}
+
+{#if part === 'all' && items.length}
 	<section class="panel" aria-labelledby="{uid}-history-h">
 		<div class="panel-head">
 			<h2 id="{uid}-history-h" class="panel-title titled"><Icon name="history" size={16} />Refinement history <span class="hint mono">{items.length}</span></h2>
@@ -94,19 +102,30 @@
 		</div>
 		<div class="collapsible history-body" id="{uid}-history-body" hidden={history.hidden}>
 			<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. The next message works on the image marked Current; press Work on this to choose another. Drag an image to References below to add it.</span>
-			{#if shots.length > 1}
-				{#each shots as shot (shot.shot)}
-					<section class="shot" aria-labelledby="{uid}-{shot.shot}">
-						<h3 class="shot-h" id="{uid}-{shot.shot}">Shot {shot.number} <span class="hint">{shot.items.length} {shot.items.length === 1 ? 'image' : 'images'}{shot.current ? ', working on' : ''}</span></h3>
-						{@render frames(shot.items)}
-					</section>
-				{/each}
-			{:else}
-				{@render frames(shots[0]?.items ?? [])}
-			{/if}
+			{@render historyList()}
 		</div>
 	</section>
 {/if}
+
+{#if part === 'history'}
+	<div class="history-body">
+		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Work on this picks the image the next message changes; the arrow adds one to a references board.</span>
+		{@render historyList()}
+	</div>
+{/if}
+
+{#snippet historyList()}
+	{#if shots.length > 1}
+		{#each shots as shot (shot.shot)}
+			<section class="shot" aria-labelledby="{uid}-{shot.shot}">
+				<h3 class="shot-h" id="{uid}-{shot.shot}">Shot {shot.number} <span class="hint">{shot.items.length} {shot.items.length === 1 ? 'image' : 'images'}{shot.current ? ', working on' : ''}</span></h3>
+				{@render frames(shot.items)}
+			</section>
+		{/each}
+	{:else}
+		{@render frames(shots[0]?.items ?? [])}
+	{/if}
+{/snippet}
 
 {#snippet frames(list: SessionItem[])}
 	<ol class="frames">
@@ -134,11 +153,33 @@
 	</ol>
 {/snippet}
 
-{@render children?.()}
+{#if part === 'all'}{@render children?.()}{/if}
 
 <style>
 	.stage {
 		gap: var(--s-3);
+	}
+	/* Phones: the image takes the room between the session bar and the dock, at any shape. */
+	.stage.fill {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	/* The box takes only the room left over (a zero base), and the image fits inside it at any shape. */
+	.stage.fill .big {
+		position: relative;
+		flex: 1 1 0;
+		min-height: 10rem;
+		max-height: none;
+	}
+	.stage.fill .big img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		max-height: none;
+		object-fit: contain;
 	}
 	.big {
 		display: grid;

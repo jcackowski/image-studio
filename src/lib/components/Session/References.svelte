@@ -28,9 +28,11 @@
 		badges: Record<string, number>;
 		/** Ids of references the next message leaves out because they are past the model's limit. */
 		dropped: string[];
+		/** In a sheet (phones): no panel of its own, no heading and no Hide, since the sheet has them. */
+		inSheet?: boolean;
 	}
 
-	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove, onrole, badges, dropped }: Props = $props();
+	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove, onrole, badges, dropped, inSheet = false }: Props = $props();
 
 	const sourcePath = $derived(`${folderName}/${sourceDir}`);
 
@@ -74,14 +76,16 @@
 </script>
 
 
-<section class="panel refs" aria-labelledby="{uid}-h">
-	<div class="panel-head">
-		<h2 id="{uid}-h" class="panel-title titled"><Icon name="studio" size={16} />References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
-		<IconButton icon={section.hidden ? 'down' : 'up'} label={section.hidden ? 'Show References' : 'Hide References'} expanded={!section.hidden} controls="{uid}-body" onclick={() => section.toggle()} />
-		<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
-	</div>
+<section class={['refs', { panel: !inSheet }]} aria-labelledby={inSheet ? undefined : `${uid}-h`} aria-label={inSheet ? 'References' : undefined}>
+	<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
+	{#if !inSheet}
+		<div class="panel-head">
+			<h2 id="{uid}-h" class="panel-title titled"><Icon name="studio" size={16} />References <span class="hint mono">{refs.length}/{maxRefs}</span></h2>
+			<IconButton icon={section.hidden ? 'down' : 'up'} label={section.hidden ? 'Show References' : 'Hide References'} expanded={!section.hidden} controls="{uid}-body" onclick={() => section.toggle()} />
+		</div>
+	{/if}
 
-	<div class="collapsible refs-body" id="{uid}-body" hidden={section.hidden}>
+	<div class="collapsible refs-body" id="{uid}-body" hidden={!inSheet && section.hidden}>
 		{#if refs.length > maxRefs}
 			<p class="hint">This model takes {maxRefs}; references past that are left out.</p>
 		{/if}
