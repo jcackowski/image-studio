@@ -13,11 +13,14 @@
 	import Chat from './Chat/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import ImageDialog from './ImageDialog.svelte';
+	import MarkDialog from './MarkDialog/index.ts';
 	import SaveRecipeDialog from './SaveRecipeDialog/index.ts';
 	import References from './References.svelte';
 	import SessionPickDialog from './SessionPickDialog.svelte';
 	import SessionStage from './SessionStage.svelte';
 	import UnsavedPanel from './UnsavedPanel.svelte';
+	import { libUrl } from '#lib/client/library-image.ts';
+	import { stripReferenceLines } from '#lib/prompt.ts';
 	import * as act from './session-actions.ts';
 	import type { SessionItem } from '#lib/types.ts';
 
@@ -109,6 +112,8 @@
 			onuseelsewhere={useElsewhere}
 			ondelete={(item) => (trashAsk = { kind: 'image', item })}
 			onopen={(item) => (viewing = item)}
+			marked={c.marks.length}
+			onmark={() => (c.marking = true)}
 		>
 			<References
 				refs={c.boardRefs}
@@ -177,7 +182,21 @@
 	{/if}
 
 	{#if viewing}
-		<ImageDialog item={viewing} onclose={() => (viewing = null)} />
+		<ImageDialog item={viewing} onmark={current && viewing.uid === current.uid ? () => (c.marking = true) : undefined} onclose={() => (viewing = null)} />
+	{/if}
+
+	{#if c.marking && current}
+		{@const url = libUrl(current.files[0], current.sha256[0])}
+		{#if url}
+			<MarkDialog
+				seq={current.seq}
+				{url}
+				alt={stripReferenceLines(current.prompt)}
+				marks={c.marks}
+				onsave={(m) => act.setMarks(studio, c, m)}
+				onclose={() => (c.marking = false)}
+			/>
+		{/if}
 	{/if}
 
 	{#if pickFor && c.saved}

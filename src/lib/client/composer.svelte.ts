@@ -41,7 +41,7 @@ export interface PendingMessage {
 	at: string;
 	/** The cleanup it was sent with, so a retry with another model sends the same Keep descriptions and suggestions. */
 	cleaned: CleanupNotes | null;
-	/** A Touch up's areas, the note for all of them and its saved guide, so a retry sends the same; null otherwise. */
+	/** Its marked changes, the note for all of them and the saved guide, so a retry sends the same; null for a plain message. */
 	touchUp: { marks: Mark[]; note: string; guide: { id: string; path: string } } | null;
 }
 
@@ -79,10 +79,13 @@ export class Composer {
 	preview = $state<Preview | null>(null);
 	pending = $state<PendingMessage | null>(null);
 	/**
-	 * Touch up's marked areas for the next message, in number order; null while revising. Only the page has them:
-	 * they are cleared once a message is sent and when another image is worked on. Each change replaces the list.
+	 * Areas marked on the working image for the next message, in number order. While there are any, the message
+	 * changes only those areas (touchUpMessage) and recipes, references and Keep wait. Only the page has them: they
+	 * are cleared once a message is sent and when another image is worked on. Each change replaces the list.
 	 */
-	touchUp = $state.raw<Mark[] | null>(null);
+	marks = $state.raw<Mark[]>([]);
+	/** The Mark changes dialog is open. */
+	marking = $state(false);
 
 	busy = $state<Busy>('');
 	/** When the current generation started, for the elapsed-time display. */

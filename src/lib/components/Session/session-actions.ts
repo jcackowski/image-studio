@@ -59,7 +59,7 @@ export async function refreshPreview(s: S, c: Composer) {
 	const run = (previewRuns.get(c) ?? 0) + 1;
 	previewRuns.set(c, run);
 	const plan = s.messagePlan(c);
-	const text = c.touchUp ? touchUpText(plan, c.touchUp, c.text) : c.text.trim() || 'Your message';
+	const text = c.marks.length ? touchUpText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
 	const req = messageRequest(plan, text);
 	let preview: Composer['preview'] = null;
 	try {
@@ -275,34 +275,28 @@ function stamp(): change.Stamp {
 /** Makes an image the one the next message works on; the chat marks the move when it isn't to the latest image. */
 export async function workOn(s: S, c: Composer, item: SessionItem) {
 	// Marked areas belong to the image they were drawn on.
-	if (c.touchUp) c.touchUp = [];
+	c.marks = [];
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'image', result: item.uid }, stamp())))) return;
 	c.status = `Working on #${item.seq}. Your next message changes it.`;
 	await s.reloadCards();
 }
 
 /**
- * Switches between revising the working image (Keep, references and recipes apply) and touching it up (only its
- * marked areas change). Leaving Touch up drops its marks.
+ * Replaces the marked changes, as the Mark changes dialog leaves them. Marking the first area sets the message's
+ * cleanup aside, since marked changes are sent as written; clearing the last brings recipes, references and Keep back.
  */
-export async function setTouchUp(s: S, c: Composer, on: boolean) {
-	if (on === (c.touchUp !== null) || (on && !s.workingItem(c))) return;
-	c.touchUp = on ? [] : null;
-	c.cleaned = null;
-	c.status = on ? 'Touch up: mark the areas to change, and say what to change in each.' : 'Revise: Keep, references and recipes apply again.';
-	await refreshPreview(s, c);
-}
-
-/** Replaces Touch up's marked areas, as the Mark areas dialog leaves them. */
 export async function setMarks(s: S, c: Composer, marks: Mark[]) {
-	if (!c.touchUp) return;
-	c.touchUp = marks;
+	if (!s.workingItem(c)) return;
+	const had = c.marks.length > 0;
+	c.marks = marks;
+	if (marks.length && !had) c.cleaned = null;
+	if (had && !marks.length) c.status = 'Marks cleared: recipes, references and Keep apply again.';
 	await refreshPreview(s, c);
 }
 
 /** Starts a new shot: the next message makes a new image, with no image attached and nothing kept from one. */
 export async function newShot(s: S, c: Composer) {
-	c.touchUp = null;
+	c.marks = [];
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'new-shot' }, stamp())))) return;
 	c.status = "New shot: your next message makes a new image. The session's recipes still apply.";
 	await s.reloadCards();
@@ -342,7 +336,7 @@ function messageEntry(
 }
 
 /**
- * Draws a Touch up's guide (the working image with the marked areas outlined) and saves it in refs/, unless the
+ * Draws the guide for marked changes (the working image with the marked areas outlined) and saves it in refs/, unless the
  * pending message already has one from an earlier try.
  */
 async function guideFor(s: S, c: Composer, pending: PendingMessage, marks: Mark[], note: string) {
@@ -356,19 +350,19 @@ async function guideFor(s: S, c: Composer, pending: PendingMessage, marks: Mark[
 }
 
 /**
- * Sends the session's message, or retries its pending one with another model. A Touch up sends its marked areas
+ * Sends the session's message, or retries its pending one with another model. With marked changes it sends the areas
  * (and the box text as the note for all of them) with the image and its guide; they stay until an image is saved.
  */
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
 	const retry = c.pending;
-	const marks = retry ? (retry.touchUp?.marks ?? null) : c.touchUp;
+	const marks = retry ? (retry.touchUp?.marks ?? null) : c.marks.length ? c.marks : null;
 	const note = retry ? (retry.touchUp?.note ?? '') : marks ? c.text.trim() : '';
 	if (marks && !readyToSend(marks)) return;
-	// A Touch up's text needs the images' numbers, which the plan without its saved guide already has.
+	// Marked changes need the images' numbers, which the plan without its saved guide already has.
 	const text = retry ? retry.text : marks ? touchUpText(s.touchUpPlan(c, modelId, null), marks, note) : c.text.trim();
 	if (!text) return;
-	/** What goes back in the text box if nothing is sent: your own text, or a Touch up's note. */
+	/** What goes back in the text box if nothing is sent: your own text, or the note for the marked changes. */
 	const yours = marks ? note : text;
 	c.busy = 'generate';
 	c.startedAt = Date.now();
@@ -417,7 +411,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			const r = res.sidecar;
 			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
 			// The new image is the one worked on next, so marks drawn on the old one go.
-			if (marks && c.touchUp) c.touchUp = [];
+			if (marks) c.marks = [];
 			await s.reloadItems(c);
 			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
 			if (c.workspace === s.workspace) await s.reloadCards();
@@ -605,7 +599,7 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	const w = c.session.working;
 	if (w.kind === 'image' && w.result === item.uid) {
 		const latest = c.items.at(-1);
-		c.touchUp = latest && c.touchUp ? [] : null;
+		c.marks = [];
 		await s.change(c, (x) => change.steer(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }, stamp()));
 	}
 	await Promise.all([s.reloadCards(), s.trash.load()]);

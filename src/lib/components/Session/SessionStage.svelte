@@ -28,10 +28,14 @@
 		ondelete: (item: SessionItem) => void;
 		/** Opens an image full size in a dialog. */
 		onopen: (item: SessionItem) => void;
+		/** How many areas are marked on the current image for the next message. */
+		marked: number;
+		/** Opens Mark changes for the current image. */
+		onmark: () => void;
 		children?: Snippet;
 	}
 
-	let { items, current, busy, onworkon, onuseelsewhere, ondelete, onopen, children }: Props = $props();
+	let { items, current, busy, onworkon, onuseelsewhere, ondelete, onopen, marked, onmark, children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
@@ -58,12 +62,19 @@
 				<span class="visually-hidden">(opens full size)</span>
 			</button>
 		{/if}
-		<p class="caption">
-			<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>
-			<span class="mono">{shortModel(current.model)}</span>
-			<span class="mono">{settingsLabel(current.settings)}</span>
-			<span class="mono">{costLabel(current.costUsd)}</span>
-		</p>
+		<div class="caption-row">
+			<p class="caption">
+				<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>
+				<span class="mono">{shortModel(current.model)}</span>
+				<span class="mono">{settingsLabel(current.settings)}</span>
+				<span class="mono">{costLabel(current.costUsd)}</span>
+			</p>
+			{#if !isDamaged(current.files[0])}
+				<button class="btn small mark" type="button" disabled={busy} onclick={onmark}>
+					<Icon name="edit" size={14} />{marked ? `Edit marks (${marked})` : 'Mark changes'}
+				</button>
+			{/if}
+		</div>
 	{:else}
 		<div class="big empty">
 			{#if items.length}
@@ -175,6 +186,17 @@
 	}
 	.damaged {
 		border: 1px dashed var(--danger);
+	}
+	/* The caption, with Mark changes at its end; narrow, the button drops under it. */
+	.caption-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-2) var(--s-3);
+	}
+	.mark {
+		gap: var(--s-1);
 	}
 	.caption {
 		display: flex;

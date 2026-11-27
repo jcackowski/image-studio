@@ -311,14 +311,14 @@ export class StudioState {
 	}
 
 	/**
-	 * What the next message sends in the session's current way of working: the Touch up plan while touching up
-	 * (with the guide planned under a placeholder), otherwise nextMessage's.
+	 * What the next message sends: with marked changes, only the working image and its guide (touchUpMessage, the
+	 * guide planned under a placeholder); otherwise nextMessage's.
 	 */
 	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
-		return c.touchUp ? this.touchUpPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
+		return c.marks.length ? this.touchUpPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 
-	/** The next message as a Touch up (touchUpMessage); `guide` is the saved guide, null until Send draws it. */
+	/** The next message as marked changes (touchUpMessage); `guide` is the saved guide, null until Send draws it. */
 	touchUpPlan(c: Composer, modelId = c.session.target, guide: { id: string; path: string } | null = null): NextMessage {
 		return touchUpMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned: null }, guide);
 	}
