@@ -1,6 +1,7 @@
 <script lang="ts" generics="M extends { id: string; name: string }">
 	import { Combobox } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
+	import { getPortal } from '#lib/client/portal.ts';
 
 	interface Props {
 		/** The input's id, for its label. */
@@ -20,6 +21,9 @@
 	}
 
 	let { id, models, chain, value = $bindable(), detail, chainHeading, placeholder, listLabel, disabled = false, onchange }: Props = $props();
+
+	/** Its list opens inside the panel it is in, if any (portal.ts). */
+	const portal = getPortal();
 
 	let search = $state('');
 
@@ -66,7 +70,7 @@
 			<Icon name="right" size={14} />
 		</Combobox.Trigger>
 	</div>
-	<Combobox.Portal>
+	<Combobox.Portal to={portal?.el ?? 'body'}>
 		<Combobox.Content class="picker-content" sideOffset={4}>
 			<Combobox.Viewport class="picker-viewport">
 				{#if shownChain.length}

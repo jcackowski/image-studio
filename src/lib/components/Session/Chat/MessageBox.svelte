@@ -6,9 +6,10 @@
 	import { markedSendable } from '#lib/session-request.ts';
 	import { missingNotes, readyToSend } from '#lib/marks.ts';
 	import { DropdownMenu } from 'bits-ui';
-	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
+	import { ASPECT_INFO, CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
 	import { shotGroups } from '#lib/series.ts';
+	import { ASPECTS } from '#lib/types.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -29,6 +30,7 @@
 		undoCleanup,
 		workOn
 	} from '#lib/components/Session/session-actions.ts';
+	import ContextLine, { type ContextSection } from './ContextLine.svelte';
 	import FallbackNotice from './FallbackNotice.svelte';
 	import KeepControl from './KeepControl.svelte';
 	import Plan from './Plan';
@@ -42,8 +44,8 @@
 
 	/**
 	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then
-	 * recipes, references and Keep, the text, Clean up (or Plan image) with what it does in a tooltip, and Send, then
-	 * the models and image size. While areas are marked on the image (Mark changes, under the image), the marked
+	 * one line saying which recipes, references and Keep it uses, each opening its group; the text, Clean up (or Plan
+	 * image) with what it does in a tooltip, and Send; then the models and image size, which open in their own panel. While areas are marked on the image (Mark changes, under the image), the marked
 	 * changes take the place of recipes, references, Keep and Clean up, and the text is a note for all of them.
 	 */
 	interface Props {
@@ -138,6 +140,23 @@
 		});
 	});
 	const ticked = $derived(refPills.filter((p) => p.on).length);
+	/** Keep only has something to set once there is an image, or a recipe with Always lines to keep from. */
+	const keepShown = $derived(current !== null || c.session.recipes.some((r) => r.always.some((l) => l.detail.trim() !== '')));
+	/** The kept aspects, by name: up to two, then how many more. */
+	const keepLabel = $derived.by(() => {
+		const kept = ASPECTS.filter((a) => c.session.keep.some((e) => e.aspect === a)).map((a) => ASPECT_INFO[a].label);
+		if (!kept.length) return 'Keep: nothing';
+		return `Keep: ${kept.slice(0, 2).join(', ')}${kept.length > 2 ? ` +${kept.length - 2}` : ''}`;
+	});
+	/** The line's groups: empty ones are left out, except Keep once there is something to keep. */
+	const sections = $derived.by(() => {
+		const list: ContextSection[] = [];
+		const rs = c.session.recipes;
+		if (rs.length) list.push({ key: 'recipes', title: 'Recipes', icon: 'recipe', label: rs.length === 1 ? `${rs[0].name} v${rs[0].version}` : `${rs.length} recipes`, content: recipesGroup });
+		if (refPills.length) list.push({ key: 'refs', title: 'References for this message', label: `${ticked} of ${refPills.length} references`, content: refsGroup });
+		if (keepShown) list.push({ key: 'keep', title: 'Keep for the next image', icon: 'pin', label: keepLabel, content: keepGroup });
+		return list;
+	});
 	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
 	function onkeydown(e: KeyboardEvent) {
@@ -178,48 +197,13 @@
 	<div class="collapsible composer-body" id="{uid}-body" hidden={box.hidden}>
 		<!-- Marked changes set recipes, references and Keep aside; the session keeps them for after. -->
 		{#if !marks}
-		{#if recipeChips.length || studio.recipes.length}
-			<div class="chips" role="group" aria-labelledby={recipeChips.length ? `${uid}-recipes-h` : undefined} aria-label={recipeChips.length ? undefined : 'Recipes'}>
-				{#if recipeChips.length}<span class="chips-h" id="{uid}-recipes-h">Recipes</span>{/if}
-				<span class="chip-list">
-					{#each recipeChips as rc (rc.recipe.id)}
-						<RecipeChip
-							recipe={rc.recipe}
-							disabled={busy}
-							onremove={() => removeRecipe(studio, c, rc.recipe.id)}
-							newer={rc.newer}
-							onusenewer={() => rc.saved && useRecipeVersion(studio, c, rc.saved)}
-						/>
-					{/each}
-					{#if studio.recipes.length}
-						<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
-					{/if}
-				</span>
-			</div>
-		{/if}
-		{#if refPills.length}
-			<div class="chips" role="group" aria-labelledby="{uid}-refs-h">
-				<span class="chips-h" id="{uid}-refs-h">References for this message <span class="mono hint">{ticked}/{refPills.length}</span></span>
-				<span class="chip-list">
-					{#each refPills as r (r.key)}
-						<Tip text={r.tip}>
-							<button class="chip ref" type="button" aria-pressed={r.on} disabled={busy} onclick={() => toggleRef(studio, c, r.id)}>
-								<img src={r.src} alt="" /><span class="label">{r.label}</span>{#if r.from}<span class="from"><span aria-hidden="true">·</span> {r.from}</span>{/if}{#if r.dropped}<span class="gone" aria-hidden="true"> (not sent)</span>{/if}<span class="visually-hidden">, {r.tip}</span>
-							</button>
-						</Tip>
-					{/each}
-				</span>
-			</div>
-		{/if}
-		<KeepControl
-			keep={c.session.keep}
-			working={current ? { seq: current.seq } : null}
-			recipes={c.session.recipes}
-			disabled={busy}
-			ontoggle={(a) => togglePin(studio, c, a)}
-			onset={(a, source) => setKeep(studio, c, a, source)}
-			onremove={(a, source) => removeKeep(studio, c, a, source)}
-		/>
+			<ContextLine
+				label="What the next message uses"
+				{sections}
+				action={!c.session.recipes.length && studio.recipes.length ? { label: 'Apply recipe…', onclick: () => (applying = true) } : undefined}
+				closeKey={c.chat.length}
+				disabled={busy}
+			/>
 		{/if}
 		{#if marks && current}
 			<MarksPanel {marks} seq={current.seq} disabled={busy} onmark={() => (c.marking = true)} onclear={() => setMarks(studio, c, [])} />
@@ -326,6 +310,48 @@
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
 {/if}
 
+{#snippet recipesGroup()}
+	<span class="chip-list">
+		{#each recipeChips as rc (rc.recipe.id)}
+			<RecipeChip
+				recipe={rc.recipe}
+				disabled={busy}
+				onremove={() => removeRecipe(studio, c, rc.recipe.id)}
+				newer={rc.newer}
+				onusenewer={() => rc.saved && useRecipeVersion(studio, c, rc.saved)}
+			/>
+		{/each}
+		{#if studio.recipes.length}
+			<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet refsGroup()}
+	<span class="chip-list">
+		{#each refPills as r (r.key)}
+			<Tip text={r.tip}>
+				<button class="chip ref" type="button" aria-pressed={r.on} disabled={busy} onclick={() => toggleRef(studio, c, r.id)}>
+					<img src={r.src} alt="" /><span class="label">{r.label}</span>{#if r.from}<span class="from"><span aria-hidden="true">·</span> {r.from}</span>{/if}{#if r.dropped}<span class="gone" aria-hidden="true"> (not sent)</span>{/if}<span class="visually-hidden">, {r.tip}</span>
+				</button>
+			</Tip>
+		{/each}
+	</span>
+	<p class="hint">Ticked references are sent with the message. Hover or focus one to see its number.</p>
+{/snippet}
+
+{#snippet keepGroup()}
+	<KeepControl
+		keep={c.session.keep}
+		working={current ? { seq: current.seq } : null}
+		recipes={c.session.recipes}
+		disabled={busy}
+		ontoggle={(a) => togglePin(studio, c, a)}
+		onset={(a, source) => setKeep(studio, c, a, source)}
+		onremove={(a, source) => removeKeep(studio, c, a, source)}
+	/>
+{/snippet}
+
 <style>
 	/* Stays at the bottom of the rail on wide screens; on phones it would cover the messages, so it scrolls with them. */
 	.composer {
@@ -425,6 +451,11 @@
 		font-size: var(--step--2);
 		color: var(--text-2);
 	}
+	.hint {
+		margin: 0;
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
 	.cleaned {
 		display: flex;
 		flex-wrap: wrap;
@@ -479,15 +510,6 @@
 		outline: var(--focus-ring);
 		outline-offset: 1px;
 	}
-	.chips {
-		display: grid;
-		gap: var(--s-1);
-		min-width: 0;
-	}
-	.chips-h {
-		font-size: var(--step--1);
-		font-weight: 600;
-	}
 	.chip-list {
 		display: flex;
 		flex-wrap: wrap;
@@ -522,9 +544,10 @@
 		border-radius: 999px;
 		flex: none;
 	}
+	/* Ticked is light blue, so Send stays the box's only solid accent. */
 	.chip[aria-pressed='true'] {
-		color: var(--accent-text);
-		background: var(--accent);
+		color: var(--text);
+		background: var(--accent-soft);
 		border-color: var(--accent);
 	}
 	.chip:focus-visible {
