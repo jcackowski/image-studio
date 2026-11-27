@@ -55,6 +55,14 @@
 		color: var(--text);
 	}
 
+	/* Wider than a phone, the box hugs the folder name instead of stretching across the view. */
+	@media (min-width: 50.01rem) {
+		.chosen {
+			width: fit-content;
+			max-width: 100%;
+		}
+	}
+
 	.name {
 		font-size: var(--step-0);
 		overflow-wrap: anywhere;

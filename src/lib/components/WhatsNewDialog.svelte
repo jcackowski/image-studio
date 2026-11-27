@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Modal from '#lib/components/Modal.svelte';
-	import { formatDateTime } from '#lib/client/format.ts';
+	import { formatDate } from '#lib/client/format.ts';
 	import type { Release } from '#lib/whats-new.ts';
 
 	/**
@@ -27,7 +27,7 @@
 		<h2 id={headingId} tabindex="-1" bind:this={heading}>What's new</h2>
 		{#each releases as release (release.id)}
 			<section>
-				<h3>{formatDateTime(release.id)}</h3>
+				<h3>{formatDate(release.id)}</h3>
 				<ul>
 					{#each release.notes as note, i (i)}<li>{note}</li>{/each}
 				</ul>
