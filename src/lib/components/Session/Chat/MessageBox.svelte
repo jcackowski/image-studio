@@ -199,13 +199,12 @@
 					</label>
 				</span>
 				<span class="mode-hint" id="{uid}-mode-hint">
-					{#if marks}Changes only the areas you mark.{:else if !canTouchUp}Touch up needs an image model that takes two images.{:else}Changes the image as your message says, with Keep and references.{/if}
+					{#if marks}Changes only the areas you mark. Recipes, references and Keep wait until you switch back to Revise.{:else if !canTouchUp}Touch up needs an image model that takes two images.{:else}Changes the image as your message says, with Keep and references.{/if}
 				</span>
 			</fieldset>
 		{/if}
-		{#if marks}<p class="aside" id="{uid}-aside">Recipes, references and Keep are set aside while touching up: only the marked areas change.</p>{/if}
-		<fieldset class="revise" disabled={!!marks} aria-describedby={marks ? `${uid}-aside` : undefined}>
-			<legend class="visually-hidden">Recipes, references and Keep</legend>
+		<!-- Touch up sets recipes, references and Keep aside; the session keeps them for Revise. -->
+		{#if !marks}
 		{#if recipeChips.length || studio.recipes.length}
 			<div class="chips" role="group" aria-labelledby={recipeChips.length ? `${uid}-recipes-h` : undefined} aria-label={recipeChips.length ? undefined : 'Recipes'}>
 				{#if recipeChips.length}<span class="chips-h" id="{uid}-recipes-h">Recipes</span>{/if}
@@ -248,7 +247,7 @@
 			onset={(a, source) => setKeep(studio, c, a, source)}
 			onremove={(a, source) => removeKeep(studio, c, a, source)}
 		/>
-		</fieldset>
+		{/if}
 		{#if marks && current}
 			<TouchUpPanel {marks} seq={current.seq} disabled={busy || !markUrl} onmark={() => (marking = true)} onclear={() => setMarks(studio, c, [])} />
 		{/if}
@@ -516,17 +515,6 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
-	}
-	.revise {
-		display: grid;
-		gap: var(--s-3);
-	}
-	.revise:disabled {
-		opacity: 0.5;
-	}
-	.aside {
-		font-size: var(--step--1);
-		color: var(--text-2);
 	}
 	.modes {
 		display: grid;

@@ -47,8 +47,8 @@ describe('drawing an outline', () => {
 		const pts = tapCircle([0.5, 0.5], 2);
 		const xs = pts.map((p) => p[0]);
 		const ys = pts.map((p) => p[1]);
-		expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.12, 5);
-		expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.06, 5);
+		expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.2, 5);
+		expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.1, 5);
 	});
 
 	it('keeps a tap circle inside the image at an edge', () => {
@@ -92,8 +92,9 @@ describe('position', () => {
 		expect(position(square(0.45, 0.85))).toBe('bottom');
 	});
 
-	it('puts the badge at the top left of the outline', () => {
+	it("puts the badge on the outline's highest point", () => {
 		expect(badgeAt(square(0.2, 0.3))).toEqual([0.2, 0.3]);
+		expect(badgeAt([[0.5, 0.6], [0.4, 0.2], [0.3, 0.5]])).toEqual([0.4, 0.2]);
 	});
 });
 

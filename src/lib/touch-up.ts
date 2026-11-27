@@ -20,7 +20,7 @@ export const MAX_MARKS = 5;
 export const MARK_COLOURS = ['red', 'blue', 'green', 'orange', 'purple'] as const;
 
 /** A tap adds a circle this big: its radius as a share of the image's shorter side. */
-export const TAP_RADIUS = 0.06;
+export const TAP_RADIUS = 0.1;
 
 /** Outlines smaller than this across (as a share of the image's width and height) count as a tap. */
 const MIN_SPAN = 0.02;
@@ -92,10 +92,10 @@ export function position(points: readonly Point[]): string {
 	return [v, h].filter(Boolean).join(' ') || 'centre';
 }
 
-/** Where an area's number badge goes: the top left of its outline. */
+/** Where an area's number badge goes: on its outline, at the outline's highest point (the first one, on a flat top). */
 export function badgeAt(points: readonly Point[]): Point {
 	if (!points.length) return [0, 0];
-	return [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1]))];
+	return points.reduce((top, p) => (p[1] < top[1] ? p : top));
 }
 
 function sentence(text: string): string {
