@@ -3,7 +3,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
 import * as api from '#lib/data/api.ts';
 import { Composer } from '#lib/client/composer.svelte.ts';
-import { plural } from '#lib/client/format.ts';
+import { plural, shortModel } from '#lib/client/format.ts';
+import { readFallbackModel, resolveFallbackModel, writeFallbackModel } from '#lib/client/fallback.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
@@ -34,6 +35,11 @@ export class StudioState {
 	chatModels = $state<CleanupModelInfo[]>([]);
 	/** The ones that also read images, which Clean up needs. */
 	readonly cleanupModels = $derived(this.chatModels.filter((m) => m.vision));
+	/** The paid backup for slow or failed free models, as saved in this browser (null: the default). */
+	paidFallbackSaved = $state(readFallbackModel());
+	/** The backup actually used, and whether the saved one has left OpenRouter's list. */
+	readonly paidFallback = $derived(resolveFallbackModel(this.paidFallbackSaved, this.chatModels));
+	readonly paidFallbackName = $derived(this.chatModels.find((m) => m.id === this.paidFallback.id)?.name ?? shortModel(this.paidFallback.id));
 
 	/** The workspace the Library, its sessions and Trash act on. */
 	workspace = $state('default');
@@ -93,6 +99,12 @@ export class StudioState {
 	/** Says which files couldn't be read and what is left out, with a link to move them out of the way in All trash. */
 	sayUnreadable(files: SkippedFile[], what: string) {
 		this.sayError(`Couldn't read ${files.map((f) => f.path).join(', ')}. ${what}`, { link: { href: routes.allTrash, label: 'Review unreadable files' } });
+	}
+
+	/** Saves the paid backup model in this browser. */
+	setPaidFallback(id: string) {
+		writeFallbackModel(id);
+		this.paidFallbackSaved = readFallbackModel();
 	}
 
 	// ---------- Start-up ----------

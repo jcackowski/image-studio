@@ -39,7 +39,7 @@ async function step<T>(
 	c.status = what;
 	let note = '';
 	try {
-		const res = await withPaidFallback(c, 'plan', isFreeModel(s, chosen), (o) => call({ chosen, workspace: c.workspace, ...o }), (why, auto) => {
+		const res = await withPaidFallback(c, 'plan', isFreeModel(s, chosen), s.paidFallback.id, (o) => call({ chosen, workspace: c.workspace, ...o }), (why, auto) => {
 			sayPaidSwitch(s, c, why, auto);
 			if (auto) note = c.status;
 		});

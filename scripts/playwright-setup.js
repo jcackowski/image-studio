@@ -1,12 +1,12 @@
 // Safe starting point for browser tests with playwright-cli: nothing touches a real folder and nothing is spent.
 // - The folder picker returns a browser-private folder (Playwright can't open the native picker).
 // - Every openrouter.ai request is answered here: a two-model catalog, prices, a 1x1 PNG for each generation
-//   ($0.041 reported), an empty chat model catalog, key usage, a failing cleanup, and fixed Plan image replies
+//   ($0.041 reported), a four-model chat catalog, key usage, a failing cleanup, and fixed Plan image replies
 //   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
 //   recipe Always lines for whichever aspects are asked for, after 1 s.
 // - Each image request is summed up on the page as `window.__lastImageRequest` (model, prompt, and each image's
-//   type and size), and one whose prompt contains "[fail]" gets a 400 error, to test a failed send. One whose prompt
+//   type and size), each chat request's model is added to `window.__chatModels`, and one whose prompt contains "[fail]" gets a 400 error, to test a failed send. One whose prompt
 //   contains "[flaky]" gets a 503 from Nano Banana 2.1 only, so the model offer appears; "Edit Test Model" (which
 //   takes 4 images) then answers, to test a retry with another model.
 //
@@ -35,6 +35,14 @@ async (page) => {
 		{ id: 'google/gemini-nano-banana-2.1', name: 'Nano Banana 2.1', supported_parameters: { input_references: { type: 'range', min: 0, max: 14 }, aspect_ratio: enumParam(['1:1', '16:9']), resolution: enumParam(['1K', '2K']) } },
 		{ id: 'other/test-image', name: 'Test Image Model', supported_parameters: {} },
 		{ id: 'other/edit-test', name: 'Edit Test Model', supported_parameters: { input_references: { type: 'range', min: 0, max: 4 } } }
+	];
+	/** Chat models that return JSON: two paid ones that read images (GPT-6 Luna is the default backup), a paid text-only one and a free one. */
+	const chatModel = (id, name, price, inputs) => ({ id, name, pricing: { prompt: price, completion: price }, architecture: { input_modalities: inputs }, supported_parameters: ['structured_outputs'] });
+	const chatModels = [
+		chatModel('openai/gpt-6-luna', 'OpenAI: GPT-6 Luna', '0.0000002', ['text', 'image']),
+		chatModel('acme/vision-pro', 'Acme: Vision Pro', '0.000001', ['text', 'image']),
+		chatModel('acme/text-only', 'Acme: Text Only', '0.0000005', ['text']),
+		chatModel('baidu/ernie-5.5-flash-preview:free', 'Baidu: ERNIE 5.5 Flash (free)', '0', ['text', 'image'])
 	];
 	const option = (label, detail) => ({ label, detail });
 	/** Plan image's three steps, by the schema each request asks for. */
@@ -82,10 +90,11 @@ async (page) => {
 			if (String(body.prompt).includes('[fail]')) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'mocked: [fail] in the prompt' } }) });
 			return route.fulfill(json({ data: [{ b64_json: png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
 		}
-		if (p === '/api/v1/models') return route.fulfill(json({ data: [] }));
+		if (p === '/api/v1/models') return route.fulfill(json({ data: chatModels }));
 		if (p === '/api/v1/key') return route.fulfill(json({ data: { usage: 1.23, limit: 10, limit_remaining: 8.77 } }));
 		if (p === '/api/v1/chat/completions') {
 			const body = route.request().postDataJSON() ?? {};
+			await page.evaluate((m) => (window.__chatModels = [...(window.__chatModels ?? []), m]), body.model).catch(() => {});
 			if (body.response_format?.json_schema?.name === 'recipe_lines') {
 				const asked = body.response_format.json_schema.schema?.required ?? [];
 				await new Promise((r) => setTimeout(r, 1_000));

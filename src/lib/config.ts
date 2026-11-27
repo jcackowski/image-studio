@@ -59,8 +59,8 @@ export const PLAN_CHAIN = [
 	'nvidia/nemotron-3.5-super-vl:free'
 ];
 
-/** The paid model offered when free models are slow or fail, for Plan and Clean up. It reads images, which Clean up needs. */
-export const PAID_FALLBACK = 'openai/gpt-6-luna';
+/** The paid backup for Plan and Clean up when nothing else is chosen in Settings. It reads images, which Clean up needs. */
+export const DEFAULT_PAID_FALLBACK = 'openai/gpt-6-luna';
 
 /** How long a free model may take before the paid model is offered. */
 export const SLOW_AFTER_MS = 20_000;
