@@ -134,6 +134,7 @@
 		place-items: center;
 		width: 32px;
 		height: 32px;
+		padding: 0;
 		color: var(--text-2);
 		background: transparent;
 		border: 0;

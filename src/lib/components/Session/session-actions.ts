@@ -13,7 +13,7 @@ import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
 import type { Composer, PendingMessage } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
-import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
+import { ASPECT_INFO, CLEANUP_CHAIN } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
 import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
@@ -30,7 +30,7 @@ export function isFreeModel(s: S, id: string): boolean {
 
 /** Says the paid model is now answering, and why. */
 export function sayPaidSwitch(s: S, c: Composer, why: 'slow' | 'failed', auto: boolean) {
-	const name = s.chatModels.find((m) => m.id === PAID_FALLBACK)?.name ?? shortModel(PAID_FALLBACK);
+	const name = s.paidFallbackName;
 	const reason = why === 'slow' ? 'free models were slow' : 'free models failed';
 	c.status = auto ? `Switched to ${name} (paid): ${reason}.` : `Trying ${name} (paid)…`;
 }
@@ -518,6 +518,7 @@ export async function cleanUp(s: S, c: Composer) {
 			c,
 			'cleanup',
 			isFreeModel(s, chosen),
+			s.paidFallback.id,
 			(o) =>
 				api.cleanup({
 					idea: text,

@@ -181,8 +181,8 @@
 	</section>
 
 	<section class="panel" aria-labelledby="{uid}-slow">
-		<h2 id="{uid}-slow" class="panel-title">When free models are slow</h2>
-		<FallbackSection titleId="{uid}-slow" />
+		<h2 id="{uid}-slow" class="panel-title">Paid backup for Clean up and Plan image</h2>
+		<FallbackSection />
 	</section>
 
 	<section class="panel" aria-labelledby="{uid}-theme">

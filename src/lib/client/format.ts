@@ -36,6 +36,13 @@ export function shortModel(id: string): string {
 	return id.split('/').pop() || id;
 }
 
+/** A chat model's price, "Free" or "$0.3 in, $1.2 out per million tokens". */
+export function priceLabel(m: { free: boolean; pricing: { prompt: number; completion: number } }): string {
+	if (m.free) return 'Free';
+	const perM = (usd: number) => `$${+(usd * 1e6).toFixed(2)}`;
+	return `${perM(m.pricing.prompt)} in, ${perM(m.pricing.completion)} out per million tokens`;
+}
+
 /**
  * A model's name and whether it is free or paid, "Gemma 4 (free)". OpenRouter's names for free models already end
  * in "(free)", and a model known only by its id ends in ":free"; either is dropped first.

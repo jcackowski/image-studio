@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { formatUsd, settingsLabel, shortModel } from '#lib/client/format.ts';
+	import { formatUsd, priceLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -51,12 +51,6 @@
 	});
 
 	/** Dollars per million tokens, as OpenRouter lists them per token. */
-	function priceLabel(m: CleanupModelInfo): string {
-		if (m.free) return 'Free';
-		const perM = (usd: number) => `$${+(usd * 1e6).toFixed(2)}`;
-		return `${perM(m.pricing.prompt)} in, ${perM(m.pricing.completion)} out per million tokens`;
-	}
-
 	function estimateHint(p: Preview): string {
 		if (p.estimate) return p.estimate.basis;
 		if (p.price.kind === 'per-token') return `${formatUsd(p.price.usdPerToken)} per output token; actual cost shows after it runs`;
