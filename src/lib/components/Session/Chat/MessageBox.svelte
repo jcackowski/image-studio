@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { priceTagged, shortModel } from '#lib/client/format.ts';
-	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
+	import { plural, priceTagged, shortModel } from '#lib/client/format.ts';
+	import { thumbUrl } from '#lib/client/library-image.ts';
 	import { markedSendable } from '#lib/session-request.ts';
 	import { missingNotes, readyToSend } from '#lib/marks.ts';
 	import { DropdownMenu } from 'bits-ui';
@@ -125,9 +125,10 @@
 	 */
 	const refPills = $derived.by(() => {
 		const fromRecipes = c.session.recipes.flatMap((r) =>
-			r.references.map((x) => ({ id: x.id, label: x.label, src: libUrl(x.path), from: r.name, source: { recipe: r.id } as CandidateSource }))
+			r.references.map((x) => ({ id: x.id, label: x.label, src: thumbUrl(x.path, x.id), from: r.name, source: { recipe: r.id } as CandidateSource }))
 		);
-		const fromBoard = c.boardRefs.map((r) => ({ id: r.id, label: r.label, src: r.preview || libUrl(r.path), from: '', source: 'board' as CandidateSource }));
+		// A reference's id is the checksum of its file, which its thumbnail is stored under.
+		const fromBoard = c.boardRefs.map((r) => ({ id: r.id, label: r.label, src: r.preview || thumbUrl(r.path, r.id), from: '', source: 'board' as CandidateSource }));
 		const same = (a: CandidateSource, b: CandidateSource) => (typeof a === 'object' && typeof b === 'object' ? a.recipe === b.recipe : a === b);
 		return [...fromRecipes, ...fromBoard].map((p) => {
 			const on = !c.session.refsOff.includes(p.id);
@@ -152,8 +153,12 @@
 	const sections = $derived.by(() => {
 		const list: ContextSection[] = [];
 		const rs = c.session.recipes;
-		if (rs.length) list.push({ key: 'recipes', title: 'Recipes', icon: 'recipe', label: rs.length === 1 ? `${rs[0].name} v${rs[0].version}` : `${rs.length} recipes`, content: recipesGroup });
-		if (refPills.length) list.push({ key: 'refs', title: 'References for this message', label: `${ticked} of ${refPills.length} references`, content: refsGroup });
+		if (rs.length) list.push({ key: 'recipes', title: 'Recipes', icon: 'recipe', label: plural(rs.length, 'recipe'), content: recipesGroup });
+		if (refPills.length) {
+			// The first few ticked references, as a stack of small thumbnails before the count.
+			const thumbs = refPills.filter((p) => p.on).slice(0, 3).map((p) => p.src);
+			list.push({ key: 'refs', title: 'References for this message', label: `${ticked} of ${refPills.length} references`, thumbs, content: refsGroup });
+		}
 		if (keepShown) list.push({ key: 'keep', title: 'Keep for the next image', icon: 'pin', label: keepLabel, content: keepGroup });
 		return list;
 	});
