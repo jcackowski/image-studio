@@ -107,7 +107,7 @@
 		<ul class="grid">
 			{#each refs as ref, i (ref.id)}
 				{@const sent = !off.includes(ref.id)}
-				<li class={['tile', { unsent: !sent }]}>
+				<li class={['tile', { sent }]}>
 					<div class="pic">
 						<img class="thumb" src={ref.preview || thumbUrl(ref.path, ref.id)} alt={ref.label} />
 						{#if !sent}
@@ -117,14 +117,12 @@
 						{:else if dropped.includes(ref.id)}
 							<span class="badge off">Not sent: over the limit</span>
 						{/if}
-						<label class="send">
-							<input type="checkbox" checked={sent} disabled={busy} onchange={() => ontoggle(ref.id)} />Send<span class="visually-hidden"> {ref.label} with messages</span>
-						</label>
 					</div>
 					<div class="meta">
 						<span class="role">{ref.label}</span>
 						<RolePicker role={ref.role} label={ref.label} disabled={busy} onchange={(role) => onrole(i, role)} />
 						<span class="tools">
+							<IconButton icon={sent ? 'checked' : 'unchecked'} label="Send with messages" detail={ref.label} pressed={sent} tone="ok" disabled={busy} onclick={() => ontoggle(ref.id)} />
 							<IconButton icon="edit" label="Rename" detail={ref.label} disabled={busy} onclick={() => onrename(i)} />
 							<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
 						</span>
@@ -202,6 +200,10 @@
 		border-radius: var(--r-control);
 		min-width: 0;
 	}
+	/* Sent with messages: a green edge, matching its Send button. */
+	.tile.sent {
+		border-color: var(--ok);
+	}
 	.thumb {
 		width: 100%;
 		aspect-ratio: 1;
@@ -215,34 +217,6 @@
 		min-width: 0;
 	}
 	/* The reference's number in the next request, over the thumbnail's corner. */
-	/* Send sits on the image's top right, across from its number. */
-	.send {
-		position: absolute;
-		top: var(--s-1);
-		right: var(--s-1);
-		display: inline-flex;
-		align-items: center;
-		gap: var(--s-1);
-		min-height: var(--target-min);
-		padding: 0 var(--s-2);
-		font: 500 var(--step--2) / 1 var(--font-ui);
-		color: var(--text);
-		background: var(--surface);
-		border: 1px solid var(--control);
-		border-radius: 999px;
-		cursor: pointer;
-	}
-	.send:has(input:focus-visible) {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.send input {
-		margin: 0;
-	}
-	/* Switched off: the picture dims, the card stays in full so it can be switched back on. */
-	.unsent .thumb {
-		opacity: 0.45;
-	}
 	.panel-title:focus {
 		outline: none;
 	}

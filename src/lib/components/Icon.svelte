@@ -1,14 +1,18 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'megaphone';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'megaphone' | 'checked' | 'unchecked';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-	{#if name === 'studio'}
+	{#if name === 'checked'}
+		<rect x="3.5" y="3.5" width="13" height="13" rx="2.5" /><path d="M6.8 10.2l2.2 2.2 4.4-4.6" />
+	{:else if name === 'unchecked'}
+		<rect x="3.5" y="3.5" width="13" height="13" rx="2.5" />
+	{:else if name === 'studio'}
 		<rect x="3" y="3" width="14" height="14" rx="2" /><path d="M3 13l4-4 3 3 2-2 5 5" /><circle cx="13" cy="7" r="1.3" />
 	{:else if name === 'library'}
 		<rect x="3" y="3" width="6" height="6" rx="1" /><rect x="11" y="3" width="6" height="6" rx="1" /><rect x="3" y="11" width="6" height="6" rx="1" /><rect x="11" y="11" width="6" height="6" rx="1" />
