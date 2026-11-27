@@ -273,7 +273,7 @@
 			display: flex;
 			align-items: center;
 			gap: var(--s-2);
-			padding: var(--s-2) max(var(--s-3), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-3), env(safe-area-inset-left, 0px));
+			padding: var(--s-2) max(var(--gutter), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--gutter), env(safe-area-inset-left, 0px));
 			background: var(--bg);
 			border-bottom: 1px solid var(--grid);
 		}
