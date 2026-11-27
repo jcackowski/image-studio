@@ -16,7 +16,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 2, session: 1, recipe: 1, record: 1, usage: 1 } as const;
+export const FORMATS = { workspace: 2, session: 2, recipe: 1, record: 1, usage: 1 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -103,6 +103,8 @@ export interface Setup {
 	keep: KeepEntry[];
 	/** Reference ids in request order, as sent. */
 	refIds: string[];
+	/** For a Touch up, the reference id of the guide (the image with the marked areas outlined); otherwise null. */
+	guide: string | null;
 	recipes: RecipeUse[];
 	model: string;
 	settings: Record<string, string>;

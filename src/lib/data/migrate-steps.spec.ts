@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkFile } from '#lib/data/migrate.ts';
 import { STEPS, convertible, upgrade, type FileData } from '#lib/data/migrate-steps.ts';
 import { DEFAULT_WORKSPACE_FILE } from '#lib/data/test-library.ts';
+import { blankSession } from '#lib/session-changes.ts';
 import { FORMATS, type FileKind } from '#lib/types.ts';
 
 /**
@@ -14,6 +15,29 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 		format: 1,
 		path: 'workspaces/ws_7f3a2c/workspace.json',
 		file: { format: 1, id: 'ws_7f3a2c', name: 'Logo', createdAt: '2026-11-01T00:00:00.000Z', trashedAt: null, sourceDir: 'source/Logo', cleanupModel: 'openai/gpt-6-luna' }
+	},
+	{
+		kind: 'session',
+		format: 1,
+		path: 'workspaces/default/sessions/s_0123456789ab.json',
+		file: {
+			...blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true }),
+			format: 1,
+			chat: [
+				{
+					kind: 'message',
+					id: 'm_0123456789ab',
+					at: '2026-11-25T10:01:00.000Z',
+					text: 'A fox',
+					cleanedBy: null,
+					setup: { working: { kind: 'new-shot' }, keep: [], refIds: [], recipes: [], model: 'google/gemini-nano-banana-2.1', settings: {} },
+					result: null,
+					costUsd: null,
+					error: 'Failed.'
+				},
+				{ kind: 'marker', id: 'm_0123456789ac', at: '2026-11-25T10:02:00.000Z', marker: 'new-shot', result: null, recipe: null }
+			]
+		} as unknown as FileData
 	}
 ];
 
@@ -44,6 +68,15 @@ describe('conversion steps', () => {
 	it('gives an old workspace an empty description and no rules, keeping everything else', () => {
 		const old = OLD[0].file;
 		expect(upgrade('workspace', old)).toEqual({ ...old, format: 2, description: '', rules: [] });
+	});
+
+	it("records that an old session's messages sent no Touch up guide, keeping everything else", () => {
+		const old = OLD[1].file;
+		const next = upgrade('session', old)!;
+		const chat = next.chat as FileData[];
+		expect(chat[0]).toEqual({ ...(old.chat as FileData[])[0], setup: { ...((old.chat as FileData[])[0].setup as FileData), guide: null } });
+		expect(chat[1]).toEqual((old.chat as FileData[])[1]);
+		expect({ ...next, chat: old.chat }).toEqual({ ...old, format: 2 });
 	});
 
 	it('never changes the file it is given', () => {

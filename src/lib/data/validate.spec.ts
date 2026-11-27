@@ -171,7 +171,7 @@ describe('checkSession', () => {
 					at: '2026-11-25T10:01:00.000Z',
 					text: 'A fox',
 					cleanedBy: null,
-					setup: { working: { kind: 'new-shot' }, keep: [], refIds: [sha], recipes: [{ id: recipe.id, version: 2 }], model: 'google/gemini-nano-banana-2.1', settings: { resolution: '1K' } },
+					setup: { working: { kind: 'new-shot' }, keep: [], refIds: [sha], guide: null, recipes: [{ id: recipe.id, version: 2 }], model: 'google/gemini-nano-banana-2.1', settings: { resolution: '1K' } },
 					result: 'r_0123456789abcdef',
 					costUsd: 0.04,
 					error: null
@@ -192,7 +192,7 @@ describe('checkSession', () => {
 	});
 
 	it('says a session with another format was made by another version of the app', () => {
-		expect(() => check({ ...session, format: 2 })).toThrow(OTHER_VERSION);
+		expect(() => check({ ...session, format: FORMATS.session + 1 })).toThrow(OTHER_VERSION);
 		expect(() => check(without(session, 'format'))).toThrow(OTHER_VERSION);
 	});
 

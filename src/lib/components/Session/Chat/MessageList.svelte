@@ -44,7 +44,7 @@
 	function used(m: ChatMessageEntry): string {
 		const parts = [];
 		const refIds = m.setup.working.kind === 'image' ? m.setup.refIds.slice(1) : m.setup.refIds;
-		const names = refIds.map((id) => labels.get(id) ?? 'a removed reference');
+		const names = refIds.map((id) => (id === m.setup.guide ? 'the marked copy' : (labels.get(id) ?? 'a removed reference')));
 		if (names.length) parts.push(`With ${names.join(', ')}`);
 		const kept = m.setup.keep.map((k) => {
 			const aspect = ASPECT_INFO[k.aspect].label.toLowerCase();

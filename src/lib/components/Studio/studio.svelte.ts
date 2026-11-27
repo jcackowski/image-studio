@@ -9,7 +9,7 @@ import { routes } from '#lib/client/routes.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
-import { nextMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
+import { nextMessage, touchUpMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMATS } from '#lib/types.ts';
 import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
@@ -308,6 +308,19 @@ export class StudioState {
 	 */
 	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
 		return nextMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned });
+	}
+
+	/**
+	 * What the next message sends in the session's current way of working: the Touch up plan while touching up
+	 * (with the guide planned under a placeholder), otherwise nextMessage's.
+	 */
+	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
+		return c.touchUp ? this.touchUpPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
+	}
+
+	/** The next message as a Touch up (touchUpMessage); `guide` is the saved guide, null until Send draws it. */
+	touchUpPlan(c: Composer, modelId = c.session.target, guide: { id: string; path: string } | null = null): NextMessage {
+		return touchUpMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned: null }, guide);
 	}
 
 	/** Frees a paid image that couldn't be saved. */

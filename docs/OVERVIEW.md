@@ -25,6 +25,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 | **Shot** | One chain of edits inside a session. **New shot** starts another from scratch; the Refinement history groups images by shot. |
 | **References** | Images you add to a session's board for the model to use, ticked per message. |
 | **Recipe** | A reusable starting point, shared by every workspace: Always lines that must hold in every image, the references that show them, and default settings. A session started from one, or one it is applied to, gets a copy, which keeps a character, style or place the same across sessions. |
+| **Touch up** | A way of working on the current image: circle areas of it and say what to change in each; only those areas change. The model is sent the image and a copy with the areas outlined and numbered. **Revise** is the usual way, with Keep and references. |
 | **Clean up** | An optional step that rewrites your message with a vision model before you send it. It never spends money on images and never sends on its own. |
 | **Plan image** | For a long story: asks which moment to show and a few questions about it, then writes the first prompt. Long typed text must be planned before it can be sent. |
 | **Trash** | Deleted sessions, images and workspaces wait here until restored or deleted for good. Deleting never removes spending records. |

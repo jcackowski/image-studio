@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recipeFile } from '#lib/data/test-library.ts';
 import * as change from '#lib/session-changes.ts';
+import { FORMATS } from '#lib/types.ts';
 import type { ChatMessageEntry, Recipe, Session, SessionRecipe } from '#lib/types.ts';
 
 const NOW = '2026-11-25T10:00:00.000Z';
@@ -24,7 +25,7 @@ const message = (id = 'm_0123456789ab'): ChatMessageEntry => ({
 	at: NOW,
 	text: 'A fox',
 	cleanedBy: null,
-	setup: { working: { kind: 'new-shot' }, keep: [], refIds: [], recipes: [], model: 'm', settings: {} },
+	setup: { working: { kind: 'new-shot' }, keep: [], refIds: [], guide: null, recipes: [], model: 'm', settings: {} },
 	result: null,
 	costUsd: null,
 	error: null
@@ -33,7 +34,7 @@ const message = (id = 'm_0123456789ab'): ChatMessageEntry => ({
 describe('blankSession', () => {
 	it('starts a new shot with nothing kept and empty fields', () => {
 		expect(blank()).toEqual({
-			format: 1,
+			format: FORMATS.session,
 			id: 's_0123456789ab',
 			workspace: 'default',
 			title: '',

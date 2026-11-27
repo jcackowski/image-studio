@@ -49,7 +49,7 @@
 	const current = $derived(c ? studio.workingItem(c) : null);
 	const maxRefs = $derived(c ? studio.maxRefs(c.session.target) : 0);
 	/** What the next message sends, for the "Image N" badges on the board. */
-	const next = $derived(c ? studio.nextMessage(c) : null);
+	const next = $derived(c ? studio.messagePlan(c) : null);
 	const badges = $derived(Object.fromEntries((next?.sent ?? []).filter((r) => r.source === 'board').map((r) => [r.id, r.badge])));
 
 	// Seconds elapsed while the session's task runs, for the progress indicators. The clock only ticks while a task has started.
