@@ -358,7 +358,7 @@ select:disabled {
 .panel {
 	display: grid;
 	gap: var(--s-3);
-	padding: var(--s-5);
+	padding: var(--s-5) var(--gutter);
 	border-bottom: 1px solid var(--grid);
 	min-width: 0;
 }

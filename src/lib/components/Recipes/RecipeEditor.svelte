@@ -487,7 +487,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--s-2) var(--s-4);
-		padding: var(--s-2) var(--s-5);
+		padding: var(--s-2) var(--gutter);
 		min-height: calc(var(--target-main) + 2 * var(--s-2));
 		background: var(--ticket);
 		border-bottom: 1px solid var(--grid);
@@ -519,7 +519,7 @@
 	}
 	.save-error {
 		margin: 0;
-		padding: var(--s-2) var(--s-5);
+		padding: var(--s-2) var(--gutter);
 		border-bottom: 1px solid var(--grid);
 	}
 	.save-error:focus {
@@ -543,7 +543,7 @@
 	}
 	.group-h {
 		margin: 0;
-		padding: var(--s-5) var(--s-5) 0;
+		padding: var(--s-5) var(--gutter) 0;
 		font-size: var(--step-0);
 		font-weight: 600;
 		color: var(--text);
@@ -551,7 +551,7 @@
 	.part {
 		display: grid;
 		gap: var(--s-3);
-		padding: var(--s-5);
+		padding: var(--s-5) var(--gutter);
 		min-width: 0;
 	}
 	/* Within a group, parts are set apart by space alone, and the first sits close under the group's heading. */

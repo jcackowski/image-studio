@@ -84,7 +84,7 @@
 			display: flex;
 			align-items: center;
 			gap: var(--s-2);
-			padding: var(--s-2) max(var(--s-3), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-3), env(safe-area-inset-left, 0px));
+			padding: var(--s-2) max(var(--gutter), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--gutter), env(safe-area-inset-left, 0px));
 			background: var(--bg);
 			border-bottom: 1px solid var(--grid);
 		}
@@ -92,7 +92,7 @@
 		.phone-description {
 			display: block;
 			margin: 0;
-			padding: var(--s-2) max(var(--s-5), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--s-5), env(safe-area-inset-left, 0px));
+			padding: var(--s-2) max(var(--gutter), env(safe-area-inset-right, 0px)) var(--s-2) max(var(--gutter), env(safe-area-inset-left, 0px));
 			color: var(--text-2);
 			font-size: var(--step--1);
 			overflow: hidden;
@@ -120,7 +120,7 @@
 	/* Named so the heading's buttons (HeadButton.svelte) can show their words when it is wide. */
 	.view-head {
 		container: view-head / inline-size;
-		padding: var(--s-3) var(--s-5);
+		padding: var(--s-3) var(--gutter);
 		border-bottom: 1px solid var(--grid);
 	}
 	.view-head-grid {

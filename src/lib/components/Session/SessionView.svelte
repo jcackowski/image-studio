@@ -366,7 +366,7 @@
 	}
 	/* The message box's own edges reach out by this much, as in the rail. */
 	.dock-box {
-		padding: 0 var(--s-4) var(--s-4);
+		padding: 0 var(--gutter) var(--s-4);
 	}
 	.tools {
 		display: grid;

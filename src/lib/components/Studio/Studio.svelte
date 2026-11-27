@@ -289,7 +289,7 @@
 		display: grid;
 		gap: var(--s-3);
 		justify-items: start;
-		padding: var(--s-5);
+		padding: var(--s-5) var(--gutter);
 	}
 	.crashed h1 {
 		font-size: var(--step-1);

@@ -70,9 +70,17 @@
 	--target-min: 24px;
 	--target-main: 40px;
 
+	/* A view's left and right edge: its bars, headings and panels all start and end here. */
+	--gutter: var(--s-5);
+
 	/* Dialog backdrops, the same in both themes */
 	--backdrop: rgb(5 10 20 / 0.55);
 	--backdrop-strong: rgb(0 0 0 / 0.7);
+}
+@media (max-width: 50rem) {
+	:root {
+		--gutter: var(--s-4);
+	}
 }
 
 :root[data-theme='light'] {
