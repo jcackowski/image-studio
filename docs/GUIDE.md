@@ -67,9 +67,9 @@ The image you're viewing (the current image unless you pick another) is large in
 
 ### Refinement history
 
-Every image in the session, newest first, numbered, with "from #N" when it was made from an earlier one. Once the session has more than one shot, images are grouped under **Shot 1**, **Shot 2**…, numbered by when each shot started, with the shot being worked on first. An image made from another joins its shot; an image made after **New shot** starts a new one. The image the next message works on is marked **Working on** and has a blue edge; after each message, its new image becomes the current one. Each image has these buttons:
+Every image in the session, newest first, numbered, with "from #N" when it was made from an earlier one. Once the session has more than one shot, images are grouped under **Shot 1**, **Shot 2**…, numbered by when each shot started, with the shot being worked on first. An image made from another joins its shot; an image made after **New shot** starts a new one. The image the next message works on has a blue edge and its button reads **Working on**; after each message, its new image becomes the current one. Each image has these buttons:
 
-- **Work on this:** makes that image the one the next message works on. It is pressed on the current image.
+- **Work on this:** makes that image the one the next message works on. On the current image it reads **Working on**.
 - **Use as reference in…** (→): puts it on a references board: **This session**, another session, or a **New session**. Dragging the image onto the **Add, paste or drop images** box puts it on this session's board too.
 - **Delete** (×): moves it to the Trash, after asking. If it was the current image, the next message works on the latest image left.
 
