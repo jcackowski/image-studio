@@ -1,6 +1,13 @@
 {
 	"releases": [
 		{
+			"id": "2026-11-27T22:27:44.079Z",
+			"notes": [
+				"Settings: choose which paid model takes over when Clean up or Plan image's free models are slow or fail",
+				"If your chosen backup model is no longer offered, GPT-6 Luna is used and Settings says so"
+			]
+		},
+		{
 			"id": "2026-11-27T17:50:57.012Z",
 			"notes": [
 				"The full-size image viewer steps through the history with ← and →, its arrows, or a swipe on phones"
