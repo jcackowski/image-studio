@@ -60,14 +60,17 @@
 	<h2 id="{uid}-stage-h" class="visually-hidden">Current image</h2>
 	{#if current}
 		{@const url = libUrl(current.files[0], current.sha256[0])}
-		{#if isDamaged(current.files[0])}
-			<div class="big damaged" role="img" aria-label="Current image: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
-		{:else}
-			<button class="big" type="button" onclick={() => onopen(current)}>
-				{#if url}<img src={url} alt={stripReferenceLines(current.prompt)} />{:else}<span class="loading" role="img" aria-label={stripReferenceLines(current.prompt)}></span>{/if}
-				<span class="visually-hidden">(opens full size)</span>
-			</button>
-		{/if}
+		<div class="big-wrap">
+			{#if isDamaged(current.files[0])}
+				<div class="big damaged" role="img" aria-label="Current image: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
+			{:else}
+				<button class="big" type="button" onclick={() => onopen(current)}>
+					{#if url}<img src={url} alt={stripReferenceLines(current.prompt)} />{:else}<span class="loading" role="img" aria-label={stripReferenceLines(current.prompt)}></span>{/if}
+					<span class="visually-hidden">(opens full size)</span>
+				</button>
+				{#if part === 'image'}{@render markButton('on-image')}{/if}
+			{/if}
+		</div>
 		<div class="caption-row">
 			<p class="caption">
 				<strong>#{current.seq}{#if current.parentSeq}<span class="from">, from #{current.parentSeq}</span>{/if}</strong>
@@ -75,11 +78,7 @@
 				<span class="mono">{settingsLabel(current.settings)}</span>
 				<span class="mono">{costLabel(current.costUsd)}</span>
 			</p>
-			{#if !isDamaged(current.files[0])}
-				<button class="btn small mark" type="button" disabled={busy} onclick={onmark}>
-					<Icon name="edit" size={14} />{marked ? `Edit marks (${marked})` : 'Mark changes'}
-				</button>
-			{/if}
+			{#if part !== 'image' && !isDamaged(current.files[0])}{@render markButton('')}{/if}
 		</div>
 	{:else}
 		<div class="big empty">
@@ -113,6 +112,12 @@
 		{@render historyList()}
 	</div>
 {/if}
+
+{#snippet markButton(place: string)}
+	<button class={['btn', 'small', 'mark', place]} type="button" disabled={busy} onclick={onmark}>
+		<Icon name="edit" size={14} />{marked ? `Edit marks (${marked})` : 'Mark changes'}
+	</button>
+{/snippet}
 
 {#snippet historyList()}
 	{#if shots.length > 1}
@@ -166,12 +171,28 @@
 		display: flex;
 		flex-direction: column;
 	}
-	/* The box takes only the room left over (a zero base), and the image fits inside it at any shape. */
-	.stage.fill .big {
+	.big-wrap {
 		position: relative;
+	}
+	/* The box takes only the room left over (a zero base), and the image fits inside it at any shape. */
+	.stage.fill .big-wrap {
+		display: flex;
 		flex: 1 1 0;
 		min-height: 10rem;
+	}
+	.stage.fill .big {
+		position: relative;
+		flex: 1;
+		min-height: 0;
 		max-height: none;
+	}
+	/* Phones: on the image's top right corner, so the docked message box never covers it. */
+	.mark.on-image {
+		position: absolute;
+		top: var(--s-2);
+		right: var(--s-2);
+		background: var(--surface);
+		box-shadow: 0 2px 8px rgb(5 10 20 / 0.25);
 	}
 	.stage.fill .big img {
 		position: absolute;

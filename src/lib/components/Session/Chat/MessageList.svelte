@@ -6,7 +6,6 @@
 	import { ASPECT_INFO } from '#lib/config.ts';
 	import type { ChatMarker, ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { workOn } from '#lib/components/Session/session-actions.ts';
 	import WorkOnButton from '#lib/components/Session/WorkOnButton.svelte';
 	import Progress from './Progress.svelte';
 
@@ -19,9 +18,11 @@
 		cleanupOptions: CleanupModelInfo[];
 		/** Moves focus to an image's frame in the refinement history. */
 		onshowframe: (uid: string) => void;
+		/** Makes an image the one the next message works on. */
+		onworkon: (item: SessionItem) => void;
 	}
 
-	let { c, elapsed, cleanupOptions, onshowframe }: Props = $props();
+	let { c, elapsed, cleanupOptions, onshowframe, onworkon }: Props = $props();
 
 	const studio = getStudio();
 	const byKey = $derived(new Map(c.items.map((i) => [i.uid, i])));
@@ -99,7 +100,7 @@
 						</span>
 						<span class="visually-hidden">, show it in the refinement history</span>
 					</button>
-					<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || workOn(studio, c, item)} />
+					<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || onworkon(item)} />
 				</div>
 			{:else if m.result}
 				<p class="meta">Its image is no longer in this session.</p>
