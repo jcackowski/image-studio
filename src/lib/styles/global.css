@@ -330,6 +330,18 @@ select:disabled {
 	cursor: pointer;
 	user-select: none;
 }
+/* An icon before the name; a line under the name lines up with it. */
+.menu-item:has(> svg) {
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--s-2);
+}
+.menu-item > svg {
+	color: var(--text-2);
+}
+.menu-item > svg ~ .menu-meta {
+	grid-column: 2;
+}
 .menu-item[data-highlighted] {
 	background: var(--accent-soft);
 }

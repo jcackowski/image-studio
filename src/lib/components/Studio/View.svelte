@@ -88,10 +88,6 @@
 			background: var(--bg);
 			border-bottom: 1px solid var(--grid);
 		}
-		/* A title that starts the bar (no back button before it) lines its text up with the content below. */
-		.phone-head > :global(.bar-title:first-child) {
-			margin-inline-start: calc(var(--s-5) - var(--s-3) - var(--s-2));
-		}
 		/* The view's description under its bar, on one line. */
 		.phone-description {
 			display: block;

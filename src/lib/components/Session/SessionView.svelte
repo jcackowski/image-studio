@@ -146,17 +146,16 @@
 						<span class="bar-title-text">{c.title}</span><Icon name="down" size={16} /><span class="visually-hidden">, session actions</span>
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Portal>
-						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4}>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (renaming = true)}><span class="menu-name">Rename</span></DropdownMenu.Item>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (savingRecipe = true)}><span class="menu-name">Save as recipe</span></DropdownMenu.Item>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (trashAsk = { kind: 'session' })}><span class="menu-name">Delete session</span></DropdownMenu.Item>
+						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (renaming = true)}><Icon name="edit" size={16} /><span class="menu-name">Rename</span></DropdownMenu.Item>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (savingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">Save as recipe</span></DropdownMenu.Item>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (trashAsk = { kind: 'session' })}><Icon name="trash" size={16} /><span class="menu-name">Delete session</span></DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
 			{:else}
 				<span class="bar-title"><span class="bar-title-text">{c.title}</span></span>
 			{/if}
-			<button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button>
 		{/snippet}
 
 		{#if c.unsaved}
