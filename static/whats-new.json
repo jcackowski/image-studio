@@ -1,6 +1,14 @@
 {
 	"releases": [
 		{
+			"id": "2026-11-27T17:23:41.947Z",
+			"notes": [
+				"Tapping outside a panel or the open message box now only closes it, instead of also opening what's underneath",
+				"On phones the message box starts as one line, so the image is clear; tap it to write",
+				"A hidden message box opens from anywhere on its bar, which now looks like the text box"
+			]
+		},
+		{
 			"id": "2026-11-27T16:59:47.997Z",
 			"notes": [
 				"Mark changes: circle areas of the current image and say what to change in each; the rest stays as it is",
