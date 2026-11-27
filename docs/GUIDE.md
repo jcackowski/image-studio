@@ -71,7 +71,7 @@ Every image in the session, newest first, numbered, with "from #N" when it was m
 - **Use as reference in…** (→): puts it on a references board: **This session**, another session, or a **New session**. Dragging the image onto the **Add, paste or drop images** box puts it on this session's board too.
 - **Delete** (×): moves it to the Trash, after asking. If it was the current image, the next message works on the latest image left.
 
-Click an image, or the large current image, to open it full size in a dialog with **Download**.
+Click an image, or the large current image, to open it full size in a dialog with **Download**. The **‹** and **›** buttons on the image's edges, or the ← and → keys, step through every image in the history's order (left is newer, right is older, on into the next shot), stopping at the first and last; the line under the image says which one it is ("2 of 4"). On a phone the arrows sit either side of that line instead, and swiping the image left or right steps too (left for the next, older image).
 
 ### References
 
