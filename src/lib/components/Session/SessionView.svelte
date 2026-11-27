@@ -26,6 +26,7 @@
 	import UnsavedPanel from './UnsavedPanel.svelte';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { shotGroups } from '#lib/series.ts';
 	import * as act from './session-actions.ts';
 	import type { SessionItem } from '#lib/types.ts';
 
@@ -64,6 +65,8 @@
 	const c = $derived(studio.cur);
 	/** The image the next message works on. */
 	const current = $derived(c ? studio.workingItem(c) : null);
+	/** The session's images in the history's order (by shot, newest first), for stepping through them full size. */
+	const historyOrder = $derived(c ? shotGroups(c.items, current?.uid ?? null).flatMap((s) => s.items) : []);
 	const maxRefs = $derived(c ? studio.maxRefs(c.session.target) : 0);
 	/** What the next message sends, for the "Image N" badges on the board. */
 	const next = $derived(c ? studio.messagePlan(c) : null);
@@ -286,7 +289,14 @@
 	{/if}
 
 	{#if viewing}
-		<ImageDialog item={viewing} onmark={current && viewing.uid === current.uid ? () => (c.marking = true) : undefined} onclose={() => (viewing = null)} />
+		<ImageDialog
+			item={viewing}
+			items={historyOrder}
+			onstep={(item) => (viewing = item)}
+			currentUid={current?.uid ?? null}
+			onmark={() => (c.marking = true)}
+			onclose={() => (viewing = null)}
+		/>
 	{/if}
 
 	{#if c.marking && current}
