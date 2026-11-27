@@ -34,9 +34,9 @@ It works in one tab or window at a time. Opening it a second time offers **Use i
 
 ## Workspaces
 
-Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them; click one to make it current (its Library opens), **New workspace…** to add one, and the buttons at the right of the Library heading to edit the current one's details (pencil) or delete it (trash). **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
+Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them, each with its first letter on a tile; click one to make it current (its Library opens), **New workspace…** to add one, and **Details** and **Delete** at the right of the Library heading to edit or delete the current one. Heading buttons show their names when the view is wide enough, and only their icons when it is narrow. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
 
-**Workspace details:** the pencil opens the current workspace's name, description and rules, Default's included. **Save** writes all three; **Cancel** leaves them as they were.
+**Workspace details:** **Details** opens the current workspace's name, description and rules, Default's included. **Save** writes all three; **Cancel** leaves them as they were.
 
 - **Name** (up to 60 characters, different from every other workspace's, including those in the trash): renaming changes only the workspace's file; its results and source folder stay where they are.
 - **Description** (up to 2,000 characters): what the workspace is for and what kinds of images go in it. Clean up and Plan image are told it; the image model isn't. It shows under the Library heading, shortened to three lines.
@@ -81,7 +81,7 @@ Each tile shows the number the reference will have in the next message (**Image 
 
 ### Naming, saving as a recipe, deleting and leaving a session
 
-The session is named by its first cleanup, or after its first message; the pencil by its heading renames it, the recipe button saves it as a new recipe (see Recipes), and the trash button beside it deletes it (it asks first): the session and all its images go to the Trash together, and the Library opens. You can leave a session while it's generating: the image lands in that session, and a dot on the workspace's tile shows it's still working.
+The session is named by its first cleanup, or after its first message; **Rename** by its heading renames it, **Save as recipe** saves it as a new recipe (see Recipes), and **Delete** deletes it (it asks first): the session and all its images go to the Trash together, and the Library opens. You can leave a session while it's generating: the image lands in that session, and a dot on the workspace's tile shows it's still working.
 
 If an image is paid for but can't be saved to the folder, it stays on screen with **Try saving again** and **Download** until you save, download or discard it.
 
@@ -104,7 +104,7 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 
 **Starting a session from a recipe:** **New session from this** on its card or in the editor, or **New session from recipe…** in the Library. The session starts in the current workspace, named after the recipe, with a copy of it: the parts its Always lines cover are kept from it, its references are sent after the image being worked on and before the board's, its defaults are used, and its starter message is in the box. Editing the recipe later doesn't change sessions already using it.
 
-**Saving a session as a recipe:** the recipe button by the session's heading (once the session is saved) opens **Save as recipe**. It asks for a name (the session's title to start with) and an optional summary, then:
+**Saving a session as a recipe:** **Save as recipe** by the session's heading (once the session is saved) opens **Save as recipe**. It asks for a name (the session's title to start with) and an optional summary, then:
 
 - **Always:** lines for the parts the session keeps from a recipe are filled in with that recipe's line. Each part kept from the image gets an empty line; **Draft from #N** has a free vision model look at the image being worked on and write the empty lines, for you to edit (nothing is paid; the call is listed in Usage as Recipe drafting). Text you write while it drafts is kept. If drafting fails, **Try again** or write the lines yourself. Lines can be added, removed or given another aspect as in the editor. Without an image to work on there is nothing to draft from, so you write them.
 - **References:** the image being worked on (ticked) is saved as the recipe's subject reference, labelled with the recipe's name, followed by the board's references and the session's recipe references, ticked as they are for the next message.

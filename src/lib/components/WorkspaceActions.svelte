@@ -21,12 +21,13 @@
 	const defaultNote = "Default can't be deleted: there must always be one workspace";
 </script>
 
-<HeadButton icon="edit" label={`Workspace details for ${name}`} title={disabled ? busyNote : 'Workspace details'} {disabled} onclick={ondetails} />
+<HeadButton icon="edit" label={`Workspace details for ${name}`} text="Details" title={disabled ? busyNote : 'Workspace details'} {disabled} onclick={ondetails} />
 <HeadButton
 	icon="trash"
 	label={isDefault ? 'Delete Default (unavailable: there must always be one workspace)' : `Delete ${name}`}
 	title={disabled ? busyNote : isDefault ? defaultNote : `Delete ${name}`}
 	{disabled}
+	text="Delete"
 	unavailable={isDefault}
 	onclick={ondelete}
 />

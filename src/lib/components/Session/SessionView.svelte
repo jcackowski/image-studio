@@ -91,9 +91,9 @@
 	<View heading={c.title} crumb="link">
 		{#snippet actions()}
 			{#if c.saved}
-				<HeadButton icon="recipe" label="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
-				<HeadButton icon="edit" label="Rename this session" disabled={studio.isBusy} onclick={() => (renaming = true)} />
-				<HeadButton icon="trash" label="Delete this session" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
+				<HeadButton icon="recipe" label="Save as recipe" text="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
+				<HeadButton icon="edit" label="Rename this session" text="Rename" disabled={studio.isBusy} onclick={() => (renaming = true)} />
+				<HeadButton icon="trash" label="Delete this session" text="Delete" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
 			{/if}
 		{/snippet}
 

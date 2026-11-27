@@ -60,8 +60,9 @@
 	 * Heading, then the view's actions pinned to the right.
 	 * When the heading bar is narrow, the buttons get their own row under the heading.
 	 */
+	/* Named so the heading's buttons (HeadButton.svelte) can show their words when it is wide. */
 	.view-head {
-		container-type: inline-size;
+		container: view-head / inline-size;
 		padding: var(--s-3) var(--s-5);
 		border-bottom: 1px solid var(--grid);
 	}
