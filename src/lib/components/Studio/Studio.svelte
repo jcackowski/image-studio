@@ -21,12 +21,10 @@
 	interface Props {
 		/** Name of the connected library folder, shown in the sidebar. */
 		folderName: string;
-		/** Opens the folder and key settings. */
-		onsettings: () => void;
 		children: Snippet;
 	}
 
-	let { folderName, onsettings, children }: Props = $props();
+	let { folderName, children }: Props = $props();
 
 	// One studio per connection: the layout remounts this component when another folder is connected.
 	// svelte-ignore state_referenced_locally
@@ -155,7 +153,7 @@
 		/>
 	{/if}
 	<div class="side" id="sidebar-panel">
-		<Sidebar {view} {onsettings} />
+		<Sidebar {view} />
 	</div>
 
 	<div class="center">

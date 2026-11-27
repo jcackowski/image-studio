@@ -8,6 +8,7 @@ describe('routes', () => {
 		expect(viewOf('/trash')).toBe('trash');
 		expect(viewOf('/all-trash')).toBe('alltrash');
 		expect(viewOf('/usage')).toBe('usage');
+		expect(viewOf('/settings')).toBe('settings');
 		expect(viewOf('/recipes/[[id=recipe]]')).toBe('recipes');
 		expect(viewOf(null)).toBe('library');
 	});

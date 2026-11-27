@@ -9,10 +9,12 @@
 		/** What the chosen folder holds, or null when it can't be read without asking. */
 		contents: 'library' | 'empty' | 'other' | null;
 		busy: boolean;
+		/** The folder is the open library (Settings), not one chosen to open. */
+		inUse?: boolean;
 		onchoose: () => void;
 	}
 
-	let { titleId, chosen, contents, busy, onchoose }: Props = $props();
+	let { titleId, chosen, contents, busy, inUse = false, onchoose }: Props = $props();
 </script>
 
 {#if chosen}
@@ -21,7 +23,8 @@
 		<span class="mono name">{chosen.name}</span>
 	</p>
 	<p class="hint" aria-live="polite">
-		{#if contents === 'library'}This folder already holds a library. Your past results will open.
+		{#if inUse}Your library is in this folder. Choosing another opens the library in it, or starts a new one if it's empty.
+		{:else if contents === 'library'}This folder already holds a library. Your past results will open.
 		{:else if contents === 'empty'}An empty folder. New results will be saved here.
 		{:else if contents === 'other'}This folder has other files in it. The app adds its own folders next to them.
 		{:else}The browser will ask to let this site edit files in it.{/if}

@@ -13,7 +13,7 @@ The views and dialogs the change touched, plus any view that renders a touched s
 
 ## The loop
 
-For each view, in light and dark (set the theme at desktop width: `getByRole('radio', { name: 'Dark' }).check()`), at 1440, 390 and 320 px (`playwright-cli resize <w> 860`):
+For each view, in light and dark (set the theme in Settings: open the gear's link, then `getByRole('radio', { name: 'Dark' }).check()`, then go back to the view), at 1440, 390 and 320 px (`playwright-cli resize <w> 860`):
 
 1. Open the view or dialog in the state the change affects (filled, empty, an error, a long name).
 2. Measure: `playwright-cli run-code --filename=.claude/skills/design-review/scripts/design-check.js`. It covers the open dialog, or the whole page when none is open. The comment at the top of the script lists its checks.

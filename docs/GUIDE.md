@@ -9,13 +9,20 @@ How to set up and use the app, and where it keeps your files. `README.md` has th
 3. **Choose folder**: an empty folder for a new library, or the folder of one you already have.
 4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
 
-### Your key and folder
+### Settings
 
-**When free models are slow**, also in **Settings**, says what Clean up and Plan image do when a free model takes more than 20 seconds or every free model fails: **Ask me** (the default; offers GPT-6 Luna, paid, a fraction of a cent a call), **Switch to the paid model** on its own, or **Keep waiting** (you are still offered the paid model if they all fail). The offer's **Don't ask again** sets it too. It is remembered in this browser.
+The gear at the bottom of the sidebar opens **Settings**. Each section applies on its own; there is no Save button.
 
-The browser remembers the key and the folder. Untick **Remember on this device** on a shared computer: the key is then forgotten when the page is closed or reloaded. If the browser asks for folder access again on a later visit, choose **Open library** and allow it. **Settings** in the sidebar changes either one. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window.
+- **OpenRouter:** how much of the key's limit is left and when it expires, with a link to add credits. **Remove key** deletes it from this browser; the key itself works until it expires unless you delete it on OpenRouter. Until you connect again (**Connect OpenRouter**, or paste a key under **Use my own API key** and choose **Use this key**), nothing can be sent to OpenRouter. **Remember on this device** applies at once: untick it on a shared computer, and the key is forgotten when the page is closed or reloaded.
+- **Library folder:** the folder the library is in. **Choose a different folder** opens the library in another folder, or starts a new one in an empty folder, once the browser is allowed to edit it.
+- **When free models are slow:** what Clean up and Plan image do when a free model takes more than 20 seconds or every free model fails: **Ask me** (the default; offers GPT-6 Luna, paid, a fraction of a cent a call), **Switch to the paid model** on its own, or **Keep waiting** (you are still offered the paid model if they all fail). The offer's **Don't ask again** sets it too.
+- **Theme:** **System** (follows your computer), **Light** or **Dark**.
 
-The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. **Settings** shows how much of the key's limit is left and when it expires. **Remove key** deletes it from this browser (the folder stays chosen; the app reopens once you connect again); the key itself works until it expires unless you delete it on OpenRouter. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and connect again.
+The key and folder can't be changed while an image is being made or planned. The free-model choice and the theme are remembered in this browser.
+
+The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window. The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and connect again.
+
+**What's new:** the sparkle beside the gear lists the notes for the last five releases of the version you are running.
 
 ### Installing and tabs
 

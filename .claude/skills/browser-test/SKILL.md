@@ -54,7 +54,7 @@ For one-off steps, pass code inline: `playwright-cli run-code "async (page) => {
 
 ## The pass before calling UI work done
 
-The visual part is the `design-review` skill: each touched view or dialog in light and dark at 1440, 390 and 320 px, measured, screenshotted and looked at, with objective faults fixed and subjective ones reported. Set the theme at desktop width first (the theme radios are in the sidebar, which collapses into a menu on phones). `layout-check.js` stays for a quick overflow check on its own.
+The visual part is the `design-review` skill: each touched view or dialog in light and dark at 1440, 390 and 320 px, measured, screenshotted and looked at, with objective faults fixed and subjective ones reported. Set the theme first in Settings (`/settings`, the gear at the foot of the sidebar), then go back to the view. `layout-check.js` stays for a quick overflow check on its own.
 
 Also run `npm run check`, `npm test`, `npm run build`, and `npx @sveltejs/mcp svelte-autofixer <file>` on each touched `.svelte`/`.svelte.ts` file.
 

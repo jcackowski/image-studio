@@ -4,19 +4,17 @@
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { plural } from '#lib/client/format.ts';
 	import { routes, type View } from '#lib/client/routes.ts';
-	import { readTheme } from '#lib/client/theme.ts';
+	import { bundled } from '#lib/client/whats-new.ts';
+	import WhatsNewDialog from '#lib/components/WhatsNewDialog.svelte';
 	import { SETTINGS_LABEL } from '#lib/labels.ts';
 	import NavItem from './NavItem.svelte';
-	import ThemeSwitch from './ThemeSwitch.svelte';
 	import WorkspaceList from './WorkspaceList.svelte';
 
 	interface Props {
 		view: View;
-		/** Opens Settings: the library folder and OpenRouter key. */
-		onsettings: () => void;
 	}
 
-	let { view, onsettings }: Props = $props();
+	let { view }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -26,7 +24,7 @@
 	const allTrashCount = $derived(studio.trash.all.length + studio.trash.allSessions.length + studio.trash.recipes.length);
 	const recipeCount = $derived(studio.recipes.length);
 
-	let theme = $state(readTheme());
+	let whatsNewOpen = $state(false);
 	let menu = $state<HTMLDialogElement>();
 	let menuOpen = $state(false);
 
@@ -115,18 +113,19 @@
 	</ul>
 
 	<div class="foot">
-		<ThemeSwitch bind:theme />
+		<a class="foot-button" href={routes.settings} aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_LABEL} onclick={chose}>
+			<Icon name="gear" /><span class="visually-hidden">{SETTINGS_LABEL}</span>
+		</a>
 		<button
-			class="folder"
+			class="foot-button"
 			type="button"
-			disabled={studio.anyTaskRunning || studio.libBusy}
+			title="What's new"
 			onclick={() => {
 				chose();
-				onsettings();
+				whatsNewOpen = true;
 			}}
-			title={`Library folder: ${studio.folderName}`}
 		>
-			<Icon name="gear" /><span class="rail-hidden">{SETTINGS_LABEL}</span>
+			<Icon name="sparkle" /><span class="visually-hidden">What's new</span>
 		</button>
 	</div>
 {/snippet}
@@ -165,6 +164,10 @@
 	</button>
 </dialog>
 
+{#if whatsNewOpen}
+	<WhatsNewDialog releases={bundled.releases} onclose={() => (whatsNewOpen = false)} />
+{/if}
+
 <style>
 	.sidebar {
 		display: grid;
@@ -202,31 +205,31 @@
 		gap: 2px;
 		align-content: start;
 	}
+	/* Settings and What's new: icon buttons that look like the navigation links above them. */
 	.foot {
 		align-self: end;
-		display: grid;
-		gap: var(--s-3);
-	}
-	.folder {
 		display: flex;
-		align-items: center;
-		gap: var(--s-3);
-		min-height: var(--target-main);
-		padding: 0 var(--s-3);
-		font: 500 var(--step-0) / 1 var(--font-ui);
+		gap: var(--s-1);
+	}
+	.foot-button {
+		display: grid;
+		place-items: center;
+		width: var(--target-main);
+		height: var(--target-main);
+		padding: 0;
 		color: var(--text-2);
 		background: transparent;
-		border: 1px solid var(--grid);
+		border: 0;
 		border-radius: var(--r-control);
 		cursor: pointer;
 	}
-	.folder:hover:not(:disabled) {
+	.foot-button:hover {
 		color: var(--text);
 		background: var(--surface-2);
 	}
-	.folder:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
+	.foot-button[aria-current='page'] {
+		color: var(--accent);
+		background: var(--accent-soft);
 	}
 
 	/* Icon rail: the sidebar column (Studio.svelte) is icon-wide */
@@ -234,10 +237,13 @@
 		.sidebar {
 			padding-inline: var(--s-2);
 		}
-		.brand,
-		.folder {
+		.brand {
 			justify-content: center;
 			padding: 0;
+		}
+		.foot {
+			flex-direction: column;
+			align-items: center;
 		}
 	}
 
