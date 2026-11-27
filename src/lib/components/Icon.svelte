@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'sparkle';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'megaphone';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -62,8 +62,8 @@
 		<path d="M5 3.5h8.5a1.5 1.5 0 0 1 1.5 1.5v11.5H6.5A1.5 1.5 0 0 1 5 15V3.5z" /><path d="M5 15a1.5 1.5 0 0 1 1.5-1.5H15" /><path d="M8 6.5h4M8 9.5h4" />
 	{:else if name === 'info'}
 		<circle cx="10" cy="10" r="7" /><path d="M10 9v4.5" /><path d="M10 6.4v.1" />
-	{:else if name === 'sparkle'}
-		<path d="M10 3l1.6 5.4L17 10l-5.4 1.6L10 17l-1.6-5.4L3 10l5.4-1.6z" />
+	{:else if name === 'megaphone'}
+		<path d="M3 8v4h3l8 4V4L6 8z" /><path d="M6 12l1.2 4.5h2.3L8.4 13" /><path d="M17 8.5a2 2 0 0 1 0 3" />
 	{:else if name === 'menu'}
 		<path d="M3 5.5h14M3 10h14M3 14.5h14" />
 	{/if}

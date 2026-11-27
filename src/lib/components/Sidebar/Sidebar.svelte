@@ -5,6 +5,7 @@
 	import { plural } from '#lib/client/format.ts';
 	import { routes, type View } from '#lib/client/routes.ts';
 	import { bundled } from '#lib/client/whats-new.ts';
+	import Tip from '#lib/components/Tip.svelte';
 	import WhatsNewDialog from '#lib/components/WhatsNewDialog.svelte';
 	import { SETTINGS_LABEL } from '#lib/labels.ts';
 	import NavItem from './NavItem.svelte';
@@ -113,20 +114,23 @@
 	</ul>
 
 	<div class="foot">
-		<a class="foot-button" href={routes.settings} aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_LABEL} onclick={chose}>
-			<Icon name="gear" /><span class="visually-hidden">{SETTINGS_LABEL}</span>
-		</a>
-		<button
-			class="foot-button"
-			type="button"
-			title="What's new"
-			onclick={() => {
-				chose();
-				whatsNewOpen = true;
-			}}
-		>
-			<Icon name="sparkle" /><span class="visually-hidden">What's new</span>
-		</button>
+		<Tip text={SETTINGS_LABEL}>
+			<a class="foot-button" href={routes.settings} aria-current={view === 'settings' ? 'page' : undefined} onclick={chose}>
+				<Icon name="gear" /><span class="visually-hidden">{SETTINGS_LABEL}</span>
+			</a>
+		</Tip>
+		<Tip text="What's new">
+			<button
+				class="foot-button"
+				type="button"
+				onclick={() => {
+					chose();
+					whatsNewOpen = true;
+				}}
+			>
+				<Icon name="megaphone" /><span class="visually-hidden">What's new</span>
+			</button>
+		</Tip>
 	</div>
 {/snippet}
 
