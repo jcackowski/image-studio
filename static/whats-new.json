@@ -1,6 +1,16 @@
 {
 	"releases": [
 		{
+			"id": "2026-11-27T16:59:47.997Z",
+			"notes": [
+				"Mark changes: circle areas of the current image and say what to change in each; the rest stays as it is",
+				"Recipes, references and Keep now fit on one line above the message box, each opening when you need it",
+				"Models and image size opens in its own panel, so the message box stays the same size",
+				"On phones the image fills the screen, with the message box at the bottom and History, References and Chat in sheets",
+				"Switch a reference on or off with its Send toggle on the References board; sent ones have a green edge"
+			]
+		},
+		{
 			"id": "2026-11-27T02:03:16.635Z",
 			"notes": [
 				"Settings is now a view, opened with the gear in the sidebar: key, library folder, free-model choice and theme",
