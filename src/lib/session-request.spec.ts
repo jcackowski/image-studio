@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { buildRequest, SUBJECT_FIRST } from '#lib/data/build-request.ts';
-import { cleanupInput, fromCleanup, messageRequest, messageSetup, nextMessage, uiChoices, type CleanupNotes, type NextMessageInput } from '#lib/session-request.ts';
+import {
+	cleanupInput,
+	fromCleanup,
+	GUIDE_PLACEHOLDER,
+	messageRequest,
+	messageSetup,
+	nextMessage,
+	touchUpMessage,
+	touchUpSendable,
+	touchUpText,
+	uiChoices,
+	type CleanupNotes,
+	type NextMessageInput
+} from '#lib/session-request.ts';
 import { resultMeta } from '#lib/data/test-library.ts';
 import type { Aspect, CatalogModel, KeepEntry, Ref, RefRole, SessionItem, SessionRecipe } from '#lib/types.ts';
 
@@ -258,6 +271,7 @@ describe('what a message records', () => {
 			working: { kind: 'image', result: item(3).uid },
 			keep: fromImg('subject'),
 			refIds: [CUR],
+			guide: null,
 			recipes: [],
 			model: 'm',
 			settings: { resolution: '1K' }
@@ -302,5 +316,85 @@ describe('message helpers', () => {
 
 	it('ignores a cleanup written for another image', () => {
 		expect(fromCleanup(current, { ...cleaned, forCurrent: 'r_0' })).toEqual({ keep: [], suggested: { aspect_ratio: '1:1', resolution: '1K' } });
+	});
+});
+
+describe('a Touch up', () => {
+	const GUIDE = { id: sha('g'), path: `refs/${sha('g')}.png` };
+	const marks = [
+		{ points: [], note: 'Make the sign read NOODLES' },
+		{ points: [], note: 'Matte black case' }
+	];
+	const mara = {
+		id: 'rc_mara',
+		name: 'Mara',
+		version: 1,
+		always: [{ aspect: 'subject' as const, detail: 'red hair' }],
+		notes: '',
+		references: [board('m', 'mara')]
+	} as unknown as SessionRecipe;
+	const busy = () => {
+		const i = input(3, [board('a'), board('b', '', 'style')], [...fromImg('composition'), { aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } }]);
+		return { ...i, session: { ...i.session, recipes: [mara] } };
+	};
+
+	it('sends only the working image to edit and the guide, setting Keep, references and recipes aside', () => {
+		const plan = touchUpMessage(busy(), GUIDE);
+		expect(plan.touchUp).toBe(true);
+		expect(plan.working?.inPlace).toBe(true);
+		expect(plan.sent.map((r) => [r.id, r.role, r.badge])).toEqual([
+			[CUR, 'edit-target', 1],
+			[GUIDE.id, 'other', 2]
+		]);
+		expect(plan.keep).toEqual([]);
+		expect(plan.keepPlan.lines).toEqual([]);
+		expect(plan.recipes).toEqual([]);
+		expect(plan.cleanedBy).toBeNull();
+	});
+
+	it('leaves the usual next message as it was', () => {
+		const plan = nextMessage(busy());
+		expect(plan.touchUp).toBe(false);
+		expect(plan.sent.length).toBeGreaterThan(2);
+	});
+
+	it('plans the guide under a placeholder until it is saved', () => {
+		const plan = touchUpMessage(busy(), null);
+		expect(plan.sent[1]).toMatchObject({ id: GUIDE_PLACEHOLDER, source: 'guide', name: 'marks' });
+	});
+
+	it('builds the request: the marked changes, then the two images described', () => {
+		const plan = touchUpMessage(busy(), GUIDE);
+		const req = messageRequest(plan, touchUpText(plan, marks, ''));
+		const r = buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan, rules: ['No watermarks'] });
+		expect(r.usedRefIds).toEqual([CUR, GUIDE.id]);
+		const blocks = r.prompt.split('\n\n');
+		expect(blocks[0].split('\n').slice(0, 3)).toEqual([
+			'Make these changes to image 1, each inside its numbered outline in image 2:',
+			'1 (red outline): Make the sign read NOODLES.',
+			'2 (blue outline): Matte black case.'
+		]);
+		expect(r.prompt).not.toContain('keep these exactly');
+		expect(blocks[1]).toBe('Rules for every image in this workspace:\n- No watermarks');
+		expect(blocks[2]).toBe(
+			'Image 1 is the image to edit: result #3, to be changed.\nImage 2 (marks) is a reference: image 1 with numbered coloured outlines marking where each change goes; a guide only.'
+		);
+	});
+
+	it('records no Keep or recipes, and the guide among the references', () => {
+		const plan = touchUpMessage(busy(), GUIDE);
+		const setup = messageSetup(plan, { refIds: [CUR, GUIDE.id], model: 'm', settings: {} });
+		expect(setup).toMatchObject({ keep: [], recipes: [], refIds: [CUR, GUIDE.id], guide: GUIDE.id, working: { kind: 'image' } });
+		expect(messageSetup(nextMessage(busy()), { refIds: [], model: 'm', settings: {} }).guide).toBeNull();
+	});
+
+	it("can't be sent when the model takes fewer than two images", () => {
+		expect(touchUpSendable(touchUpMessage(busy(), GUIDE))).toBe(true);
+		expect(touchUpSendable(touchUpMessage({ ...busy(), maxRefs: 1 }, GUIDE))).toBe(false);
+		expect(touchUpSendable(nextMessage(busy()))).toBe(false);
+	});
+
+	it('is the usual next message without a working image', () => {
+		expect(touchUpMessage(input(null, [board('a')]), GUIDE).touchUp).toBe(false);
 	});
 });

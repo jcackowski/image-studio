@@ -3,6 +3,9 @@
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { priceTagged, shortModel } from '#lib/client/format.ts';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
+	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { touchUpSendable } from '#lib/session-request.ts';
+	import { missingNotes, readyToSend } from '#lib/touch-up.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
@@ -21,6 +24,8 @@
 		schedulePreview,
 		send,
 		setKeep,
+		setMarks,
+		setTouchUp,
 		togglePin,
 		toggleRef,
 		undoCleanup,
@@ -33,13 +38,16 @@
 	import Progress from './Progress.svelte';
 	import RecipeChip from './RecipeChip.svelte';
 	import RequestDetails from './RequestDetails.svelte';
+	import TouchUpPanel from './TouchUpPanel.svelte';
 	import WorkingOn from './WorkingOn.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
+	import MarkDialog from '#lib/components/Session/MarkDialog/index.ts';
 
 	/**
-	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then
-	 * recipes, references and Keep, the text, Clean up (or Plan image) with what it does in a tooltip, and Send, then
-	 * the models and image size.
+	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then,
+	 * with an image to work on, Revise or Touch up. Revising: recipes, references and Keep, the text, Clean up (or Plan
+	 * image) with what it does in a tooltip, and Send. Touching up: those are set aside, and the marked areas, an
+	 * optional note and Send take their place. Then the models and image size.
 	 */
 	interface Props {
 		c: Composer;
@@ -63,6 +71,8 @@
 
 	const busy = $derived(studio.isBusy);
 	let applying = $state(false);
+	/** The Mark areas dialog is open. */
+	let marking = $state(false);
 	/** The Clean up and Plan image explanation is showing. */
 	let aboutShown = $state(false);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
@@ -71,7 +81,20 @@
 	 * Text that Plan or Clean up wrote is never held back, whatever its length.
 	 */
 	const locked = $derived(!current && !c.cleaned && !c.planned && c.text.trim().length >= PLAN_THRESHOLD);
-	const canSend = $derived(canAct && !locked);
+	/** Touch up's marked areas, or null while revising. */
+	const marks = $derived(c.touchUp);
+	/** Touch up needs an image to work on and an image model that takes both it and the guide. */
+	const canTouchUp = $derived(current !== null && maxRefs >= 2);
+	/** Why a Touch up can't be sent yet, or empty when it can. */
+	const touchBlock = $derived.by(() => {
+		if (!marks) return '';
+		if (!touchUpSendable(next)) return 'This image model takes only one image: choose another to touch up';
+		if (marks.length === 0) return 'Mark at least one area to send';
+		const missing = missingNotes(marks);
+		return missing.length ? `Say what to change in area ${missing.join(', ')}` : '';
+	});
+	const canSend = $derived(marks ? !busy && c.session.target !== '' && readyToSend(marks) && touchBlock === '' : canAct && !locked);
+	const markUrl = $derived(current ? libUrl(current.files[0], current.sha256[0]) : null);
 	const cleanupChoice = $derived(c.session.cleanupModel || CLEANUP_CHAIN[0]);
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
@@ -87,7 +110,7 @@
 		return locked ? `${planning} It sends nothing.` : `Clean up rewrites your message with ${cleanup}. ${planning} Neither sends anything.`;
 	});
 	/** What the next message works on, keeps and sends, as the request will be built. */
-	const next = $derived(studio.nextMessage(c));
+	const next = $derived(studio.messagePlan(c));
 	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
 	/** The Change list: grouped by shot, the working image's shot first, once the session has more than one shot. */
 	const workGroups = $derived.by(() => {
@@ -137,7 +160,9 @@
 <div class="composer">
 	<div class={['composer-head', { open: !box.hidden }]}>
 		<WorkingOn
-			working={next.working ? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.working.inPlace ? 'editing' : 'redrawing' } : null}
+			working={next.working
+				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.touchUp ? 'touching up' : next.working.inPlace ? 'editing' : 'redrawing' }
+				: null}
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
 			disabled={busy}
@@ -160,6 +185,27 @@
 		</WorkingOn>
 	</div>
 	<div class="collapsible composer-body" id="{uid}-body" hidden={box.hidden}>
+		{#if current}
+			<fieldset class="modes" aria-describedby="{uid}-mode-hint">
+				<legend class="visually-hidden">How the next message changes #{current.seq}</legend>
+				<span class="mode-list">
+					<label class="mode">
+						<input type="radio" name="{uid}-mode" checked={!marks} disabled={busy} onchange={() => setTouchUp(studio, c, false)} />
+						<span>Revise</span>
+					</label>
+					<label class="mode">
+						<input type="radio" name="{uid}-mode" checked={!!marks} disabled={busy || !canTouchUp} onchange={() => setTouchUp(studio, c, true)} />
+						<span>Touch up</span>
+					</label>
+				</span>
+				<span class="mode-hint" id="{uid}-mode-hint">
+					{#if marks}Changes only the areas you mark.{:else if !canTouchUp}Touch up needs an image model that takes two images.{:else}Changes the image as your message says, with Keep and references.{/if}
+				</span>
+			</fieldset>
+		{/if}
+		{#if marks}<p class="aside" id="{uid}-aside">Recipes, references and Keep are set aside while touching up: only the marked areas change.</p>{/if}
+		<fieldset class="revise" disabled={!!marks} aria-describedby={marks ? `${uid}-aside` : undefined}>
+			<legend class="visually-hidden">Recipes, references and Keep</legend>
 		{#if recipeChips.length || studio.recipes.length}
 			<div class="chips" role="group" aria-labelledby={recipeChips.length ? `${uid}-recipes-h` : undefined} aria-label={recipeChips.length ? undefined : 'Recipes'}>
 				{#if recipeChips.length}<span class="chips-h" id="{uid}-recipes-h">Recipes</span>{/if}
@@ -202,6 +248,10 @@
 			onset={(a, source) => setKeep(studio, c, a, source)}
 			onremove={(a, source) => removeKeep(studio, c, a, source)}
 		/>
+		</fieldset>
+		{#if marks && current}
+			<TouchUpPanel {marks} seq={current.seq} disabled={busy || !markUrl} onmark={() => (marking = true)} onclear={() => setMarks(studio, c, [])} />
+		{/if}
 
 		{#if c.planning}
 			<Plan {c} plan={c.planning} {elapsed} />
@@ -212,7 +262,11 @@
 				id="{uid}-message"
 				bind:value={c.text}
 				rows="3"
-				placeholder={current ? `What should change in #${current.seq}?` : 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
+				placeholder={marks
+					? 'Optional: a note for all the areas, e.g. keep the painterly style'
+					: current
+						? `What should change in #${current.seq}?`
+						: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
 				aria-describedby="{uid}-send-hint {uid}-cleanup-hint"
 				oninput={() => schedulePreview(studio, c)}
 				{onkeydown}
@@ -236,7 +290,8 @@
 			<FallbackNotice {c} />
 			<div class="send-row">
 				<span class="hint-row">
-					<span class="hint" id="{uid}-send-hint">{locked ? 'Plan the image to send it' : 'Ctrl+Enter sends'}</span>
+					<span class="hint" id="{uid}-send-hint">{touchBlock || (locked ? 'Plan the image to send it' : 'Ctrl+Enter sends')}</span>
+					{#if !marks}
 					<Tip text={about} wide bind:show={aboutShown}>
 						<button
 							class="about"
@@ -250,10 +305,13 @@
 							<Icon name="info" size={16} /><span class="visually-hidden">About {current ? 'Clean up' : locked ? 'Plan image' : 'Clean up and Plan image'}</span>
 						</button>
 					</Tip>
-					<span class="visually-hidden" id="{uid}-cleanup-hint">{about}</span>
+					{/if}
+					<span class="visually-hidden" id="{uid}-cleanup-hint">{marks ? 'Touch up sends the image and a copy with the marked areas outlined.' : about}</span>
 				</span>
 				<span class="buttons">
-					{#if current}
+					{#if marks}
+						<!-- Touch up sends the notes as written: no Clean up or Plan image. -->
+					{:else if current}
 						<button class="btn" type="button" disabled={!canAct} onclick={() => cleanUp(studio, c)}>
 							{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else}Clean up{/if}
 						</button>
@@ -294,6 +352,10 @@
 
 {#if applying}
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
+{/if}
+
+{#if marking && marks && current && markUrl}
+	<MarkDialog seq={current.seq} url={markUrl} alt={stripReferenceLines(current.prompt)} {marks} onsave={(m) => setMarks(studio, c, m)} onclose={() => (marking = false)} />
 {/if}
 
 <style>
@@ -448,6 +510,79 @@
 	.about:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 1px;
+	}
+	fieldset {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.revise {
+		display: grid;
+		gap: var(--s-3);
+	}
+	.revise:disabled {
+		opacity: 0.5;
+	}
+	.aside {
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	.modes {
+		display: grid;
+		gap: var(--s-1);
+	}
+	/* Revise and Touch up read as one control: two segments sharing an edge. */
+	.mode-list {
+		display: inline-flex;
+		justify-self: start;
+	}
+	.mode {
+		position: relative;
+		display: inline-flex;
+	}
+	.mode input {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.mode span {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		padding: 0 var(--s-3);
+		font: 500 var(--step--1) / 1.2 var(--font-ui);
+		color: var(--text-2);
+		background: var(--surface);
+		border: 1px solid var(--control);
+	}
+	.mode:first-child span {
+		border-radius: var(--r-control) 0 0 var(--r-control);
+	}
+	.mode:last-child span {
+		margin-left: -1px;
+		border-radius: 0 var(--r-control) var(--r-control) 0;
+	}
+	.mode input:checked + span {
+		color: var(--accent-text);
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.mode input:focus-visible + span {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.mode input:disabled {
+		cursor: not-allowed;
+	}
+	.mode input:disabled + span {
+		opacity: 0.6;
+	}
+	.mode-hint {
+		font-size: var(--step--1);
+		color: var(--text-2);
 	}
 	.chips {
 		display: grid;

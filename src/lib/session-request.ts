@@ -3,6 +3,7 @@ import { fromImage, newShot } from '#lib/keep.ts';
 import { keepsLayout } from '#lib/prompt.ts';
 import { candidates, keepPlan, recipeLines, sendOrder, type Candidate, type KeepLine, type KeepPlan, type RecipeLines } from '#lib/request-plan.ts';
 import { refLabel } from '#lib/slug.ts';
+import { guideNote, touchUpPrompt, type Mark } from '#lib/touch-up.ts';
 import type { Aspect, Draft, DraftReference, KeepEntry, KeepItem, RecipeUse, Session, SessionItem, Setup, UiChoices, Working } from '#lib/types.ts';
 
 /*
@@ -103,6 +104,8 @@ export interface NextMessage {
 	suggested: Draft['suggested'];
 	/** The model whose cleanup is used, or null. */
 	cleanedBy: string | null;
+	/** True for a Touch up (touchUpMessage): the working image is edited only in its marked areas. */
+	touchUp: boolean;
 }
 
 /**
@@ -151,8 +154,58 @@ export function nextMessage(input: NextMessageInput): NextMessage {
 		keepPlan: plan,
 		recipes: session.recipes.map((r) => ({ id: r.id, version: r.version })),
 		suggested: notes.suggested,
-		cleanedBy: notes.cleanedBy ?? null
+		cleanedBy: notes.cleanedBy ?? null,
+		touchUp: false
 	};
+}
+
+/** The id the Touch up guide is planned under until Send draws and saves it (the preview needs only the order). */
+export const GUIDE_PLACEHOLDER = 'touch-up-guide';
+
+/**
+ * The next message as a Touch up: exactly the working image, as the image to edit, and the guide (the image with
+ * the marked areas outlined; `guide` is null until Send saves it). Keep, references and recipes are set aside,
+ * and the image keeps its own aspect ratio and resolution. Without a working image it is the usual next message.
+ */
+export function touchUpMessage(input: NextMessageInput, guide: { id: string; path: string } | null): NextMessage {
+	const w = input.session.working;
+	const item = w.kind === 'image' ? (input.items.find((i) => i.uid === w.result) ?? null) : null;
+	if (!item) return nextMessage(input);
+	const ref = item.sha256[0];
+	const order: PlannedRef[] = [
+		{ id: ref, label: '', role: 'edit-target', note: `result #${item.seq}, to be changed`, source: 'working', name: `#${item.seq}`, recipeName: null, path: item.files[0], sha256: ref },
+		{ id: guide?.id ?? GUIDE_PLACEHOLDER, label: 'marks', role: 'other', note: '', source: 'guide', name: 'marks', recipeName: null, path: guide?.path ?? '', sha256: null }
+	];
+	const { sent, dropped } = sendOrder(order, input.maxRefs);
+	// The guide's note names the working image by its number in the request.
+	const image = sent.find((r) => r.source === 'working')?.badge ?? 1;
+	const withNote = (r: PlannedRef): PlannedRef => (r.source === 'guide' ? { ...r, note: guideNote(image) } : r);
+	return {
+		working: { item, ref, inPlace: true },
+		missing: false,
+		order: order.map(withNote),
+		sent: sent.map((r) => ({ ...withNote(r), badge: r.badge })),
+		dropped: dropped.map(withNote),
+		keep: [],
+		lines: [],
+		keepPlan: { ref, lines: [], notes: [] },
+		recipes: [],
+		suggested: fromCleanup({ key: item.uid, settings: item.settings }, null).suggested,
+		cleanedBy: null,
+		touchUp: true
+	};
+}
+
+/** True when a Touch up plan sends both its images, so it can be sent. */
+export function touchUpSendable(plan: NextMessage): boolean {
+	return plan.touchUp && plan.dropped.length === 0 && plan.sent.length === 2;
+}
+
+/** The text a Touch up sends: the marked changes and the note for all of them, with the images' numbers in the request. */
+export function touchUpText(plan: NextMessage, marks: readonly Mark[], note: string): string {
+	const image = plan.sent.find((r) => r.source === 'working')?.badge ?? 1;
+	const guide = plan.sent.find((r) => r.source === 'guide')?.badge ?? 2;
+	return touchUpPrompt(marks, note, image, guide);
 }
 
 /** What the next message works on, as a Setup records it. */
@@ -184,7 +237,8 @@ export function messageRequest(plan: NextMessage, text: string, title?: string) 
 
 /** What a sent message records: the plan's working image, Keep and recipes, and what the image request actually used. */
 export function messageSetup(plan: NextMessage, sent: { refIds: string[]; model: string; settings: Record<string, string> }): Setup {
-	return { working: sentWorking(plan), keep: plan.keep, refIds: [...sent.refIds], recipes: plan.recipes, model: sent.model, settings: { ...sent.settings } };
+	const guide = plan.touchUp ? (plan.sent.find((r) => r.source === 'guide')?.id ?? null) : null;
+	return { working: sentWorking(plan), keep: plan.keep, refIds: [...sent.refIds], guide, recipes: plan.recipes, model: sent.model, settings: { ...sent.settings } };
 }
 
 /**

@@ -3,7 +3,7 @@
 	export interface WorkingImage {
 		seq: number;
 		thumb: string | null;
-		mode: 'editing' | 'redrawing';
+		mode: 'editing' | 'redrawing' | 'touching up';
 	}
 
 	/** An image in the Change list. */

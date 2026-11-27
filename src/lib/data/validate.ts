@@ -314,6 +314,7 @@ function setup(value: unknown): Setup {
 		working: working(o.working),
 		keep: list(o, 'keep').map(keepEntry),
 		refIds: texts(o, 'refIds'),
+		guide: textOrNull(o, 'guide'),
 		recipes: list(o, 'recipes').map(recipeUse),
 		model: text(o, 'model'),
 		settings: textMap(o, 'settings')

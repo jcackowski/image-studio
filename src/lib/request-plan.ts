@@ -9,8 +9,11 @@ import type { Aspect, KeepEntry, KeepItem, Ref, RefRole, SessionRecipe } from '#
  * The request builder, the reference badges and the Working on header all read it, so what is shown is what is sent.
  */
 
-/** Where a reference comes from: the image being worked on, the session's board, or one of the session's recipes. */
-export type CandidateSource = 'working' | 'board' | { recipe: string };
+/**
+ * Where a reference comes from: the image being worked on, the session's board, one of the session's recipes, or
+ * the Touch up guide (the working image with the marked areas outlined).
+ */
+export type CandidateSource = 'working' | 'board' | 'guide' | { recipe: string };
 
 /** A reference that may be sent with the next message. */
 export interface Candidate {

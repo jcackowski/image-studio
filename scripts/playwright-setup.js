@@ -5,6 +5,8 @@
 //   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
 //   recipe Always lines for whichever aspects are asked for, after 1 s.
+// - Each image request is summed up on the page as `window.__lastImageRequest` (model, prompt, and each image's
+//   type and size), and one whose prompt contains "[fail]" gets a 400 error, to test a failed send.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -66,7 +68,16 @@ async (page) => {
 		const p = new URL(route.request().url()).pathname;
 		if (p === '/api/v1/images/models') return route.fulfill(json({ data: models }));
 		if (p.endsWith('/endpoints')) return route.fulfill(json({ endpoints: [{ pricing: [{ billable: 'output_image', unit: 'image', cost_usd: 0.041 }] }] }));
-		if (p === '/api/v1/images') return route.fulfill(json({ data: [{ b64_json: png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
+		if (p === '/api/v1/images') {
+			const body = route.request().postDataJSON() ?? {};
+			const images = (body.input_references ?? []).map((r) => {
+				const url = r.image_url?.url ?? '';
+				return { type: url.slice(5, url.indexOf(';')), kb: Math.round((url.length * 3) / 4 / 1024) };
+			});
+			await page.evaluate((s) => (window.__lastImageRequest = s), { model: body.model, prompt: body.prompt, images }).catch(() => {});
+			if (String(body.prompt).includes('[fail]')) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'mocked: [fail] in the prompt' } }) });
+			return route.fulfill(json({ data: [{ b64_json: png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
+		}
 		if (p === '/api/v1/models') return route.fulfill(json({ data: [] }));
 		if (p === '/api/v1/key') return route.fulfill(json({ data: { usage: 1.23, limit: 10, limit_remaining: 8.77 } }));
 		if (p === '/api/v1/chat/completions') {

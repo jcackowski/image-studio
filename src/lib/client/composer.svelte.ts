@@ -1,4 +1,5 @@
 import type { CleanupNotes } from '#lib/session-request.ts';
+import type { Mark } from '#lib/touch-up.ts';
 import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
@@ -40,6 +41,8 @@ export interface PendingMessage {
 	at: string;
 	/** The cleanup it was sent with, so a retry with another model sends the same Keep descriptions and suggestions. */
 	cleaned: CleanupNotes | null;
+	/** A Touch up's areas, the note for all of them and its saved guide, so a retry sends the same; null otherwise. */
+	touchUp: { marks: Mark[]; note: string; guide: { id: string; path: string } } | null;
 }
 
 /** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
@@ -75,6 +78,11 @@ export class Composer {
 	slow = $state<SlowNotice | null>(null);
 	preview = $state<Preview | null>(null);
 	pending = $state<PendingMessage | null>(null);
+	/**
+	 * Touch up's marked areas for the next message, in number order; null while revising. Only the page has them:
+	 * they are cleared once a message is sent and when another image is worked on. Each change replaces the list.
+	 */
+	touchUp = $state.raw<Mark[] | null>(null);
 
 	busy = $state<Busy>('');
 	/** When the current generation started, for the elapsed-time display. */

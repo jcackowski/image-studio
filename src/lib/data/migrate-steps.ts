@@ -11,13 +11,24 @@ import { FORMATS, type FileKind } from '#lib/types.ts';
 export type FileData = Record<string, unknown>;
 export type Step = (file: FileData) => FileData;
 
+function isMessage(e: unknown): e is FileData {
+	const o = e as FileData | null;
+	return !!o && typeof o === 'object' && o.kind === 'message' && !!o.setup && typeof o.setup === 'object';
+}
+
 /** For each kind, by the format a file is in, the step that turns it into the next format. */
 export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 	workspace: {
 		// Format 2 added the description (context for the helper models) and the rules sent with every image.
 		1: (w) => ({ ...w, description: '', rules: [] })
 	},
-	session: {},
+	session: {
+		// Format 2 records, for each message, the Touch up guide it sent (none before Touch up existed).
+		1: (s) => ({
+			...s,
+			chat: Array.isArray(s.chat) ? s.chat.map((e) => (isMessage(e) ? { ...e, setup: { ...(e.setup as FileData), guide: null } } : e)) : s.chat
+		})
+	},
 	recipe: {},
 	record: {},
 	usage: {}

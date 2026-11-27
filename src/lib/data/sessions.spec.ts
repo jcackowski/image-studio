@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FORMATS } from '#lib/types.ts';
 import { readText } from '#lib/data/folder.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
@@ -22,7 +23,7 @@ describe('sessions', () => {
 		const s = await createSession('default', { title: '  Fox in snow ', target: 'google/gemini-nano-banana-2.1' });
 		expect(s.id).toMatch(/^s_[a-f0-9]{12}$/);
 		expect(await folder.size(`workspaces/default/sessions/${s.id}.json`)).not.toBeNull();
-		expect(s).toMatchObject({ format: 1, workspace: 'default', title: 'Fox in snow', trashedAt: null, working: { kind: 'new-shot' }, references: [], keep: [], chat: [] });
+		expect(s).toMatchObject({ format: FORMATS.session, workspace: 'default', title: 'Fox in snow', trashedAt: null, working: { kind: 'new-shot' }, references: [], keep: [], chat: [] });
 		expect((await listSessions('default')).sessions).toEqual([s]);
 		expect(await getSession('default', s.id)).toEqual(s);
 	});

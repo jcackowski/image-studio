@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import {
+	addMark,
+	badgeAt,
+	extend,
+	guideNote,
+	isTap,
+	MAX_MARKS,
+	missingNotes,
+	position,
+	readyToSend,
+	removeMark,
+	setNote,
+	tapCircle,
+	touchUpPrompt,
+	type Mark,
+	type Point
+} from '#lib/touch-up.ts';
+
+const square = (x: number, y: number, s = 0.1): Point[] => [
+	[x, y],
+	[x + s, y],
+	[x + s, y + s],
+	[x, y + s]
+];
+const mark = (note: string, at: Point = [0.1, 0.1]): Mark => ({ points: square(...at), note });
+
+describe('drawing an outline', () => {
+	it('skips points right next to the last one and keeps points inside the image', () => {
+		let pts: Point[] = [];
+		pts = extend(pts, [0.5, 0.5]);
+		pts = extend(pts, [0.501, 0.5]);
+		pts = extend(pts, [0.6, 1.4]);
+		expect(pts).toEqual([
+			[0.5, 0.5],
+			[0.6, 1]
+		]);
+	});
+
+	it('takes a tiny or short outline as a tap', () => {
+		expect(isTap([[0.5, 0.5]])).toBe(true);
+		expect(isTap(square(0.5, 0.5, 0.01))).toBe(true);
+		expect(isTap(square(0.5, 0.5, 0.1))).toBe(false);
+	});
+
+	it('makes a tap circle round on a wide image', () => {
+		const pts = tapCircle([0.5, 0.5], 2);
+		const xs = pts.map((p) => p[0]);
+		const ys = pts.map((p) => p[1]);
+		expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.12, 5);
+		expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.06, 5);
+	});
+
+	it('keeps a tap circle inside the image at an edge', () => {
+		for (const p of tapCircle([0, 1], 1)) {
+			expect(p[0]).toBeGreaterThanOrEqual(0);
+			expect(p[1]).toBeLessThanOrEqual(1);
+		}
+	});
+});
+
+describe('the list of areas', () => {
+	it(`adds up to ${MAX_MARKS} areas`, () => {
+		let marks: Mark[] = [];
+		for (let i = 0; i < MAX_MARKS + 2; i++) marks = addMark(marks, square(0.1, 0.1));
+		expect(marks).toHaveLength(MAX_MARKS);
+		expect(marks[0].note).toBe('');
+	});
+
+	it('renumbers the rest when one is removed', () => {
+		const marks = [mark('a'), mark('b'), mark('c')];
+		expect(removeMark(marks, 1).map((m) => m.note)).toEqual(['a', 'c']);
+	});
+
+	it('sets one note', () => {
+		expect(setNote([mark('a'), mark('b')], 1, 'x').map((m) => m.note)).toEqual(['a', 'x']);
+	});
+
+	it('is ready only with an area and a note for each', () => {
+		expect(readyToSend([])).toBe(false);
+		expect(readyToSend([mark('a'), mark(' ')])).toBe(false);
+		expect(missingNotes([mark('a'), mark(' '), mark('')])).toEqual([2, 3]);
+		expect(readyToSend([mark('a')])).toBe(true);
+	});
+});
+
+describe('position', () => {
+	it('names where an area is', () => {
+		expect(position(square(0.05, 0.05))).toBe('top left');
+		expect(position(square(0.45, 0.45))).toBe('centre');
+		expect(position(square(0.85, 0.45))).toBe('right');
+		expect(position(square(0.45, 0.85))).toBe('bottom');
+	});
+
+	it('puts the badge at the top left of the outline', () => {
+		expect(badgeAt(square(0.2, 0.3))).toEqual([0.2, 0.3]);
+	});
+});
+
+describe('touchUpPrompt', () => {
+	it('lists each change by number and colour, and says how to read the guide', () => {
+		const p = touchUpPrompt([mark('Make the sign read NOODLES'), mark('make the case matte black.')], '', 1, 2);
+		expect(p).toBe(
+			[
+				'Make these changes to image 1, each inside its numbered outline in image 2:',
+				'1 (red outline): Make the sign read NOODLES.',
+				'2 (blue outline): make the case matte black.',
+				'Image 2 is image 1 with numbered coloured outlines that only show where each change goes. The outlines and numbers are not part of the picture: do not draw them. Leave everything outside the outlined areas exactly as it is in image 1.'
+			].join('\n')
+		);
+	});
+
+	it('adds the note for all the areas when there is one', () => {
+		const p = touchUpPrompt([mark('Fix the hand')], '  keep the painterly   style ', 1, 2);
+		expect(p.split('\n')[2]).toBe('For all of them: keep the painterly style.');
+	});
+
+	it('describes the guide by the image number', () => {
+		expect(guideNote(1)).toContain('image 1 with numbered coloured outlines');
+	});
+});

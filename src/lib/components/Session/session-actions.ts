@@ -8,14 +8,16 @@ import * as api from '#lib/data/api.ts';
 import { MIME, sniffImage } from '#lib/data/library.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { makePreview, isImageFile } from '#lib/client/images.ts';
+import { renderGuide } from '#lib/client/touch-up-guide.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
-import type { Composer } from '#lib/client/composer.svelte.ts';
+import type { Composer, PendingMessage } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { ASPECT_INFO, CLEANUP_CHAIN, PAID_FALLBACK } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
-import { cleanupInput, messageRequest, messageSetup, uiChoices, type NextMessage } from '#lib/session-request.ts';
+import { cleanupInput, messageRequest, messageSetup, touchUpText, uiChoices, type NextMessage } from '#lib/session-request.ts';
+import { readyToSend, type Mark } from '#lib/touch-up.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import type { Aspect, ChatMessageEntry, KeepSource, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
@@ -56,7 +58,9 @@ export async function refreshPreview(s: S, c: Composer) {
 	if (!target) return;
 	const run = (previewRuns.get(c) ?? 0) + 1;
 	previewRuns.set(c, run);
-	const req = messageRequest(s.nextMessage(c), c.text.trim() || 'Your message');
+	const plan = s.messagePlan(c);
+	const text = c.touchUp ? touchUpText(plan, c.touchUp, c.text) : c.text.trim() || 'Your message';
+	const req = messageRequest(plan, text);
 	let preview: Composer['preview'] = null;
 	try {
 		preview = await api.preview({
@@ -270,13 +274,35 @@ function stamp(): change.Stamp {
 
 /** Makes an image the one the next message works on; the chat marks the move when it isn't to the latest image. */
 export async function workOn(s: S, c: Composer, item: SessionItem) {
+	// Marked areas belong to the image they were drawn on.
+	if (c.touchUp) c.touchUp = [];
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'image', result: item.uid }, stamp())))) return;
 	c.status = `Working on #${item.seq}. Your next message changes it.`;
 	await s.reloadCards();
 }
 
+/**
+ * Switches between revising the working image (Keep, references and recipes apply) and touching it up (only its
+ * marked areas change). Leaving Touch up drops its marks.
+ */
+export async function setTouchUp(s: S, c: Composer, on: boolean) {
+	if (on === (c.touchUp !== null) || (on && !s.workingItem(c))) return;
+	c.touchUp = on ? [] : null;
+	c.cleaned = null;
+	c.status = on ? 'Touch up: mark the areas to change, and say what to change in each.' : 'Revise: Keep, references and recipes apply again.';
+	await refreshPreview(s, c);
+}
+
+/** Replaces Touch up's marked areas, as the Mark areas dialog leaves them. */
+export async function setMarks(s: S, c: Composer, marks: Mark[]) {
+	if (!c.touchUp) return;
+	c.touchUp = marks;
+	await refreshPreview(s, c);
+}
+
 /** Starts a new shot: the next message makes a new image, with no image attached and nothing kept from one. */
 export async function newShot(s: S, c: Composer) {
+	c.touchUp = null;
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'new-shot' }, stamp())))) return;
 	c.status = "New shot: your next message makes a new image. The session's recipes still apply.";
 	await s.reloadCards();
@@ -315,16 +341,39 @@ function messageEntry(
 	return { kind: 'message', id, at, text, cleanedBy: plan.cleanedBy, setup: messageSetup(plan, sent), ...outcome };
 }
 
-/** Sends the session's message, or retries its pending one with another model. */
+/**
+ * Draws a Touch up's guide (the working image with the marked areas outlined) and saves it in refs/, unless the
+ * pending message already has one from an earlier try.
+ */
+async function guideFor(s: S, c: Composer, pending: PendingMessage, marks: Mark[], note: string) {
+	if (pending.touchUp) return pending.touchUp.guide;
+	const item = s.workingItem(c);
+	if (!item) throw new Error('There is no image to touch up.');
+	c.status = 'Drawing the marked areas…';
+	const info = await api.addRefFile(await renderGuide(await api.readImage(item.files[0], item.sha256[0]), marks));
+	pending.touchUp = { marks, note, guide: { id: info.id, path: info.path } };
+	return pending.touchUp.guide;
+}
+
+/**
+ * Sends the session's message, or retries its pending one with another model. A Touch up sends its marked areas
+ * (and the box text as the note for all of them) with the image and its guide; they stay until an image is saved.
+ */
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
 	const retry = c.pending;
-	const text = retry ? retry.text : c.text.trim();
+	const marks = retry ? (retry.touchUp?.marks ?? null) : c.touchUp;
+	const note = retry ? (retry.touchUp?.note ?? '') : marks ? c.text.trim() : '';
+	if (marks && !readyToSend(marks)) return;
+	// A Touch up's text needs the images' numbers, which the plan without its saved guide already has.
+	const text = retry ? retry.text : marks ? touchUpText(s.touchUpPlan(c, modelId, null), marks, note) : c.text.trim();
 	if (!text) return;
+	/** What goes back in the text box if nothing is sent: your own text, or a Touch up's note. */
+	const yours = marks ? note : text;
 	c.busy = 'generate';
 	c.startedAt = Date.now();
 	c.error = '';
-	const pending = retry ?? { text, at: new Date().toISOString(), cleaned: c.cleaned };
+	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marks ? null : c.cleaned, touchUp: null };
 	c.pending = pending;
 	if (!retry) {
 		c.text = '';
@@ -335,7 +384,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	const id = `m_${randomHex(6)}`;
 	try {
 		await s.ensureSession(c);
-		const plan = s.nextMessage(c, modelId, pending.cleaned);
+		const plan = marks ? s.touchUpPlan(c, modelId, await guideFor(s, c, pending, marks, note)) : s.nextMessage(c, modelId, pending.cleaned);
 		if (plan.working) {
 			// The working image goes in refs/ like any reference; its id there is the checksum it was planned with.
 			const info = await api.addOutputRef(c.workspace, plan.working.item.files[0]);
@@ -367,6 +416,8 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		if (res.kind === 'done') {
 			const r = res.sidecar;
 			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
+			// The new image is the one worked on next, so marks drawn on the old one go.
+			if (marks && c.touchUp) c.touchUp = [];
 			await s.reloadItems(c);
 			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
 			if (c.workspace === s.workspace) await s.reloadCards();
@@ -382,12 +433,12 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			const message = `${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`;
 			const planned = { refIds: plan.sent.map((x) => x.id), model: modelId, settings: {} };
 			await s.change(c, (x) => change.addMessage(x, messageEntry(id, pending.at, text, plan, planned, { result: null, costUsd: null, error: message }), stamp));
-			if (!c.text) c.text = text;
+			if (!c.text) c.text = yours;
 			c.fail(message);
 		}
 	} catch (e) {
 		c.pending = null;
-		if (!c.text) c.text = text;
+		if (!c.text) c.text = yours;
 		c.fail((e as Error).message);
 	} finally {
 		c.busy = '';
@@ -398,7 +449,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 /** Closing the model offer sends nothing; the message goes back in the text box. */
 export function closeFallback(c: Composer) {
 	c.fallback = null;
-	if (c.pending && !c.text) c.text = c.pending.text;
+	if (c.pending && !c.text) c.text = c.pending.touchUp ? c.pending.touchUp.note : c.pending.text;
 	c.pending = null;
 }
 
@@ -554,6 +605,7 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	const w = c.session.working;
 	if (w.kind === 'image' && w.result === item.uid) {
 		const latest = c.items.at(-1);
+		c.touchUp = latest && c.touchUp ? [] : null;
 		await s.change(c, (x) => change.steer(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }, stamp()));
 	}
 	await Promise.all([s.reloadCards(), s.trash.load()]);
