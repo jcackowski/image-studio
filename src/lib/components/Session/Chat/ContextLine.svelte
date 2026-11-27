@@ -11,7 +11,9 @@
 		icon?: 'recipe' | 'pin';
 		/** Small images shown as an overlapping stack before the text, in place of an icon; undefined while one loads. */
 		thumbs?: (string | undefined)[];
-		content: Snippet;
+		/** What the group holds, opened from the chip; or `go` instead, a place the chip takes you (its arrow says so). */
+		content?: Snippet;
+		go?: () => void;
 	}
 </script>
 
@@ -42,7 +44,7 @@
 	/** The group opened under the line, and the closeKey it was opened at. */
 	let chosen = $state<{ key: string; at: unknown } | null>(null);
 	const open = $derived(chosen && chosen.at === closeKey && sections.some((s) => s.key === chosen?.key) ? chosen.key : null);
-	const shown = $derived(sections.find((s) => s.key === open));
+	const shown = $derived(sections.find((s) => s.key === open && s.content));
 	/** The group whose sheet is open on a phone. */
 	let sheet = $state<string | null>(null);
 
@@ -71,7 +73,11 @@
 			{/if}
 			{#each sections as s (s.key)}
 				{@const expanded = phone.current ? sheet === s.key : open === s.key}
-				{#if phone.current}
+				{#if s.go}
+					<button class="ctx" type="button" {disabled} onclick={s.go}>
+						{@render lead(s)}<span class="text">{s.label}</span><Icon name="arrow" size={14} />
+					</button>
+				{:else if phone.current}
 					<button class={['ctx', { expanded }]} type="button" popovertarget="{uid}-{s.key}" {disabled}>
 						{@render lead(s)}<span class="text">{s.label}</span><Icon name="down" size={14} />
 					</button>
@@ -89,13 +95,15 @@
 				{/if}
 			{/each}
 		</span>
-		{#if !phone.current && shown}
+		{#if !phone.current && shown?.content}
 			<div class="section" id="{uid}-section" role="region" aria-label={shown.title}>{@render shown.content()}</div>
 		{/if}
 	</div>
 	{#if phone.current}
 		{#each sections as s (s.key)}
-			<Popup id="{uid}-{s.key}" label={s.title} ontoggle={(o) => (sheet = o ? s.key : sheet === s.key ? null : sheet)}>{@render s.content()}</Popup>
+			{#if s.content}
+				<Popup id="{uid}-{s.key}" label={s.title} ontoggle={(o) => (sheet = o ? s.key : sheet === s.key ? null : sheet)}>{@render s.content()}</Popup>
+			{/if}
 		{/each}
 	{/if}
 {/if}

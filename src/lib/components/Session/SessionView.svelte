@@ -24,7 +24,7 @@
 	import SessionPickDialog from './SessionPickDialog.svelte';
 	import SessionStage from './SessionStage.svelte';
 	import UnsavedPanel from './UnsavedPanel.svelte';
-	import { libUrl } from '#lib/client/library-image.ts';
+	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { stripReferenceLines } from '#lib/prompt.ts';
 	import * as act from './session-actions.ts';
 	import type { SessionItem } from '#lib/types.ts';
@@ -114,6 +114,10 @@
 	}
 
 	const messages = $derived(c ? c.chat.filter((e) => e.kind === 'message').length : 0);
+	/** The board's references sent with messages, for the phone bar's References item. */
+	const boardOn = $derived(c ? c.boardRefs.filter((r) => !c.session.refsOff.includes(r.id)) : []);
+	/** The References board on wide screens, which the message box's references chip shows. */
+	let boardPanel = $state<{ reveal: () => Promise<void> }>();
 </script>
 
 <svelte:window onpaste={onPaste} onfocus={() => studio.loadSource()} />
@@ -165,7 +169,14 @@
 							<Icon name="history" /><span class="tool-label">History <span class="mono count">{c.items.length}</span></span>
 						</button>
 						<button class="tool" type="button" popovertarget={sheet('refs')}>
-							<Icon name="studio" /><span class="tool-label">References <span class="mono count">{c.boardRefs.length}</span></span>
+							{#if boardOn.length}
+								<span class="stack" aria-hidden="true">
+									{#each boardOn.slice(0, 3) as r (r.id)}<img src={r.preview || thumbUrl(r.path, r.id)} alt="" />{/each}
+								</span>
+							{:else}
+								<Icon name="studio" />
+							{/if}
+							<span class="tool-label">References <span class="mono count">{boardOn.length}/{c.boardRefs.length}</span></span>
 						</button>
 						<button class="tool" type="button" popovertarget={sheet('chat')}>
 							<Icon name="chat" /><span class="tool-label">Chat <span class="mono count">{messages}</span></span>
@@ -184,7 +195,7 @@
 		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} part="messages" /></Popup>
 	{:else}
 		<aside class="rail" id="chat-rail" aria-label="Chat">
-			<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} />
+			<Chat {c} {current} {maxRefs} {elapsed} onshowframe={showFrame} onworkon={workOn} onshowrefs={() => boardPanel?.reveal()} />
 		</aside>
 	{/if}
 
@@ -207,6 +218,7 @@
 
 	{#snippet board(inSheet: boolean)}
 		<References
+			bind:this={boardPanel}
 			refs={c.boardRefs}
 			{maxRefs}
 			sourceFiles={studio.sourceFiles}
@@ -224,6 +236,8 @@
 			onrole={(i, role) => act.setRefRole(studio, c, c.session.references[i].id, role)}
 			{badges}
 			dropped={(next?.dropped ?? []).map((r) => r.id)}
+			off={c.session.refsOff}
+			ontoggle={(id) => act.toggleRef(studio, c, id)}
 			{inSheet}
 		/>
 	{/snippet}
@@ -372,6 +386,21 @@
 	}
 	.count {
 		color: var(--text-2);
+	}
+	/* The sent references' pictures, overlapping, in place of the References icon. */
+	.stack {
+		display: inline-flex;
+		height: 20px;
+	}
+	.stack img {
+		width: 20px;
+		height: 20px;
+		object-fit: cover;
+		border: 2px solid var(--bg);
+		border-radius: 999px;
+	}
+	.stack img + img {
+		margin-left: -7px;
 	}
 	/* The session bar: back, the title (its menu), the main menu. */
 	.bar-button {

@@ -58,9 +58,11 @@
 		cleanupOptions: CleanupModelInfo[];
 		/** Models Plan image can use, free and paid. */
 		planOptions: CleanupModelInfo[];
+		/** Shows the References board, from the line's references chip; without it (phones, where the bar does it) there is no chip. */
+		onshowrefs?: () => void;
 	}
 
-	let { c, current, elapsed, maxRefs, cleanupOptions, planOptions }: Props = $props();
+	let { c, current, elapsed, maxRefs, cleanupOptions, planOptions, onshowrefs }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -140,7 +142,8 @@
 			return { ...p, key: `${typeof p.source === 'object' ? p.source.recipe : 'board'}:${p.id}`, on, dropped, tip };
 		});
 	});
-	const ticked = $derived(refPills.filter((p) => p.on).length);
+	/** The recipes' references, switched on and off in the Recipes group (the board holds only images you added). */
+	const recipeRefs = $derived(refPills.filter((p) => p.source !== 'board'));
 	/** Keep only has something to set once there is an image, or a recipe with Always lines to keep from. */
 	const keepShown = $derived(current !== null || c.session.recipes.some((r) => r.always.some((l) => l.detail.trim() !== '')));
 	/** The kept aspects, by name: up to two, then how many more. */
@@ -154,10 +157,11 @@
 		const list: ContextSection[] = [];
 		const rs = c.session.recipes;
 		if (rs.length) list.push({ key: 'recipes', title: 'Recipes', icon: 'recipe', label: plural(rs.length, 'recipe'), content: recipesGroup });
-		if (refPills.length) {
-			// The first few ticked references, as a stack of small thumbnails before the count.
-			const thumbs = refPills.filter((p) => p.on).slice(0, 3).map((p) => p.src);
-			list.push({ key: 'refs', title: 'References for this message', label: `${ticked} of ${refPills.length} references`, thumbs, content: refsGroup });
+		const board = refPills.filter((p) => p.source === 'board');
+		if (board.length && onshowrefs) {
+			// The board's references, as the board shows them: the first few sent as small thumbnails, then the count.
+			const on = board.filter((p) => p.on);
+			list.push({ key: 'refs', title: 'References', label: `${on.length} of ${board.length} references`, thumbs: on.slice(0, 3).map((p) => p.src), go: onshowrefs });
 		}
 		if (keepShown) list.push({ key: 'keep', title: 'Keep for the next image', icon: 'pin', label: keepLabel, content: keepGroup });
 		return list;
@@ -330,19 +334,18 @@
 			<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
 		{/if}
 	</span>
-{/snippet}
-
-{#snippet refsGroup()}
-	<span class="chip-list">
-		{#each refPills as r (r.key)}
-			<Tip text={r.tip}>
-				<button class="chip ref" type="button" aria-pressed={r.on} disabled={busy} onclick={() => toggleRef(studio, c, r.id)}>
-					<img src={r.src} alt="" /><span class="label">{r.label}</span>{#if r.from}<span class="from"><span aria-hidden="true">·</span> {r.from}</span>{/if}{#if r.dropped}<span class="gone" aria-hidden="true"> (not sent)</span>{/if}<span class="visually-hidden">, {r.tip}</span>
-				</button>
-			</Tip>
-		{/each}
-	</span>
-	<p class="hint">Ticked references are sent with the message. Hover or focus one to see its number.</p>
+	{#if recipeRefs.length}
+		<ul class="recipe-refs" aria-label="The recipes' references">
+			{#each recipeRefs as r (r.key)}
+				<li class={{ unsent: !r.on }}>
+					<img src={r.src} alt="" />
+					<span class="rr-name"><span class="label">{r.label}</span> <span class="from">{r.from}</span></span>
+					<span class="rr-state">{!r.on ? 'Not sent' : r.dropped ? 'Not sent: over the limit' : r.tip.replace('Sent as ', '')}</span>
+					<label class="rr-send"><input type="checkbox" checked={r.on} disabled={busy} onchange={() => toggleRef(studio, c, r.id)} />Send<span class="visually-hidden"> {r.label} with messages</span></label>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/snippet}
 
 {#snippet keepGroup()}
@@ -456,6 +459,52 @@
 		font-size: var(--step--2);
 		color: var(--text-2);
 	}
+	/* A recipe's references, one row each: picture, name and recipe, what it is sent as, and Send. */
+	.recipe-refs {
+		display: grid;
+		gap: var(--s-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.recipe-refs li {
+		display: grid;
+		grid-template-columns: 28px minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: var(--s-2);
+		font-size: var(--step--1);
+	}
+	.recipe-refs img {
+		width: 28px;
+		height: 28px;
+		object-fit: cover;
+		border-radius: var(--r-thumb);
+	}
+	.recipe-refs .unsent img {
+		opacity: 0.45;
+	}
+	.rr-name {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.rr-name .from,
+	.rr-state {
+		color: var(--text-2);
+	}
+	.rr-state {
+		font-family: var(--font-mono);
+		font-size: var(--step--2);
+	}
+	.rr-send {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s-1);
+		min-height: var(--target-min);
+		cursor: pointer;
+	}
+	.rr-send input {
+		margin: 0;
+	}
 	.hint {
 		margin: 0;
 		font-size: var(--step--1);
@@ -520,47 +569,7 @@
 		flex-wrap: wrap;
 		gap: var(--s-1);
 	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 28px;
-		max-width: 100%;
-		padding: 0 var(--s-2);
-		font: 500 var(--step--1) / 1.2 var(--font-ui);
-		color: var(--text-2);
-		background: var(--surface);
-		border: 1px solid var(--control);
-		border-radius: 999px;
-		cursor: pointer;
-		overflow-wrap: anywhere;
-	}
-	.chip.ref {
-		padding-left: 2px;
-	}
-	.from,
-	.gone {
+	.from {
 		font-weight: 400;
-	}
-	.chip img {
-		width: 22px;
-		height: 22px;
-		object-fit: cover;
-		border-radius: 999px;
-		flex: none;
-	}
-	/* Ticked is light blue, so Send stays the box's only solid accent. */
-	.chip[aria-pressed='true'] {
-		color: var(--text);
-		background: var(--accent-soft);
-		border-color: var(--accent);
-	}
-	.chip:focus-visible {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.chip:disabled {
-		cursor: not-allowed;
-		opacity: 0.6;
 	}
 </style>
