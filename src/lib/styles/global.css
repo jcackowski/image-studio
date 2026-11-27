@@ -260,6 +260,88 @@ select:disabled {
 	}
 }
 
+/* A view's phone bar (View's phoneHead): a square button, and the title, which can open the view's menu. */
+.bar-button {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: var(--target-main);
+	height: var(--target-main);
+	padding: 0;
+	color: var(--text);
+	background: transparent;
+	border: 1px solid var(--grid);
+	border-radius: var(--r-control);
+	cursor: pointer;
+}
+.bar-button:hover {
+	background: var(--surface-2);
+}
+.bar-button:focus-visible,
+.bar-title:focus-visible {
+	outline: var(--focus-ring);
+	outline-offset: 2px;
+}
+.bar-title {
+	display: flex;
+	align-items: center;
+	gap: var(--s-1);
+	flex: 1;
+	min-width: 0;
+	min-height: var(--target-main);
+	padding: 0 var(--s-2);
+	font: 600 var(--step-0) / 1.2 var(--font-ui);
+	color: var(--text);
+	background: none;
+	border: 0;
+	border-radius: var(--r-control);
+	cursor: pointer;
+}
+.bar-title > svg {
+	flex: none;
+}
+.bar-title:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+.bar-title-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Dropdown menus (bits-ui DropdownMenu, rendered in a portal): each item a name, with an optional line under it. */
+.menu-content {
+	z-index: 50;
+	min-width: 14rem;
+	max-width: calc(100vw - 2rem);
+	padding: var(--s-1);
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--grid);
+	border-radius: 8px;
+	box-shadow: 0 12px 32px rgb(5 10 20 / 0.18);
+}
+.menu-item {
+	display: grid;
+	gap: 2px;
+	padding: var(--s-2);
+	border-radius: 4px;
+	cursor: pointer;
+	user-select: none;
+}
+.menu-item[data-highlighted] {
+	background: var(--accent-soft);
+}
+.menu-name {
+	font-size: var(--step--1);
+	font-weight: 600;
+}
+.menu-meta {
+	font-size: var(--step--2);
+	color: var(--text-2);
+}
+
 /* Panels: content blocks separated by 1px grid lines */
 .panel {
 	display: grid;

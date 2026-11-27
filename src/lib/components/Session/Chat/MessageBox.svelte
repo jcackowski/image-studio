@@ -534,37 +534,6 @@
 		border-end-start-radius: 0;
 		margin-inline-start: -1px;
 	}
-	/* The menu renders in a portal, so these rules are global. */
-	:global(.menu-content) {
-		z-index: 50;
-		min-width: 14rem;
-		max-width: calc(100vw - 2rem);
-		padding: var(--s-1);
-		background: var(--surface);
-		color: var(--text);
-		border: 1px solid var(--grid);
-		border-radius: 8px;
-		box-shadow: 0 12px 32px rgb(5 10 20 / 0.18);
-	}
-	:global(.menu-item) {
-		display: grid;
-		gap: 2px;
-		padding: var(--s-2);
-		border-radius: 4px;
-		cursor: pointer;
-		user-select: none;
-	}
-	:global(.menu-item[data-highlighted]) {
-		background: var(--accent-soft);
-	}
-	:global(.menu-name) {
-		font-size: var(--step--1);
-		font-weight: 600;
-	}
-	:global(.menu-meta) {
-		font-size: var(--step--2);
-		color: var(--text-2);
-	}
 	/* A recipe's references, one row each: picture, name and recipe, what it is sent as, and Send. */
 	.recipe-refs {
 		display: grid;

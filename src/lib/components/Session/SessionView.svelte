@@ -419,52 +419,6 @@
 	.stack img + img {
 		margin-left: -7px;
 	}
-	/* The session bar: back, the title (its menu), the main menu. */
-	.bar-button {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: var(--target-main);
-		height: var(--target-main);
-		padding: 0;
-		color: var(--text);
-		background: transparent;
-		border: 1px solid var(--grid);
-		border-radius: var(--r-control);
-		cursor: pointer;
-	}
-	.bar-button:hover {
-		background: var(--surface-2);
-	}
-	.bar-button:focus-visible,
-	:global(.bar-title:focus-visible) {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	:global(.bar-title) {
-		display: flex;
-		align-items: center;
-		gap: var(--s-1);
-		flex: 1;
-		min-width: 0;
-		min-height: var(--target-main);
-		padding: 0 var(--s-2);
-		font: 600 var(--step-0) / 1.2 var(--font-ui);
-		color: var(--text);
-		background: none;
-		border: 0;
-		border-radius: var(--r-control);
-		cursor: pointer;
-	}
-	:global(.bar-title:hover:not(:disabled)) {
-		background: var(--surface-2);
-	}
-	:global(.bar-title-text) {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
 	@media (max-width: 50rem) {
 		.rail {
 			position: relative;
