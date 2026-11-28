@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BlobReader, BlobWriter, TextReader, Uint8ArrayReader, ZipReader, ZipWriter } from '@zip.js/zip.js/index-native.js';
-import { backupPaths, checkBackup, NOT_A_LIBRARY, NOT_A_ZIP, restoreInto, writeBackup } from '#lib/data/backup.ts';
+import { backupPaths, checkBackup, NOT_A_LIBRARY, NOT_A_ZIP, restoreInto, writeBackup } from '#lib/data/zip-library.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 
 /** A stream that keeps what is written to it, and whether it was closed or aborted. */
@@ -100,7 +100,7 @@ describe('checkBackup', () => {
 	});
 
 	it('refuses a backup bigger than the free space', async () => {
-		await expect(checkBackup(await zipOf({ 'workspaces/a.json': '0123456789' }), 5)).rejects.toThrow(/needs 10, but the browser has only 5 free/);
+		await expect(checkBackup(await zipOf({ 'workspaces/a.json': '0123456789' }), 5)).rejects.toThrow(/^This backup needs .+, but the browser has only .+ free for this site/);
 	});
 });
 

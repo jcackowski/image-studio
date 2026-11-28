@@ -147,23 +147,17 @@ export function librarySource(): LibrarySource | null {
 	return source;
 }
 
-export function isSupported(): boolean {
-	return librarySource() !== null;
-}
-
 export async function pickFolder(): Promise<FileSystemDirectoryHandle> {
 	return window.showDirectoryPicker!({ mode: 'readwrite', id: 'image-studio-library' });
 }
 
-/** Browser storage needs no permission; a picked folder does. */
+/** Whether the page may edit a picked folder without asking. */
 export async function hasAccess(handle: FileSystemDirectoryHandle): Promise<boolean> {
-	if (librarySource() === 'browser') return true;
 	return (await handle.queryPermission({ mode: 'readwrite' })) === 'granted';
 }
 
 /** Must run from a click: the browser only asks the user during a user gesture. */
 export async function requestAccess(handle: FileSystemDirectoryHandle): Promise<boolean> {
-	if (librarySource() === 'browser') return true;
 	return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
 }
 

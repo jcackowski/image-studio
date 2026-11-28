@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { checkKey, type KeyInfo } from '#lib/data/api.ts';
-	import { DEV_KEY, forgetKey, hasAccess, isPersisted, librarySource, persistStorage, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
+	import { DEV_KEY, forgetKey, pickFolder, saveKey } from '#lib/client/settings.ts';
+	import type { LibraryPlace } from '#lib/client/library-place.ts';
 	import { describeFolder, describeKey, pickerError, startConnect, type FolderContents } from '#lib/client/connect.ts';
 	import KeySection from './KeySection.svelte';
 	import FolderSection from './FolderSection.svelte';
@@ -11,6 +12,8 @@
 
 	/** First run, or a return without a usable folder or key: OpenRouter and the library folder, then Open library. */
 	interface Props {
+		/** Where the library lives in this browser. */
+		place: LibraryPlace;
 		/** The folder and key this browser remembers, if any. */
 		savedFolder: FileSystemDirectoryHandle | null;
 		savedKey: string;
@@ -23,7 +26,7 @@
 		onkeyremoved: () => void;
 	}
 
-	let { savedFolder, savedKey, remembered, connectError, onready, onkeyremoved }: Props = $props();
+	let { place, savedFolder, savedKey, remembered, connectError, onready, onkeyremoved }: Props = $props();
 
 	const uid = $props.id();
 
@@ -42,8 +45,9 @@
 	let busy = $state(false);
 	let error = $state('');
 	let heading = $state<HTMLHeadingElement>();
-	/** True when the library lives in browser storage, so there is no folder to choose. */
-	const inBrowser = librarySource() === 'browser';
+	/** The library lives in browser storage, so there is no folder to choose; only the wording depends on it. */
+	// svelte-ignore state_referenced_locally
+	const inBrowser = place.kind === 'browser';
 	/** Whether the browser keeps this site's storage; null until read. */
 	let persisted = $state<boolean | null>(null);
 
@@ -52,7 +56,7 @@
 		remember = savedKey ? remembered : true;
 		chosen = savedFolder;
 		error = connectError;
-		if (inBrowser) isPersisted().then((p) => (persisted = p));
+		place.persisted()?.then((p) => (persisted = p));
 		if (savedFolder) describe(savedFolder);
 		if (savedKey && savedKey !== DEV_KEY) showKey(savedKey);
 		heading?.focus();
@@ -67,7 +71,7 @@
 
 	async function describe(handle: FileSystemDirectoryHandle) {
 		contents = null;
-		contents = await describeFolder(handle);
+		contents = await describeFolder(handle, place);
 	}
 
 	async function choose() {
@@ -94,7 +98,7 @@
 		error = '';
 		notice = '';
 		try {
-			await startConnect(limit, remember, inBrowser ? null : chosen);
+			await startConnect(limit, remember, place.keep(chosen));
 		} catch (err) {
 			fail(`Could not start connecting to OpenRouter: ${(err as Error).message}`);
 		}
@@ -136,15 +140,15 @@
 		if (!chosen) return fail(inBrowser ? "This browser's storage can't be opened. Reload the page and try again." : 'Choose a folder for your library.');
 		// Asked in the click, where Firefox can show its prompt. Not waited for: Firefox answers only once the person
 		// responds to that prompt, which they may ignore. The library opens either way; Settings shows the answer.
-		if (inBrowser) void persistStorage().then((p) => (persisted = p));
+		place.persist()?.then((p) => (persisted = p));
 		busy = true;
 		try {
 			// Ask for folder access first: the browser only shows its prompt straight after a click.
-			if (!(await hasAccess(chosen)) && !(await requestAccess(chosen))) {
+			if (!(await place.usable(chosen)) && !(await place.allow(chosen))) {
 				return fail(`Access to "${chosen.name}" was not allowed. Choose Open library again and allow it, or pick another folder.`);
 			}
 			if (key === DEV_KEY) {
-				if (!inBrowser) await saveFolder(chosen);
+				await place.remember(chosen);
 				onready(chosen, key, false);
 				return;
 			}
@@ -155,7 +159,7 @@
 				return fail(`Could not check the key: ${(err as Error).message}`);
 			}
 			if (!info) return fail(activeKey ? 'OpenRouter no longer accepts this key. Remove it and connect again.' : 'OpenRouter did not accept that key. Check it and paste it again.');
-			if (!inBrowser) await saveFolder(chosen);
+			await place.remember(chosen);
 			if (remember) await saveKey(key);
 			else await forgetKey();
 			onready(chosen, key, remember);

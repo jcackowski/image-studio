@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { formatBytes, formatDateTime, plural } from '#lib/client/format.ts';
+	import { formatDateTime, plural } from '#lib/client/format.ts';
+	import { formatBytes } from '#lib/bytes.ts';
 	import { libUrl } from '#lib/client/library-image.ts';
 	import { stripReferenceLines } from '#lib/prompt.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { libraryBackup } from '#lib/client/backup.svelte.ts';
 	import { daysAgo } from '#lib/client/backup-reminder.ts';
-	import { formatBytes } from '#lib/client/format.ts';
+	import { formatBytes } from '#lib/bytes.ts';
 	import { getConnection } from '#lib/client/connection.ts';
-	import { saveFolder } from '#lib/client/settings.ts';
-	import Progress from '#lib/components/Setup/BackupProgress.svelte';
+	import Progress from '#lib/components/BackupProgress.svelte';
+	import BackupReady from '#lib/components/BackupReady.svelte';
 	import RestoreButton from '#lib/components/Setup/RestoreButton.svelte';
 
 	/** Back up library (a zip of everything but cache/) and Restore from backup. */
@@ -18,13 +18,12 @@
 
 	const connection = getConnection();
 	const b = libraryBackup;
-	const inBrowser = connection.source === 'browser';
+	const inBrowser = connection.place.kind === 'browser';
 	const running = $derived(b.phase === 'running');
-	let restoring = $state(false);
 
 	async function restored(folder: FileSystemDirectoryHandle, file: File) {
 		b.restored();
-		if (!inBrowser) await saveFolder(folder).catch(() => {});
+		await connection.place.remember(folder).catch(() => {});
 		b.notice = `Restored the library from ${file.name}.`;
 		connection.connect(folder, connection.key, connection.remembered);
 	}
@@ -49,27 +48,20 @@
 	<Progress label="Backing up" progress={b.progress} oncancel={() => b.cancel()} />
 {:else if b.phase === 'ready' && b.file}
 	<p class="ready">The backup is ready: <span class="mono">{b.file.name}</span> ({formatBytes(b.file.size)}).</p>
-	<div class="row">
-		{#if b.canShare}
-			<button class="btn primary" type="button" onclick={() => b.share()}>Share…</button>
-		{/if}
-		<button class={['btn', !b.canShare && 'primary']} type="button" onclick={() => b.download()}>{b.canShare || !b.notice ? 'Download' : 'Download again'}</button>
-		<button class="btn" type="button" onclick={() => b.dismiss()}>Done</button>
-	</div>
+	<BackupReady ondone={() => b.dismiss()} />
 {:else}
 	<div class="row">
-		<button class="btn" type="button" disabled={running || restoring} onclick={() => b.start()}>Back up library</button>
+		<button class="btn" type="button" disabled={running || b.restoring} onclick={() => b.start()}>Back up library</button>
 	</div>
 {/if}
 
 <div class="restore">
 	<RestoreButton
-		source={connection.source}
+		source={connection.place.kind}
 		replaces={inBrowser}
 		onbackupfirst={() => b.start()}
 		disabled={locked || running}
 		onrestored={restored}
-		bind:running={restoring}
 	/>
 </div>
 {#if locked}<p class="hint">{lockedHint}</p>{/if}

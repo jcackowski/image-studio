@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { BackupProgress } from '#lib/data/api.ts';
-	import { formatBytes, plural } from '#lib/client/format.ts';
+	import { plural } from '#lib/client/format.ts';
+	import { formatBytes } from '#lib/bytes.ts';
 
 	/** How far a backup or restore has got, with Cancel. */
 	interface Props {

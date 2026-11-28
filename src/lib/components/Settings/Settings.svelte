@@ -3,7 +3,7 @@
 	import { checkKey, type KeyInfo } from '#lib/data/api.ts';
 	import { getConnection } from '#lib/client/connection.ts';
 	import { describeKey, pickerError, startConnect } from '#lib/client/connect.ts';
-	import { DEV_KEY, forgetKey, hasAccess, isPersisted, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
+	import { DEV_KEY, forgetKey, pickFolder, saveKey } from '#lib/client/settings.ts';
 	import { SETTINGS_LABEL } from '#lib/labels.ts';
 	import KeySection from '#lib/components/Setup/KeySection.svelte';
 	import FolderSection from '#lib/components/Setup/FolderSection.svelte';
@@ -39,19 +39,20 @@
 
 	let folderBusy = $state(false);
 	let folderError = $state('');
-	const inBrowser = connection.source === 'browser';
+	const place = connection.place;
+	const inBrowser = place.kind === 'browser';
 	/** Whether the browser keeps this site's storage; null until read. */
 	let persisted = $state<boolean | null>(null);
 
 	onMount(async () => {
-		if (inBrowser) isPersisted().then((p) => (persisted = p));
+		place.persisted()?.then((p) => (persisted = p));
 		if (activeKey && activeKey !== DEV_KEY) ({ info: keyInfo, problem: keyProblem } = await describeKey(activeKey));
 	});
 
 	async function connectOpenRouter(limit: number) {
 		keyError = '';
 		try {
-			await startConnect(limit, remember, inBrowser ? null : connection.folder);
+			await startConnect(limit, remember, place.keep(connection.folder));
 		} catch (err) {
 			keyError = `Could not start connecting to OpenRouter: ${(err as Error).message}`;
 		}
@@ -134,11 +135,11 @@
 		folderBusy = true;
 		try {
 			// The browser only shows its permission prompt straight after a click, so this comes first.
-			if (!(await hasAccess(handle)) && !(await requestAccess(handle))) {
+			if (!(await place.usable(handle)) && !(await place.allow(handle))) {
 				folderError = `Access to "${handle.name}" was not allowed. Choose it again and allow it, or pick another folder.`;
 				return;
 			}
-			await saveFolder(handle);
+			await place.remember(handle);
 			connection.connect(handle, connection.key, connection.remembered);
 		} catch (err) {
 			folderError = `Could not open that folder: ${(err as Error).message}`;
