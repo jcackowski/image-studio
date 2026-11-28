@@ -3,20 +3,14 @@
 		{
 			"id": "2026-11-27T22:27:44.079Z",
 			"notes": [
+				"Click any image in a session to view it on the main stage, in place of the separate image viewer",
 				"Settings: choose which paid model takes over when Clean up or Plan image's free models are slow or fail"
-			]
-		},
-		{
-			"id": "2026-11-27T17:50:57.012Z",
-			"notes": [
-				"The full-size image viewer steps through the history with ← and →, its arrows, or a swipe on phones"
 			]
 		},
 		{
 			"id": "2026-11-27T16:59:47.997Z",
 			"notes": [
 				"Mark changes: circle areas of the current image and say what to change in each; the rest stays as it is",
-				"On phones the image fills the screen, with the message box at the bottom and History, References and Chat in sheets",
 				"Switch a reference on or off with its Send toggle on the References board; sent ones have a green edge"
 			]
 		},
