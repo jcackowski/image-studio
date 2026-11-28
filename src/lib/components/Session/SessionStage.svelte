@@ -23,7 +23,8 @@
 	 * holds Previous and Next, the number and the buttons, with Open in new tab and Download in a menu. Previous and
 	 * Next, and the left and right arrow keys while focus is on the stage, step through the history's order without
 	 * changing the working image. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
-	 * The image zooms: pinch, double-tap, Ctrl+wheel, or the bar's Zoom in, Zoom out and Fit image (in the phone menu).
+	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
+	 * drag moves it. On phones Work on this (or Working on) sits on the image's corner, so the bar fits one row.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -94,7 +95,7 @@
 	/** Zoom for the shown image; another image starts again at fit. */
 	const zoom = $derived.by(() => {
 		void shown?.uid;
-		return new Zoom({ doubleTap: true });
+		return new Zoom({ doubleTap: true, pan: 'drag' });
 	});
 	const phone = $derived(part === 'image');
 
@@ -139,7 +140,6 @@
 						{#if url}
 							<span class="zoom-tools">
 								<button class="btn small bar-btn" type="button" title="Zoom out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button>
-								<button class="btn small bar-btn" type="button" title="Fit image" disabled={!zoom.zoomed} onclick={() => zoom.fitView()}><Icon name="fit" size={16} /><span class="visually-hidden">Fit image</span></button>
 								<button class="btn small bar-btn" type="button" title="Zoom in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button>
 							</span>
 						{/if}
@@ -152,7 +152,7 @@
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
 				{#if url}
-					<div class={['big', 'zoom', { zoomed: zoom.zoomed }]} style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
+					<div class={['big', 'zoom', { zoomed: zoom.zoomed, grabbing: zoom.grabbing }]} style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
 						<div class="zoom-box" style:width="{zoom.width}px" style:height="{zoom.height}px">
 							<img
 								src={url}
@@ -166,6 +166,7 @@
 					<div class="big"><span class="loading" role="img" aria-label={stripReferenceLines(shown.prompt)}></span></div>
 				{/if}
 				<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
+				{#if phone}<div class="stage-corner">{@render workOn(damaged)}</div>{/if}
 			{/if}
 		</div>
 		{#if phone}
@@ -176,7 +177,6 @@
 					{#if stepping}{@render stepButton(1)}{/if}
 				</div>
 				<div class="bar-actions">
-					{@render workOn(damaged)}
 					{#if working && !damaged}{@render markButton()}{/if}
 					{#if !damaged}
 						<DropdownMenu.Root>
@@ -191,7 +191,7 @@
 									{#if url}
 										<DropdownMenu.Item class="menu-item" onSelect={() => download(url, fileName)}><Icon name="download" size={16} /><span class="menu-name">Download</span></DropdownMenu.Item>
 										<DropdownMenu.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></DropdownMenu.Item>
-										<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.fitView()}><Icon name="fit" size={16} /><span class="menu-name">Fit image</span></DropdownMenu.Item>
+										<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="menu-name">Zoom out</span></DropdownMenu.Item>
 									{/if}
 								</DropdownMenu.Content>
 							</DropdownMenu.Portal>
@@ -383,6 +383,26 @@
 	}
 	.big.zoom.zoomed {
 		overflow: auto;
+		cursor: grab;
+	}
+	.big.zoom.grabbing {
+		cursor: grabbing;
+	}
+	/* Phones: Work on this (or Working on) on the image's top left corner, lifted off it. */
+	.stage-corner {
+		position: absolute;
+		top: var(--s-2);
+		left: var(--s-2);
+		display: flex;
+	}
+	.stage-corner :global(.work-on) {
+		min-height: var(--target-main);
+		box-shadow: 0 2px 8px rgb(5 10 20 / 0.25);
+	}
+	.stage-corner :global(.work-on.current) {
+		box-shadow:
+			inset 0 0 0 1px var(--accent),
+			0 2px 8px rgb(5 10 20 / 0.25);
 	}
 	.zoom-box {
 		margin: auto;
@@ -461,7 +481,7 @@
 		white-space: nowrap;
 	}
 	/* Wide screens with room: every button labelled, at the height of Work on this. */
-	@container stage (min-width: 34rem) {
+	@container stage (min-width: 36rem) {
 		.stage:not(.fill) .bar-btn,
 		.stage:not(.fill) .stage-bar :global(.work-on) {
 			min-width: 0;

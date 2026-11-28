@@ -363,8 +363,8 @@
 	.dock:has(:global(.scrim)) {
 		z-index: 6;
 	}
-	/* The image's bar is out of reach under that backdrop, so it makes way for a larger image. */
-	.phone:has(:global(.scrim)) :global(.stage-bar) {
+	/* The image's buttons are out of reach under that backdrop, so they make way for a larger, uncovered image. */
+	.phone:has(:global(.scrim)) :global(:is(.stage-bar, .stage-corner)) {
 		display: none;
 	}
 	/* The message box's own edges reach out by this much, as in the rail. */

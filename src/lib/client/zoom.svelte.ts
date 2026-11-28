@@ -15,12 +15,23 @@ interface Options {
 	doubleTap?: boolean;
 	/** Told when a two-finger pinch starts, so a one-finger action under way (an outline) can stop. */
 	onpinch?: () => void;
+	/**
+	 * How a mouse drags a zoomed image around: 'drag' with the left button; 'space' with Space held, for where a plain
+	 * drag does something else (drawing). The middle button drags it either way.
+	 */
+	pan?: 'drag' | 'space';
+}
+
+/** Space typed into a text field is text, not a pan. */
+function typing(target: EventTarget | null): boolean {
+	return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
 }
 
 /**
  * Zoom for an image in a scrolling viewport: attach `viewport` to the scrolling element and size the image's box
  * `width` by `height`. Two fingers pinch and pan; Ctrl+wheel (a trackpad pinch in Chrome) zooms around the pointer;
- * scrolling pans once zoomed in; zoomIn, zoomOut and fit are for buttons. Set `aspect` once the image has loaded.
+ * scrolling pans once zoomed in, and so does a mouse drag (see `pan`); zoomIn and zoomOut are for buttons. Set
+ * `aspect` once the image has loaded.
  */
 export class Zoom {
 	scale = $state(MIN_SCALE);
@@ -28,6 +39,10 @@ export class Zoom {
 	aspect = $state(1);
 	/** True during a two-finger pinch. */
 	pinching = $state(false);
+	/** True while Space is held (with `pan: 'space'`), so a drag pans: for the cursor, and to keep it from drawing. */
+	spaceHeld = $state(false);
+	/** True while a mouse drag is moving the image. */
+	grabbing = $state(false);
 	#view = $state<Size>({ w: 0, h: 0 });
 	#el: HTMLElement | null = null;
 	#options: Options;
@@ -48,10 +63,6 @@ export class Zoom {
 
 	zoomOut() {
 		this.#zoomTo(this.scale / STEP);
-	}
-
-	fitView() {
-		this.#zoomTo(MIN_SCALE);
 	}
 
 	/** Changes the scale keeping the image point under `focal` (default: the viewport's centre) where it is. */
@@ -142,6 +153,54 @@ export class Zoom {
 			lastTap = { t: now, x: e.clientX, y: e.clientY };
 		};
 
+		let pan: { id: number; x: number; y: number; left: number; top: number } | null = null;
+		/** Space was used to pan while held, so letting it go mustn't also press the focused button. */
+		let spaceUsed = false;
+		const panStart = (e: PointerEvent) => {
+			if (e.pointerType !== 'mouse' || !this.zoomed) return;
+			const left = e.button === 0 && (this.#options.pan === 'drag' || this.spaceHeld);
+			if (!left && e.button !== 1) return;
+			if (e.button === 1 || this.spaceHeld) {
+				// Keeps the press from the drawing surface underneath, and the middle button from autoscrolling.
+				e.stopPropagation();
+				e.preventDefault();
+				spaceUsed = this.spaceHeld;
+			}
+			el.setPointerCapture(e.pointerId);
+			pan = { id: e.pointerId, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+			this.grabbing = true;
+		};
+		const panMove = (e: PointerEvent) => {
+			if (!pan || e.pointerId !== pan.id) return;
+			el.scrollLeft = pan.left - (e.clientX - pan.x);
+			el.scrollTop = pan.top - (e.clientY - pan.y);
+		};
+		const panEnd = (e: PointerEvent) => {
+			if (!pan || e.pointerId !== pan.id) return;
+			pan = null;
+			this.grabbing = false;
+		};
+		const keyDown = (e: KeyboardEvent) => {
+			if (e.code !== 'Space' || typing(e.target)) return;
+			if (!this.spaceHeld) spaceUsed = false;
+			this.spaceHeld = true;
+		};
+		const keyUp = (e: KeyboardEvent) => {
+			if (e.code !== 'Space') return;
+			if (this.spaceHeld && spaceUsed) e.preventDefault();
+			this.spaceHeld = false;
+		};
+		const blur = () => (this.spaceHeld = false);
+
+		el.addEventListener('pointerdown', panStart, { capture: true });
+		el.addEventListener('pointermove', panMove);
+		el.addEventListener('pointerup', panEnd);
+		el.addEventListener('pointercancel', panEnd);
+		if (this.#options.pan === 'space') {
+			window.addEventListener('keydown', keyDown);
+			window.addEventListener('keyup', keyUp);
+			window.addEventListener('blur', blur);
+		}
 		el.addEventListener('touchstart', touchStart, { passive: true });
 		el.addEventListener('touchmove', touchMove, { passive: false });
 		el.addEventListener('touchend', touchEnd);
@@ -153,6 +212,13 @@ export class Zoom {
 		}
 		return () => {
 			size.disconnect();
+			el.removeEventListener('pointerdown', panStart, { capture: true });
+			el.removeEventListener('pointermove', panMove);
+			el.removeEventListener('pointerup', panEnd);
+			el.removeEventListener('pointercancel', panEnd);
+			window.removeEventListener('keydown', keyDown);
+			window.removeEventListener('keyup', keyUp);
+			window.removeEventListener('blur', blur);
 			el.removeEventListener('touchstart', touchStart);
 			el.removeEventListener('touchmove', touchMove);
 			el.removeEventListener('touchend', touchEnd);

@@ -11,8 +11,8 @@
 	 * drawing around an area (or tapping one) adds it with the next number and colour, and a note box per area. An
 	 * area's number on the image is its handle: dragging it (or the arrow keys while it has focus) moves the area, and
 	 * Escape during a drag puts it back. Redraw replaces an area's outline with the next one drawn, keeping its note.
-	 * The image zooms: two fingers pinch and pan, Ctrl+wheel, or Zoom in, Zoom out and Fit image under it; one finger
-	 * or the mouse always draws. Wide screens list every area beside the image; phones have a row of area numbers
+	 * The image zooms: two fingers pinch and pan, Ctrl+wheel, or Zoom in and Zoom out under it; one finger or the mouse
+	 * draws, and a mouse moves a zoomed image by dragging with Space held or with the middle button. Wide screens list every area beside the image; phones have a row of area numbers
 	 * under it and show the chosen area's note. Closing it, by Done or otherwise, keeps the areas.
 	 */
 	interface Props {
@@ -40,7 +40,7 @@
 	let selected = $state(0);
 
 	// A second finger turns a stroke into a pinch, so the outline it started is dropped.
-	const zoom = new Zoom({ onpinch: () => (drawing = null) });
+	const zoom = new Zoom({ onpinch: () => (drawing = null), pan: 'space' });
 
 	/** The area being dragged by its number: the pointer, where it started, the image's size and the marks before. */
 	let grabbed: { i: number; id: number; x: number; y: number; w: number; h: number; from: Mark[]; moved: boolean } | null = null;
@@ -62,7 +62,7 @@
 	}
 
 	function down(e: PointerEvent) {
-		if ((full && redraw === null) || e.button !== 0 || !e.isPrimary || zoom.pinching) return;
+		if ((full && redraw === null) || e.button !== 0 || !e.isPrimary || zoom.pinching || zoom.spaceHeld) return;
 		(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
 		drawing = [at(e)];
 	}
@@ -95,7 +95,7 @@
 	}
 
 	function grab(e: PointerEvent, i: number) {
-		if (e.button !== 0 || !e.isPrimary || zoom.pinching) return;
+		if (e.button !== 0 || !e.isPrimary || zoom.pinching || zoom.spaceHeld) return;
 		const handle = e.currentTarget as HTMLElement;
 		const frame = handle.parentElement!.getBoundingClientRect();
 		handle.setPointerCapture(e.pointerId);
@@ -155,12 +155,13 @@
 			</div>
 			<p class="hint how" id="{uid}-how">
 				Draw around each area to change, or tap it for a small circle, then say what to change in it. Only the marked areas change; everything else stays as
-				it is. Drag an area's number to move it. Up to {MAX_MARKS} areas.
+				it is. Drag an area's number to move it. Up to {MAX_MARKS} areas. Zoomed in, hold Space and drag (or drag with the middle button) to move
+				around.
 			</p>
 			<span id="{uid}-move-how" hidden>Drag it, or press the arrow keys, to move the area.</span>
 			<div class="layout">
 				<div class="work">
-					<div class={['view', { zoomed: zoom.zoomed }]} {@attach zoom.viewport}>
+					<div class={['view', { zoomed: zoom.zoomed, panning: zoom.zoomed && zoom.spaceHeld, grabbing: zoom.grabbing }]} {@attach zoom.viewport}>
 						<div class="frame" style:width="{zoom.width}px" style:height="{zoom.height}px">
 							<img src={url} {alt} draggable="false" onload={measure} />
 							<svg
@@ -213,7 +214,6 @@
 						{/if}
 						<span class="zoom-tools">
 							<button class="btn small tool" type="button" title="Zoom out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button>
-							<button class="btn small tool" type="button" title="Fit image" disabled={!zoom.zoomed} onclick={() => zoom.fitView()}><Icon name="fit" size={16} /><span class="visually-hidden">Fit image</span></button>
 							<button class="btn small tool" type="button" title="Zoom in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button>
 						</span>
 					</div>
@@ -308,6 +308,15 @@
 	}
 	.view.zoomed {
 		overflow: auto;
+	}
+	/* Space held over a zoomed image: a drag moves it instead of drawing. */
+	.view.panning,
+	.view.panning .surface {
+		cursor: grab;
+	}
+	.view.grabbing,
+	.view.grabbing .surface {
+		cursor: grabbing;
 	}
 	/* Sized by Zoom, so the drawing surface and the numbers line up with the image at any scale. */
 	.frame {
