@@ -19,7 +19,7 @@ export type Layout = 'grid' | 'list';
 
 const WORKSPACE_KEY = 'workspace';
 /** Stands in for Default until the workspace files have been read. */
-const DEFAULT_WORKSPACE: Workspace = { format: FORMATS.workspace, id: 'default', name: 'Default', createdAt: '', trashedAt: null, sourceDir: 'source', cleanupModel: null, description: '', rules: [] };
+const DEFAULT_WORKSPACE: Workspace = { format: FORMATS.workspace, id: 'default', name: 'Default', createdAt: '', trashedAt: null, cleanupModel: null, description: '', rules: [] };
 
 /**
  * The app's state while a library folder is connected: models, workspaces, the Library, the open sessions and
@@ -50,8 +50,6 @@ export class StudioState {
 	cards = $state<SessionCard[]>([]);
 	/** The current workspace's live results, in sessions or not (for the delete warning). */
 	resultCount = $state(0);
-	sourceFiles = $state<{ name: string; path: string }[]>([]);
-	sourceDir = $state('source');
 	/** Set while the Library, Trash or a switch is loading or changing files; separate from each session's own task. */
 	libBusy = $state(true);
 	/** Set once start-up has loaded the workspaces and models, so views can open what the address names. */
@@ -85,7 +83,6 @@ export class StudioState {
 	/** The open session is busy, or the Library is changing. */
 	readonly isBusy = $derived((this.cur?.busy ?? '') !== '' || this.libBusy);
 
-	constructor(readonly folderName: string) {}
 
 	// ---------- Messages ----------
 
@@ -121,7 +118,6 @@ export class StudioState {
 			this.workspace = 'default';
 			failures.push((e as Error).message);
 		}
-		this.sourceDir = this.currentWorkspace.sourceDir;
 		const [m, cm] = await Promise.allSettled([api.models(), api.planModels()]);
 		// Without the chat model list the pickers show only the free chains; Clean up and Plan still work.
 		if (cm.status === 'fulfilled') this.chatModels = cm.value;
@@ -134,7 +130,6 @@ export class StudioState {
 		await this.reloadCards().catch((e) => failures.push((e as Error).message));
 		if (failures.length) this.sayError(failures.join(' '));
 		if (converted.backup) this.say(`Updated ${plural(converted.files, 'library file')} for this version of the app. The originals are in ${converted.backup}.`, { stays: true });
-		this.loadSource();
 		this.trash.load();
 		this.loadRecipes();
 	}
@@ -154,17 +149,6 @@ export class StudioState {
 		if (which === 'library') this.libraryLayout = value;
 		else this.trashLayout = value;
 		writePref(`layout:${which}`, value);
-	}
-
-	/** Lists the current workspace's source folder; also run when the window regains focus, after adding files in Explorer. */
-	async loadSource() {
-		const ws = this.workspace;
-		try {
-			const r = await api.sourceFiles(ws);
-			if (ws === this.workspace) ({ dir: this.sourceDir, files: this.sourceFiles } = r);
-		} catch (e) {
-			this.sayError((e as Error).message);
-		}
 	}
 
 	/** The values a model accepts for an enum parameter (aspect_ratio, resolution); empty when it has none. */
@@ -401,12 +385,10 @@ export class StudioState {
 		this.workspace = id;
 		writePref(WORKSPACE_KEY, id);
 		this.cur = null;
-		this.sourceFiles = [];
-		this.sourceDir = this.currentWorkspace.sourceDir;
 		this.libBusy = true;
 		try {
 			await goto(routes.library);
-			await Promise.all([this.reloadCards(), this.trash.load(), this.loadSource()]);
+			await Promise.all([this.reloadCards(), this.trash.load()]);
 			this.say(`Switched to ${this.currentWorkspace.name}.`);
 		} catch (e) {
 			this.sayError((e as Error).message);
@@ -419,7 +401,7 @@ export class StudioState {
 		const w = await api.createWorkspace(name);
 		await this.loadWorkspaces();
 		await this.switchWorkspace(w.id);
-		this.say(`Created ${w.name}. Its source artwork folder is ${w.sourceDir}.`);
+		this.say(`Created ${w.name}.`);
 	}
 
 	/** Saves the current workspace's name, description and rules; the next request in any of its sessions uses them. */
@@ -456,7 +438,7 @@ export class StudioState {
 			await this.loadWorkspaces();
 			writePref(WORKSPACE_KEY, this.workspace);
 			await goto(routes.library);
-			await Promise.all([this.reloadCards(), this.trash.load(), this.loadSource()]);
+			await Promise.all([this.reloadCards(), this.trash.load()]);
 		} finally {
 			this.libBusy = false;
 		}
@@ -477,9 +459,9 @@ export class StudioState {
 		}
 	}
 
-	/** Deletes a trashed workspace and its results for good; its source folder stays on disk. */
+	/** Deletes a trashed workspace and its results for good. */
 	async deleteWorkspaceForever(w: Workspace) {
-		const { results, sourceDir } = await api.deleteWorkspaceForever(w.id);
+		const { results } = await api.deleteWorkspaceForever(w.id);
 		this.libBusy = true;
 		try {
 			await this.loadWorkspaces();
@@ -487,7 +469,7 @@ export class StudioState {
 		} finally {
 			this.libBusy = false;
 		}
-		this.say(`Permanently deleted "${w.name}" and its ${plural(results, 'result')}. Its source folder, ${sourceDir}, was left in your library folder.`);
+		this.say(`Permanently deleted "${w.name}" and its ${plural(results, 'result')}.`);
 	}
 }
 

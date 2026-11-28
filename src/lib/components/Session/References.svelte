@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
-	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
+	import { thumbUrl } from '#lib/client/library-image.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import type { ClientRef, RefRole } from '#lib/types.ts';
@@ -12,14 +12,8 @@
 		/** The session's board: only images the person added, in the order they were added. */
 		refs: ClientRef[];
 		maxRefs: number;
-		sourceFiles: { name: string; path: string }[];
-		/** The workspace's source folder, library-relative. */
-		sourceDir: string;
-		/** Name of the library folder, shown with the source folder's path. */
-		folderName: string;
 		busy: boolean;
 		onfiles: (files: File[]) => void;
-		onsource: (name: string) => void;
 		/** A Refinement history image dropped on the drop area, by its uid. */
 		onresult: (key: string) => void;
 		onrename: (index: number) => void;
@@ -37,9 +31,7 @@
 		inSheet?: boolean;
 	}
 
-	let { refs, maxRefs, sourceFiles, sourceDir, folderName, busy, onfiles, onsource, onresult, onrename, onremove, onrole, badges, dropped, off, ontoggle, inSheet = false }: Props = $props();
-
-	const sourcePath = $derived(`${folderName}/${sourceDir}`);
+	let { refs, maxRefs, busy, onfiles, onresult, onrename, onremove, onrole, badges, dropped, off, ontoggle, inSheet = false }: Props = $props();
 
 	const section = new Collapsible('references-collapsed');
 	const uid = $props.id();
@@ -149,27 +141,6 @@
 				</button>
 			</li>
 		</ul>
-
-		<div class="source">
-			<div class="source-head">
-				<h3 class="panel-title">Source folder</h3>
-				<p class="hint source-path"><Icon name="folder" size={14} /><code class="mono">{sourcePath}</code></p>
-			</div>
-			{#if sourceFiles.length === 0}
-				<p class="hint">Nothing here yet. Put artwork in this folder and it will be listed here.</p>
-			{:else}
-				<ul class="grid">
-					{#each sourceFiles as file (file.path)}
-						<li>
-							<button class="pick" type="button" disabled={busy} onclick={() => onsource(file.name)}>
-								<img src={libUrl(file.path)} alt="" loading="lazy" />
-								<span>Add {file.name}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
 	</div>
 </section>
 
@@ -283,55 +254,5 @@
 	.drop-btn:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
-	}
-	.source {
-		display: grid;
-		gap: var(--s-3);
-		padding-top: var(--s-3);
-		border-top: 1px solid var(--grid);
-	}
-	.source-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--s-1) var(--s-3);
-		min-width: 0;
-	}
-	.source-path {
-		display: flex;
-		align-items: center;
-		gap: var(--s-1);
-		margin: 0;
-		min-width: 0;
-	}
-	.source-path code {
-		overflow-wrap: anywhere;
-	}
-	.source-path :global(svg) {
-		flex: none;
-	}
-	.pick {
-		width: 100%;
-		display: grid;
-		gap: var(--s-1);
-		padding: var(--s-2);
-		font: inherit;
-		font-size: var(--step--2);
-		color: var(--text);
-		text-align: left;
-		background: var(--surface);
-		border: 1px solid var(--grid);
-		border-radius: var(--r-control);
-		cursor: pointer;
-		overflow-wrap: anywhere;
-	}
-	.pick:hover:not(:disabled) {
-		border-color: var(--accent);
-	}
-	.pick img {
-		aspect-ratio: 1;
-		width: 100%;
-		object-fit: cover;
-		border-radius: var(--r-thumb);
 	}
 </style>

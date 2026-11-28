@@ -19,7 +19,7 @@ The gear at the bottom of the sidebar opens **Settings**. Each section applies o
 - **OpenRouter:** how much of the key's limit is left and when it expires, with a link to add credits. **Remove key** deletes it from this browser; the key itself works until it expires unless you delete it on OpenRouter. Until you connect again (**Connect OpenRouter**, or paste a key under **Use my own API key** and choose **Use this key**), nothing can be sent to OpenRouter. **Remember on this device** applies at once: untick it on a shared computer, and the key is forgotten when the page is closed or reloaded.
 - **Library folder** (picked folder): the folder the library is in. **Choose a different folder** opens the library in another folder, or starts a new one in an empty folder, once the browser is allowed to edit it. **Library** (browser storage): says the library is kept in this browser, and whether the browser has agreed not to clear it when space runs low.
 - **Backup:** **Back up library** and **Restore from backup…**, with when the last backup was made (see Backing up).
-- **Paid fallback for Clean up and Plan image:** the **Backup model** (any paid model that reads images; GPT-6 Luna by default, and again if your choice leaves OpenRouter's list, with a note saying so), and what happens when a free model takes more than 20 seconds or every free model fails: **Ask me** (the default; offers the backup, usually a fraction of a cent a call), **Switch to the paid model** on its own, or **Keep waiting** (you are still offered the backup if they all fail). The offer's **Don't ask again** sets it too. Both are saved in this browser.
+- **Paid fallback for Clean up and Plan image:** the **Fallback model** (any paid model that reads images; GPT-6 Luna by default, and again if your choice leaves OpenRouter's list, with a note saying so), and what happens when a free model takes more than 20 seconds or every free model fails: **Ask me** (the default; offers the backup, usually a fraction of a cent a call), **Switch to the paid model** on its own, or **Keep waiting** (you are still offered the backup if they all fail). The offer's **Don't ask again** sets it too. Both are saved in this browser.
 - **Theme:** **System** (follows your computer), **Light** or **Dark**.
 
 The key and folder can't be changed while an image is being made or planned. The free-model choice and the theme are remembered in this browser.
@@ -55,15 +55,15 @@ It works in one tab or window at a time. Opening it a second time offers **Use i
 
 ## Workspaces
 
-Workspaces keep projects apart. Each workspace has its own Library of sessions, Trash and source folder. The **Workspaces** section of the sidebar lists them, each with its first letter on a tile; click one to make it current (its Library opens), **New workspace…** to add one, and **Details** and **Delete** at the right of the Library heading to edit or delete the current one. Heading buttons show their names when the view is wide enough, and only their icons when it is narrow. On a phone the Library has a bar of its own instead: **≡** for the menu and the workspace's name (tap it for **Workspace details** and **Delete workspace**), with the description on one line under it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
+Workspaces keep projects apart. Each workspace has its own Library of sessions and Trash. The **Workspaces** section of the sidebar lists them, each with its first letter on a tile; click one to make it current (its Library opens), **New workspace…** to add one, and **Details** and **Delete** at the right of the Library heading to edit or delete the current one. Heading buttons show their names when the view is wide enough, and only their icons when it is narrow. On a phone the Library has a bar of its own instead: **≡** for the menu and the workspace's name (tap it for **Workspace details** and **Delete workspace**), with the description on one line under it. **Default** is always there for one-off images. The app remembers the last workspace you used in this browser.
 
 **Workspace details:** **Details** opens the current workspace's name, description and rules, Default's included. **Save** writes all three; **Cancel** leaves them as they were.
 
-- **Name** (up to 60 characters, different from every other workspace's, including those in the trash): renaming changes only the workspace's file; its results and source folder stay where they are.
+- **Name** (up to 60 characters, different from every other workspace's, including those in the trash): renaming changes only the workspace's file; its results stay where they are.
 - **Description** (up to 2,000 characters): what the workspace is for and what kinds of images go in it. Clean up and Plan image are told it; the image model isn't. It shows under the Library heading, shortened to three lines (one on a phone).
 - **Rules** (up to 20, each up to 300 characters): **Add a rule** adds one, Enter in a rule starts the next, and × removes one; empty ones are left out. Every image request in the workspace is sent with them, after the Keep block and before the reference lines, as "Rules for every image in this workspace:" and one line per rule. Clean up and Plan image are told them too, so they don't contradict or repeat them. A change applies to the next message in every session of the workspace; images already made keep the prompt they were sent with, rules included.
 
-**Deleting a workspace:** the trash button at the right of the Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good (its source artwork folder stays on disk). Default can't be deleted.
+**Deleting a workspace:** the trash button at the right of the Library heading, then **Delete workspace** to confirm. The workspace and its results go to the trash together; **Restore workspace** in All trash brings them back, and **Delete forever** removes them for good. Default can't be deleted.
 
 ## The Library
 
@@ -96,7 +96,7 @@ Click an image in the history or the chat to view it large in place of the curre
 
 ### References
 
-Only images you add: click the **Add, paste or drop images** box to pick files, drop files or history images on it, paste, pick from the workspace's source folder (listed with its path), or **Use as reference in…** → **This session** from the history. They stay in the order you added them; **×** removes one. New images are never added on their own.
+Only images you add: click the **Add, paste or drop images** box to pick files, drop files or history images on it, paste, or **Use as reference in…** → **This session** from the history. They stay in the order you added them; **×** removes one. New images are never added on their own.
 
 Each reference has a label: the file's name, or for a history image `Image #N`. A pasted image starts as `pasted-image`, and a free vision model then names it after what it shows (for example `red-fox-sketch`). If that fails, the label stays `pasted-image`. The pencil on a tile renames it, in kebab case, for this session only; a rename made while the model is still naming it is kept. Prompts name each reference by its label next to its number, e.g. `Image 2 (red-fox-sketch) is a reference.`, and the prompt saved with each image keeps those lines. A history image's `Image #N` appears there as `result-N`.
 
@@ -116,7 +116,7 @@ A recipe is a reusable starting point: what must stay the same in every image (a
 
 - **Name and summary:** the summary is one line on what it makes.
 - **Always:** one line per aspect, such as *Subject: a red-haired woman in her thirties, scar over her left brow, green wool coat*. **Add a line** adds the next aspect; each row's menu changes its aspect and × removes it. Every line needs a description.
-- **References:** add with the **Add, paste or drop images** box, by pasting anywhere in the editor, or with **Pick from this workspace…** (an image from a session's history, or a source folder file). Each has a label (the pencil renames it), a **Role**, a short **Note** on what to take from it, **Move up** and **Move down** (the order they are sent in), and × to remove it.
+- **References:** add with the **Add, paste or drop images** box, by pasting anywhere in the editor, or with **Pick from this workspace…** (an image from a session's history). Each has a label (the pencil renames it), a **Role**, a short **Note** on what to take from it, **Move up** and **Move down** (the order they are sent in), and × to remove it.
 - **Notes:** anything else for the model, sent after the Always lines.
 - **Starter message:** put in the message box when a session starts from the recipe.
 - **Defaults:** the image model, aspect and resolution a session starts with (empty keeps the session's own), and the parts to keep from the image once there is one.
@@ -153,7 +153,7 @@ Nothing is written until **Save** (or Ctrl+S). The bar at the top says **Unsaved
 ## Trash and All trash
 
 - **Trash:** the current workspace's deleted sessions, then images deleted on their own, most recently deleted first. **Restore session** brings a session back with all its images (including any deleted from it earlier); **Restore** puts one image back in its session; **Delete forever** removes the files from the folder; **Empty trash**, in a row above, removes everything. Each asks first.
-- **All trash:** deleted sessions and results from every workspace, each labelled with its workspace, and deleted recipes. **Restore** puts them back in their own workspace. **Empty trash** permanently deletes every deleted session, result, recipe and workspace, after a warning that lists what will go; source folders stay on disk.
+- **All trash:** deleted sessions and results from every workspace, each labelled with its workspace, and deleted recipes. **Restore** puts them back in their own workspace. **Empty trash** permanently deletes every deleted session, result, recipe and workspace, after a warning that lists what will go.
 - **Unreadable files** (at the top of All trash, when there are any): session, recipe and workspace files the app can't read, each with the problem it found. The message that says a file couldn't be read links here. **Move to broken/** moves the file into a dated folder under `broken/` in your library folder, keeping its path there: a session takes its images with it, a workspace its whole folder (its sessions too) and every result in it. Nothing is deleted, so a file can be looked at or put back by hand.
 
 ## Usage and costs
@@ -170,8 +170,8 @@ Everything is in the folder you picked, or, in browsers without a folder picker,
 |---|---|
 | `outputs/<yyyy-mm>/` | Generated images as `<title>-<yyyymmdd-hhmmss>.<ext>`, each with a `.json` record of the same name (prompt, model, settings, references, kept aspects, recipes, cost, tokens, the image it was made from, its shot, workspace and session) |
 | `refs/` | Reference images, and, for each message with marked changes, a copy of its image with the areas outlined, stored once each under their SHA-256 hash |
-| `source/` | Your own artwork, listed under "Source folder": files directly in `source/` for Default, and `source/<name>/` for each other workspace |
-| `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its source folder, its description and rules, and when it went to the trash. Default's is made when a folder is first opened |
+| `source/` | Only in libraries from earlier versions, which listed artwork from it. The app no longer reads or changes it; keep or delete it |
+| `workspaces/<id>/workspace.json` | One small file per workspace: its name, when it was made, its description and rules, and when it went to the trash. Default's is made when a folder is first opened |
 | `workspaces/<id>/sessions/<session id>.json` | One file per session: its title, the image the next message works on, references board (with each reference's role), settings, what is kept and where from, chat messages with what each was sent with, and the plan its first prompt came from |
 | `broken/<time>/` | Unreadable files moved out of the way from All trash, each at its own path inside |
 | `backup/<time>/` | The originals of files converted to a newer format when the library was opened, each at its own path inside. Safe to delete once you're happy with the converted library |

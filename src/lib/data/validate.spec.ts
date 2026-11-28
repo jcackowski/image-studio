@@ -90,7 +90,7 @@ describe('checkUsageLine', () => {
 });
 
 describe('checkWorkspace', () => {
-	const logo = { ...DEFAULT_WORKSPACE_FILE, id: 'ws_7f3a2c', name: 'Logo', sourceDir: 'source/Logo', cleanupModel: 'openai/gpt-6-luna' };
+	const logo = { ...DEFAULT_WORKSPACE_FILE, id: 'ws_7f3a2c', name: 'Logo', cleanupModel: 'openai/gpt-6-luna' };
 
 	it('returns a valid workspace with exactly its fields', () => {
 		expect(checkWorkspace(DEFAULT_WORKSPACE_FILE)).toEqual(DEFAULT_WORKSPACE_FILE);
@@ -112,16 +112,13 @@ describe('checkWorkspace', () => {
 		expect(() => checkWorkspace({ ...logo, rules: ['ok', 3] })).toThrow(/"rules"/);
 	});
 
-	it.each(['id', 'name', 'createdAt', 'trashedAt', 'sourceDir', 'cleanupModel', 'description', 'rules'])('refuses a workspace without %s', (key) => {
+	it.each(['id', 'name', 'createdAt', 'trashedAt', 'cleanupModel', 'description', 'rules'])('refuses a workspace without %s', (key) => {
 		expect(() => checkWorkspace(without(logo, key))).toThrow(new RegExp(`"${key}"`));
 	});
 
-	it('refuses an empty name, a bad id, and a source folder outside source/', () => {
+	it('refuses an empty name and a bad id', () => {
 		expect(() => checkWorkspace({ ...logo, name: '  ' })).toThrow(/"name" is empty/);
 		expect(() => checkWorkspace({ ...logo, id: 'logo' })).toThrow(/"id"/);
-		expect(() => checkWorkspace({ ...logo, sourceDir: 'refs' })).toThrow(/outside source/);
-		expect(() => checkWorkspace({ ...logo, sourceDir: 'source/a/b' })).toThrow(/outside source/);
-		expect(() => checkWorkspace({ ...logo, sourceDir: 'source/../x' })).toThrow(/"sourceDir"/);
 	});
 });
 

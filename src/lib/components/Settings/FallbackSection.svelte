@@ -32,7 +32,7 @@
 <div class="fallback">
 	<p class="lead">These use free models. If one takes over {seconds} seconds or they all fail, this paid model can take over. Saved in this browser.</p>
 	<div class="field">
-		<label class="label" for="{uid}-model">Backup model</label>
+		<label class="label" for="{uid}-model">Fallback model</label>
 		<ModelPicker
 			id="{uid}-model"
 			models={options}
@@ -41,7 +41,7 @@
 			detail={priceLabel}
 			chainHeading="Default"
 			placeholder="Search paid models that read images"
-			listLabel="Show all backup models"
+			listLabel="Show all fallback models"
 			disabled={!loaded}
 			onchange={(id) => studio.setPaidFallback(id)}
 		/>

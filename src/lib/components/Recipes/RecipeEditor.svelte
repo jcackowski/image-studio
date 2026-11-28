@@ -233,14 +233,9 @@
 		studio.say(addRef(info, label, '') ? `Added #${item.seq} of ${sessionTitle || 'the session'}. Save to keep it.` : 'That image is already in the recipe.');
 	}
 
-	async function addSource(name: string) {
-		const info = await api.addSourceRef(studio.workspace, name);
-		const preview = await makePreview(await api.readImage(info.path));
-		studio.say(addRef(info, name, preview) ? `Added ${name}. Save to keep it.` : `${name} is already in the recipe.`);
-	}
 </script>
 
-<svelte:window onpaste={onPaste} {onkeydown} onfocus={() => studio.loadSource()} />
+<svelte:window onpaste={onPaste} {onkeydown} />
 
 <View heading={ed ? ed.saved.name : 'Recipe'}>
 	{#snippet actions()}
@@ -440,9 +435,7 @@
 	<RefPickDialog
 		workspaceName={studio.currentWorkspace.name}
 		cards={studio.cards}
-		sourceFiles={studio.sourceFiles}
 		onresult={addResult}
-		onsource={addSource}
 		onclose={() => (picking = false)}
 	/>
 {/if}

@@ -23,7 +23,6 @@ import type {
 	Working,
 	Workspace
 } from '#lib/types.ts';
-import { segments } from '#lib/data/folder.ts';
 
 /**
  * One check per stored file type, run on every read and before every write. Each returns the value with
@@ -193,21 +192,12 @@ export function checkWorkspace(value: unknown): Workspace {
 	const format = checkFormat(o, 'workspace');
 	const name = text(o, 'name');
 	if (!name.trim()) throw new Error('"name" is empty');
-	const sourceDir = text(o, 'sourceDir');
-	let parts: string[];
-	try {
-		parts = segments(sourceDir);
-	} catch {
-		throw new Error('"sourceDir" is not a folder path');
-	}
-	if (parts[0] !== 'source' || parts.length > 2) throw new Error('"sourceDir" is outside source/');
 	return {
 		format,
 		id: matching(o, 'id', WORKSPACE),
 		name,
 		createdAt: time(o, 'createdAt'),
 		trashedAt: timeOrNull(o, 'trashedAt'),
-		sourceDir,
 		cleanupModel: textOrNull(o, 'cleanupModel'),
 		description: text(o, 'description'),
 		rules: texts(o, 'rules')

@@ -20,7 +20,7 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 |---|---|
 | **Library folder** | The folder you pick at setup, or a folder in browser storage where there is no picker. Holds everything the app saves; see "Where files go" in `docs/GUIDE.md`. |
 | **Backup** | One zip of the whole library, made and restored from Settings; the only copy outside the browser of a library kept in browser storage. |
-| **Workspace** | A project. Each has its own Library of sessions, its own Trash and its own folder of source artwork. **Default** always exists. |
+| **Workspace** | A project. Each has its own Library of sessions and its own Trash. **Default** always exists. |
 | **Session** | One image being worked on: its chat, its references board, its pinned aspects and settings, and every image made in it (the **Refinement history**). |
 | **Current image** | The image the next message changes. Each new image becomes the current one; **Work on this** picks another. |
 | **Shot** | One chain of edits inside a session. **New shot** starts another from scratch; the Refinement history groups images by shot. |

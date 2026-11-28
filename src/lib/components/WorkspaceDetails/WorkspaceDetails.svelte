@@ -82,7 +82,7 @@
 					aria-describedby={nameError ? `${uid}-name-error ${uid}-name-hint` : `${uid}-name-hint`}
 					oninput={() => (nameError = '')}
 				/>
-				<p class="hint" id="{uid}-name-hint">Up to {MAX_NAME_LENGTH} characters. Its results and source folder stay where they are.</p>
+				<p class="hint" id="{uid}-name-hint">Up to {MAX_NAME_LENGTH} characters. Its results stay where they are.</p>
 				{#if nameError}<p class="error" id="{uid}-name-error">{nameError}</p>{/if}
 			</div>
 

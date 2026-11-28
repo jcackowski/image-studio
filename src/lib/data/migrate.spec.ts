@@ -14,11 +14,11 @@ const text = (folder: ReturnType<typeof memoryFolder>, path: string) => {
 };
 const backups = (folder: ReturnType<typeof memoryFolder>) => [...folder.files.keys()].filter((k) => k.startsWith(`${BACKUP_DIR}/`));
 
-/** Default's file and another workspace's as format 1 wrote them, before descriptions and rules. */
+/** Default's file and another workspace's as format 1 wrote them, before descriptions and rules, with source folders. */
 const { description: _d, rules: _r, ...current } = DEFAULT_WORKSPACE_FILE;
-const OLD_DEFAULT = JSON.stringify({ ...current, format: 1 }, null, 2);
+const OLD_DEFAULT = JSON.stringify({ ...current, format: 1, sourceDir: 'source' }, null, 2);
 const OLD_LOGO = JSON.stringify({ ...current, format: 1, id: 'ws_7f3a2c', name: 'Logo', sourceDir: 'source/Logo' }, null, 2);
-const NEW_CAFE = JSON.stringify({ ...DEFAULT_WORKSPACE_FILE, id: 'ws_00cafe', name: 'Cafe', sourceDir: 'source/Cafe', rules: ['No text'] }, null, 2);
+const NEW_CAFE = JSON.stringify({ ...DEFAULT_WORKSPACE_FILE, id: 'ws_00cafe', name: 'Cafe', rules: ['No text'] }, null, 2);
 
 function library(files: Record<string, string>) {
 	const folder = memoryFolder(files);

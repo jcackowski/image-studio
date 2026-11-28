@@ -2,27 +2,24 @@
 	import { tick } from 'svelte';
 	import * as api from '#lib/data/api.ts';
 	import { plural } from '#lib/client/format.ts';
-	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
+	import { thumbUrl } from '#lib/client/library-image.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import type { SessionCard, SessionItem } from '#lib/types.ts';
 
 	/**
-	 * Picks an image of the current workspace for a recipe's references: one from a session's history (choose the
-	 * session, then the image) or a file in its source folder. Picking adds it and closes the dialog.
+	 * Picks an image of the current workspace for a recipe's references, from a session's history: choose the session,
+	 * then the image. Picking adds it and closes the dialog.
 	 */
 	interface Props {
 		workspaceName: string;
 		cards: SessionCard[];
-		sourceFiles: { name: string; path: string }[];
 		/** Adds a session's image; a thrown error stays in the dialog. */
 		onresult: (item: SessionItem, sessionTitle: string) => Promise<void>;
-		/** Adds a source folder file by name; a thrown error stays in the dialog. */
-		onsource: (name: string) => Promise<void>;
 		onclose: () => void;
 	}
 
-	let { workspaceName, cards, sourceFiles, onresult, onsource, onclose }: Props = $props();
+	let { workspaceName, cards, onresult, onclose }: Props = $props();
 
 	const uid = $props.id();
 	let error = $state('');
@@ -75,7 +72,7 @@
 		<div class="layout">
 			<h2 id={headingId}>{open ? (open.card.session.title || 'Untitled session') : `Pick from ${workspaceName}`}</h2>
 			<p class="hint" id="{uid}-hint">
-				{open ? 'Newest first. The image you pick is added to the recipe’s references.' : 'An image from one of its sessions, or a file in its source folder, becomes one of the recipe’s references.'}
+				{open ? 'Newest first. The image you pick is added to the recipe’s references.' : 'An image from one of its sessions becomes one of the recipe’s references.'}
 			</p>
 			<div class="body">
 				{#if open}
@@ -116,23 +113,6 @@
 							</ul>
 						{:else}
 							<p class="hint">No images in this workspace yet.</p>
-						{/if}
-					</section>
-					<section aria-labelledby="{uid}-source-h">
-						<h3 class="panel-title" id="{uid}-source-h">Source folder</h3>
-						{#if sourceFiles.length}
-							<ul class="grid">
-								{#each sourceFiles as file (file.path)}
-									<li>
-										<button class="pick" type="button" disabled={working} onclick={() => run(() => onsource(file.name), close)}>
-											<span class="img"><img src={libUrl(file.path)} alt="" loading="lazy" /></span>
-											<span>Add {file.name}</span>
-										</button>
-									</li>
-								{/each}
-							</ul>
-						{:else}
-							<p class="hint">Nothing in the source folder.</p>
 						{/if}
 					</section>
 				{/if}

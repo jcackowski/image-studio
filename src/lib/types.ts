@@ -16,7 +16,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 2, session: 2, recipe: 1, record: 1, usage: 1 } as const;
+export const FORMATS = { workspace: 3, session: 2, recipe: 1, record: 1, usage: 1 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -479,7 +479,7 @@ export interface TrashedResult extends OutputSidecar {
 	workspaceName: string;
 }
 
-/** A workspace: its own Library, Trash and source folder. Stored in workspaces/<id>/workspace.json. */
+/** A workspace: its own Library and Trash. Stored in workspaces/<id>/workspace.json. */
 export interface Workspace {
 	format: typeof FORMATS.workspace;
 	/** Short, random and never changes, e.g. ws_7f3a2c. Default's is "default". */
@@ -488,8 +488,6 @@ export interface Workspace {
 	createdAt: string;
 	/** When it went to the trash, or null. */
 	trashedAt: string | null;
-	/** Its source artwork folder, library-relative: source for Default, source/<name at creation> otherwise. */
-	sourceDir: string;
 	/** The model tried first for prompt cleanup in this workspace, or null for the free chain. */
 	cleanupModel: string | null;
 	/** What the workspace is for, as context for the helper models (never sent to the image model); empty for none. */

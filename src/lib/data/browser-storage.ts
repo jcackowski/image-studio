@@ -16,9 +16,6 @@ export const BROWSER_WORDING: FolderWording = {
 	denied: "This browser no longer lets the page use the library stored in it. Reload the page; if it keeps happening, restore the library from a backup."
 };
 
-/** The name the folder is shown by, in place of a picked folder's name. */
-export const BROWSER_LIBRARY_LABEL = 'This browser';
-
 export function storageRoot(): Promise<FileSystemDirectoryHandle> {
 	return navigator.storage.getDirectory();
 }

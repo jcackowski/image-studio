@@ -49,20 +49,6 @@ export function detailsProblem(d: WorkspaceDetails): string | null {
 	return null;
 }
 
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
-
-/** A workspace name made safe as a Windows folder name. */
-export function folderName(name: string): string {
-	let s = name
-		.trim()
-		.replace(/[<>:"/\|?*\u0000-\u001f]/g, '-')
-		.replace(/[. ]+$/, '')
-		.replace(/^\.+/, '');
-	if (!s) s = 'workspace';
-	if (RESERVED.test(s)) s = `${s}-`;
-	return s;
-}
-
 /** A workspace file's contents, checked; throws for one that is damaged, made by another version, or filed under the wrong id. */
 function parse(id: string, text: string): Workspace {
 	const w = checkWorkspace(JSON.parse(text));
@@ -112,7 +98,6 @@ export function ensureDefaultWorkspace(): Promise<void> {
 			name: 'Default',
 			createdAt: new Date().toISOString(),
 			trashedAt: null,
-			sourceDir: 'source',
 			cleanupModel: null,
 			description: '',
 			rules: []
@@ -139,12 +124,12 @@ export async function writeWorkspaceFile(w: Workspace): Promise<void> {
 	await writeJson(folder(), fileOf(w.id), checkWorkspace(w));
 }
 
-/** Removes a workspace's own folder under workspaces/ (its file). Its source artwork folder is left alone. */
+/** Removes a workspace's own folder under workspaces/ (its file). */
 export async function removeWorkspaceFile(id: string): Promise<void> {
 	await folder().remove(`workspaces/${id}`, { recursive: true });
 }
 
-/** Creates a workspace and its source folder, source/<name>, made unique if that's taken. */
+/** Creates a workspace. */
 export function createWorkspace(name: string): Promise<Workspace> {
 	return queued(async () => {
 		const f = folder();
@@ -155,14 +140,7 @@ export function createWorkspace(name: string): Promise<Workspace> {
 		let id = newId();
 		while (ids.has(id)) id = newId();
 
-		const used = new Set([...(await f.list('source')).map((e) => e.name.toLowerCase()), ...all.map((w) => w.sourceDir.split('/')[1]?.toLowerCase())]);
-		const base = folderName(name);
-		let dir = base;
-		for (let n = 2; used.has(dir.toLowerCase()); n++) dir = `${base} ${n}`;
-
-		const w: Workspace = { format: FORMATS.workspace, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, sourceDir: `source/${dir}`, cleanupModel: null, description: '', rules: [] };
-		await f.makeDir(w.sourceDir);
-		// The file is written last, so a workspace only appears once its source folder exists.
+		const w: Workspace = { format: FORMATS.workspace, id, name: name.trim(), createdAt: new Date().toISOString(), trashedAt: null, cleanupModel: null, description: '', rules: [] };
 		await writeWorkspaceFile(w);
 		return w;
 	});
@@ -171,7 +149,7 @@ export function createWorkspace(name: string): Promise<Workspace> {
 /**
  * Saves a workspace's name, description and rules in one write, the name trimmed and the details tidied (see
  * tidyDetails); throws with the reason when one can't be used, writing nothing. Only its file changes: no results
- * move, and its source folder keeps its name.
+ * move.
  */
 export function updateWorkspace(id: string, edit: WorkspaceEdit): Promise<Workspace> {
 	return queued(async () => {

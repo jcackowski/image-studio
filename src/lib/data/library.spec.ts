@@ -59,13 +59,6 @@ describe('references', () => {
 	it('refuses files that are not images', async () => {
 		await expect(lib.saveRef(new Uint8Array([1, 2, 3]))).rejects.toThrow(/Not a PNG/);
 	});
-	it('imports from source/ only by a listed name', async () => {
-		await folder.write('source/b.jpg', JPG);
-		await folder.write('source/notes.txt', 'x');
-		expect(await lib.listSource('default')).toEqual({ dir: 'source', files: [{ name: 'b.jpg', path: 'source/b.jpg' }] });
-		expect((await lib.importSource('default', 'b.jpg')).ext).toBe('jpg');
-		await expect(lib.importSource('default', '../refs/x.png')).rejects.toThrow();
-	});
 });
 
 describe('base64', () => {

@@ -12,7 +12,6 @@ import {
 	createWorkspace,
 	detailsProblem,
 	ensureDefaultWorkspace,
-	folderName,
 	listWorkspaces,
 	MAX_DESCRIPTION_LENGTH,
 	MAX_RULE_LENGTH,
@@ -41,13 +40,6 @@ describe('workspace names and folders', () => {
 		expect(nameProblem(' My Logo ', ['mylogo'])).toMatch(/already exists/);
 		expect(nameProblem('RPG story', ['Default', 'Logo'])).toBeNull();
 	});
-
-	it('makes names safe as Windows folder names', () => {
-		expect(folderName('RPG: act 1/2?')).toBe('RPG- act 1-2-');
-		expect(folderName('  logo.  ')).toBe('logo');
-		expect(folderName('con')).toBe('con-');
-		expect(folderName('...')).toBe('workspace');
-	});
 });
 
 describe('workspaces', () => {
@@ -63,7 +55,7 @@ describe('workspaces', () => {
 		await expect(listWorkspaces()).rejects.toThrow(/Default workspace's file .* is missing/);
 		await ensureDefaultWorkspace();
 		const [def] = (await listWorkspaces()).workspaces;
-		expect(def).toMatchObject({ format: FORMATS.workspace, id: 'default', name: 'Default', trashedAt: null, sourceDir: 'source', cleanupModel: null, description: '', rules: [] });
+		expect(def).toMatchObject({ format: FORMATS.workspace, id: 'default', name: 'Default', trashedAt: null, cleanupModel: null, description: '', rules: [] });
 		await updateWorkspace('default', { name: 'One-offs', description: '', rules: [] });
 		await ensureDefaultWorkspace();
 		expect((await requireWorkspace('default')).name).toBe('One-offs');
@@ -78,11 +70,13 @@ describe('workspaces', () => {
 		expect((await stored('workspaces/default/workspace.json')).trashedAt).not.toBeNull();
 	});
 
-	it('creates a workspace with a random id, a file and its own source folder', async () => {
+	it('creates a workspace with a random id and a file, and no other folder', async () => {
 		const w = await createWorkspace('  RPG story ');
-		expect(w).toMatchObject({ name: 'RPG story', sourceDir: 'source/RPG story' });
+		expect(w).toMatchObject({ name: 'RPG story' });
+		expect(w).not.toHaveProperty('sourceDir');
 		expect(w.id).toMatch(/^ws_[a-f0-9]{6}$/);
-		expect(folder.dirs.has('source/RPG story')).toBe(true);
+		expect([...folder.dirs]).toEqual([]);
+		expect([...folder.files.keys()].filter((k) => !k.startsWith('workspaces/'))).toEqual([]);
 		expect(w).toMatchObject({ format: FORMATS.workspace, trashedAt: null, cleanupModel: null });
 		expect(await stored(`workspaces/${w.id}/workspace.json`)).toEqual(w);
 		expect((await listWorkspaces()).workspaces.map((x) => x.name)).toEqual(['Default', 'RPG story']);
@@ -95,14 +89,6 @@ describe('workspaces', () => {
 		await expect(createWorkspace('LOGO')).rejects.toThrow(/already exists/);
 		await expect(createWorkspace('default')).rejects.toThrow(/already exists/);
 		expect(await walk(folder, '')).toEqual(before);
-	});
-
-	it('makes the source folder unique when the name is taken', async () => {
-		await folder.write('source/Logo/old.png', PNG);
-		await folder.write('source/logo 2.png', PNG);
-		const w = await createWorkspace('logo');
-		expect(w.sourceDir).toBe('source/logo 2');
-		expect((await createWorkspace('logo!')).sourceDir).toBe('source/logo!');
 	});
 
 	it('skips a damaged workspace file, or one made by another version, with a warning; its results are left out', async () => {
@@ -127,7 +113,6 @@ describe('workspaces', () => {
 
 	it('refuses to write a workspace that fails its check', async () => {
 		const before = new Map(folder.files);
-		await expect(writeWorkspaceFile({ ...DEFAULT_WORKSPACE_FILE, sourceDir: 'elsewhere' })).rejects.toThrow(/outside source/);
 		await expect(writeWorkspaceFile({ ...DEFAULT_WORKSPACE_FILE, createdAt: 'yesterday' })).rejects.toThrow(/"createdAt"/);
 		expect(new Map(folder.files)).toEqual(before);
 	});
@@ -140,7 +125,7 @@ describe('updating a workspace', () => {
 		return updateWorkspace(id, { name: w.name, description: w.description, rules: w.rules, ...changes });
 	};
 
-	it('renames by changing only the workspace file; results and the source folder stay put', async () => {
+	it('renames by changing only the workspace file; results stay put', async () => {
 		const w = await createWorkspace('RPG story');
 		const r = await lib.saveOutputs([{ bytes: PNG }], meta('Hero', w.id));
 		const before = new Map([...folder.files].filter(([k]) => !k.startsWith('workspaces/')));
@@ -148,7 +133,6 @@ describe('updating a workspace', () => {
 		expect(renamed).toEqual({ ...w, name: 'Saga' });
 		expect(new Map([...folder.files].filter(([k]) => !k.startsWith('workspaces/')))).toEqual(before);
 		expect((await lib.listLibrary(w.id)).map((x) => x.id)).toEqual([r.id]);
-		expect((await lib.listSource(w.id)).dir).toBe('source/RPG story');
 	});
 
 	it('renames Default', async () => {
@@ -245,8 +229,6 @@ describe('results by workspace', () => {
 		await expect(lib.emptyTrash('ws_ffffff')).rejects.toThrow(unknown);
 		await expect(lib.trashSummary('ws_ffffff')).rejects.toThrow(unknown);
 		await expect(lib.importOutput('ws_ffffff', s.files[0])).rejects.toThrow(unknown);
-		await expect(lib.listSource('ws_ffffff')).rejects.toThrow(unknown);
-		await expect(lib.importSource('ws_ffffff', 'a.png')).rejects.toThrow(unknown);
 		expect(new Map(folder.files)).toEqual(before);
 	});
 
@@ -258,18 +240,6 @@ describe('results by workspace', () => {
 		expect((await lib.findResult(l.uid))?.id).toBe(l.id);
 		expect(await lib.findResult(l.id)).toBeNull();
 		expect(await lib.findResult('r_0000000000000000')).toBeNull();
-	});
-});
-
-describe('source folders by workspace', () => {
-	it("lists only the workspace's own folder; Default lists files directly in source/", async () => {
-		const w = await createWorkspace('Logo');
-		await folder.write('source/a.png', PNG);
-		await folder.write('source/Logo/b.png', PNG);
-		expect((await lib.listSource('default')).files.map((f) => f.path)).toEqual(['source/a.png']);
-		expect(await lib.listSource(w.id)).toEqual({ dir: 'source/Logo', files: [{ name: 'b.png', path: 'source/Logo/b.png' }] });
-		expect((await lib.importSource(w.id, 'b.png')).ext).toBe('png');
-		await expect(lib.importSource(w.id, 'a.png')).rejects.toThrow(/No such file/);
 	});
 });
 
@@ -335,16 +305,16 @@ describe('deleting a workspace', () => {
 		expect(await lib.listTrash(w.id)).toHaveLength(2);
 	});
 
-	it('deletes a trashed workspace forever, freeing its name and leaving its source folder', async () => {
+	it('deletes a trashed workspace forever, freeing its name and leaving files outside it alone', async () => {
 		const { w, keep } = await setUp();
 		await folder.write('source/RPG story/art.png', PNG);
 		await expect(lib.deleteWorkspaceForever(w.id)).rejects.toThrow(/to the trash before/);
 		await lib.trashWorkspace(w.id);
-		expect(await lib.deleteWorkspaceForever(w.id)).toEqual({ results: 3, sourceDir: 'source/RPG story' });
+		expect(await lib.deleteWorkspaceForever(w.id)).toEqual({ results: 3 });
 		expect((await listWorkspaces()).workspaces.map((x) => x.id)).toEqual(['default']);
 		expect((await walk(folder, 'outputs')).sort()).toEqual([keep.files[0], keep.id].sort());
 		expect(await folder.read('source/RPG story/art.png')).toEqual(PNG);
-		expect((await createWorkspace('RPG story')).sourceDir).toBe('source/RPG story 2');
+		expect((await createWorkspace('RPG story')).name).toBe('RPG story');
 	});
 
 	it('empties All trash: trashed results everywhere and deleted workspaces, leaving live results and source folders', async () => {

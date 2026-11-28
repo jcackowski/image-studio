@@ -84,7 +84,7 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'How do I use my own pictures as references?',
 				a: [
-					'Add them to the **References** board: click the **Add, paste or drop images** box to pick files, drop or paste images onto it, or pick from the workspace’s source folder.',
+					'Add them to the **References** board: click the **Add, paste or drop images** box to pick files, or drop or paste images onto it.',
 					'Each reference has a **Send with messages** toggle and a **Role** (subject, style, composition or image to edit).'
 				]
 			},
@@ -110,7 +110,7 @@ export const FAQ: FaqGroup[] = [
 			},
 			{
 				q: 'What are workspaces for?',
-				a: ['Keeping projects apart. Each workspace has its own Library, Trash and source folder. Choose **New workspace…** in the sidebar to add one; **Default** is always there for one-off images.']
+				a: ['Keeping projects apart. Each workspace has its own Library and Trash. Choose **New workspace…** in the sidebar to add one; **Default** is always there for one-off images.']
 			}
 		]
 	},
