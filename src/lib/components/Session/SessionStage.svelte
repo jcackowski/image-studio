@@ -201,15 +201,19 @@
 			</div>
 		{:else}
 			<div class="caption-row">
-				{#if stepping}{@render stepButton(-1)}{/if}
 				<p class="caption">
 					<strong>#{shown.seq}{#if shown.parentSeq}<span class="from">, from #{shown.parentSeq}</span>{/if}</strong>
 					<span class="mono">{shortModel(shown.model)}</span>
 					<span class="mono">{settingsLabel(shown.settings)}</span>
 					<span class="mono">{costLabel(shown.costUsd)}</span>
-					{#if stepping}<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>{/if}
 				</p>
-				{#if stepping}{@render stepButton(1)}{/if}
+				{#if stepping}
+					<div class="pager">
+						{@render stepButton(-1)}
+						<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>
+						{@render stepButton(1)}
+					</div>
+				{/if}
 			</div>
 		{/if}
 	{:else}
@@ -245,10 +249,10 @@
 	</div>
 {/if}
 
-<!-- Beside the caption on wide screens, in the bar under the image on phones. -->
+<!-- Either side of the position: at the end of the caption line on wide screens, in the bar under the image on phones. -->
 {#snippet stepButton(by: -1 | 1)}
 	<button
-		class="step"
+		class="btn small step"
 		type="button"
 		data-step={by}
 		aria-keyshortcuts={by < 0 ? 'ArrowLeft' : 'ArrowRight'}
@@ -378,8 +382,14 @@
 	 */
 	.big.zoom {
 		place-items: normal;
-		overscroll-behavior: contain;
 		touch-action: pan-x pan-y;
+	}
+	/*
+	 * On wide screens the wheel goes on to the page at fit, and past a zoomed image's end. Phones keep it on the image,
+	 * where the page doesn't scroll and a pan past its top would pull to refresh.
+	 */
+	.stage.fill .big.zoom {
+		overscroll-behavior: contain;
 	}
 	.big.zoom.zoomed {
 		overflow: auto;
@@ -497,6 +507,10 @@
 		.stage:not(.fill) .bar-count {
 			display: none;
 		}
+		.stage:not(.fill) .step {
+			width: 32px;
+			height: 32px;
+		}
 	}
 	.nav-pos {
 		display: flex;
@@ -511,26 +525,22 @@
 	.nav-pos strong {
 		color: var(--text);
 	}
+	/* Previous and Next: tool buttons like the bar's, so they are easy to spot. */
 	.step {
-		display: grid;
-		place-items: center;
 		flex: none;
 		width: var(--target-main);
 		height: var(--target-main);
 		padding: 0;
-		color: var(--text);
-		background: none;
-		border: 0;
-		border-radius: var(--r-control);
-		cursor: pointer;
 	}
 	.step:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
 	}
-	.step:disabled {
-		cursor: not-allowed;
-		opacity: 0.5;
+	.pager {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		margin-left: auto;
 	}
 	.caption-row {
 		display: flex;
@@ -554,7 +564,9 @@
 		color: var(--text-2);
 	}
 	.pos {
-		margin-left: auto;
+		font-size: var(--step--1);
+		color: var(--text-2);
+		white-space: nowrap;
 	}
 	.history-body {
 		display: grid;
