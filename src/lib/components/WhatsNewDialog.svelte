@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Modal from '#lib/components/Modal.svelte';
 	import { formatDate } from '#lib/client/format.ts';
-	import type { Release } from '#lib/whats-new.ts';
+	import { releasesByDay, type Release } from '#lib/whats-new.ts';
 
 	/**
-	 * Release notes, newest first. The update banner shows the releases a tab missed, with Refresh to get them;
-	 * the sidebar shows the ones this version knows about.
+	 * Release notes, newest first, one list per day however many releases it had. The update banner shows the
+	 * releases a tab missed, with Refresh to get them; the sidebar shows the ones this version knows about.
 	 */
 	interface Props {
 		releases: Release[];
@@ -19,17 +19,18 @@
 	let { releases, cutOff = false, onrefresh, onclose }: Props = $props();
 
 	let heading = $state<HTMLHeadingElement>();
+	const days = $derived(releasesByDay(releases, formatDate));
 </script>
 
 <!-- Focus starts on the heading: the buttons come after the list, and focusing one would open a long list scrolled to its end. -->
 <Modal --modal-width="32rem" backdropClose initialFocus={() => heading} {onclose}>
 	{#snippet children({ headingId, close })}
 		<h2 id={headingId} tabindex="-1" bind:this={heading}>What's new</h2>
-		{#each releases as release (release.id)}
+		{#each days as day (day.key)}
 			<section>
-				<h3>{formatDate(release.id)}</h3>
+				<h3>{day.date}</h3>
 				<ul>
-					{#each release.notes as note, i (i)}<li>{note}</li>{/each}
+					{#each day.notes as note, i (i)}<li>{note}</li>{/each}
 				</ul>
 			</section>
 		{:else}

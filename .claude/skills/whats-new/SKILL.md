@@ -21,11 +21,14 @@ If `notesChanged` is true, the notes are already written: say so and stop.
 
 Write the lines for this release only. Earlier releases are already in the file.
 
-- 1 to 5 lines. Each one is a feature or fix someone using the app would notice, described in their terms, with the app's names for things (as in `docs/GUIDE.md`).
-- One line per feature, however many commits built it. Leave out refactors, tests, tooling and docs.
+- **Major features only:** something new the app can do, or a change to how a main task works. Never mention minor UI or UX improvements (wording, spacing, layout tweaks, renamed labels, small polish), small fixes, refactors, tests, tooling or docs, however many of them the push has.
+- 1 to 5 lines, each described in the user's terms with the app's names for things (as in `docs/GUIDE.md`).
+- One line per feature, however many commits built it.
 - Plain text, up to 120 characters, no Markdown or links, sentence case, no full stop needed. Example: "Workspaces can have a description and rules, which every image request follows".
 
-If nothing in the push is user-facing, skip to step 3 and recommend **Skip**.
+If the push has no major feature (only minor improvements, fixes or internal work), skip to step 3 and recommend **Skip**.
+
+The dialog shows releases from the same day under one date, so a second push on the same day adds its lines to that day's list; don't repeat a feature an earlier release that day already lists.
 
 ## 3. Ask
 

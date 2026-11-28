@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MAX_NOTE_LENGTH, addRelease, parseWhatsNew, unseenReleases, whatsNewProblems, type Release, type WhatsNew } from '#lib/whats-new.ts';
+import { MAX_NOTE_LENGTH, addRelease, parseWhatsNew, releasesByDay, unseenReleases, whatsNewProblems, type Release, type WhatsNew } from '#lib/whats-new.ts';
 
 const rel = (day: number, notes = [`Change on day ${day}`]): Release => ({ id: new Date(Date.UTC(2026, 10, day)).toISOString(), notes });
 const file = (...days: number[]): WhatsNew => ({ releases: days.map((d) => rel(d)) });
@@ -103,5 +103,26 @@ describe('static/whats-new.json', () => {
 	it('is a valid notes file', () => {
 		const committed = JSON.parse(readFileSync(new URL('../../static/whats-new.json', import.meta.url), 'utf8'));
 		expect(whatsNewProblems(committed)).toEqual([]);
+	});
+});
+
+describe('releasesByDay', () => {
+	const at = (iso: string, notes: string[]): Release => ({ id: iso, notes });
+	const day = (id: string) => id.slice(0, 10);
+
+	it('puts releases from the same day under one date, newest notes first', () => {
+		const releases = [at('2026-11-27T22:00:00.000Z', ['C']), at('2026-11-27T17:00:00.000Z', ['A', 'B']), at('2026-11-26T09:00:00.000Z', ['D'])];
+		expect(releasesByDay(releases, day)).toEqual([
+			{ date: '2026-11-27', key: '2026-11-27T22:00:00.000Z', notes: ['C', 'A', 'B'] },
+			{ date: '2026-11-26', key: '2026-11-26T09:00:00.000Z', notes: ['D'] }
+		]);
+	});
+
+	it('is empty for no releases, and never changes the releases it is given', () => {
+		expect(releasesByDay([], day)).toEqual([]);
+		const one = at('2026-11-27T22:00:00.000Z', ['C']);
+		const other = at('2026-11-27T21:00:00.000Z', ['D']);
+		releasesByDay([one, other], day);
+		expect(one.notes).toEqual(['C']);
 	});
 });

@@ -28,7 +28,7 @@ The browser remembers the key and the folder. If it asks for folder access again
 
 **Help:** the **?** beside the gear opens common questions about using the app, by topic; choose a question to show its answer.
 
-**What's new:** the megaphone beside the **?** lists the notes for the last five releases of the version you are running.
+**What's new:** the megaphone beside the **?** lists the new features in the last five releases of the version you are running, under the date of each (releases on the same day share one date).
 
 ### Installing
 
@@ -51,7 +51,7 @@ Afterwards the app opens the restored library. Files from another version of the
 
 It works in one tab or window at a time. Opening it a second time offers **Use it here**, which moves it from the other one.
 
-**Updates:** an open tab or app window keeps running the version it started with. When a newer one is published, a banner across the top says so; **Refresh** loads it. When the newer version lists what it adds, the banner also has **What's new**, which opens the notes for each release since the one you're running, newest first (the last five releases are kept; an older tab is told earlier changes aren't listed). It never reloads by itself, and while an image is being generated or planned it suggests waiting for that to finish. Dismissing it hides it until the page is next loaded.
+**Updates:** an open tab or app window keeps running the version it started with. When a newer one is published, a banner across the top says so; **Refresh** loads it. When the newer version lists what it adds, the banner also has **What's new**, which opens the new features in each release since the one you're running, newest first, by date (the last five releases are kept; an older tab is told earlier changes aren't listed). It never reloads by itself, and while an image is being generated or planned it suggests waiting for that to finish. Dismissing it hides it until the page is next loaded.
 
 ## Workspaces
 
