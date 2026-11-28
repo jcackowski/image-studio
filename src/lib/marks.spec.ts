@@ -8,10 +8,12 @@ import {
 	isTap,
 	MAX_MARKS,
 	missingNotes,
+	moveMark,
 	position,
 	readyToSend,
 	removeMark,
 	setNote,
+	setOutline,
 	tapCircle,
 	marksPrompt,
 	type Mark,
@@ -75,6 +77,28 @@ describe('the list of areas', () => {
 
 	it('sets one note', () => {
 		expect(setNote([mark('a'), mark('b')], 1, 'x').map((m) => m.note)).toEqual(['a', 'x']);
+	});
+
+	it('redraws one outline, keeping its note and place', () => {
+		const marks = setOutline([mark('a'), mark('b')], 0, square(0.5, 0.5));
+		expect(marks.map((m) => m.note)).toEqual(['a', 'b']);
+		expect(marks[0].points).toEqual(square(0.5, 0.5));
+		expect(marks[1].points).toEqual(square(0.1, 0.1));
+	});
+
+	it('moves one area', () => {
+		const marks = moveMark([mark('a'), mark('b')], 1, 0.25, 0.5);
+		expect(marks[0].points).toEqual(square(0.1, 0.1));
+		expect(marks[1].points[0][0]).toBeCloseTo(0.35);
+		expect(marks[1].points[0][1]).toBeCloseTo(0.6);
+		expect(marks[1].note).toBe('b');
+	});
+
+	it('stops a moved area at the image edges, keeping its shape', () => {
+		const [right] = moveMark([mark('a')], 0, 2, -2);
+		expect(right.points[1][0]).toBeCloseTo(1);
+		expect(right.points[0][1]).toBeCloseTo(0);
+		expect(right.points[1][0] - right.points[0][0]).toBeCloseTo(0.1);
 	});
 
 	it('is ready only with an area and a note for each', () => {

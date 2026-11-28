@@ -66,6 +66,23 @@ export function removeMark(marks: readonly Mark[], i: number): Mark[] {
 	return marks.filter((_, j) => j !== i);
 }
 
+/** The list with area `i`'s outline replaced (drawn again), keeping its note and number. */
+export function setOutline(marks: readonly Mark[], i: number, points: Point[]): Mark[] {
+	return marks.map((m, j) => (j === i ? { ...m, points } : m));
+}
+
+/** The list with area `i` moved `dx` across and `dy` down, as far as the image's edges allow. */
+export function moveMark(marks: readonly Mark[], i: number, dx: number, dy: number): Mark[] {
+	return marks.map((m, j) => {
+		if (j !== i || !m.points.length) return m;
+		const xs = m.points.map((p) => p[0]);
+		const ys = m.points.map((p) => p[1]);
+		const x = Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), dx));
+		const y = Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), dy));
+		return { ...m, points: m.points.map(([px, py]) => [px + x, py + y] as Point) };
+	});
+}
+
 export function setNote(marks: readonly Mark[], i: number, note: string): Mark[] {
 	return marks.map((m, j) => (j === i ? { ...m, note } : m));
 }
