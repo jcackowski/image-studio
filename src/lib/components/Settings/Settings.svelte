@@ -3,17 +3,19 @@
 	import { checkKey, type KeyInfo } from '#lib/data/api.ts';
 	import { getConnection } from '#lib/client/connection.ts';
 	import { describeKey, pickerError, startConnect } from '#lib/client/connect.ts';
-	import { DEV_KEY, forgetKey, hasAccess, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
+	import { DEV_KEY, forgetKey, hasAccess, isPersisted, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
 	import { SETTINGS_LABEL } from '#lib/labels.ts';
 	import KeySection from '#lib/components/Setup/KeySection.svelte';
 	import FolderSection from '#lib/components/Setup/FolderSection.svelte';
+	import BrowserSection from '#lib/components/Setup/BrowserSection.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import FallbackSection from './FallbackSection.svelte';
+	import BackupSection from './BackupSection.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
 	/**
-	 * The OpenRouter key, library folder, free-model fallback and theme. Each applies on its own: a new key or folder
+	 * The OpenRouter key, library folder, backup, free-model fallback and theme. Each applies on its own: a new key or folder
 	 * starts the studio again on it, so neither can change while a task runs.
 	 */
 	const connection = getConnection();
@@ -37,15 +39,19 @@
 
 	let folderBusy = $state(false);
 	let folderError = $state('');
+	const inBrowser = connection.source === 'browser';
+	/** Whether the browser keeps this site's storage; null until read. */
+	let persisted = $state<boolean | null>(null);
 
 	onMount(async () => {
+		if (inBrowser) isPersisted().then((p) => (persisted = p));
 		if (activeKey && activeKey !== DEV_KEY) ({ info: keyInfo, problem: keyProblem } = await describeKey(activeKey));
 	});
 
 	async function connectOpenRouter(limit: number) {
 		keyError = '';
 		try {
-			await startConnect(limit, remember, connection.folder);
+			await startConnect(limit, remember, inBrowser ? null : connection.folder);
 		} catch (err) {
 			keyError = `Could not start connecting to OpenRouter: ${(err as Error).message}`;
 		}
@@ -172,12 +178,22 @@
 	</section>
 
 	<section class="panel" aria-labelledby="{uid}-folder">
-		<h2 id="{uid}-folder" class="panel-title">Library folder</h2>
-		<FolderSection titleId="{uid}-folder" chosen={connection.folder} contents={null} inUse busy={folderBusy || locked} onchoose={chooseFolder} />
-		{#if locked}<p class="hint">{lockedHint}</p>{/if}
-		<div class="live">
-			<div role="alert">{#if folderError}<p class="error">{folderError}</p>{/if}</div>
-		</div>
+		{#if inBrowser}
+			<h2 id="{uid}-folder" class="panel-title">Library</h2>
+			<BrowserSection titleId="{uid}-folder" {persisted} inUse />
+		{:else}
+			<h2 id="{uid}-folder" class="panel-title">Library folder</h2>
+			<FolderSection titleId="{uid}-folder" chosen={connection.folder} contents={null} inUse busy={folderBusy || locked} onchoose={chooseFolder} />
+			{#if locked}<p class="hint">{lockedHint}</p>{/if}
+			<div class="live">
+				<div role="alert">{#if folderError}<p class="error">{folderError}</p>{/if}</div>
+			</div>
+		{/if}
+	</section>
+
+	<section class="panel" aria-labelledby="{uid}-backup">
+		<h2 id="{uid}-backup" class="panel-title">Backup</h2>
+		<BackupSection {locked} {lockedHint} />
 	</section>
 
 	<section class="panel" aria-labelledby="{uid}-slow">

@@ -14,10 +14,12 @@
 		confirmLabel: string;
 		/** Does the work; a thrown error is shown and the dialog stays open. */
 		onconfirm: () => Promise<void>;
+		/** Another way out besides Cancel (e.g. Back up first): closes the dialog, then runs. */
+		alternative?: { label: string; onclick: () => void };
 		onclose: () => void;
 	}
 
-	let { title, message, details = [], preview, confirmLabel, onconfirm, onclose }: Props = $props();
+	let { title, message, details = [], preview, confirmLabel, onconfirm, alternative, onclose }: Props = $props();
 
 	const uid = $props.id();
 	const msgId = `${uid}-msg`;
@@ -57,6 +59,17 @@
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		<div class="row">
 			<button class="btn danger" type="button" aria-disabled={working ? 'true' : undefined} onclick={() => confirm(close)}>{confirmLabel}</button>
+			{#if alternative}
+				<button
+					class="btn"
+					type="button"
+					disabled={working}
+					onclick={() => {
+						close();
+						alternative.onclick();
+					}}>{alternative.label}</button
+				>
+			{/if}
 			<button class="btn" type="button" bind:this={cancelButton} onclick={close}>Cancel</button>
 		</div>
 	{/snippet}

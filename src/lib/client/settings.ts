@@ -106,20 +106,84 @@ export async function takePending(): Promise<PendingConnect | null> {
 	}
 }
 
-/** Chrome and Edge have the folder picker; Firefox and Safari don't. */
+/**
+ * Where the library lives: a folder the user picks (`picked`), or a folder in the browser's own private storage
+ * (`browser`, the Origin Private File System) where there is no folder picker.
+ */
+export type LibrarySource = 'picked' | 'browser';
+
+/** What the browser offers, for choosing the library's source. */
+export interface StorageCaps {
+	picker: boolean;
+	/** navigator.storage.getDirectory */
+	opfs: boolean;
+	/** FileSystemFileHandle.prototype.createWritable, the one write path the app uses. */
+	writable: boolean;
+	indexedDB: boolean;
+}
+
+/** The folder picker wherever it exists; browser storage where it doesn't; null when neither works. */
+export function chooseSource(caps: StorageCaps): LibrarySource | null {
+	if (!caps.indexedDB) return null;
+	if (caps.picker) return 'picked';
+	if (caps.opfs && caps.writable) return 'browser';
+	return null;
+}
+
+function browserCaps(): StorageCaps {
+	if (typeof window === 'undefined') return { picker: false, opfs: false, writable: false, indexedDB: false };
+	return {
+		picker: typeof window.showDirectoryPicker === 'function',
+		opfs: typeof navigator.storage?.getDirectory === 'function',
+		writable: typeof FileSystemFileHandle !== 'undefined' && typeof FileSystemFileHandle.prototype.createWritable === 'function',
+		indexedDB: 'indexedDB' in window
+	};
+}
+
+/** This browser's library source, worked out once. */
+let source: LibrarySource | null | undefined;
+export function librarySource(): LibrarySource | null {
+	if (source === undefined) source = chooseSource(browserCaps());
+	return source;
+}
+
 export function isSupported(): boolean {
-	return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function' && 'indexedDB' in window;
+	return librarySource() !== null;
 }
 
 export async function pickFolder(): Promise<FileSystemDirectoryHandle> {
 	return window.showDirectoryPicker!({ mode: 'readwrite', id: 'image-studio-library' });
 }
 
+/** Browser storage needs no permission; a picked folder does. */
 export async function hasAccess(handle: FileSystemDirectoryHandle): Promise<boolean> {
+	if (librarySource() === 'browser') return true;
 	return (await handle.queryPermission({ mode: 'readwrite' })) === 'granted';
 }
 
 /** Must run from a click: the browser only asks the user during a user gesture. */
 export async function requestAccess(handle: FileSystemDirectoryHandle): Promise<boolean> {
+	if (librarySource() === 'browser') return true;
 	return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
+}
+
+/**
+ * Asks the browser to keep this site's storage rather than clear it when space runs low. Firefox asks the user;
+ * Chrome and Safari decide on their own. Clearing the site's data still deletes it. Resolves whether it is kept.
+ */
+export async function persistStorage(): Promise<boolean> {
+	try {
+		return (await navigator.storage?.persist?.()) ?? false;
+	} catch {
+		return false;
+	}
+}
+
+/** Whether the browser has agreed to keep this site's storage. */
+export async function isPersisted(): Promise<boolean> {
+	try {
+		return (await navigator.storage?.persisted?.()) ?? false;
+	} catch {
+		return false;
+	}
 }

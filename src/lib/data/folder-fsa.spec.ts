@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FolderUnavailableError, handleFolder } from '#lib/data/folder-fsa.ts';
+import { BROWSER_WORDING } from '#lib/data/browser-storage.ts';
 
 /** A one-file stand-in for a picked folder whose close() fails the first `failures` times. */
 function fakeRoot(failures: number, name = 'InvalidStateError') {
@@ -87,5 +88,14 @@ describe('handleFolder when things are missing', () => {
 		expect(err).toBeInstanceOf(FolderUnavailableError);
 		expect(err.message).toMatch(/"lib" can't be found\. It may have been moved, renamed or deleted/);
 		await expect(f.list('outputs')).rejects.toBeInstanceOf(FolderUnavailableError);
+	});
+
+	it('describes browser storage, not a moved folder, for a library kept in the browser', async () => {
+		const gone = await handleFolder(emptyRoot(true), BROWSER_WORDING).read('a.json').catch((e) => e);
+		expect(gone).toBeInstanceOf(FolderUnavailableError);
+		expect(gone.message).toMatch(/library stored in this browser can't be read/);
+		expect(gone.message).not.toMatch(/moved/);
+		const denied = await handleFolder(fakeRoot(1, 'NotAllowedError').root, BROWSER_WORDING).write('a.jpg', new Uint8Array([1])).catch((e) => e);
+		expect(denied.message).toMatch(/no longer lets the page use the library stored in it/);
 	});
 });

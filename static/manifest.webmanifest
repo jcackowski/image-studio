@@ -1,7 +1,7 @@
 {
 	"name": "AI Image Studio",
 	"short_name": "Image Studio",
-	"description": "Make images with OpenRouter. Everything is saved in a folder on your PC.",
+	"description": "Make images with OpenRouter. Everything is saved on your own device.",
 	"id": "/",
 	"start_url": "/",
 	"scope": "/",
