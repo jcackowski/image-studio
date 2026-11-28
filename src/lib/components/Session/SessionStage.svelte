@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { DropdownMenu } from 'bits-ui';
 	import { costLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
@@ -24,7 +24,9 @@
 	 * Next, and the left and right arrow keys while focus is on the stage, step through the history's order without
 	 * changing the working image. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
 	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
-	 * drag moves it. On phones Work on this (or Working on) sits on the image's corner, so the bar fits one row.
+	 * drag moves it. On phones another image has Work on this on its corner, and the working image a blue check in the
+	 * bar instead, so the bar fits one row. Previous and Next follow the position, at the end of the caption line on
+	 * wide screens and of the bar on phones.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -104,6 +106,13 @@
 		z.aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
 	}
 
+	/** Work on this on a phone's image corner: the button goes once pressed, so focus moves to the stage. */
+	async function workOnFromCorner(item: SessionItem) {
+		onworkon(item);
+		await tick();
+		document.getElementById(`${uid}-stage`)?.focus();
+	}
+
 	function open(item: SessionItem) {
 		openImage(item.files[0], item.sha256[0]).catch(() => {});
 	}
@@ -121,7 +130,7 @@
 <!-- The arrow keys step while focus is anywhere on the stage. It takes focus from a click (tabindex -1) but isn't a
      tab stop: keyboard users reach it through its buttons. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class={['panel', 'stage', { fill: phone }]} aria-labelledby="{uid}-stage-h" tabindex="-1" data-stage aria-keyshortcuts={stepping ? 'ArrowLeft ArrowRight' : undefined} {onkeydown}>
+<section class={['panel', 'stage', { fill: phone }]} id="{uid}-stage" aria-labelledby="{uid}-stage-h" tabindex="-1" data-stage aria-keyshortcuts={stepping ? 'ArrowLeft ArrowRight' : undefined} {onkeydown}>
 	<h2 id="{uid}-stage-h" class="visually-hidden">{working || !shown ? 'Current image' : `Viewing image #${shown.seq}`}</h2>
 	{#if shown}
 		{@const url = libUrl(shown.files[0], shown.sha256[0])}
@@ -166,17 +175,17 @@
 					<div class="big"><span class="loading" role="img" aria-label={stripReferenceLines(shown.prompt)}></span></div>
 				{/if}
 				<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
-				{#if phone}<div class="stage-corner">{@render workOn(damaged)}</div>{/if}
+				{#if phone && !working}
+					<div class="stage-corner">
+						<WorkOnButton seq={shown.seq} current={false} disabled={busy} onclick={() => workOnFromCorner(shown)} />
+					</div>
+				{/if}
 			{/if}
 		</div>
 		{#if phone}
 			<div class="stage-bar">
-				<div class="nav">
-					{#if stepping}{@render stepButton(-1)}{/if}
-					<p class="nav-pos"><strong>#{shown.seq}</strong>{#if stepping}<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>{/if}</p>
-					{#if stepping}{@render stepButton(1)}{/if}
-				</div>
 				<div class="bar-actions">
+					{#if working}<span class="working-mark" title="Working on"><Icon name="check-circle" size={22} /><span class="visually-hidden">Working on #{shown.seq}</span></span>{/if}
 					{#if working && !damaged}{@render markButton()}{/if}
 					{#if !damaged}
 						<DropdownMenu.Root>
@@ -198,6 +207,10 @@
 						</DropdownMenu.Root>
 					{/if}
 				</div>
+				<div class="nav">
+					<p class="nav-pos"><strong>#{shown.seq}</strong>{#if stepping}<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>{/if}</p>
+					{#if stepping}<span class="arrows">{@render stepButton(-1)}{@render stepButton(1)}</span>{/if}
+				</div>
 			</div>
 		{:else}
 			<div class="caption-row">
@@ -209,9 +222,8 @@
 				</p>
 				{#if stepping}
 					<div class="pager">
-						{@render stepButton(-1)}
 						<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>
-						{@render stepButton(1)}
+						<span class="arrows">{@render stepButton(-1)}{@render stepButton(1)}</span>
 					</div>
 				{/if}
 			</div>
@@ -249,7 +261,7 @@
 	</div>
 {/if}
 
-<!-- Either side of the position: at the end of the caption line on wide screens, in the bar under the image on phones. -->
+<!-- After the position: at the end of the caption line on wide screens, and of the bar under the image on phones. -->
 {#snippet stepButton(by: -1 | 1)}
 	<button
 		class="btn small step"
@@ -470,8 +482,46 @@
 		align-items: center;
 		gap: var(--s-1);
 	}
+	/* Wide screens: the buttons at the bar's end. Phones: the buttons first, then the position and arrows at the end. */
 	.bar-actions {
 		margin-left: auto;
+	}
+	.stage.fill .bar-actions {
+		margin-left: 0;
+	}
+	.nav {
+		margin-left: auto;
+	}
+	.arrows {
+		display: flex;
+		gap: var(--s-2);
+	}
+	/* Phones: the working image's sign in the bar, a status rather than a button. */
+	.working-mark {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: var(--target-main);
+		color: var(--accent);
+	}
+	/* Phones: the number of marked areas is a badge on Mark changes' corner, so the button keeps its size. */
+	.stage.fill .bar-btn {
+		position: relative;
+	}
+	.stage.fill .bar-count {
+		position: absolute;
+		top: -6px;
+		right: -6px;
+		display: grid;
+		place-items: center;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 4px;
+		font-size: var(--step--2);
+		font-weight: 700;
+		color: var(--accent-text);
+		background: var(--accent);
+		border-radius: 999px;
 	}
 	.stage-bar :global(.work-on) {
 		min-height: var(--target-main);
