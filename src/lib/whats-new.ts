@@ -93,3 +93,24 @@ export function addRelease(file: WhatsNew, notes: string[], now: Date): WhatsNew
 	if (newest !== undefined && id <= newest) id = new Date(Date.parse(newest) + 1).toISOString();
 	return { releases: [{ id, notes }, ...file.releases].slice(0, MAX_RELEASES) };
 }
+
+/** Releases made on the same day, under that day's date, with their notes newest first. */
+export interface ReleaseDay {
+	/** The date as `dateOf` gives it. */
+	date: string;
+	/** The newest release's id, unique per day. */
+	key: string;
+	notes: string[];
+}
+
+/** Groups releases (newest first) by the date `dateOf` gives each id, so a day with several releases shows once. */
+export function releasesByDay(releases: Release[], dateOf: (id: string) => string): ReleaseDay[] {
+	const days: ReleaseDay[] = [];
+	for (const r of releases) {
+		const date = dateOf(r.id);
+		const last = days.at(-1);
+		if (last?.date === date) last.notes.push(...r.notes);
+		else days.push({ date, key: r.id, notes: [...r.notes] });
+	}
+	return days;
+}
