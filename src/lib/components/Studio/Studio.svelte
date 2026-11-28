@@ -22,16 +22,13 @@
 
 	/** The app shell: sidebar, the current view (`children`, from the route) and, in a session, the chat rail. */
 	interface Props {
-		/** Name of the connected library folder, shown in the sidebar. */
-		folderName: string;
 		children: Snippet;
 	}
 
-	let { folderName, children }: Props = $props();
+	let { children }: Props = $props();
 
 	// One studio per connection: the layout remounts this component when another folder is connected.
-	// svelte-ignore state_referenced_locally
-	const studio = setStudio(new StudioState(folderName));
+	const studio = setStudio(new StudioState());
 	const view = $derived(viewOf(page.route.id));
 	/** Only a library kept in browser storage needs reminding: it has no copy anywhere else. */
 	const inBrowser = getConnection().source === 'browser';
@@ -185,7 +182,7 @@
 {#if studio.wsDialog === 'create'}
 	<NameDialog
 		heading="New workspace"
-		hint={`Up to ${MAX_NAME_LENGTH} characters. Its source artwork folder is named after it.`}
+		hint={`Up to ${MAX_NAME_LENGTH} characters.`}
 		maxLength={MAX_NAME_LENGTH}
 		saveLabel="Create"
 		onsave={(name) => studio.createWorkspace(name)}
@@ -206,7 +203,7 @@
 		title={kind === 'trash' ? `Delete workspace "${w.name}"?` : `Delete "${w.name}" forever?`}
 		message={kind === 'trash'
 			? `The workspace and its ${plural(results, 'result')} move to the trash. You can restore them together from All trash.`
-			: `Its ${plural(results, 'result')} are deleted from disk and its name becomes free. This can't be undone. Its source folder, ${w.sourceDir}, stays in your library folder.`}
+			: `Its ${plural(results, 'result')} are deleted from disk and its name becomes free. This can't be undone.`}
 		confirmLabel={kind === 'trash' ? 'Delete workspace' : 'Delete forever'}
 		onconfirm={() => (kind === 'trash' ? studio.trashWorkspace(w) : studio.deleteWorkspaceForever(w))}
 		onclose={() => (studio.wsConfirm = null)}

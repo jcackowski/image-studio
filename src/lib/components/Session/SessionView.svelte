@@ -139,7 +139,7 @@
 	let boardPanel = $state<{ reveal: () => Promise<void> }>();
 </script>
 
-<svelte:window onpaste={onPaste} onfocus={() => studio.loadSource()} />
+<svelte:window onpaste={onPaste} />
 
 {#if c}
 	<View heading={c.title} crumb="link" fill={phone.current}>
@@ -240,12 +240,8 @@
 			bind:this={boardPanel}
 			refs={c.boardRefs}
 			{maxRefs}
-			sourceFiles={studio.sourceFiles}
-			sourceDir={studio.sourceDir}
-			folderName={studio.folderName}
 			busy={studio.isBusy}
 			onfiles={(files) => act.addFiles(studio, c, files)}
-			onsource={(name) => act.addSource(studio, c, name)}
 			onresult={(key) => {
 				const item = c.items.find((i) => i.uid === key);
 				if (item) act.addResultRef(studio, c, item);

@@ -108,11 +108,6 @@ export const restoreWorkspace = lib.restoreWorkspace;
 export const listTrashedWorkspaces = lib.listTrashedWorkspaces;
 export const deleteWorkspaceForever = lib.deleteWorkspaceForever;
 
-/** Images in a workspace's source folder, to add without dragging from Explorer. */
-export function sourceFiles(workspace: string): Promise<{ dir: string; files: { name: string; path: string }[] }> {
-	return lib.listSource(workspace);
-}
-
 /** A kebab-case name for a reference image from a free vision model; `preview` is a small image data URL. Logged for `workspace`. */
 export async function nameRef(ref: { id: string; preview: string }, workspace: string): Promise<ChainResult<string>> {
 	if (!/^data:image\/(jpeg|png|webp);base64,/.test(ref.preview)) throw new Error('The preview must be an image data URL.');
@@ -133,7 +128,6 @@ export async function addRefFile(file: Blob): Promise<RefInfo> {
 	return lib.saveRef(new Uint8Array(await file.arrayBuffer()));
 }
 
-export const addSourceRef = lib.importSource;
 export const addOutputRef = lib.importOutput;
 export const readImage = lib.readImage;
 export const readThumb = lib.readThumb;

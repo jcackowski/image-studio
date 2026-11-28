@@ -14,7 +14,7 @@
 	import { setConnection } from '#lib/client/connection.ts';
 	import { setApiKey, useFolder } from '#lib/data/context.ts';
 	import { handleFolder } from '#lib/data/folder-fsa.ts';
-	import { BROWSER_LIBRARY_LABEL, BROWSER_WORDING, browserLibrary } from '#lib/data/browser-storage.ts';
+	import { BROWSER_WORDING, browserLibrary } from '#lib/data/browser-storage.ts';
 	import type { LayoutProps } from './$types';
 
 	/**
@@ -34,7 +34,6 @@
 	let setupFolder = $state<FileSystemDirectoryHandle | null>(null);
 	/** Why the last Connect OpenRouter didn't finish. */
 	let connectError = $state('');
-	let folderName = $state('');
 	/** Bumped on every (re)connect, so the studio reloads from the new folder. */
 	let connection = $state(0);
 	/** Why the library is in use elsewhere: it already was when this page opened, or another tab took it. */
@@ -147,7 +146,6 @@
 		clearImageUrls();
 		savedFolder = folder;
 		savedKey = key;
-		folderName = source === 'browser' ? BROWSER_LIBRARY_LABEL : folder.name;
 		connection += 1;
 		phase = 'ready';
 	}
@@ -201,7 +199,7 @@
 	<div class="app" hidden={phase !== 'ready'}>
 		<!-- A new connection (another folder or key) starts a fresh studio: nothing from the previous folder carries over. -->
 		{#key connection}
-			<Studio {folderName}>
+			<Studio>
 				{@render children()}
 			</Studio>
 		{/key}

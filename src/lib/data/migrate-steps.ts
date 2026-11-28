@@ -20,7 +20,9 @@ function isMessage(e: unknown): e is FileData {
 export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 	workspace: {
 		// Format 2 added the description (context for the helper models) and the rules sent with every image.
-		1: (w) => ({ ...w, description: '', rules: [] })
+		1: (w) => ({ ...w, description: '', rules: [] }),
+		// Format 3 dropped the workspace's source artwork folder. The folder itself stays on disk, untouched.
+		2: ({ sourceDir: _sourceDir, ...w }) => w
 	},
 	session: {
 		// Format 2 records, for each message, the guide for marked changes it sent (none before they existed).

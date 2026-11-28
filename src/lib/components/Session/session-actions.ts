@@ -165,16 +165,6 @@ export async function addFiles(s: S, c: Composer, files: File[], opts: { autoNam
 	for (const ref of toName) void nameRefInBackground(s, c, ref);
 }
 
-export async function addSource(s: S, c: Composer, name: string) {
-	await uploading(c, async () => {
-		const info = await api.addSourceRef(c.workspace, name);
-		const blob = await api.readImage(info.path);
-		await addRef(s, c, info, await makePreview(blob), name);
-		c.status = `Added ${name}.`;
-		await refreshPreview(s, c);
-	});
-}
-
 /** Puts one of the session's images on its references board. */
 export async function addResultRef(s: S, c: Composer, item: SessionItem) {
 	await uploading(c, async () => {

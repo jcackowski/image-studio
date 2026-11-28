@@ -17,6 +17,22 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 		file: { format: 1, id: 'ws_7f3a2c', name: 'Logo', createdAt: '2026-11-01T00:00:00.000Z', trashedAt: null, sourceDir: 'source/Logo', cleanupModel: 'openai/gpt-6-luna' }
 	},
 	{
+		kind: 'workspace',
+		format: 2,
+		path: 'workspaces/ws_7f3a2c/workspace.json',
+		file: {
+			format: 2,
+			id: 'ws_7f3a2c',
+			name: 'Logo',
+			createdAt: '2026-11-01T00:00:00.000Z',
+			trashedAt: null,
+			sourceDir: 'source/Logo',
+			cleanupModel: 'openai/gpt-6-luna',
+			description: 'Logos for the cafe.',
+			rules: ['White background']
+		}
+	},
+	{
 		kind: 'session',
 		format: 1,
 		path: 'workspaces/default/sessions/s_0123456789ab.json',
@@ -66,12 +82,17 @@ describe('conversion steps', () => {
 	});
 
 	it('gives an old workspace an empty description and no rules, keeping everything else', () => {
-		const old = OLD[0].file;
-		expect(upgrade('workspace', old)).toEqual({ ...old, format: 2, description: '', rules: [] });
+		const { sourceDir: _s, ...old } = OLD[0].file;
+		expect(upgrade('workspace', OLD[0].file)).toEqual({ ...old, format: 3, description: '', rules: [] });
+	});
+
+	it("drops a workspace's source folder, keeping everything else", () => {
+		const { sourceDir: _s, ...old } = OLD[1].file;
+		expect(upgrade('workspace', OLD[1].file)).toEqual({ ...old, format: 3 });
 	});
 
 	it("records that an old session's messages sent no guide for marked changes, keeping everything else", () => {
-		const old = OLD[1].file;
+		const old = OLD[2].file;
 		const next = upgrade('session', old)!;
 		const chat = next.chat as FileData[];
 		expect(chat[0]).toEqual({ ...(old.chat as FileData[])[0], setup: { ...((old.chat as FileData[])[0].setup as FileData), guide: null } });
@@ -95,13 +116,14 @@ describe('upgrade', () => {
 	});
 
 	it("stops at a format whose step is null, and that kind isn't looked at", () => {
-		const step = STEPS.workspace[1];
+		const steps = { ...STEPS.workspace };
 		STEPS.workspace[1] = null;
 		try {
 			expect(upgrade('workspace', OLD[0].file)).toBeNull();
+			STEPS.workspace[2] = null;
 			expect(convertible()).not.toContain('workspace');
 		} finally {
-			STEPS.workspace[1] = step;
+			Object.assign(STEPS.workspace, steps);
 		}
 		expect(convertible()).toContain('workspace');
 	});

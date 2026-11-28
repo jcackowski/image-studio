@@ -49,7 +49,7 @@ const RULES = new Map<string, string[]>();
 vi.mock('./workspaces', () => ({
 	requireWorkspace: async (id: string) => {
 		if (!['default', 'ws_aaaaaa'].includes(id)) throw new Error(`There is no workspace with the id "${id}".`);
-		return { id, name: id, sourceDir: 'source', description: '', rules: RULES.get(id) ?? [] };
+		return { id, name: id, description: '', rules: RULES.get(id) ?? [] };
 	}
 }));
 /** The sessions that exist, as workspace/id. */

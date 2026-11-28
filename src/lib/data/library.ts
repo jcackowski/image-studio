@@ -74,23 +74,6 @@ export async function refDataUrl(id: string): Promise<string> {
 	return `data:${MIME[info.ext]};base64,${bytesToBase64(bytes)}`;
 }
 
-/** Images directly in a workspace's source folder (not in its subfolders), by name, with their library paths. */
-export async function listSource(workspace: string): Promise<{ dir: string; files: { name: string; path: string }[] }> {
-	const { sourceDir } = await requireWorkspace(workspace);
-	const files = (await folder().list(sourceDir))
-		.filter((e) => e.kind === 'file' && IMAGE_FILE.test(e.name))
-		.map((e) => ({ name: e.name, path: `${sourceDir}/${e.name}` }))
-		.sort((a, b) => a.name.localeCompare(b.name));
-	return { dir: sourceDir, files };
-}
-
-export async function importSource(workspace: string, name: string): Promise<RefInfo> {
-	const file = (await listSource(workspace)).files.find((x) => x.name === name);
-	const bytes = file && (await folder().read(file.path));
-	if (!bytes) throw new Error('No such file in the source folder.');
-	return saveRef(bytes);
-}
-
 /** A new result's random uid: r_ and 16 hex characters. */
 export function newUid(): string {
 	return `r_${randomHex(8)}`;
@@ -179,7 +162,7 @@ export async function findResult(uid: string): Promise<OutputSidecar | null> {
 
 const RESULT_ID = /^outputs\/\d{4}-\d{2}\/[\w.-]+\.json$/;
 
-/** True for a library-relative image path under refs/, outputs/ or source/. */
+/** True for a library-relative image path under refs/ or outputs/. */
 export function isServable(rel: string): boolean {
 	let parts: string[];
 	try {
@@ -187,7 +170,7 @@ export function isServable(rel: string): boolean {
 	} catch {
 		return false;
 	}
-	return parts.length > 1 && ['refs', 'outputs', 'source'].includes(parts[0]) && IMAGE_FILE.test(rel);
+	return parts.length > 1 && ['refs', 'outputs'].includes(parts[0]) && IMAGE_FILE.test(rel);
 }
 
 /** A record's image paths that really are under outputs/. */
@@ -369,16 +352,16 @@ export async function listTrashedWorkspaces(): Promise<{ workspace: Workspace; r
 
 /**
  * Permanently deletes a trashed workspace: every result in it (images, then records), then its file,
- * which frees its name. Its source folder is left on disk; `sourceDir` says where.
+ * which frees its name.
  */
-export function deleteWorkspaceForever(id: string): Promise<{ results: number; sourceDir: string }> {
+export function deleteWorkspaceForever(id: string): Promise<{ results: number }> {
 	return queued(async () => {
 		const w = await requireWorkspace(id);
 		if (!w.trashedAt) throw new Error(`Move "${w.name}" to the trash before deleting it forever.`);
 		const records = await workspaceRecords(id);
 		for (const record of records) await removeResult(record.id, outputFiles(record), record.sha256);
 		await removeWorkspaceFile(id);
-		return { results: records.length, sourceDir: w.sourceDir };
+		return { results: records.length };
 	});
 }
 
@@ -453,7 +436,7 @@ export async function allTrashSummary(): Promise<{ results: number; files: numbe
 
 /**
  * Permanently deletes everything in All trash: every trashed result in every workspace, then every
- * deleted workspace (with any result still filed under it), which frees their names. Source folders stay on disk.
+ * deleted workspace (with any result still filed under it), which frees their names.
  */
 export function emptyAllTrash(): Promise<{ results: number; files: number; workspaces: string[] }> {
 	return queued(async () => {

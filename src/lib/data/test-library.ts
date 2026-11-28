@@ -12,7 +12,6 @@ export const DEFAULT_WORKSPACE_FILE: Workspace = {
 	name: 'Default',
 	createdAt: '2026-11-01T00:00:00.000Z',
 	trashedAt: null,
-	sourceDir: 'source',
 	cleanupModel: null,
 	description: '',
 	rules: []

@@ -85,7 +85,7 @@
 		<div class="panel empty-bar">
 			<p class="hint">
 				{all
-					? 'Emptying all trash permanently deletes every session, result and recipe below and every deleted workspace. Source folders stay in your library folder.'
+					? 'Emptying all trash permanently deletes every session, result and recipe below and every deleted workspace.'
 					: "Emptying the trash permanently deletes these sessions and results and their images from your library folder. Other workspaces' trash is left alone."}
 			</p>
 			<button class="btn small danger" type="button" disabled={studio.isBusy} onclick={askEmpty}>Empty trash</button>
@@ -203,7 +203,7 @@
 			...(a.recipes ? [`${plural(a.recipes, 'deleted recipe')} and their versions`] : []),
 			...(n ? [`${plural(n, 'deleted workspace')}: ${a.workspaces.join(', ')}`] : [])
 		]}
-		message={`These are deleted from disk. This can't be undone.${n ? ' Source folders of deleted workspaces stay in your library folder.' : ''} What they cost stays in the Usage view.`}
+		message={`These are deleted from disk. This can't be undone. What they cost stays in the Usage view.`}
 		confirmLabel="Delete permanently"
 		onconfirm={() => trash.emptyAll()}
 		onclose={() => (emptyAll = null)}
