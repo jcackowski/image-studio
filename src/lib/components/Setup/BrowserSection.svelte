@@ -19,15 +19,17 @@
 	<Icon name="folder" size={18} />
 	<span>Kept in this browser</span>
 </p>
-<p class="hint">
-	This browser can't save to a folder you pick, so the library is kept in its own storage for this site. Clearing this site's data deletes it, so back it up
-	{inUse ? 'below' : `from ${SETTINGS_LABEL} once you've made something`}: a backup is its only copy outside this browser.
-</p>
-{#if persisted !== null}
+{#if inUse}
 	<p class="hint">
-		{#if persisted}The browser has agreed not to clear it when the device runs low on space.
-		{:else if inUse}The browser may clear it if the device runs low on space.
-		{:else}The browser may clear it if the device runs low on space. Open library asks it to keep the library; some browsers ask you first.{/if}
+		This browser can't save to a folder you pick, so the library is kept in its own storage for this site. Clearing this site's data deletes it, so back it up below: a
+		backup is its only copy outside this browser.
+	</p>
+	{#if persisted !== null}
+		<p class="hint">{persisted ? 'The browser has agreed not to clear it when the device runs low on space.' : 'The browser may clear it if the device runs low on space.'}</p>
+	{/if}
+{:else}
+	<p class="hint">
+		Clearing this site's data deletes it, so back it up from {SETTINGS_LABEL}.{persisted ? ' The browser has agreed not to clear it when space runs low.' : ''}
 	</p>
 {/if}
 

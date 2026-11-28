@@ -197,7 +197,7 @@
 	</section>
 
 	<section class="panel" aria-labelledby="{uid}-slow">
-		<h2 id="{uid}-slow" class="panel-title">Paid backup for Clean up and Plan image</h2>
+		<h2 id="{uid}-slow" class="panel-title">Paid fallback for Clean up and Plan image</h2>
 		<FallbackSection />
 	</section>
 

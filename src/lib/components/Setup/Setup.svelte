@@ -204,7 +204,6 @@
 				{#if inBrowser}
 					<h2 class="step-title" id="{uid}-folder">Library</h2>
 					<BrowserSection titleId="{uid}-folder" {persisted} />
-					<p class="hint">Have a backup? Restore it to start from it{contents === 'library' ? '; it replaces the library already here' : ''}.</p>
 					<RestoreButton source="browser" replaces={contents === 'library' || contents === 'other'} disabled={busy} onrestored={restored} />
 				{:else}
 					<h2 class="step-title" id="{uid}-folder">Library folder</h2>
