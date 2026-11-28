@@ -11,13 +11,15 @@
 		describedby?: string;
 		/** A click on the backdrop closes the dialog. */
 		backdropClose?: boolean;
+		/** Fills the window (all of it on phones), for content that needs every pixel; the content gets its full height. */
+		fill?: boolean;
 		/** The element focused on open; by default the browser picks the first focusable one. */
 		initialFocus?: () => HTMLElement | null | undefined;
 		onclose: () => void;
 		children: Snippet<[{ headingId: string; close: () => void }]>;
 	}
 
-	let { describedby, backdropClose = false, initialFocus, onclose, children }: Props = $props();
+	let { describedby, backdropClose = false, fill = false, initialFocus, onclose, children }: Props = $props();
 
 	const uid = $props.id();
 	const headingId = `${uid}-h`;
@@ -51,7 +53,7 @@
 
 <dialog
 	bind:this={dialog}
-	class="modal"
+	class={['modal', { fill }]}
 	aria-labelledby={headingId}
 	aria-describedby={describedby}
 	onclick={(e) => backdropClose && e.target === dialog && close()}
@@ -70,6 +72,24 @@
 		background: var(--surface);
 		border: 1px solid var(--grid);
 		border-radius: var(--r-control);
+	}
+	.modal.fill {
+		width: calc(100vw - 2 * var(--s-4));
+		height: calc(100dvh - 2 * var(--s-4));
+		max-width: none;
+		max-height: none;
+		padding: var(--s-4);
+		overflow: hidden;
+	}
+	@media (max-width: 50rem) {
+		.modal.fill {
+			width: 100vw;
+			height: 100dvh;
+			margin: 0;
+			padding: var(--s-3) var(--s-3) max(var(--s-3), env(safe-area-inset-bottom, 0px));
+			border: 0;
+			border-radius: 0;
+		}
 	}
 	.modal::backdrop {
 		background: var(--modal-backdrop, var(--backdrop));
