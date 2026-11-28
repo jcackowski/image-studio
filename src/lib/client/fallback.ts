@@ -1,6 +1,6 @@
 /**
  * The paid backup for free text models (Clean up and Plan): when a free model is slow or every free model
- * fails, offer the paid model, or switch to it on its own, as Settings' "Paid backup" section says.
+ * fails, offer the paid model, or switch to it on its own, as Settings' "Paid fallback" section says.
  */
 import { DEFAULT_PAID_FALLBACK, SLOW_AFTER_MS } from '#lib/config.ts';
 import type { Composer, SlowNotice } from '#lib/client/composer.svelte.ts';

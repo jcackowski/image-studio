@@ -48,7 +48,7 @@
 		{:else}
 			<p>{message} Your library is kept only in this browser, and clearing this site's data deletes it.</p>
 			<div class="actions">
-				<button class="btn primary small" type="button" onclick={backUpNow}>Back up now</button>
+				<button class="btn small" type="button" onclick={backUpNow}>Back up now</button>
 				<button class="btn small" type="button" onclick={() => ((started = false), b.later())}>Later</button>
 			</div>
 		{/if}

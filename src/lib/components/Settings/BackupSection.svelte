@@ -36,7 +36,14 @@
 		: 'A backup is one zip file of the whole library, to keep elsewhere or to restore on another device or browser.'}
 	Saved cleanup drafts and thumbnails are left out; they're rebuilt as needed.
 </p>
-<p class="last">{b.lastBackup === null ? 'Never backed up' : `Last backup: ${daysAgo(b.lastBackup, Date.now())}`}</p>
+<!-- Kept per browser, not per folder, so for a picked folder it says so. -->
+<p class="last">
+	{b.lastBackup === null
+		? inBrowser
+			? 'Never backed up'
+			: 'Never backed up from this browser'
+		: `${inBrowser ? 'Last backup' : 'Last backup from this browser'}: ${daysAgo(b.lastBackup, Date.now())}`}
+</p>
 
 {#if running && b.progress}
 	<Progress label="Backing up" progress={b.progress} oncancel={() => b.cancel()} />
@@ -55,14 +62,16 @@
 	</div>
 {/if}
 
-<RestoreButton
-	source={connection.source}
-	replaces={inBrowser}
-	onbackupfirst={() => b.start()}
-	disabled={locked || running}
-	onrestored={restored}
-	bind:running={restoring}
-/>
+<div class="restore">
+	<RestoreButton
+		source={connection.source}
+		replaces={inBrowser}
+		onbackupfirst={() => b.start()}
+		disabled={locked || running}
+		onrestored={restored}
+		bind:running={restoring}
+	/>
+</div>
 {#if locked}<p class="hint">{lockedHint}</p>{/if}
 
 <div class="live">
@@ -90,6 +99,13 @@
 	}
 	.error {
 		color: var(--danger);
+	}
+	/* Restoring is a different action from backing up: its own group under a rule. */
+	.restore {
+		display: grid;
+		gap: var(--s-3);
+		padding-top: var(--s-4);
+		border-top: 1px solid var(--grid);
 	}
 	.live {
 		display: grid;
