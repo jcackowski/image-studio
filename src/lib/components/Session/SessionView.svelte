@@ -364,7 +364,7 @@
 		z-index: 6;
 	}
 	/* The image's buttons are out of reach under that backdrop, so they make way for a larger, uncovered image. */
-	.phone:has(:global(.scrim)) :global(:is(.stage-bar, .stage-corner)) {
+	.phone:has(:global(.scrim)) :global(:is(.stage-bar, .stage-corner, .stage-check)) {
 		display: none;
 	}
 	/* The message box's own edges reach out by this much, as in the rail. */
