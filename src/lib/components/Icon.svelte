@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'megaphone' | 'help' | 'checked' | 'unchecked' | 'more';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'pin' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'megaphone' | 'help' | 'checked' | 'unchecked' | 'more' | 'zoom-in' | 'zoom-out' | 'fit';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -74,6 +74,12 @@
 		<circle cx="10" cy="10" r="7" /><path d="M7.9 8a2.1 2.1 0 1 1 3 1.9c-.6.3-.9.8-.9 1.4v.3" /><path d="M10 13.9v.1" />
 	{:else if name === 'more'}
 		<circle cx="4.5" cy="10" r="0.6" /><circle cx="10" cy="10" r="0.6" /><circle cx="15.5" cy="10" r="0.6" />
+	{:else if name === 'zoom-in'}
+		<circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5l4.5 4.5M6 8.5h5M8.5 6v5" />
+	{:else if name === 'zoom-out'}
+		<circle cx="8.5" cy="8.5" r="5.5" /><path d="M12.5 12.5l4.5 4.5M6 8.5h5" />
+	{:else if name === 'fit'}
+		<path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" />
 	{:else if name === 'menu'}
 		<path d="M3 5.5h14M3 10h14M3 14.5h14" />
 	{/if}

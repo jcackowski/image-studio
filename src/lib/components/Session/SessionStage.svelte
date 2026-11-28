@@ -9,6 +9,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { shotGroups } from '#lib/series.ts';
+	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
 	import WorkOnButton from './WorkOnButton.svelte';
 
@@ -22,6 +23,7 @@
 	 * holds Previous and Next, the number and the buttons, with Open in new tab and Download in a menu. Previous and
 	 * Next, and the left and right arrow keys while focus is on the stage, step through the history's order without
 	 * changing the working image. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
+	 * The image zooms: pinch, double-tap, Ctrl+wheel, or the bar's Zoom in, Zoom out and Fit image (in the phone menu).
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -89,7 +91,17 @@
 	}
 
 	/** On phones the stage is the image alone, with one bar under it. */
+	/** Zoom for the shown image; another image starts again at fit. */
+	const zoom = $derived.by(() => {
+		void shown?.uid;
+		return new Zoom({ doubleTap: true });
+	});
 	const phone = $derived(part === 'image');
+
+	function measure(e: Event, z: Zoom) {
+		const img = e.currentTarget as HTMLImageElement;
+		z.aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+	}
 
 	function open(item: SessionItem) {
 		openImage(item.files[0], item.sha256[0]).catch(() => {});
@@ -124,6 +136,13 @@
 						{#if url}
 							<a class="btn small bar-btn" href={url} download={fileName} title="Download"><Icon name="download" size={16} /><span class="bar-label">Download</span></a>
 						{/if}
+						{#if url}
+							<span class="zoom-tools">
+								<button class="btn small bar-btn" type="button" title="Zoom out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button>
+								<button class="btn small bar-btn" type="button" title="Fit image" disabled={!zoom.zoomed} onclick={() => zoom.fitView()}><Icon name="fit" size={16} /><span class="visually-hidden">Fit image</span></button>
+								<button class="btn small bar-btn" type="button" title="Zoom in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button>
+							</span>
+						{/if}
 					{/if}
 				</div>
 			</div>
@@ -132,10 +151,21 @@
 			{#if damaged}
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
-				<div class="big">
-					{#if url}<img src={url} alt={stripReferenceLines(shown.prompt)} />{:else}<span class="loading" role="img" aria-label={stripReferenceLines(shown.prompt)}></span>{/if}
-					<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
-				</div>
+				{#if url}
+					<div class="big zoom" style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
+						<div class="zoom-box" style:width="{zoom.width}px" style:height="{zoom.height}px">
+							<img
+								src={url}
+								alt={stripReferenceLines(shown.prompt)}
+								draggable="false"
+								onload={(e) => measure(e, zoom)}
+							/>
+						</div>
+					</div>
+				{:else}
+					<div class="big"><span class="loading" role="img" aria-label={stripReferenceLines(shown.prompt)}></span></div>
+				{/if}
+				<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
 			{/if}
 		</div>
 		{#if phone}
@@ -160,6 +190,8 @@
 									<DropdownMenu.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></DropdownMenu.Item>
 									{#if url}
 										<DropdownMenu.Item class="menu-item" onSelect={() => download(url, fileName)}><Icon name="download" size={16} /><span class="menu-name">Download</span></DropdownMenu.Item>
+										<DropdownMenu.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></DropdownMenu.Item>
+										<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.fitView()}><Icon name="fit" size={16} /><span class="menu-name">Fit image</span></DropdownMenu.Item>
 									{/if}
 								</DropdownMenu.Content>
 							</DropdownMenu.Portal>
@@ -304,18 +336,9 @@
 		min-height: 10rem;
 	}
 	.stage.fill .big {
-		position: relative;
 		flex: 1;
 		min-height: 0;
 		max-height: none;
-	}
-	.stage.fill .big img {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		max-height: none;
-		object-fit: contain;
 	}
 	.big {
 		display: grid;
@@ -347,6 +370,31 @@
 		max-width: 100%;
 		max-height: min(70vh, 48rem);
 		object-fit: contain;
+	}
+	/*
+	 * The image zooms inside its box, which scrolls once it is zoomed in. Its box is sized by Zoom and centred while
+	 * it is the smaller (auto margins, so a larger one can still scroll to its top and left). One finger scrolls;
+	 * two pinch, which Zoom handles, so the browser doesn't zoom the page.
+	 */
+	.big.zoom {
+		place-items: normal;
+		overflow: auto;
+		overscroll-behavior: contain;
+		touch-action: pan-x pan-y;
+	}
+	.zoom-box {
+		margin: auto;
+	}
+	.zoom-box img {
+		width: 100%;
+		height: 100%;
+		max-height: none;
+		user-select: none;
+	}
+	.zoom-tools {
+		display: flex;
+		gap: var(--s-1);
+		margin-left: var(--s-2);
 	}
 	.big .loading {
 		display: block;
