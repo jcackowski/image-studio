@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { restoreLibrary, type BackupProgress } from '#lib/data/api.ts';
-	import { formatBytes } from '#lib/client/format.ts';
 	import { pickerError } from '#lib/client/connect.ts';
 	import { hasAccess, pickFolder, requestAccess, type LibrarySource } from '#lib/client/settings.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import Progress from './BackupProgress.svelte';
+	import Progress from '#lib/components/BackupProgress.svelte';
+	import { libraryBackup } from '#lib/client/backup.svelte.ts';
 
 	/**
 	 * Restore from backup: choose a zip, confirm when it replaces a library, then restore with progress. Into browser
@@ -21,11 +21,9 @@
 		disabled?: boolean;
 		/** The restore finished; `folder` now holds the library. */
 		onrestored: (folder: FileSystemDirectoryHandle, file: File) => void;
-		/** True while a restore runs, so nothing else uses the library meanwhile. */
-		running?: boolean;
 	}
 
-	let { source, folder, replaces, onbackupfirst, disabled = false, onrestored, running = $bindable(false) }: Props = $props();
+	let { source, folder, replaces, onbackupfirst, disabled = false, onrestored }: Props = $props();
 
 	let input = $state<HTMLInputElement>();
 	/** A zip chosen and waiting: for the replace warning, or for an empty folder to be chosen. */
@@ -34,6 +32,7 @@
 	let progress = $state<BackupProgress | null>(null);
 	let error = $state('');
 	let abort: AbortController | null = null;
+	const running = $derived(progress !== null);
 
 	function choose() {
 		error = '';
@@ -73,10 +72,10 @@
 		if (!file) return;
 		error = '';
 		abort = new AbortController();
-		running = true;
+		libraryBackup.restoring = true;
 		progress = { files: 0, totalFiles: 0, bytes: 0, totalBytes: 0 };
 		try {
-			const into = await restoreLibrary(file, target, { signal: abort.signal, onProgress: (p) => (progress = p), formatBytes });
+			const into = await restoreLibrary(file, target, { signal: abort.signal, onProgress: (p) => (progress = p) });
 			pending = null;
 			onrestored(into, file);
 		} catch (e) {
@@ -90,7 +89,7 @@
 		} finally {
 			progress = null;
 			abort = null;
-			running = false;
+			libraryBackup.restoring = false;
 		}
 	}
 </script>

@@ -1,15 +1,16 @@
 import { checkKey, folderContents, type KeyInfo } from '#lib/data/api.ts';
 import { authUrl, challengeFor, randomToken } from '#lib/client/oauth.ts';
-import { hasAccess, savePending } from '#lib/client/settings.ts';
+import { savePending } from '#lib/client/settings.ts';
+import type { LibraryPlace } from '#lib/client/library-place.ts';
 
 /** The steps first-run Setup and the Settings view share: describing a key or folder, and Connect OpenRouter. */
 
 export type FolderContents = 'library' | 'empty' | 'other';
 
 /** What a folder holds, or null when it can't be read without asking the browser. */
-export async function describeFolder(handle: FileSystemDirectoryHandle): Promise<FolderContents | null> {
+export async function describeFolder(handle: FileSystemDirectoryHandle, place: LibraryPlace): Promise<FolderContents | null> {
 	try {
-		if (!(await hasAccess(handle))) return null;
+		if (!(await place.usable(handle))) return null;
 		return await folderContents(handle);
 	} catch {
 		return null;

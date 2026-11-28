@@ -31,7 +31,7 @@
 	const studio = setStudio(new StudioState());
 	const view = $derived(viewOf(page.route.id));
 	/** Only a library kept in browser storage needs reminding: it has no copy anywhere else. */
-	const inBrowser = getConnection().source === 'browser';
+	const inBrowser = getConnection().place.kind === 'browser';
 
 	onMount(() => {
 		loadPanelWidths();

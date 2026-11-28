@@ -17,6 +17,10 @@ import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, type KeyInfo } from '#lib/data/usage.ts';
 import { OpenRouterError } from '#lib/data/openrouter.ts';
 import { handleFolder } from '#lib/data/folder-fsa.ts';
+import { BROWSER_WORDING } from '#lib/data/browser-storage.ts';
+import type { Folder } from '#lib/data/folder.ts';
+import { onFolderChange } from '#lib/data/context.ts';
+import { storedRecords } from '#lib/data/records.ts';
 import { migrateLibrary } from '#lib/data/migrate.ts';
 import { createWorkspace, ensureDefaultWorkspace, listWorkspaces, requireWorkspace, updateWorkspace } from '#lib/data/workspaces.ts';
 
@@ -99,7 +103,7 @@ export {
 	saveRecipe,
 	trashRecipe
 } from '#lib/data/recipes.ts';
-import { deleteTrashedRecipes, listTrashedRecipes } from '#lib/data/recipes.ts';
+import { deleteTrashedRecipes, listRecipes, listTrashedRecipes } from '#lib/data/recipes.ts';
 export { listUnreadable, moveUnreadable, BROKEN_DIR, type UnreadableFile } from '#lib/data/unreadable.ts';
 export const restoreResult = lib.restoreResult;
 export const deleteForever = lib.deleteForever;
@@ -295,11 +299,19 @@ export async function openLibrary(): Promise<{ files: number; backup: string | n
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */
 export { rereadFolder } from '#lib/data/context.ts';
 
-export { backUpLibrary, discardBackupFiles, restoreLibrary, type BackupProgress, type RestoreTarget } from '#lib/data/backup.ts';
+export { backUpLibrary, discardBackupFiles, restoreLibrary, type RestoreTarget } from '#lib/data/backup.ts';
+export type { BackupProgress } from '#lib/data/zip-library.ts';
+export { browserLibrary } from '#lib/data/browser-storage.ts';
 
-import { onFolderChange } from '#lib/data/context.ts';
-import { storedRecords } from '#lib/data/records.ts';
-import { listRecipes as allRecipes } from '#lib/data/recipes.ts';
+/** A folder the user picked, as the app reads and writes it. */
+export function pickedFolder(handle: FileSystemDirectoryHandle): Folder {
+	return handleFolder(handle);
+}
+
+/** The library's folder in browser storage, as the app reads and writes it. */
+export function browserFolder(handle: FileSystemDirectoryHandle): Folder {
+	return handleFolder(handle, BROWSER_WORDING);
+}
 
 /** Runs `listener` with the path of each change the app makes to the library, once it has been made. */
 export function onLibraryWrite(listener: (path: string) => void): void {
@@ -312,5 +324,5 @@ export function onLibraryWrite(listener: (path: string) => void): void {
 export async function imagesSince(since: number): Promise<{ images: number; empty: boolean }> {
 	const records = await storedRecords();
 	const images = records.filter((r) => Date.parse(r.record.createdAt) > since).length;
-	return { images, empty: records.length === 0 && (await allRecipes()).recipes.length === 0 };
+	return { images, empty: records.length === 0 && (await listRecipes()).recipes.length === 0 };
 }

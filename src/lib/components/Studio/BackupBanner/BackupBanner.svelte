@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { libraryBackup } from '#lib/client/backup.svelte.ts';
 	import { reminderText } from '#lib/client/backup-reminder.ts';
-	import Progress from '#lib/components/Setup/BackupProgress.svelte';
+	import Progress from '#lib/components/BackupProgress.svelte';
+	import BackupReady from '#lib/components/BackupReady.svelte';
 
 	/**
 	 * For a library kept in browser storage: a reminder to back it up once it has changed and a week or 20 images have
@@ -34,11 +35,7 @@
 			<div class="grow"><Progress label="Backing up" progress={b.progress} oncancel={() => b.cancel()} /></div>
 		{:else if started && b.phase === 'ready' && b.file}
 			<p>{b.notice || 'The backup is ready.'} Keep it somewhere outside this browser.</p>
-			<div class="actions">
-				{#if b.canShare}<button class="btn primary small" type="button" onclick={() => b.share()}>Share…</button>{/if}
-				<button class="btn small" type="button" onclick={() => b.download()}>{b.canShare || !b.notice ? 'Download' : 'Download again'}</button>
-				<button class="btn small" type="button" onclick={done}>Done</button>
-			</div>
+			<BackupReady small ondone={done} />
 		{:else if started && b.error}
 			<p class="error">{b.error}</p>
 			<div class="actions">
@@ -48,7 +45,7 @@
 		{:else}
 			<p>{message} Your library is kept only in this browser, and clearing this site's data deletes it.</p>
 			<div class="actions">
-				<button class="btn small" type="button" onclick={backUpNow}>Back up now</button>
+				<button class="btn small" type="button" disabled={b.restoring} onclick={backUpNow}>Back up now</button>
 				<button class="btn small" type="button" onclick={() => ((started = false), b.later())}>Later</button>
 			</div>
 		{/if}

@@ -44,6 +44,8 @@ class LibraryBackup {
 	/** Whether this browser can hand the zip to another app (Save to Files, Drive…). */
 	canShare = $state(false);
 	lastBackup = $state<number | null>(readTime(LAST_KEY));
+	/** A restore is replacing the library, so a backup now would read a library that is about to go. */
+	restoring = $state(false);
 	/** Whether the reminder is due, and the images it mentions; worked out by checkReminder(). */
 	due = $state(false);
 	images = $state(0);
@@ -52,7 +54,7 @@ class LibraryBackup {
 
 	/** Starts a backup; when the zip is ready it downloads, or waits for Share or Download where sharing works. */
 	async start() {
-		if (this.phase === 'running') return;
+		if (this.phase === 'running' || this.restoring) return;
 		await this.dismiss();
 		this.error = '';
 		this.notice = '';

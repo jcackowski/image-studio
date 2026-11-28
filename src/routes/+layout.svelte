@@ -9,12 +9,11 @@
 	import Studio from '#lib/components/Studio/index.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
 	import { claim } from '#lib/client/session.ts';
-	import { DEV_KEY, devKeyRequested, forgetKey, hasAccess, isSupported, librarySource, loadSaved, saveFolder, saveKey, takePending } from '#lib/client/settings.ts';
+	import { DEV_KEY, devKeyRequested, forgetKey, loadSaved, saveKey, takePending } from '#lib/client/settings.ts';
+	import { libraryPlace } from '#lib/client/library-place.ts';
 	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
 	import { setConnection } from '#lib/client/connection.ts';
 	import { setApiKey, useFolder } from '#lib/data/context.ts';
-	import { handleFolder } from '#lib/data/folder-fsa.ts';
-	import { BROWSER_WORDING, browserLibrary } from '#lib/data/browser-storage.ts';
 	import type { LayoutProps } from './$types';
 
 	/**
@@ -40,10 +39,10 @@
 	let elsewhere = $state<'open' | 'taken'>('open');
 	let elsewhereHeading = $state<HTMLHeadingElement>();
 	/** Where the library lives in this browser; null where neither a folder nor browser storage can be used. */
-	const source = librarySource();
+	const place = libraryPlace();
 
 	onMount(async () => {
-		if (!isSupported()) {
+		if (!place) {
 			phase = 'unsupported';
 			return;
 		}
@@ -56,8 +55,7 @@
 
 	async function start() {
 		const saved = await loadSaved();
-		// Browser storage needs no saved handle: its folder is always there to open.
-		savedFolder = source === 'browser' ? await browserLibrary().catch(() => null) : saved.folder;
+		savedFolder = await place!.find(saved.folder).catch(() => null);
 		if (!savedKey) {
 			savedKey = saved.key;
 			remembered = true;
@@ -68,7 +66,7 @@
 			remembered = false;
 		}
 		// Straight in when the browser still allows the folder; otherwise a click is needed to ask again.
-		if (savedFolder && savedKey && (await hasAccess(savedFolder).catch(() => false))) connect(savedFolder, savedKey, remembered);
+		if (savedFolder && savedKey && (await place!.usable(savedFolder).catch(() => false))) connect(savedFolder, savedKey, remembered);
 		else phase = 'setup';
 	}
 
@@ -103,8 +101,8 @@
 		savedKey = key;
 		remembered = pending.remember;
 		const folder = pending.folder ?? savedFolder;
-		if (folder && (await hasAccess(folder).catch(() => false))) {
-			if (pending.folder) await saveFolder(pending.folder).catch(() => {});
+		if (folder && (await place!.usable(folder).catch(() => false))) {
+			if (pending.folder) await place!.remember(pending.folder).catch(() => {});
 			connect(folder, key, pending.remember);
 		} else {
 			setupFolder = pending.folder;
@@ -141,7 +139,7 @@
 		connectError = '';
 		setupFolder = null;
 		remembered = remember;
-		useFolder(source === 'browser' ? handleFolder(folder, BROWSER_WORDING) : handleFolder(folder));
+		useFolder(place!.open(folder));
 		setApiKey(key);
 		clearImageUrls();
 		savedFolder = folder;
@@ -161,7 +159,8 @@
 		get remembered() {
 			return remembered;
 		},
-		source: source ?? 'picked',
+		// Only read once a library is open, which needs a place.
+		place: place!,
 		connect,
 		keyRemoved,
 		async rememberKey(remember: boolean) {
@@ -191,7 +190,7 @@
 		<button class="btn primary" type="button" onclick={useHere}>Use it here</button>
 	</main>
 {:else if phase === 'setup'}
-	<Setup savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} onready={connect} onkeyremoved={keyRemoved} />
+	<Setup place={place!} savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} onready={connect} onkeyremoved={keyRemoved} />
 {/if}
 
 {#if connection > 0}

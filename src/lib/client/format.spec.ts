@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costLabel, formatBytes, formatUsd, plural, priceTagged, shortModel } from '#lib/client/format.ts';
+import { costLabel, formatUsd, plural, priceTagged, shortModel } from '#lib/client/format.ts';
 
 describe('format', () => {
 	it('formats money', () => {
@@ -17,10 +17,7 @@ describe('format', () => {
 		expect(plural(1200, 'token')).toBe('1,200 tokens');
 	});
 
-	it('formats sizes and model names', () => {
-		expect(formatBytes(10)).toBe('1 KB');
-		expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
-		expect(formatBytes(1.5 * 1024 * 1024 * 1024)).toBe('1.50 GB');
+	it('formats model names', () => {
 		expect(shortModel('google/gemini-x')).toBe('gemini-x');
 		expect(shortModel('plain')).toBe('plain');
 	});

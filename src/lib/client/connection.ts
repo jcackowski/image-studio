@@ -1,12 +1,12 @@
 import { createContext } from 'svelte';
-import type { LibrarySource } from '#lib/client/settings.ts';
+import type { LibraryPlace } from '#lib/client/library-place.ts';
 
 /** The library folder and OpenRouter key the app runs with, provided by the root layout to the Settings view. */
 export interface Connection {
 	/** A picked folder, or the library's folder in browser storage. */
 	readonly folder: FileSystemDirectoryHandle | null;
 	/** Where the library lives; the same for every visit in this browser. */
-	readonly source: LibrarySource;
+	readonly place: LibraryPlace;
 	readonly key: string;
 	/** False when the key is only kept in memory ("Remember on this device" unticked). */
 	readonly remembered: boolean;
