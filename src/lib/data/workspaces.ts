@@ -88,10 +88,15 @@ export async function listWorkspaces(): Promise<{ workspaces: Workspace[]; skipp
 	return { workspaces: [def, ...others], skipped };
 }
 
-/** Gives a library its Default workspace file when it has none yet, as when an empty folder is first opened. */
-export function ensureDefaultWorkspace(): Promise<void> {
+/**
+ * Gives a library its Default workspace file when it has none yet, as when an empty folder is first opened, or when
+ * the file is empty. An empty file is what a first write cut short leaves (the file is created before it is filled),
+ * and without Default's file the library can't be used. Says which it did, or null when the file was already there.
+ */
+export function ensureDefaultWorkspace(): Promise<'created' | 'recreated' | null> {
 	return queued(async () => {
-		if ((await readText(folder(), fileOf(DEFAULT_WORKSPACE))) !== null) return;
+		const text = await readText(folder(), fileOf(DEFAULT_WORKSPACE));
+		if (text !== null && text.trim() !== '') return null;
 		await writeWorkspaceFile({
 			format: FORMATS.workspace,
 			id: DEFAULT_WORKSPACE,
@@ -102,6 +107,7 @@ export function ensureDefaultWorkspace(): Promise<void> {
 			description: '',
 			rules: []
 		});
+		return text === null ? 'created' : 'recreated';
 	});
 }
 

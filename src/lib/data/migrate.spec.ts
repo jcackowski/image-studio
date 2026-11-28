@@ -96,7 +96,7 @@ describe('converting a library when it opens', () => {
 
 	it('gives an empty folder its Default file in the current format, with nothing converted', async () => {
 		library({});
-		expect(await openLibrary()).toEqual({ files: 0, backup: null });
+		expect(await openLibrary()).toEqual({ files: 0, backup: null, defaultRecreated: false });
 		expect((await requireWorkspace('default')).format).toBe(FORMATS.workspace);
 	});
 });

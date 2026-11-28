@@ -53,7 +53,8 @@ export function saveRef(bytes: Uint8Array): Promise<RefInfo> {
 		if (!ext) throw new Error('Not a PNG, JPEG, WebP or GIF image.');
 		const id = await sha256Hex(bytes);
 		const path = `refs/${id}.${ext}`;
-		if (!(await exists(folder(), path))) await folder().write(path, bytes);
+		// An empty file is what a first write cut short leaves; writing it again repairs the reference.
+		if (!(await folder().size(path))) await folder().write(path, bytes);
 		return { id, ext, path };
 	});
 }

@@ -288,12 +288,13 @@ export function folderContents(handle: FileSystemDirectoryHandle): Promise<'libr
 
 /**
  * Readies the connected folder as a library: files in an older format are converted (their originals copied into
- * backup/<time>/), and an empty folder gets its Default workspace file. Returns what was converted.
+ * backup/<time>/), and an empty folder gets its Default workspace file. Returns what was converted, and whether
+ * Default's file was found empty and made again.
  */
-export async function openLibrary(): Promise<{ files: number; backup: string | null }> {
+export async function openLibrary(): Promise<{ files: number; backup: string | null; defaultRecreated: boolean }> {
 	const converted = await migrateLibrary();
-	await ensureDefaultWorkspace();
-	return converted;
+	const made = await ensureDefaultWorkspace();
+	return { ...converted, defaultRecreated: made === 'recreated' };
 }
 
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */

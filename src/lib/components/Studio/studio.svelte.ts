@@ -110,7 +110,7 @@ export class StudioState {
 	async init() {
 		this.workspace = readPref(WORKSPACE_KEY) ?? 'default';
 		const failures: string[] = [];
-		let converted: { files: number; backup: string | null } = { files: 0, backup: null };
+		let converted: { files: number; backup: string | null; defaultRecreated: boolean } = { files: 0, backup: null, defaultRecreated: false };
 		try {
 			converted = await api.openLibrary();
 			await this.loadWorkspaces();
@@ -129,6 +129,9 @@ export class StudioState {
 		this.ready = true;
 		await this.reloadCards().catch((e) => failures.push((e as Error).message));
 		if (failures.length) this.sayError(failures.join(' '));
+		if (converted.defaultRecreated) {
+			this.say("The Default workspace's file was empty, probably from a save that was cut short, so it was made again. Its sessions and results are all there; its name, description and rules are back to their defaults.", { stays: true });
+		}
 		if (converted.backup) this.say(`Updated ${plural(converted.files, 'library file')} for this version of the app. The originals are in ${converted.backup}.`, { stays: true });
 		this.trash.load();
 		this.loadRecipes();
