@@ -152,7 +152,7 @@
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
 				{#if url}
-					<div class="big zoom" style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
+					<div class={['big', 'zoom', { zoomed: zoom.zoomed }]} style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
 						<div class="zoom-box" style:width="{zoom.width}px" style:height="{zoom.height}px">
 							<img
 								src={url}
@@ -378,9 +378,11 @@
 	 */
 	.big.zoom {
 		place-items: normal;
-		overflow: auto;
 		overscroll-behavior: contain;
 		touch-action: pan-x pan-y;
+	}
+	.big.zoom.zoomed {
+		overflow: auto;
 	}
 	.zoom-box {
 		margin: auto;
