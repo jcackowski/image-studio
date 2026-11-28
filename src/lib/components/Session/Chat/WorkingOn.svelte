@@ -90,7 +90,7 @@
 		{/if}
 		{#if onnewshot}
 			<span class="actions">
-				<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New shot</button>
+				<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New<span class="shot-word"> shot</span></button>
 			</span>
 		{/if}
 		<span class="toggle">{@render toggle()}</span>
@@ -110,7 +110,7 @@
 {/snippet}
 
 <style>
-	/* One row: what is worked on, Change and New shot, the show/hide button. Narrow, the buttons go to a second row. */
+	/* One row: what is worked on, Change and New shot, the show/hide button. */
 	.head {
 		container-type: inline-size;
 		font-size: var(--step--1);
@@ -211,13 +211,15 @@
 		grid-area: toggle;
 		display: flex;
 	}
+	/* Narrow: New shot reads New, so the row stays one line; its name for screen readers is still New shot. */
 	@container (max-width: 19rem) {
-		.row {
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-areas: 'what toggle' 'actions actions';
-		}
-		.actions {
-			justify-content: flex-end;
+		.shot-word {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: pre;
 		}
 	}
 
