@@ -15,10 +15,10 @@
 	 * A session's shown image, large; then its refinement history as numbered frames, newest first, grouped by shot
 	 * once there is more than one (the working image's shot first); then `children` (the references board).
 	 *
-	 * The stage shows the working image (the one the next message changes: accent edge and a Working on tag) unless
-	 * another is being viewed. Previous and Next, the left and right arrow keys while focus is on the stage, and a
-	 * sideways swipe step through the history's order without changing the working image (Work on this, on the
-	 * history cards and in the chat, changes it). Clicking anywhere on the stage focuses it, so the arrow keys step
+	 * The stage shows the working image (the one the next message changes: accent edge, and Working on in its corner)
+	 * unless another is being viewed, whose corner has Work on this instead. Previous and Next, the left and right arrow
+	 * keys while focus is on the stage, and a sideways swipe step through the history's order without changing the
+	 * working image. Clicking anywhere on the stage focuses it, so the arrow keys step
 	 * from there; Open in new tab shows the image full size.
 	 */
 	interface Props {
@@ -144,7 +144,9 @@
 					<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
 				</div>
 			{/if}
-			<span class={['stage-tag', { on: working }]} aria-hidden="true">{working ? 'Working on' : `#${shown.seq}`}</span>
+			<div class="stage-work">
+				<WorkOnButton seq={shown.seq} current={working} raised disabled={!working && (busy || damaged)} onclick={() => working || onworkon(shown)} />
+			</div>
 			<div class="over-actions">
 				{#if working && !damaged}{@render markButton()}{/if}
 				{#if !damaged}
@@ -355,23 +357,12 @@
 	.damaged {
 		border: 1px dashed var(--danger);
 	}
-	/* Says on the image whether it is the one worked on, so the accent edge isn't the only sign. */
-	.stage-tag {
+	/* Says on the image whether it is the one worked on, so the accent edge isn't the only sign, and makes it so. */
+	.stage-work {
 		position: absolute;
 		top: var(--s-2);
 		left: var(--s-2);
-		padding: 2px var(--s-2);
-		font: 600 var(--step--1) / 1.4 var(--font-ui);
-		color: var(--text);
-		background: var(--surface);
-		border: 1px solid var(--control);
-		border-radius: var(--r-control);
-		pointer-events: none;
-	}
-	.stage-tag.on {
-		color: var(--accent-text);
-		background: var(--accent);
-		border-color: var(--accent);
+		display: flex;
 	}
 	/* The image's box sets whether its corner buttons have room for their labels. */
 	.big-wrap {
