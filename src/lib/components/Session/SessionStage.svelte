@@ -24,9 +24,9 @@
 	 * Next, and the left and right arrow keys while focus is on the stage, step through the history's order without
 	 * changing the working image. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
 	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
-	 * drag moves it. On phones another image has Work on this on its corner, and the working image a blue check in the
-	 * bar instead, so the bar fits one row. Previous and Next follow the position, at the end of the caption line on
-	 * wide screens and of the bar on phones.
+	 * drag moves it. On phones another image has Work on this on its top left corner, and the working image a blue check
+	 * there instead, so the bar fits one row with the menu always first. Previous and Next follow the
+	 * position, at the end of the caption line on wide screens and of the bar on phones.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -179,14 +179,14 @@
 					<div class="stage-corner">
 						<WorkOnButton seq={shown.seq} current={false} disabled={busy} onclick={() => workOnFromCorner(shown)} />
 					</div>
+				{:else if phone}
+					<span class="stage-check" title="Working on"><Icon name="check-circle" size={22} /><span class="visually-hidden">Working on #{shown.seq}</span></span>
 				{/if}
 			{/if}
 		</div>
 		{#if phone}
 			<div class="stage-bar">
 				<div class="bar-actions">
-					{#if working}<span class="working-mark" title="Working on"><Icon name="check-circle" size={22} /><span class="visually-hidden">Working on #{shown.seq}</span></span>{/if}
-					{#if working && !damaged}{@render markButton()}{/if}
 					{#if !damaged}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger>
@@ -195,7 +195,7 @@
 								{/snippet}
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Portal>
-								<DropdownMenu.Content class="menu-content" align="end" sideOffset={4} collisionPadding={8}>
+								<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
 									<DropdownMenu.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></DropdownMenu.Item>
 									{#if url}
 										<DropdownMenu.Item class="menu-item" onSelect={() => download(url, fileName)}><Icon name="download" size={16} /><span class="menu-name">Download</span></DropdownMenu.Item>
@@ -206,6 +206,8 @@
 							</DropdownMenu.Portal>
 						</DropdownMenu.Root>
 					{/if}
+					<!-- After the menu, so the menu keeps its place whether or not this image has Mark changes. -->
+					{#if working && !damaged}{@render markButton()}{/if}
 				</div>
 				<div class="nav">
 					<p class="nav-pos"><strong>#{shown.seq}</strong>{#if stepping}<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>{/if}</p>
@@ -496,13 +498,23 @@
 		display: flex;
 		gap: var(--s-2);
 	}
-	/* Phones: the working image's sign in the bar, a status rather than a button. */
-	.working-mark {
+	/*
+	 * Phones: the working image's sign on its top left corner, where Work on this is on other images; a status rather
+	 * than a button. A disc behind it keeps it clear on any image.
+	 */
+	.stage-check {
+		position: absolute;
+		top: var(--s-2);
+		left: var(--s-2);
 		display: grid;
 		place-items: center;
-		width: 28px;
-		height: var(--target-main);
+		width: 32px;
+		height: 32px;
 		color: var(--accent);
+		background: var(--surface);
+		border-radius: 50%;
+		box-shadow: 0 2px 8px rgb(5 10 20 / 0.25);
+		pointer-events: none;
 	}
 	/* Phones: the number of marked areas is a badge on Mark changes' corner, so the button keeps its size. */
 	.stage.fill .bar-btn {
