@@ -41,7 +41,13 @@ It prints `Connected…` or `Setup failed: <reason>` (exit code 1). The library 
 node $S/copy-library.mjs .scratch/recipes-test-library pw-live-library   # or pw-library for mocked
 playwright-cli goto http://127.0.0.1:5198/
 ```
-`.scratch/recipes-test-library` holds Mara sessions and images, and the Mara E2E and Ink wash recipes. The copy in the browser can be changed freely.
+`.scratch/recipes-test-library` holds Mara sessions and images, and the Mara E2E and Ink wash recipes. The copy in the browser can be changed freely. Copy before testing, not after: files with the same name (`usage/usage.jsonl`, the Default workspace) are replaced.
+
+**Production** (https://imagestudio.jaycackowski.com/, to check a deploy): both modes work there with the service worker running. It tests what's deployed from `main`, not local changes, and needs no dev server.
+- Live: `node scripts/playwright-live.mjs https://imagestudio.jaycackowski.com/` in a new browser.
+- Mocked: run `playwright-setup.js`, go to the production address, and paste a made-up key (`sk-or-v1-fake`) under **Use my own API key**, since production ignores `?dev-key`. A request the mocks miss then fails with a 401 instead of costing money.
+- Use the production address for every `goto`. Reloads keep the key and folder in both modes, and `copy-library.mjs` works the same.
+- To run a mocked and a live browser side by side, give the mocked one its own session (`playwright-live.mjs` and `copy-library.mjs` drive the default one): `playwright-cli -s=prodmock open --headed`, then `-s=prodmock` on each command.
 
 ## Helpers
 
@@ -64,6 +70,8 @@ Also run `npm run check`, `npm test`, `npm run build`, and `npx @sveltejs/mcp sv
 
 - **Page scripts have no Node.** `run-code` functions can't use `require`, `process` or the file system. Anything needing a file or a secret is done from a Node wrapper (as `playwright-live.mjs` and `copy-library.mjs` do), which writes a temporary script.
 - **Buttons change name while busy.** "Open library" becomes "Checking…", "Draft from #1" becomes "Drafting…". Wait on the state you want (a dialog closing, text appearing), not on a button by name.
+- **New session is a link** on the Library view: `getByRole('link', { name: 'New session', exact: true })`. A button locator waits out its 30 s timeout.
+- **Production logs one console error, on purpose:** the security policy in `netlify.toml` blocks Netlify's injected `/.netlify/scripts/hud`. Any other error is real.
 - **Some buttons stay disabled on purpose.** "Draft from #N" stays disabled once every line has text, so waiting for it to be enabled again times out. Wait for the status text ("Drafted …" or "Couldn't …") instead.
 - **Long waits.** Image generation and free models can take 20–60 s. Give `run-code` calls a 130 s Bash timeout, and keep each `waitForFunction` under that.
 - **Free models fail sometimes** ("Every model tried failed"). Try once more before treating it as a bug.
