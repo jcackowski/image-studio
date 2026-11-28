@@ -134,11 +134,11 @@
 			return fail('Connect OpenRouter first, or paste your own key under "Use my own API key".');
 		}
 		if (!chosen) return fail(inBrowser ? "This browser's storage can't be opened. Reload the page and try again." : 'Choose a folder for your library.');
-		// Asked in the click, where Firefox can show its prompt. Whatever the answer, the library opens.
-		const persisting = inBrowser ? persistStorage() : null;
+		// Asked in the click, where Firefox can show its prompt. Not waited for: Firefox answers only once the person
+		// responds to that prompt, which they may ignore. The library opens either way; Settings shows the answer.
+		if (inBrowser) void persistStorage().then((p) => (persisted = p));
 		busy = true;
 		try {
-			if (persisting) persisted = await persisting;
 			// Ask for folder access first: the browser only shows its prompt straight after a click.
 			if (!(await hasAccess(chosen)) && !(await requestAccess(chosen))) {
 				return fail(`Access to "${chosen.name}" was not allowed. Choose Open library again and allow it, or pick another folder.`);
