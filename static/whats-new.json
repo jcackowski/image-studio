@@ -3,8 +3,7 @@
 		{
 			"id": "2026-11-27T22:27:44.079Z",
 			"notes": [
-				"Settings: choose which paid model takes over when Clean up or Plan image's free models are slow or fail",
-				"If your chosen backup model is no longer offered, GPT-6 Luna is used and Settings says so"
+				"Settings: choose which paid model takes over when Clean up or Plan image's free models are slow or fail"
 			]
 		},
 		{
@@ -14,19 +13,9 @@
 			]
 		},
 		{
-			"id": "2026-11-27T17:23:41.947Z",
-			"notes": [
-				"Tapping outside a panel or the open message box now only closes it, instead of also opening what's underneath",
-				"On phones the message box starts as one line, so the image is clear; tap it to write",
-				"A hidden message box opens from anywhere on its bar, which now looks like the text box"
-			]
-		},
-		{
 			"id": "2026-11-27T16:59:47.997Z",
 			"notes": [
 				"Mark changes: circle areas of the current image and say what to change in each; the rest stays as it is",
-				"Recipes, references and Keep now fit on one line above the message box, each opening when you need it",
-				"Models and image size opens in its own panel, so the message box stays the same size",
 				"On phones the image fills the screen, with the message box at the bottom and History, References and Chat in sheets",
 				"Switch a reference on or off with its Send toggle on the References board; sent ones have a green edge"
 			]
@@ -35,9 +24,7 @@
 			"id": "2026-11-27T02:03:16.635Z",
 			"notes": [
 				"Settings is now a view, opened with the gear in the sidebar: key, library folder, free-model choice and theme",
-				"What's new, from the megaphone in the sidebar or the update banner, lists what each release adds",
-				"Heading buttons show their names when there's room, such as Details, Rename and Delete",
-				"Workspace tiles show one letter, so they no longer overflow"
+				"What's new, from the megaphone in the sidebar or the update banner, lists what each release adds"
 			]
 		}
 	]
