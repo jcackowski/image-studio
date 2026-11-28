@@ -56,6 +56,16 @@ describe('references', () => {
 		expect(await lib.refInfo(a.id)).toEqual(a);
 		expect(await lib.refDataUrl(a.id)).toBe(`data:image/png;base64,${lib.bytesToBase64(PNG)}`);
 	});
+	it('writes a reference image again when its file was left empty, and only then', async () => {
+		const path = `refs/${await sha256Hex(PNG)}.png`;
+		await folder.write(path, new Uint8Array());
+		const write = vi.spyOn(folder, 'write');
+		await lib.saveRef(PNG);
+		expect(await folder.read(path)).toEqual(PNG);
+		await lib.saveRef(PNG);
+		expect(write).toHaveBeenCalledTimes(1);
+		write.mockRestore();
+	});
 	it('refuses files that are not images', async () => {
 		await expect(lib.saveRef(new Uint8Array([1, 2, 3]))).rejects.toThrow(/Not a PNG/);
 	});

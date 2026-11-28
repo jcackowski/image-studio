@@ -70,6 +70,31 @@ describe('workspaces', () => {
 		expect((await stored('workspaces/default/workspace.json')).trashedAt).not.toBeNull();
 	});
 
+	it("makes an empty Default file again, keeping Default's results, and says so", async () => {
+		const r = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
+		for (const empty of ['', '  \n']) {
+			await folder.write('workspaces/default/workspace.json', empty);
+			await expect(listWorkspaces()).rejects.toThrow(/could not be read/);
+			expect((await api.openLibrary()).defaultRecreated).toBe(true);
+			const [def] = (await listWorkspaces()).workspaces;
+			expect(def).toMatchObject({ id: 'default', name: 'Default', trashedAt: null, description: '', rules: [] });
+			expect((await lib.listLibrary('default')).map((x) => x.id)).toEqual([r.id]);
+		}
+		expect((await api.openLibrary()).defaultRecreated).toBe(false);
+	});
+
+	it("leaves another workspace's empty file skipped, as before", async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const w = await createWorkspace('Logo');
+		await folder.write(`workspaces/${w.id}/workspace.json`, '');
+		expect(await ensureDefaultWorkspace()).toBeNull();
+		const { workspaces, skipped } = await listWorkspaces();
+		expect(workspaces.map((x) => x.id)).toEqual(['default']);
+		expect(skipped.map((s) => s.path)).toEqual([`workspaces/${w.id}/workspace.json`]);
+		expect(await folder.read(`workspaces/${w.id}/workspace.json`)).toEqual(new Uint8Array());
+		warn.mockRestore();
+	});
+
 	it('creates a workspace with a random id and a file, and no other folder', async () => {
 		const w = await createWorkspace('  RPG story ');
 		expect(w).toMatchObject({ name: 'RPG story' });
