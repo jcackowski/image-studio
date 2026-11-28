@@ -1,6 +1,13 @@
 {
 	"releases": [
 		{
+			"id": "2026-11-28T22:54:30.304Z",
+			"notes": [
+				"Zoom into the large image by pinching, double-clicking, Ctrl+scrolling or with Zoom in, then drag to look around",
+				"Mark changes now fills the screen and zooms, and a marked area can be moved by dragging its number or redrawn"
+			]
+		},
+		{
 			"id": "2026-11-28T17:26:32.537Z",
 			"notes": [
 				"Works in Firefox and Safari, including iPhone and iPad, with the library kept in the browser",
