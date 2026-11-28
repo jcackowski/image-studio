@@ -17,9 +17,17 @@
 // only kept in memory, so add it again after a full reload (navigation inside the app keeps it). The production
 // build (`npm run start`, 5200) ignores it: paste any key under "Use my own API key", which the mock accepts.
 // The mocks and init script stay on the browser context, so run this once per opened browser.
+// Browser storage (the library kept in the browser, as in Firefox and Safari): open the app once with
+// `browser-storage` in the address (`http://127.0.0.1:5198/?dev-key&browser-storage`). The picker is then removed for
+// the rest of that tab's life, reloads included, and the library is the browser's own `library` folder.
 async (page) => {
 	const ctx = page.context();
 	await ctx.addInitScript(() => {
+		if (location.search.includes('browser-storage') || sessionStorage.getItem('pw-browser-storage')) {
+			sessionStorage.setItem('pw-browser-storage', '1');
+			window.showDirectoryPicker = undefined;
+			return;
+		}
 		window.showDirectoryPicker = async () => {
 			const root = await navigator.storage.getDirectory();
 			const dir = await root.getDirectoryHandle('pw-library', { create: true });

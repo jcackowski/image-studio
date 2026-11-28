@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { checkKey, type KeyInfo } from '#lib/data/api.ts';
-	import { DEV_KEY, forgetKey, hasAccess, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
+	import { DEV_KEY, forgetKey, hasAccess, isPersisted, librarySource, persistStorage, pickFolder, requestAccess, saveFolder, saveKey } from '#lib/client/settings.ts';
 	import { describeFolder, describeKey, pickerError, startConnect, type FolderContents } from '#lib/client/connect.ts';
 	import KeySection from './KeySection.svelte';
 	import FolderSection from './FolderSection.svelte';
+	import BrowserSection from './BrowserSection.svelte';
+	import RestoreButton from './RestoreButton.svelte';
+	import { libraryBackup } from '#lib/client/backup.svelte.ts';
 
 	/** First run, or a return without a usable folder or key: OpenRouter and the library folder, then Open library. */
 	interface Props {
@@ -39,12 +42,17 @@
 	let busy = $state(false);
 	let error = $state('');
 	let heading = $state<HTMLHeadingElement>();
+	/** True when the library lives in browser storage, so there is no folder to choose. */
+	const inBrowser = librarySource() === 'browser';
+	/** Whether the browser keeps this site's storage; null until read. */
+	let persisted = $state<boolean | null>(null);
 
 	onMount(() => {
 		activeKey = savedKey;
 		remember = savedKey ? remembered : true;
 		chosen = savedFolder;
 		error = connectError;
+		if (inBrowser) isPersisted().then((p) => (persisted = p));
 		if (savedFolder) describe(savedFolder);
 		if (savedKey && savedKey !== DEV_KEY) showKey(savedKey);
 		heading?.focus();
@@ -73,11 +81,20 @@
 		}
 	}
 
+	/** A backup was restored into `folder`; Open library then opens it. */
+	function restored(folder: FileSystemDirectoryHandle, file: File) {
+		libraryBackup.restored();
+		chosen = folder;
+		contents = 'library';
+		error = '';
+		notice = `Restored the library from ${file.name}. Choose Open library to use it.`;
+	}
+
 	async function connectOpenRouter(limit: number) {
 		error = '';
 		notice = '';
 		try {
-			await startConnect(limit, remember, chosen);
+			await startConnect(limit, remember, inBrowser ? null : chosen);
 		} catch (err) {
 			fail(`Could not start connecting to OpenRouter: ${(err as Error).message}`);
 		}
@@ -116,15 +133,18 @@
 			}
 			return fail('Connect OpenRouter first, or paste your own key under "Use my own API key".');
 		}
-		if (!chosen) return fail('Choose a folder for your library.');
+		if (!chosen) return fail(inBrowser ? "This browser's storage can't be opened. Reload the page and try again." : 'Choose a folder for your library.');
+		// Asked in the click, where Firefox can show its prompt. Whatever the answer, the library opens.
+		const persisting = inBrowser ? persistStorage() : null;
 		busy = true;
 		try {
+			if (persisting) persisted = await persisting;
 			// Ask for folder access first: the browser only shows its prompt straight after a click.
 			if (!(await hasAccess(chosen)) && !(await requestAccess(chosen))) {
 				return fail(`Access to "${chosen.name}" was not allowed. Choose Open library again and allow it, or pick another folder.`);
 			}
 			if (key === DEV_KEY) {
-				await saveFolder(chosen);
+				if (!inBrowser) await saveFolder(chosen);
 				onready(chosen, key, false);
 				return;
 			}
@@ -135,7 +155,7 @@
 				return fail(`Could not check the key: ${(err as Error).message}`);
 			}
 			if (!info) return fail(activeKey ? 'OpenRouter no longer accepts this key. Remove it and connect again.' : 'OpenRouter did not accept that key. Check it and paste it again.');
-			await saveFolder(chosen);
+			if (!inBrowser) await saveFolder(chosen);
 			if (remember) await saveKey(key);
 			else await forgetKey();
 			onready(chosen, key, remember);
@@ -155,7 +175,11 @@
 
 <main class="setup" aria-labelledby="{uid}-h">
 	<h1 id="{uid}-h" tabindex="-1" bind:this={heading}>Set up AI Image Studio</h1>
-	<p class="lead">Your images, prompts and spending records are saved as files in a folder on this PC. Nothing is kept on a server.</p>
+	<p class="lead">
+		{inBrowser
+			? 'Your images, prompts and spending records are kept in this browser. Nothing is kept on a server.'
+			: 'Your images, prompts and spending records are saved as files in a folder on this PC. Nothing is kept on a server.'}
+	</p>
 
 	<form onsubmit={submit} novalidate>
 		<ol class="steps">
@@ -177,8 +201,19 @@
 				/>
 			</li>
 			<li class="step">
-				<h2 class="step-title" id="{uid}-folder">Library folder</h2>
-				<FolderSection titleId="{uid}-folder" {chosen} {contents} {busy} onchoose={choose} />
+				{#if inBrowser}
+					<h2 class="step-title" id="{uid}-folder">Library</h2>
+					<BrowserSection titleId="{uid}-folder" {persisted} />
+					<p class="hint">Have a backup? Restore it to start from it{contents === 'library' ? '; it replaces the library already here' : ''}.</p>
+					<RestoreButton source="browser" replaces={contents === 'library' || contents === 'other'} disabled={busy} onrestored={restored} />
+				{:else}
+					<h2 class="step-title" id="{uid}-folder">Library folder</h2>
+					<FolderSection titleId="{uid}-folder" {chosen} {contents} {busy} onchoose={choose} />
+					{#if chosen && contents === 'empty'}
+						<p class="hint">Have a backup? Restore it into this empty folder to start from it.</p>
+						<RestoreButton source="picked" folder={chosen} replaces={false} disabled={busy} onrestored={restored} />
+					{/if}
+				{/if}
 			</li>
 		</ol>
 
@@ -278,6 +313,12 @@
 
 	.error {
 		color: var(--danger);
+	}
+
+	.hint {
+		margin: 0;
+		max-width: 60ch;
+		line-height: var(--leading);
 	}
 
 	.alert {

@@ -9,11 +9,12 @@
 	import Studio from '#lib/components/Studio/index.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
 	import { claim } from '#lib/client/session.ts';
-	import { DEV_KEY, devKeyRequested, forgetKey, hasAccess, isSupported, loadSaved, saveFolder, saveKey, takePending } from '#lib/client/settings.ts';
+	import { DEV_KEY, devKeyRequested, forgetKey, hasAccess, isSupported, librarySource, loadSaved, saveFolder, saveKey, takePending } from '#lib/client/settings.ts';
 	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
 	import { setConnection } from '#lib/client/connection.ts';
 	import { setApiKey, useFolder } from '#lib/data/context.ts';
 	import { handleFolder } from '#lib/data/folder-fsa.ts';
+	import { BROWSER_LIBRARY_LABEL, BROWSER_WORDING, browserLibrary } from '#lib/data/browser-storage.ts';
 	import type { LayoutProps } from './$types';
 
 	/**
@@ -39,6 +40,8 @@
 	/** Why the library is in use elsewhere: it already was when this page opened, or another tab took it. */
 	let elsewhere = $state<'open' | 'taken'>('open');
 	let elsewhereHeading = $state<HTMLHeadingElement>();
+	/** Where the library lives in this browser; null where neither a folder nor browser storage can be used. */
+	const source = librarySource();
 
 	onMount(async () => {
 		if (!isSupported()) {
@@ -54,7 +57,8 @@
 
 	async function start() {
 		const saved = await loadSaved();
-		savedFolder = saved.folder;
+		// Browser storage needs no saved handle: its folder is always there to open.
+		savedFolder = source === 'browser' ? await browserLibrary().catch(() => null) : saved.folder;
 		if (!savedKey) {
 			savedKey = saved.key;
 			remembered = true;
@@ -65,7 +69,7 @@
 			remembered = false;
 		}
 		// Straight in when the browser still allows the folder; otherwise a click is needed to ask again.
-		if (saved.folder && savedKey && (await hasAccess(saved.folder).catch(() => false))) connect(saved.folder, savedKey, remembered);
+		if (savedFolder && savedKey && (await hasAccess(savedFolder).catch(() => false))) connect(savedFolder, savedKey, remembered);
 		else phase = 'setup';
 	}
 
@@ -138,12 +142,12 @@
 		connectError = '';
 		setupFolder = null;
 		remembered = remember;
-		useFolder(handleFolder(folder));
+		useFolder(source === 'browser' ? handleFolder(folder, BROWSER_WORDING) : handleFolder(folder));
 		setApiKey(key);
 		clearImageUrls();
 		savedFolder = folder;
 		savedKey = key;
-		folderName = folder.name;
+		folderName = source === 'browser' ? BROWSER_LIBRARY_LABEL : folder.name;
 		connection += 1;
 		phase = 'ready';
 	}
@@ -159,6 +163,7 @@
 		get remembered() {
 			return remembered;
 		},
+		source: source ?? 'picked',
 		connect,
 		keyRemoved,
 		async rememberKey(remember: boolean) {
@@ -175,15 +180,16 @@
 
 {#if phase === 'unsupported'}
 	<main class="notice" aria-labelledby="unsupported-h">
-		<h1 id="unsupported-h">Open this page in Chrome or Edge</h1>
-		<p>AI Image Studio saves your images straight into a folder on your PC. Only Chrome and Edge on a computer let a web page do that.</p>
+		<h1 id="unsupported-h">Open this page in a newer browser</h1>
+		<p>AI Image Studio saves your images in a folder on your computer, or in the browser's own storage. This browser can do neither.</p>
+		<p>Use Chrome or Edge, Firefox 111 or later, or Safari 26 or later (iPhone and iPad: iOS 26 or later).</p>
 	</main>
 {:else if phase === 'elsewhere'}
 	<main class="notice" aria-labelledby="elsewhere-h">
 		<h1 id="elsewhere-h" tabindex="-1" bind:this={elsewhereHeading}>
 			{elsewhere === 'open' ? 'AI Image Studio is open in another tab' : 'AI Image Studio was opened in another tab'}
 		</h1>
-		<p>It can be used in one tab or window at a time, so two never change your library folder at once. Using it here closes it in the other one; anything still running there stops.</p>
+		<p>It can be used in one tab or window at a time, so two never change your library at once. Using it here closes it in the other one; anything still running there stops.</p>
 		<button class="btn primary" type="button" onclick={useHere}>Use it here</button>
 	</main>
 {:else if phase === 'setup'}

@@ -300,3 +300,23 @@ export async function openLibrary(): Promise<{ files: number; backup: string | n
 
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */
 export { rereadFolder } from '#lib/data/context.ts';
+
+export { backUpLibrary, discardBackupFiles, restoreLibrary, type BackupProgress, type RestoreTarget } from '#lib/data/backup.ts';
+
+import { onFolderChange } from '#lib/data/context.ts';
+import { storedRecords } from '#lib/data/records.ts';
+import { listRecipes as allRecipes } from '#lib/data/recipes.ts';
+
+/** Runs `listener` with the path of each change the app makes to the library, once it has been made. */
+export function onLibraryWrite(listener: (path: string) => void): void {
+	onFolderChange((c) => {
+		if (c.kind === 'write' || c.kind === 'append' || c.kind === 'remove' || c.kind === 'makeDir') listener(c.path);
+	});
+}
+
+/** How many images were made after `since` (ms), and whether the library holds no images or recipes at all. */
+export async function imagesSince(since: number): Promise<{ images: number; empty: boolean }> {
+	const records = await storedRecords();
+	const images = records.filter((r) => Date.parse(r.record.createdAt) > since).length;
+	return { images, empty: records.length === 0 && (await allRecipes()).recipes.length === 0 };
+}

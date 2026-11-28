@@ -21,7 +21,7 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'What do I need to start?',
 				a: [
-					'Chrome or Edge on a computer, an OpenRouter account with credits, and a folder on your computer for your library.',
+					'A recent browser and an OpenRouter account with credits. In Chrome or Edge on a computer your library is a folder you pick; in Firefox (111 or later) and Safari (26 or later, including iPhone and iPad) it is kept in the browser.',
 					'The app itself is free. OpenRouter charges your account for each image you make.'
 				]
 			},
@@ -36,7 +36,8 @@ export const FAQ: FaqGroup[] = [
 				q: 'Which folder should I pick?',
 				a: [
 					'An empty folder starts a new library. The folder of a library you already have opens it. When the browser asks to let the page edit files in that folder, allow it.',
-					'Everything the app makes is saved in that folder, and nowhere else.'
+					'Everything the app makes is saved in that folder, and nowhere else.',
+					'In Firefox and Safari there is no folder to pick: the library is kept in the browser, and clearing the site’s data deletes it, so back it up.'
 				]
 			},
 			{
@@ -140,6 +141,13 @@ export const FAQ: FaqGroup[] = [
 				a: ['In your library folder, under outputs, by month. Each image has a record beside it with its prompt, model, settings and cost. You can browse, back up or move the folder like any other.']
 			},
 			{
+				q: 'How do I back up my library?',
+				a: [
+					`**Back up library** in **${SETTINGS_LABEL}** saves the whole library as one zip file, to download or, where the browser offers it, to share (for example to Files on an iPhone). **Restore from backup…** there, or on the first screen, loads one.`,
+					'When the library is kept in the browser, a backup is its only copy anywhere else. The app reminds you once a week has passed or 20 images have been made since the last one.'
+				]
+			},
+			{
 				q: 'I deleted something by mistake. Can I get it back?',
 				a: [
 					'Yes, until the trash is emptied. **Trash** in the sidebar holds the current workspace’s deleted sessions and images; **All trash** holds every workspace’s, and deleted recipes.',
@@ -150,6 +158,7 @@ export const FAQ: FaqGroup[] = [
 				q: 'How do I move my library to another computer?',
 				a: [
 					`Copy the library folder over, then open it there: choose it at setup, or use **Choose a different folder** in **${SETTINGS_LABEL}**.`,
+					`Or back it up (**Back up library** in **${SETTINGS_LABEL}**) and restore the zip on the other computer or browser with **Restore from backup…**, on the first screen or in **${SETTINGS_LABEL}**.`,
 					'You need to connect OpenRouter on the new computer too.'
 				]
 			},

@@ -12,13 +12,31 @@ function isMissing(e: unknown): boolean {
 	return e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError');
 }
 
-/** A Folder over a directory the user picked (File System Access API, Chrome and Edge). */
-export function handleFolder(root: FileSystemDirectoryHandle): Folder {
-	const gone = () =>
-		new FolderUnavailableError(`The library folder "${root.name}" can't be found. It may have been moved, renamed or deleted. Use ${SETTINGS_LABEL} to choose it again.`);
-	const denied = () => new FolderUnavailableError(`This page no longer has access to the library folder "${root.name}". Use ${SETTINGS_LABEL} to allow it again.`);
+/** What to say when the library folder as a whole can't be used. */
+export interface FolderWording {
+	/** The folder itself is not there. */
+	gone: string;
+	/** The browser no longer lets the page use it. */
+	denied: string;
+}
 
-	/** Whether the picked folder itself has disappeared, as opposed to something inside it. */
+/** The wording for a folder the user picked. */
+export function pickedWording(name: string): FolderWording {
+	return {
+		gone: `The library folder "${name}" can't be found. It may have been moved, renamed or deleted. Use ${SETTINGS_LABEL} to choose it again.`,
+		denied: `This page no longer has access to the library folder "${name}". Use ${SETTINGS_LABEL} to allow it again.`
+	};
+}
+
+/**
+ * A Folder over a directory handle (File System Access API): a folder the user picked, or one in the browser's
+ * private storage. `wording` explains a folder that can't be used.
+ */
+export function handleFolder(root: FileSystemDirectoryHandle, wording: FolderWording = pickedWording(root.name)): Folder {
+	const gone = () => new FolderUnavailableError(wording.gone);
+	const denied = () => new FolderUnavailableError(wording.denied);
+
+	/** Whether the folder itself has disappeared, as opposed to something inside it. */
 	async function rootGone(): Promise<boolean> {
 		try {
 			await root.entries().next();

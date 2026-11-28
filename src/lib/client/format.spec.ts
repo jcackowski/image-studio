@@ -20,6 +20,7 @@ describe('format', () => {
 	it('formats sizes and model names', () => {
 		expect(formatBytes(10)).toBe('1 KB');
 		expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
+		expect(formatBytes(1.5 * 1024 * 1024 * 1024)).toBe('1.50 GB');
 		expect(shortModel('google/gemini-x')).toBe('gemini-x');
 		expect(shortModel('plain')).toBe('plain');
 	});

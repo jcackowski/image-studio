@@ -28,7 +28,8 @@ export function plural(n: number, noun: string): string {
 
 export function formatBytes(n: number): string {
 	if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
-	return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+	if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+	return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 /** A model id without its provider: "google/gemini-3-pro-image" becomes "gemini-3-pro-image". */

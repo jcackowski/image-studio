@@ -27,6 +27,8 @@ playwright-cli run-code --filename=scripts/playwright-setup.js
 ```
 Then click **Choose folder** and **Open library**. The library is `pw-library`. After a full reload, go to `http://127.0.0.1:5198/?dev-key` (the placeholder key is only kept in memory).
 
+**Browser storage** (the library kept in the browser, as in Firefox and Safari): after the setup script, go to `http://127.0.0.1:5198/?dev-key&browser-storage`. The picker is removed for the rest of that tab's life, reloads included, and the library is the browser's own `library` folder. Pasting any key under **Use my own API key** (the mock accepts it) keeps it across reloads. Firefox runs the same way: `playwright-cli -s=firefox open --browser=firefox --headed`, then the setup script and that address.
+
 **Live:** needs `.env.test.local` with `OPENROUTER_TEST_KEY=`. If it's missing, ask the user to create it; never read, print or copy the key.
 ```sh
 playwright-cli open --headed          # a new browser, not one that ran the mocked setup
@@ -69,6 +71,8 @@ Also run `npm run check`, `npm test`, `npm run build`, and `npx @sveltejs/mcp sv
 - **Folder emptied.** Once, the private test folder was found empty in the middle of a live run, with no cause found (the app can't delete the library folder itself). The first sign was the error above. Check with `folder.js` before paid sends, and copy the library in again if needed.
 - **`npm run check` reloads the dev page,** which drops `?dev-key` in mocked mode: go to the URL with `?dev-key` again.
 - **The dev server refuses files under `.scratch/` (403)** at `/@fs/…`. Don't change its config; `copy-library.mjs` gets around it.
+- **Playwright WebKit on Windows has no browser storage:** `navigator.storage.getDirectory()` fails with UnknownError even in a persistent profile, so browser-storage libraries can't be tested in WebKit here. Safari needs a real device.
+- **Firefox tabs can lose the browser-storage flag** (it lives in `sessionStorage`): if setup shows the folder wording, open the `browser-storage` address again.
 - **Shell heredocs with several files** can be mangled by the Bash tool. Write files with the file tools.
 
 ## Reporting

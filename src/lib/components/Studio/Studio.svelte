@@ -16,6 +16,9 @@
 	import WorkspaceDetails from '#lib/components/WorkspaceDetails/index.ts';
 	import { StudioState, setStudio } from './studio.svelte.ts';
 	import UpdateBanner from './UpdateBanner/index.ts';
+	import BackupBanner from './BackupBanner/index.ts';
+	import { libraryBackup } from '#lib/client/backup.svelte.ts';
+	import { getConnection } from '#lib/client/connection.ts';
 
 	/** The app shell: sidebar, the current view (`children`, from the route) and, in a session, the chat rail. */
 	interface Props {
@@ -30,10 +33,15 @@
 	// svelte-ignore state_referenced_locally
 	const studio = setStudio(new StudioState(folderName));
 	const view = $derived(viewOf(page.route.id));
+	/** Only a library kept in browser storage needs reminding: it has no copy anywhere else. */
+	const inBrowser = getConnection().source === 'browser';
 
 	onMount(() => {
 		loadPanelWidths();
-		studio.init();
+		// The reminder reads the image records, so it waits until the library is open (and converted, if it needed it).
+		void studio.init().then(() => (inBrowser ? libraryBackup.watch() : undefined));
+		// A backup zip left in browser storage by an earlier visit, or by the library this studio replaced.
+		if (libraryBackup.phase !== 'running') void libraryBackup.dismiss();
 	});
 
 	// ---------- Resizable sidebar and rail (wide screens) ----------
@@ -121,6 +129,7 @@
 
 <div bind:offsetHeight={bannerHeight}>
 	<UpdateBanner />
+	{#if inBrowser}<BackupBanner />{/if}
 </div>
 
 <!-- The rail and resize handles are pinned to the window, so they start below the banner too. -->

@@ -4,31 +4,50 @@ How to set up and use the app, and where it keeps your files. `README.md` has th
 
 ## Setting up
 
-1. Open the app in Chrome or Edge on a computer.
+1. Open the app in a recent browser: Chrome or Edge, Firefox 111 or later, or Safari 26 or later (iOS and iPadOS 26 on an iPhone or iPad). Older browsers show a notice naming these.
 2. Choose a spending cap for the key ($5, $10 or $20) and choose **Connect OpenRouter**. OpenRouter asks you to sign in or create an account, then to approve a new key with that cap and a 90-day expiry (you can change either there), and sends you back. The app itself is free; OpenRouter charges your account per image. Add credits on OpenRouter; **Settings** links there once you are connected. To use a key you already have instead, open **Use my own API key** and paste it.
-3. **Choose folder**: an empty folder for a new library, or the folder of one you already have.
-4. **Open library**. The browser asks to let the page edit files in that folder; allow it.
+3. **Library:**
+   - **Chrome and Edge** (any browser with a folder picker): **Choose folder**, an empty folder for a new library or the folder of one you already have.
+   - **Firefox and Safari** (no folder picker): there is no folder to choose. The library is kept in the browser's own storage for this site, and clearing the site's data deletes it, so back it up (see Backing up). The step says whether the browser has agreed not to clear it when the device runs low on space.
+   - **Restore from backup…** starts from a backup zip instead: into browser storage (replacing any library already there, after asking), or into the chosen folder when it is empty.
+4. **Open library**. With a picked folder, the browser asks to let the page edit files in it; allow it. With browser storage, the app asks the browser to keep the library (Firefox asks you; Chrome and Safari decide on their own).
 
 ### Settings
 
 The gear at the bottom of the sidebar opens **Settings**. Each section applies on its own; there is no Save button.
 
 - **OpenRouter:** how much of the key's limit is left and when it expires, with a link to add credits. **Remove key** deletes it from this browser; the key itself works until it expires unless you delete it on OpenRouter. Until you connect again (**Connect OpenRouter**, or paste a key under **Use my own API key** and choose **Use this key**), nothing can be sent to OpenRouter. **Remember on this device** applies at once: untick it on a shared computer, and the key is forgotten when the page is closed or reloaded.
-- **Library folder:** the folder the library is in. **Choose a different folder** opens the library in another folder, or starts a new one in an empty folder, once the browser is allowed to edit it.
+- **Library folder** (picked folder): the folder the library is in. **Choose a different folder** opens the library in another folder, or starts a new one in an empty folder, once the browser is allowed to edit it. **Library** (browser storage): says the library is kept in this browser, and whether the browser has agreed not to clear it when space runs low.
+- **Backup:** **Back up library** and **Restore from backup…**, with when the last backup was made (see Backing up).
 - **Paid backup for Clean up and Plan image:** the **Backup model** (any paid model that reads images; GPT-6 Luna by default, and again if your choice leaves OpenRouter's list, with a note saying so), and what happens when a free model takes more than 20 seconds or every free model fails: **Ask me** (the default; offers the backup, usually a fraction of a cent a call), **Switch to the paid model** on its own, or **Keep waiting** (you are still offered the backup if they all fail). The offer's **Don't ask again** sets it too. Both are saved in this browser.
 - **Theme:** **System** (follows your computer), **Light** or **Dark**.
 
 The key and folder can't be changed while an image is being made or planned. The free-model choice and the theme are remembered in this browser.
 
-The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window. The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not your files: pick the same folder and connect again.
+The browser remembers the key and the folder. If it asks for folder access again on a later visit, choose **Open library** and allow it. A library in browser storage opens straight away when the key is remembered. Files you change in the folder yourself (in Explorer, say) show up once you switch back to the app's window. The key is kept in this browser's storage (IndexedDB) and is only sent to `openrouter.ai`. Clearing the site's data forgets the key and the folder, not the files in a picked folder: pick the same folder and connect again. A library in browser storage is deleted with the site's data; restore it from a backup.
 
 **Help:** the **?** beside the gear opens common questions about using the app, by topic; choose a question to show its answer.
 
 **What's new:** the megaphone beside the **?** lists the notes for the last five releases of the version you are running.
 
-### Installing and tabs
+### Installing
 
 **Install as an app** (optional, tested in Chrome): use the install icon at the right of the address bar. It opens in its own window and starts without a network; it only needs one for OpenRouter calls. Like a browser tab, it asks for folder access again after the browser is restarted.
+
+### Backing up
+
+**Back up library** in **Settings** saves the whole library as one zip file named `image-studio-backup-<yyyymmdd-hhmmss>.zip`, holding every file at the same path as in the library (see Where files go) except `cache/`, which is rebuilt as needed. Progress shows files and size so far; **Cancel** stops it and saves nothing. Changes to the library wait until it is done. Where the browser can hand files to other apps (Chrome on Windows, phones), the finished zip offers **Share…** (Save to Files on an iPhone, for example) and **Download**; elsewhere it downloads at once, with **Download again**. **Done** clears it. **Last backup** says when a backup was last downloaded or shared in this browser. The zip is built in the browser's storage, not in memory, so a large library still backs up on a phone.
+
+**Restore from backup…** (in **Settings**, or on the first screen) loads a backup zip. Before writing anything it checks that the file is a zip of a library, that no path in it would land outside the library, and, for browser storage, that it fits in the space the browser allows this site.
+
+- **Browser storage:** it asks first, since it replaces the current library (**Back up first** makes a backup instead). The backup is written next to the current library, which is replaced only once every file is in; a failed or cancelled restore leaves it as it was.
+- **Picked folder:** in **Settings**, choose the zip, then **Choose empty folder**; a folder with files in it is refused. A cancelled restore leaves the files written so far in that folder.
+
+Afterwards the app opens the restored library. Files from another version of the app are handled as when a library opens (see Where files go).
+
+**Reminder** (browser storage only): a banner across the top appears once the library has changed since the last backup and either a week has passed or 20 images have been made, saying how many images aren't backed up and when the last backup was. **Back up now** makes the backup (then **Share…** or **Download**, and **Done**); **Later** hides it for another week or 20 images. It doesn't appear for an empty library, straight after a restore, or for a picked folder.
+
+### Tabs
 
 It works in one tab or window at a time. Opening it a second time offers **Use it here**, which moves it from the other one.
 
@@ -145,7 +164,7 @@ Paid generations show an estimate in **Models and image size** before you send (
 
 ## Where files go
 
-Everything is in the folder you picked. Image records, session, workspace and recipe files, and usage lines carry a format number for their kind. When a newer version of the app changes what a kind holds, opening the library converts older files to the new format, copies each original into `backup/<time>/`, and says how many it updated in a message that stays until you close it. A file that can't be converted without losing what it holds, one from a newer version of the app, or a damaged one isn't read (see Unreadable files under Trash).
+Everything is in the folder you picked, or, in browsers without a folder picker, in a folder in the browser's own storage for this site, with the same layout (a backup zip holds it at these paths). Image records, session, workspace and recipe files, and usage lines carry a format number for their kind. When a newer version of the app changes what a kind holds, opening the library converts older files to the new format, copies each original into `backup/<time>/`, and says how many it updated in a message that stays until you close it. A file that can't be converted without losing what it holds, one from a newer version of the app, or a damaged one isn't read (see Unreadable files under Trash).
 
 | Path | Contents |
 |---|---|
