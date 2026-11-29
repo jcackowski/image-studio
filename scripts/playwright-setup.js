@@ -4,7 +4,8 @@
 //   ($0.041 reported), a four-model chat catalog, key usage, a failing cleanup, and fixed Plan image replies
 //   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
-//   recipe Always lines for whichever aspects are asked for, after 1 s.
+//   recipe Always lines for whichever aspects are asked for, after 1 s. A message containing "[slow]" makes Clean up
+//   answer after 25 s on free models and 8 s on a paid one, to test stopping it.
 // - Each image request is summed up on the page as `window.__lastImageRequest` (model, prompt, and each image's
 //   type and size), each chat request's model is added to `window.__chatModels`, and one whose prompt contains "[fail]" gets a 400 error, to test a failed send. One whose prompt
 //   contains "[flaky]" gets a 503 from Nano Banana 2.1 only, so the model offer appears; "Edit Test Model" (which
@@ -113,6 +114,17 @@ async (page) => {
 				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify({ line }) } }], usage: { cost: 0, total_tokens: 900 } }));
 			}
 			const plan = planReply(body.response_format?.json_schema?.name);
+			// A cleanup whose message contains "[slow]" answers after 25 s on a free model (past the paid-fallback
+			// offer) or 8 s on a paid one, so it can be stopped at each stage; each answer it sends is counted in
+			// `window.__cleanupsAnswered`. Any other cleanup fails at once.
+			if (!plan && JSON.stringify(body.messages ?? []).includes('[slow]')) {
+				await new Promise((r) => setTimeout(r, String(body.model).endsWith(':free') ? 25_000 : 8_000));
+				await page.evaluate(() => (window.__cleanupsAnswered = (window.__cleanupsAnswered ?? 0) + 1)).catch(() => {});
+				const draft = { title: 'Slow fox', prompt: 'Cleaned: a red fox curled up in snow at dusk.', references: [], suggested: {}, questions: [] };
+				return route
+					.fulfill(json({ choices: [{ message: { content: JSON.stringify(draft) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.0004, total_tokens: 1500 } }))
+					.catch(() => {});
+			}
 			if (!plan) return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
 			// A story containing "[slow]" keeps free models waiting past the paid-fallback offer; the paid model answers at once.
 			const text = JSON.stringify(body.messages ?? []);

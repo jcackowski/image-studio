@@ -81,4 +81,21 @@ describe('runChain', () => {
 		expect(await pending).toMatchObject({ ok: false, stopped: true });
 		expect(calls).toHaveLength(1);
 	});
+
+	it('logs but does not cache a reply that arrives as it is stopped', async () => {
+		const ctrl = new AbortController();
+		const writes: string[] = [];
+		reply = async () => {
+			ctrl.abort();
+			return ok('late');
+		};
+		const res = await runChain(['a', 'b'], {
+			...call(ctrl.signal),
+			cache: { read: async () => null, write: async (m) => void writes.push(m) }
+		});
+		expect(res).toMatchObject({ ok: false, stopped: true });
+		expect(usage).toHaveLength(1);
+		expect(writes).toEqual([]);
+		expect(calls).toHaveLength(1);
+	});
 });
