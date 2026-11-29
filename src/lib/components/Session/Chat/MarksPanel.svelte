@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MAX_MARKS, MARK_COLOURS, position, type Mark } from '#lib/marks.ts';
+	import { MAX_MARKS, MARK_COLOURS, position, unfinishedNotes, type Mark } from '#lib/marks.ts';
 
 	/**
 	 * The marked changes in the message box, while there are any: each area's number, colour and note, with Edit
@@ -18,6 +18,9 @@
 	let { marks, seq, disabled, onmark, onclear }: Props = $props();
 
 	const uid = $props.id();
+
+	/** Areas whose note looks cut off (see unfinishedNotes); they can still be sent. */
+	const unfinished = $derived(unfinishedNotes(marks));
 </script>
 
 <section class="marks" aria-labelledby="{uid}-h">
@@ -34,7 +37,7 @@
 				<span class="badge" aria-hidden="true" style:background="var(--mark-{i + 1})">{i + 1}</span>
 				<span class="text">
 					<span class="visually-hidden">Area {i + 1}, {MARK_COLOURS[i]}, {position(m.points)}: </span>
-					{#if m.note.trim()}{m.note}{:else}<span class="missing">No note yet</span>{/if}
+					{#if m.note.trim()}{m.note}{#if unfinished.includes(i + 1)}{' '}<span class="unfinished">(looks unfinished)</span>{/if}{:else}<span class="missing">No note yet</span>{/if}
 				</span>
 			</li>
 		{/each}
@@ -97,6 +100,10 @@
 	}
 	.text {
 		min-width: 0;
+	}
+	.unfinished {
+		color: var(--text-2);
+		font-weight: 600;
 	}
 	.missing {
 		color: var(--danger);

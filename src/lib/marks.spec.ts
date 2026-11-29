@@ -17,6 +17,7 @@ import {
 	tapCircle,
 	marksPrompt,
 	savedOutline,
+	unfinishedNotes,
 	type Mark,
 	type Point
 } from '#lib/marks.ts';
@@ -155,5 +156,34 @@ describe('marksPrompt', () => {
 describe('savedOutline', () => {
 	it('rounds each coordinate to 4 decimals, keeping the shape', () => {
 		expect(savedOutline([[0.123456789, 0.987654321], [0, 1], [0.5, 0.33333333]])).toEqual([[0.1235, 0.9877], [0, 1], [0.5, 0.3333]]);
+	});
+});
+
+describe('unfinishedNotes', () => {
+	const notes = (...texts: string[]) => texts.map((note) => ({ points: [], note }));
+
+	it('flags notes that were cut off', () => {
+		expect(unfinishedNotes(notes('While keeping the adjustable structure of the window, each pane should also have a few decorative i.'))).toEqual([1]);
+		expect(unfinishedNotes(notes('the object that this.'))).toEqual([1]);
+		expect(unfinishedNotes(notes('Put a sign on the'))).toEqual([1]);
+		expect(unfinishedNotes(notes('Make the can red and'))).toEqual([1]);
+		expect(unfinishedNotes(notes('Remove'))).toEqual([1]);
+	});
+
+	it('passes finished notes, including ones that end by pointing at something', () => {
+		const fine = notes(
+			"This looks like it should be a half opened box of bullets but right now it's not clear enough. fix that.",
+			'Remove this.',
+			"This item here doesn't make sense. It looks like it should be headphones, so let's go with that.",
+			'remove the 2 bullets on the left.',
+			'Put some clear text on this box of bullets. the caliber should be .357 Mag.',
+			'Make it red',
+			"The backpack needs to be maybe 25-50% larger, to match Mara's body size realistically."
+		);
+		expect(unfinishedNotes(fine)).toEqual([]);
+	});
+
+	it('numbers areas from 1 and skips empty notes, which missingNotes covers', () => {
+		expect(unfinishedNotes(notes('Make it red', '', 'add a sign to the'))).toEqual([3]);
 	});
 });
