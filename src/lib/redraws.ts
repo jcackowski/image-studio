@@ -1,7 +1,7 @@
 import type { SessionItem } from '#lib/types.ts';
 
 /** From this many redraws on, the whole-image path warns that quality is dropping. */
-export const REDRAW_WARN = 5;
+export const REDRAW_WARN = 3;
 
 /**
  * How many times an image has been redrawn whole by a model since its shot's first image or the imported image it
