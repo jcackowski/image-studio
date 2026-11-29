@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'megaphone' | 'help' | 'checked' | 'unchecked' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -70,8 +70,6 @@
 		<path d="M5 3.5h8.5a1.5 1.5 0 0 1 1.5 1.5v11.5H6.5A1.5 1.5 0 0 1 5 15V3.5z" /><path d="M5 15a1.5 1.5 0 0 1 1.5-1.5H15" /><path d="M8 6.5h4M8 9.5h4" />
 	{:else if name === 'info'}
 		<circle cx="10" cy="10" r="7" /><path d="M10 9v4.5" /><path d="M10 6.4v.1" />
-	{:else if name === 'megaphone'}
-		<path d="M3 8v4h3l8 4V4L6 8z" /><path d="M6 12l1.2 4.5h2.3L8.4 13" /><path d="M17 8.5a2 2 0 0 1 0 3" />
 	{:else if name === 'help'}
 		<circle cx="10" cy="10" r="7" /><path d="M7.9 8a2.1 2.1 0 1 1 3 1.9c-.6.3-.9.8-.9 1.4v.3" /><path d="M10 13.9v.1" />
 	{:else if name === 'more'}

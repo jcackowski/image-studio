@@ -4,9 +4,7 @@
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { plural } from '#lib/client/format.ts';
 	import { routes, type View } from '#lib/client/routes.ts';
-	import { bundled } from '#lib/client/whats-new.ts';
 	import Tip from '#lib/components/Tip.svelte';
-	import WhatsNewDialog from '#lib/components/WhatsNewDialog.svelte';
 	import { HELP_LABEL, SETTINGS_LABEL } from '#lib/labels.ts';
 	import NavItem from './NavItem.svelte';
 	import WorkspaceList from './WorkspaceList.svelte';
@@ -25,7 +23,6 @@
 	const allTrashCount = $derived(studio.trash.all.length + studio.trash.allSessions.length + studio.trash.recipes.length);
 	const recipeCount = $derived(studio.recipes.length);
 
-	let whatsNewOpen = $state(false);
 	let menu = $state<HTMLDialogElement>();
 	let menuOpen = $state(false);
 
@@ -128,18 +125,6 @@
 				<Icon name="help" /><span class="visually-hidden">{HELP_LABEL}</span>
 			</a>
 		</Tip>
-		<Tip text="What's new">
-			<button
-				class="foot-button"
-				type="button"
-				onclick={() => {
-					chose();
-					whatsNewOpen = true;
-				}}
-			>
-				<Icon name="megaphone" /><span class="visually-hidden">What's new</span>
-			</button>
-		</Tip>
 	</div>
 {/snippet}
 
@@ -176,10 +161,6 @@
 		<Icon name="close" /><span class="visually-hidden">Close menu</span>
 	</button>
 </dialog>
-
-{#if whatsNewOpen}
-	<WhatsNewDialog releases={bundled.releases} onclose={() => (whatsNewOpen = false)} />
-{/if}
 
 <style>
 	.sidebar {
@@ -218,7 +199,7 @@
 		gap: 2px;
 		align-content: start;
 	}
-	/* Settings, Help and What's new: icon buttons that look like the navigation links above them. */
+	/* Settings and Help: icon buttons that look like the navigation links above them. */
 	.foot {
 		align-self: end;
 		display: flex;
