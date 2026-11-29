@@ -18,8 +18,6 @@
 		elapsed: number;
 		/** Shows a result image on the stage. */
 		onview: (item: SessionItem) => void;
-		/** Makes an image the one the next message works on, from a message's result. */
-		onworkon: (item: SessionItem) => void;
 		/** Puts a marked result's areas and notes back on the image they were drawn on. */
 		ontryagain: (item: SessionItem) => void;
 		/** Shows the References board (desktop); the message box's references chip uses it. */
@@ -30,7 +28,7 @@
 		docked?: boolean;
 	}
 
-	let { c, current, maxRefs, elapsed, onview, onworkon, ontryagain, onshowrefs, part = 'all', docked = false }: Props = $props();
+	let { c, current, maxRefs, elapsed, onview, ontryagain, onshowrefs, part = 'all', docked = false }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -52,7 +50,7 @@
 
 <section class="chat" aria-labelledby="{uid}-h">
 	<h2 id="{uid}-h" class="visually-hidden">Chat</h2>
-	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onview} {onworkon} {ontryagain} />{/if}
+	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onview} {ontryagain} />{/if}
 	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} {docked} />{/if}
 </section>
 

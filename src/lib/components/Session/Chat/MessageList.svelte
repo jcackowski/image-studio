@@ -6,7 +6,7 @@
 	import { ASPECT_INFO } from '#lib/config.ts';
 	import type { ChatMarker, ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import WorkOnButton from '#lib/components/Session/WorkOnButton.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import { triedOn } from '#lib/components/Session/session-actions.ts';
 	import Progress from './Progress.svelte';
 
@@ -19,18 +19,14 @@
 		cleanupOptions: CleanupModelInfo[];
 		/** Shows a result image on the stage. */
 		onview: (item: SessionItem) => void;
-		/** Makes an image the one the next message works on. */
-		onworkon: (item: SessionItem) => void;
 		/** Puts a marked result's areas and notes back on the image they were drawn on. */
 		ontryagain: (item: SessionItem) => void;
 	}
 
-	let { c, elapsed, cleanupOptions, onview, onworkon, ontryagain }: Props = $props();
+	let { c, elapsed, cleanupOptions, onview, ontryagain }: Props = $props();
 
 	const studio = getStudio();
 	const byKey = $derived(new Map(c.items.map((i) => [i.uid, i])));
-	/** The image the next message works on, if any. */
-	const working = $derived(c.session.working.kind === 'image' ? c.session.working.result : null);
 	/** Labels of the board's and recipes' references, by id. */
 	const labels = $derived(new Map([...c.session.recipes.flatMap((r) => r.references), ...c.session.references].map((r) => [r.id, r.label])));
 	const recipeNames = $derived(new Map(c.session.recipes.map((r) => [r.id, r.name])));
@@ -104,14 +100,7 @@
 						</span>
 						<span class="visually-hidden">, show it large</span>
 					</button>
-					<span class="result-actions">
-						<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || onworkon(item)} />
-						{#if from}
-							<button class="btn small" type="button" disabled={studio.isBusy} onclick={() => ontryagain(item)}>
-								Try again<span class="visually-hidden">: put these marks back on #{from.seq}</span>
-							</button>
-						{/if}
-					</span>
+					{#if from}<IconButton icon="refresh" label="Try again" detail={`: put these marks back on #${from.seq}`} disabled={studio.isBusy} onclick={() => ontryagain(item)} />{/if}
 				</div>
 			{:else if m.result}
 				<p class="meta">Its image is no longer in this session.</p>
@@ -191,13 +180,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s-2);
-	}
-	/* Work on this and Try again stack beside their image, so both stay with it in a narrow chat. */
-	.result-actions {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--s-1);
 	}
 	.result {
 		display: flex;
