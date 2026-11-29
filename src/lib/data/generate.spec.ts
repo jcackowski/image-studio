@@ -105,23 +105,23 @@ describe('generate: marked changes', () => {
 	it("saves the pasted image as the result and the model's own image beside it", async () => {
 		failFor([], transient);
 		const paste = vi.fn(async () => ({ bytes: PASTED, kept: 'areas' as const }));
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, paste } });
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		expect(res.kind).toBe('done');
 		expect(paste).toHaveBeenCalledWith(MODEL_IMAGE);
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
 		expect(images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
 		expect(raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(meta.marked).toEqual({ areas, kept: 'areas' });
+		expect(meta.marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'areas' });
 	});
 
 	it("keeps the model's whole image when it doesn't line up", async () => {
 		failFor([], transient);
 		const paste = vi.fn(async (bytes: Uint8Array) => ({ bytes, kept: 'whole' as const }));
-		await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, paste } });
+		await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
 		expect(images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
 		expect(raw).toEqual([]);
-		expect(meta.marked).toEqual({ areas, kept: 'whole' });
+		expect(meta.marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'whole' });
 	});
 
 	it("keeps the paid-for image as the model made it when pasting fails", async () => {
@@ -129,10 +129,10 @@ describe('generate: marked changes', () => {
 		const paste = vi.fn(async () => {
 			throw new Error('Could not decode.');
 		});
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, paste } });
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		expect(res.kind).toBe('done');
 		expect(saveOutputs.mock.calls[0][0]).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(saveOutputs.mock.calls[0][1].marked).toEqual({ areas, kept: 'whole' });
+		expect(saveOutputs.mock.calls[0][1].marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'whole' });
 	});
 
 	it('records no marked areas for any other message', async () => {

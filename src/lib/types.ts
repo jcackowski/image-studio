@@ -18,7 +18,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 2, recipe: 1, record: 2, usage: 1 } as const;
+export const FORMATS = { workspace: 3, session: 2, recipe: 1, record: 3, usage: 1 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -328,6 +328,10 @@ export interface ImageBytes {
 export interface MarkedUse {
 	/** Each marked area's outline, 0 to 1 across and down, as sent. */
 	areas: Point[][];
+	/** Each area's note as typed, in the same order; empty for results whose notes couldn't be recovered. */
+	notes: string[];
+	/** The note for all the areas, or empty. */
+	note: string;
 	/**
 	 * 'areas': only the marked areas were taken from the model's image and blended into the image worked on.
 	 * 'whole': the model's whole image was kept, because it didn't line up with the image worked on.

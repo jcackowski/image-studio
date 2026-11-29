@@ -16,6 +16,26 @@ function isMessage(e: unknown): e is FileData {
 	return !!o && typeof o === 'object' && o.kind === 'message' && !!o.setup && typeof o.setup === 'object';
 }
 
+/**
+ * A format 2 marked record's notes, read back from its `idea`: one "N (colour): note." line per area, then perhaps
+ * "For all of them: note.". The full stop the summary added to a note without one is left on. When the lines
+ * don't account for every area, the notes are empty.
+ */
+function notesFromSummary(r: FileData): { notes: string[]; note: string } {
+	const areas = Array.isArray((r.marked as FileData).areas) ? ((r.marked as FileData).areas as unknown[]).length : 0;
+	const lines = typeof r.idea === 'string' ? r.idea.split('\n') : [];
+	const notes: string[] = [];
+	let note = '';
+	for (const line of lines) {
+		const area = /^(\d+) \([a-z]+\): (.*)$/.exec(line);
+		const all = /^For all of them: (.*)$/.exec(line);
+		if (area && Number(area[1]) === notes.length + 1) notes.push(area[2]);
+		else if (all) note = all[1];
+		else return { notes: [], note: '' };
+	}
+	return notes.length === areas ? { notes, note } : { notes: [], note: '' };
+}
+
 /** For each kind, by the format a file is in, the step that turns it into the next format. */
 export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 	workspace: {
@@ -35,7 +55,10 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 	record: {
 		// Format 2 records, for marked changes, the areas and the model's own image kept beside the result. Earlier
 		// results never stored their areas, so none of them has any.
-		1: (r) => ({ ...r, marked: null })
+		1: (r) => ({ ...r, marked: null }),
+		// Format 3 keeps each marked area's note and the note for all of them, so a marked edit can be tried again.
+		// Format 2 had them only in `idea`, as marksSummary lines; a record whose lines don't match gets none.
+		2: (r) => ({ ...r, marked: r.marked && typeof r.marked === 'object' ? { ...(r.marked as FileData), ...notesFromSummary(r) } : r.marked })
 	},
 	usage: {}
 };

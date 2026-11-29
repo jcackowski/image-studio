@@ -346,12 +346,32 @@ async function guideFor(s: S, c: Composer, marked: NonNullable<PendingMessage['m
  * For marked changes: the areas, and how to take only them from the model's image into the image worked on, so the
  * rest of the picture isn't redrawn (see client/paste-back.ts).
  */
-async function pasteFor(s: S, c: Composer, marks: readonly Mark[]): Promise<NonNullable<GenerateInput['marked']>> {
+async function pasteFor(s: S, c: Composer, marks: readonly Mark[], note: string): Promise<NonNullable<GenerateInput['marked']>> {
 	const item = s.workingItem(c);
 	if (!item) throw new Error('There is no image to mark changes on.');
 	const base = await api.readImage(item.files[0], item.sha256[0]);
 	const areas = marks.map((m) => savedOutline(m.points));
-	return { areas, paste: (image) => pasteMarked(base, image, areas) };
+	return { areas, notes: marks.map((m) => m.note), note, paste: (image) => pasteMarked(base, image, areas) };
+}
+
+/** The image a marked result was made from, when it is still in the session and the result's notes were kept. */
+export function triedOn(c: Composer, item: SessionItem): SessionItem | null {
+	if (!item.marked?.notes.length || !item.parentId) return null;
+	return c.items.find((x) => x.uid === item.parentId) ?? null;
+}
+
+/**
+ * Puts a marked result's areas and notes back on the image they were drawn on, to change and send again. Nothing
+ * is sent.
+ */
+export async function tryAgain(s: S, c: Composer, item: SessionItem) {
+	const parent = triedOn(c, item);
+	if (!parent || !item.marked) return;
+	const marks = item.marked.areas.map((points, i) => ({ points, note: item.marked!.notes[i] }));
+	if (s.workingItem(c)?.uid !== parent.uid) await workOn(s, c, parent);
+	await setMarks(s, c, marks);
+	c.text = item.marked.note;
+	c.status = `The marks from #${item.seq} are back on #${parent.seq}. Change anything you like, then Send.`;
 }
 
 /**
@@ -398,7 +418,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			keepPlan: req.keepPlan,
 			keep: req.keep,
 			recipes: req.recipes,
-			marked: marked ? await pasteFor(s, c, marked.marks) : undefined,
+			marked: marked ? await pasteFor(s, c, marked.marks, marked.note) : undefined,
 			cleanupModel: plan.cleanedBy,
 			model: modelId,
 			parentId: req.parentId,

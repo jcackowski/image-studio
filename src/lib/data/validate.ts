@@ -147,11 +147,14 @@ function marked(value: unknown, files: number): OutputSidecar['marked'] {
 	if (areas.length === 0) throw new Error('"marked" has no areas');
 	const kept = o.kept;
 	if (kept !== 'areas' && kept !== 'whole') throw new Error('"marked.kept" must be "areas" or "whole"');
+	const notes = texts(o, 'notes');
+	if (notes.length !== 0 && notes.length !== areas.length) throw new Error('"marked.notes" must hold one note per area, or none');
+	const note = text(o, 'note');
 	const raw = texts(o, 'raw');
 	const rawSha256 = texts(o, 'rawSha256');
 	if (raw.length !== (kept === 'areas' ? files : 0)) throw new Error(`"marked.raw" must hold ${kept === 'areas' ? 'one image per file' : 'no images'}`);
 	if (rawSha256.length !== raw.length || rawSha256.some((s) => !SHA.test(s))) throw new Error('"marked.rawSha256" must hold one checksum per raw image');
-	return { areas, kept, raw, rawSha256 };
+	return { areas, notes, note, kept, raw, rawSha256 };
 }
 
 /** An image record from outputs/<month>/; `path` is where its file is, which becomes its `id`. */

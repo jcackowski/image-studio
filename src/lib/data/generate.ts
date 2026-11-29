@@ -49,7 +49,7 @@ export interface GenerateInput {
 	/** Recipes that were on, stored on the result as sent. */
 	recipes?: RecipeUse[];
 	/** For marked changes: the areas, and how to take only them from an image the model returns (client/paste-back.ts). */
-	marked?: { areas: Point[][]; paste: PasteMarked };
+	marked?: { areas: Point[][]; notes: string[]; note: string; paste: PasteMarked };
 }
 
 /** Takes only the marked areas from the model's image, or says it can't because the image doesn't line up. */
@@ -153,8 +153,9 @@ async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']):
 	if (!marked) return { images, raw: [], use: null };
 	// The image is paid for by now, so a paste that fails for any reason keeps the model's image rather than losing it.
 	const pasted = await Promise.all(images.map((img) => marked.paste(img.bytes).catch(() => ({ bytes: img.bytes, kept: 'whole' as const }))));
-	if (pasted.some((p) => p.kept === 'whole')) return { images, raw: [], use: { areas: marked.areas, kept: 'whole' } };
-	return { images: pasted.map((p) => ({ bytes: p.bytes, mediaType: 'image/png' })), raw: images, use: { areas: marked.areas, kept: 'areas' } };
+	const sent = { areas: marked.areas, notes: marked.notes, note: marked.note };
+	if (pasted.some((p) => p.kept === 'whole')) return { images, raw: [], use: { ...sent, kept: 'whole' } };
+	return { images: pasted.map((p) => ({ bytes: p.bytes, mediaType: 'image/png' })), raw: images, use: { ...sent, kept: 'areas' } };
 }
 
 async function fallbackOptions(input: GenerateInput, exclude: string[], rules: string[]): Promise<FallbackOption[]> {
