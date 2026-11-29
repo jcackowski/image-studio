@@ -84,6 +84,45 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 			trashedWithWorkspace: false,
 			trashedWithSession: false
 		}
+	},
+	{
+		kind: 'record',
+		format: 2,
+		path: 'outputs/2026-11/fox-20261128-212750.json',
+		file: {
+			format: 2,
+			uid: 'r_0123456789abcdee',
+			parentId: 'r_0123456789abcdef',
+			shot: 'sh_0123456789ab',
+			title: 'Fox',
+			idea: '1 (red): Make this drink can bright red with a white label, same size and position.\n2 (blue): Add a sign.\nFor all of them: keep the painterly style.',
+			prompt: 'Make these changes to image 1…',
+			model: 'google/gemini-nano-banana-2.1',
+			settings: { aspect_ratio: '16:9', resolution: '1K' },
+			refIds: [],
+			keep: [],
+			recipes: [],
+			cleanupModel: null,
+			costUsd: 0.04,
+			tokens: 1290,
+			createdAt: '2026-11-28T21:27:50.000Z',
+			files: ['outputs/2026-11/fox-20261128-212750.png'],
+			sha256: ['a'.repeat(64)],
+			marked: {
+				areas: [
+					[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]],
+					[[0.5, 0.5], [0.6, 0.5], [0.6, 0.6]]
+				],
+				kept: 'areas',
+				raw: ['outputs/2026-11/fox-20261128-212750-model.jpg'],
+				rawSha256: ['b'.repeat(64)]
+			},
+			workspace: 'default',
+			session: 's_0123456789ab',
+			trashedAt: null,
+			trashedWithWorkspace: false,
+			trashedWithSession: false
+		}
 	}
 ];
 
@@ -132,7 +171,28 @@ describe('conversion steps', () => {
 
 	it('records that an old result has no marked areas, keeping everything else', () => {
 		const old = OLD[3].file;
-		expect(upgrade('record', old)).toEqual({ ...old, format: 2, marked: null });
+		expect(upgrade('record', old)).toEqual({ ...old, format: 3, marked: null });
+	});
+
+	it("reads a marked result's notes back from its summary, keeping everything else", () => {
+		const old = OLD[4].file;
+		expect(upgrade('record', old)).toEqual({
+			...old,
+			format: 3,
+			marked: {
+				...(old.marked as FileData),
+				notes: ['Make this drink can bright red with a white label, same size and position.', 'Add a sign.'],
+				note: 'keep the painterly style.'
+			}
+		});
+	});
+
+	it("gives a marked result no notes when its summary doesn't account for every area", () => {
+		const old = { ...OLD[4].file, idea: 'Something typed by hand' };
+		expect((upgrade('record', old)!.marked as FileData).notes).toEqual([]);
+		const short = { ...OLD[4].file, idea: '1 (red): Only one.' };
+		expect((upgrade('record', short)!.marked as FileData).notes).toEqual([]);
+		expect(upgrade('record', { ...OLD[4].file, marked: null })!.marked).toBeNull();
 	});
 
 	it('never changes the file it is given', () => {

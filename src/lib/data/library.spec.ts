@@ -189,9 +189,9 @@ describe('results, trash and restore', () => {
 
 	it("saves the model's own image beside a pasted result, and deletes it with the result", async () => {
 		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
-		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'areas' } }), [{ bytes: JPG }]);
+		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, notes: ['Make it red'], note: '', kept: 'areas' } }), [{ bytes: JPG }]);
 		const raw = s.id.replace('.json', '-model.jpg');
-		expect(s.marked).toEqual({ areas, kept: 'areas', raw: [raw], rawSha256: [await sha256Hex(JPG)] });
+		expect(s.marked).toEqual({ areas, notes: ['Make it red'], note: '', kept: 'areas', raw: [raw], rawSha256: [await sha256Hex(JPG)] });
 		expect(await folder.read(raw)).toEqual(JPG);
 		expect(await stored(s.id)).toMatchObject({ marked: s.marked });
 		await lib.trashResult('default', s.id);
@@ -202,7 +202,7 @@ describe('results, trash and restore', () => {
 
 	it('empties a trash with pasted results, their own images too', async () => {
 		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
-		const s = await lib.saveOutputs([{ bytes: PNG }, { bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'areas' } }), [{ bytes: JPG }, { bytes: JPG }]);
+		const s = await lib.saveOutputs([{ bytes: PNG }, { bytes: PNG }], resultMeta('Fox', { marked: { areas, notes: ['Make it red'], note: '', kept: 'areas' } }), [{ bytes: JPG }, { bytes: JPG }]);
 		expect(s.marked?.raw).toEqual([s.id.replace('.json', '-1-model.jpg'), s.id.replace('.json', '-2-model.jpg')]);
 		await lib.trashResult('default', s.id);
 		expect(await lib.emptyTrash('default')).toEqual({ results: 1, files: 5 });
@@ -211,10 +211,10 @@ describe('results, trash and restore', () => {
 
 	it("keeps no raw image when the model's whole image was used, and refuses raw images without marked areas", async () => {
 		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
-		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'whole' } }));
-		expect(s.marked).toEqual({ areas, kept: 'whole', raw: [], rawSha256: [] });
+		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, notes: ['Make it red'], note: '', kept: 'whole' } }));
+		expect(s.marked).toEqual({ areas, notes: ['Make it red'], note: '', kept: 'whole', raw: [], rawSha256: [] });
 		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox'), [{ bytes: JPG }])).rejects.toThrow(/only be kept for marked changes/);
-		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'areas' } }))).rejects.toThrow(/one image per file/);
+		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, notes: ['Make it red'], note: '', kept: 'areas' } }))).rejects.toThrow(/one image per file/);
 		expect((await walk(folder, 'outputs')).filter((f) => f.endsWith('.png'))).toEqual(s.files);
 	});
 

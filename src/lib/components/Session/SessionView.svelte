@@ -132,6 +132,13 @@
 		}
 	}
 
+	/** Puts a marked result's areas and notes back on its image; on phones the sheet closes so the image is in view. */
+	function tryAgain(item: SessionItem) {
+		if (!c) return;
+		act.tryAgain(studio, c, item);
+		if (phone.current) closeSheet('chat');
+	}
+
 	const messages = $derived(c ? c.chat.filter((e) => e.kind === 'message').length : 0);
 	/** The board's references sent with messages, for the phone bar's References item. */
 	const boardOn = $derived(c ? c.boardRefs.filter((r) => !c.session.refsOff.includes(r.id)) : []);
@@ -180,7 +187,7 @@
 				{@render stage('image')}
 				<div class="dock">
 					<div class="dock-box" id="chat-rail">
-						<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} part="box" docked />
+						<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} ontryagain={tryAgain} part="box" docked />
 					</div>
 					<nav class="tools" aria-label="Session panels">
 						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('history'))} disabled={!c.items.length}>
@@ -210,10 +217,10 @@
 	{#if phone.current}
 		<Popup id={sheet('history')} label="Refinement history" tall>{@render stage('history')}</Popup>
 		<Popup id={sheet('refs')} label="References" tall>{@render board(true)}</Popup>
-		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} part="messages" /></Popup>
+		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} ontryagain={tryAgain} part="messages" /></Popup>
 	{:else}
 		<aside class="rail" id="chat-rail" aria-label="Chat">
-			<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} onshowrefs={() => boardPanel?.reveal()} />
+			<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} onworkon={workOn} ontryagain={tryAgain} onshowrefs={() => boardPanel?.reveal()} />
 		</aside>
 	{/if}
 

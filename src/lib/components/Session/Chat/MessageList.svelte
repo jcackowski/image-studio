@@ -7,6 +7,7 @@
 	import type { ChatMarker, ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import WorkOnButton from '#lib/components/Session/WorkOnButton.svelte';
+	import { triedOn } from '#lib/components/Session/session-actions.ts';
 	import Progress from './Progress.svelte';
 
 	/** The chat's messages and markers, oldest first, then the message being sent; an intro while there are none. */
@@ -20,9 +21,11 @@
 		onview: (item: SessionItem) => void;
 		/** Makes an image the one the next message works on. */
 		onworkon: (item: SessionItem) => void;
+		/** Puts a marked result's areas and notes back on the image they were drawn on. */
+		ontryagain: (item: SessionItem) => void;
 	}
 
-	let { c, elapsed, cleanupOptions, onview, onworkon }: Props = $props();
+	let { c, elapsed, cleanupOptions, onview, onworkon, ontryagain }: Props = $props();
 
 	const studio = getStudio();
 	const byKey = $derived(new Map(c.items.map((i) => [i.uid, i])));
@@ -91,6 +94,7 @@
 			{#if note || m.cleanedBy}<p class="meta">{#if m.cleanedBy}Cleaned up by {shortName(m.cleanedBy)}.{/if} {note ? `${note}.` : ''}</p>{/if}
 			{#if item}
 				{@const url = thumbUrl(item.files[0], item.sha256[0])}
+				{@const from = triedOn(c, item)}
 				<div class="result-row">
 					<button class="result" type="button" onclick={() => onview(item)}>
 						<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
@@ -101,6 +105,11 @@
 						<span class="visually-hidden">, show it large</span>
 					</button>
 					<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || onworkon(item)} />
+					{#if from}
+						<button class="btn small" type="button" disabled={studio.isBusy} onclick={() => ontryagain(item)}>
+							Try again<span class="visually-hidden">: put these marks back on #{from.seq}</span>
+						</button>
+					{/if}
 				</div>
 			{:else if m.result}
 				<p class="meta">Its image is no longer in this session.</p>

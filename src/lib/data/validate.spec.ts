@@ -27,9 +27,12 @@ describe('checkRecord', () => {
 
 	it('checks the marked areas against the files: one raw image per file when pasted, none when the whole image was kept', () => {
 		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]];
-		const pasted = { areas, kept: 'areas', raw: ['outputs/2026-11/fox-20261123-120000-model.jpg'], rawSha256: ['b'.repeat(64)] };
+		const pasted = { areas, notes: ['Make it red'], note: '', kept: 'areas', raw: ['outputs/2026-11/fox-20261123-120000-model.jpg'], rawSha256: ['b'.repeat(64)] };
 		expect(checkRecord({ ...record, marked: pasted }, PATH).marked).toEqual(pasted);
-		expect(checkRecord({ ...record, marked: { areas, kept: 'whole', raw: [], rawSha256: [] } }, PATH).marked).toEqual({ areas, kept: 'whole', raw: [], rawSha256: [] });
+		const whole = { areas, notes: [], note: '', kept: 'whole', raw: [], rawSha256: [] };
+		expect(checkRecord({ ...record, marked: whole }, PATH).marked).toEqual(whole);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, notes: ['a', 'b'] } }, PATH)).toThrow(/one note per area/);
+		expect(() => checkRecord({ ...record, marked: without(pasted, 'note') }, PATH)).toThrow(/"note"/);
 		expect(() => checkRecord(without(record, 'marked'), PATH)).toThrow(/not an object/);
 		expect(() => checkRecord({ ...record, marked: { ...pasted, raw: [], rawSha256: [] } }, PATH)).toThrow(/one image per file/);
 		expect(() => checkRecord({ ...record, marked: { ...pasted, kept: 'whole' } }, PATH)).toThrow(/no images/);
