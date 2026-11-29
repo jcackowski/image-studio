@@ -10,6 +10,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { shotGroups } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
+	import { extend, isTap, MAX_MARKS, type Point } from '#lib/marks.ts';
 	import type { SessionItem } from '#lib/types.ts';
 	import WorkOnButton from './WorkOnButton.svelte';
 
@@ -27,6 +28,8 @@
 	 * drag moves it. On phones another image has Work on this on its top left corner, and the working image a blue check
 	 * there instead, so the bar fits one row with the menu always first. Previous and Next follow the
 	 * position, at the end of the caption line on wide screens and of the bar on phones.
+	 * Drawing around something on the working image (at fit, not zoomed in) marks it for a change: the outline goes to
+	 * `ondraw`, which opens Mark changes. A tap or double-tap still zooms, and a zoomed image still pans.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -47,6 +50,8 @@
 		marked: number;
 		/** Opens Mark changes for the current image. */
 		onmark: () => void;
+		/** An outline drawn on the working image (0 to 1 across and down), to mark as a new area. */
+		ondraw: (points: Point[]) => void;
 		/**
 		 * What to show: everything (the image, the history, then `children`), the image alone filling its space (phones),
 		 * or the history alone, without its heading (a phone sheet).
@@ -55,7 +60,7 @@
 		children?: Snippet;
 	}
 
-	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, part = 'all', children }: Props = $props();
+	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, ondraw, part = 'all', children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
@@ -94,11 +99,39 @@
 	}
 
 	/** On phones the stage is the image alone, with one bar under it. */
-	/** Zoom for the shown image; another image starts again at fit. */
+	/** The outline being drawn on the working image, or null. */
+	let drawing = $state.raw<Point[] | null>(null);
+
+	/** Zoom for the shown image; another image starts again at fit. A second finger turns a stroke into a pinch. */
 	const zoom = $derived.by(() => {
 		void shown?.uid;
-		return new Zoom({ doubleTap: true, pan: 'drag' });
+		return new Zoom({ doubleTap: true, pan: 'drag', onpinch: () => (drawing = null) });
 	});
+	/** Drawing marks areas only on the working image, at fit, while nothing is being sent and there is room for one. */
+	const canDraw = $derived(working && !zoom.zoomed && !busy && marked < MAX_MARKS);
+
+	function at(e: PointerEvent): Point {
+		const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+		return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+	}
+
+	function drawStart(e: PointerEvent) {
+		if (e.button !== 0 || !e.isPrimary || zoom.pinching) return;
+		(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+		drawing = [at(e)];
+	}
+
+	function drawMove(e: PointerEvent) {
+		if (drawing && e.isPrimary) drawing = extend(drawing, at(e));
+	}
+
+	/** A drawn outline becomes an area; a tap is left to the zoom (double-tap zooms). */
+	function drawEnd(e: PointerEvent) {
+		if (!drawing || !e.isPrimary) return;
+		const points = drawing;
+		drawing = null;
+		if (!isTap(points)) ondraw(points);
+	}
 	const phone = $derived(part === 'image');
 
 	function measure(e: Event, z: Zoom) {
@@ -169,6 +202,21 @@
 								draggable="false"
 								onload={(e) => measure(e, zoom)}
 							/>
+							{#if canDraw}
+								<!-- Pointer drawing only; keyboard users mark areas with Mark changes. -->
+								<svg
+									class="draw"
+									viewBox="0 0 1 1"
+									preserveAspectRatio="none"
+									aria-hidden="true"
+									onpointerdown={drawStart}
+									onpointermove={drawMove}
+									onpointerup={drawEnd}
+									onpointercancel={() => (drawing = null)}
+								>
+									{#if drawing}<polyline points={drawing.map(([x, y]) => `${x},${y}`).join(' ')} />{/if}
+								</svg>
+							{/if}
 						</div>
 					</div>
 				{:else}
@@ -429,7 +477,25 @@
 			0 2px 8px rgb(5 10 20 / 0.25);
 	}
 	.zoom-box {
+		position: relative;
 		margin: auto;
+	}
+	/* Over the working image at fit: drawing marks an area. It takes one-finger drags, so they draw rather than scroll. */
+	.draw {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		touch-action: none;
+		cursor: crosshair;
+	}
+	.draw polyline {
+		fill: none;
+		stroke: var(--mark-1);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
 	}
 	.zoom-box img {
 		width: 100%;
