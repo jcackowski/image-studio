@@ -32,7 +32,11 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		})
 	},
 	recipe: {},
-	record: {},
+	record: {
+		// Format 2 records, for marked changes, the areas and the model's own image kept beside the result. Earlier
+		// results never stored their areas, so none of them has any.
+		1: (r) => ({ ...r, marked: null })
+	},
 	usage: {}
 };
 

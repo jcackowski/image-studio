@@ -9,6 +9,8 @@ import { MIME, sniffImage } from '#lib/data/library.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { makePreview, isImageFile } from '#lib/client/images.ts';
 import { renderGuide } from '#lib/client/marks-guide.ts';
+import { pasteMarked } from '#lib/client/paste-back.ts';
+import type { GenerateInput } from '#lib/data/generate.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
 import type { Composer, PendingMessage } from '#lib/client/composer.svelte.ts';
@@ -341,6 +343,18 @@ async function guideFor(s: S, c: Composer, marked: NonNullable<PendingMessage['m
 }
 
 /**
+ * For marked changes: the areas, and how to take only them from the model's image into the image worked on, so the
+ * rest of the picture isn't redrawn (see client/paste-back.ts).
+ */
+async function pasteFor(s: S, c: Composer, marks: readonly Mark[]): Promise<NonNullable<GenerateInput['marked']>> {
+	const item = s.workingItem(c);
+	if (!item) throw new Error('There is no image to mark changes on.');
+	const base = await api.readImage(item.files[0], item.sha256[0]);
+	const areas = marks.map((m) => [...m.points]);
+	return { areas, paste: (image) => pasteMarked(base, image, areas) };
+}
+
+/**
  * Sends the session's message, or retries its pending one with another model. With marked changes it sends the areas
  * (and the box text as the note for all of them) with the image and its guide; they stay until an image is saved.
  */
@@ -384,6 +398,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			keepPlan: req.keepPlan,
 			keep: req.keep,
 			recipes: req.recipes,
+			marked: marked ? await pasteFor(s, c, marked.marks) : undefined,
 			cleanupModel: plan.cleanedBy,
 			model: modelId,
 			parentId: req.parentId,

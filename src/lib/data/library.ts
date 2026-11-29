@@ -1,4 +1,4 @@
-import type { OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
+import type { ImageBytes, OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { storedRecords, writeRecord } from '#lib/data/records.ts';
@@ -88,7 +88,11 @@ export function newShot(): string {
 /** What a caller supplies to save a result: everything but what saving decides (its path, uid, files, checksums and time). */
 export type ResultMeta = UnsavedResult['meta'];
 
-export function saveOutputs(images: { bytes: Uint8Array; mediaType?: string }[], meta: ResultMeta): Promise<OutputSidecar> {
+/**
+ * Saves a result's images and then its record. `raw` holds the image model's own images when only the marked areas
+ * were taken from them (one per image, saved beside each as <name>-model.<ext>); otherwise it is empty.
+ */
+export function saveOutputs(images: ImageBytes[], meta: ResultMeta, raw: ImageBytes[] = []): Promise<OutputSidecar> {
 	return queued(async () => {
 		await requireWorkspace(meta.workspace);
 		const f = folder();
@@ -97,18 +101,26 @@ export function saveOutputs(images: { bytes: Uint8Array; mediaType?: string }[],
 		const dir = `outputs/${month}`;
 		const base = await freeBase(dir, outputBaseName(meta.title, meta.model, now));
 		const id = `${dir}/${base}.json`;
-		const files = images.map((img, i) => {
+		const name = (img: ImageBytes, i: number, suffix: string) => {
 			const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
-			return `${dir}/${images.length === 1 ? `${base}.${ext}` : `${base}-${i + 1}.${ext}`}`;
-		});
+			return `${dir}/${images.length === 1 ? base : `${base}-${i + 1}`}${suffix}.${ext}`;
+		};
+		const files = images.map((img, i) => name(img, i, ''));
 		const sha256 = await Promise.all(images.map((img) => sha256Hex(img.bytes)));
+		const rawFiles = raw.map((img, i) => name(img, i, '-model'));
+		const marked = meta.marked && { ...meta.marked, raw: rawFiles, rawSha256: await Promise.all(raw.map((img) => sha256Hex(img.bytes))) };
+		if (raw.length && !marked) throw new Error("The model's own images can only be kept for marked changes.");
 		// Checked before anything is written, so a record that would be damaged leaves no files behind.
-		const record = checkRecord({ ...meta, id, uid: newUid(), createdAt: now.toISOString(), files, sha256 }, id);
+		const record = checkRecord({ ...meta, id, uid: newUid(), createdAt: now.toISOString(), files, sha256, marked }, id);
 		const written: string[] = [];
 		try {
 			for (let i = 0; i < images.length; i++) {
 				written.push(files[i]);
 				await f.write(files[i], images[i].bytes);
+			}
+			for (let i = 0; i < raw.length; i++) {
+				written.push(rawFiles[i]);
+				await f.write(rawFiles[i], raw[i].bytes);
 			}
 			// The record is written last, so a result only appears once its images are on disk.
 			written.push(id);
@@ -174,9 +186,14 @@ export function isServable(rel: string): boolean {
 	return parts.length > 1 && ['refs', 'outputs'].includes(parts[0]) && IMAGE_FILE.test(rel);
 }
 
+/** Every image a record keeps on disk: its own, and the model's own images kept beside them for marked changes. */
+function imagesOf(sidecar: OutputSidecar): string[] {
+	return [...sidecar.files, ...(sidecar.marked?.raw ?? [])];
+}
+
 /** A record's image paths that really are under outputs/. */
 function outputFiles(sidecar: OutputSidecar): string[] {
-	return sidecar.files.filter((f) => f.startsWith('outputs/') && isServable(f));
+	return imagesOf(sidecar).filter((f) => f.startsWith('outputs/') && isServable(f));
 }
 
 const NOT_HERE = "That result isn't in this workspace.";
@@ -391,7 +408,7 @@ export function allResultRecords(): Promise<OutputSidecar[]> {
 
 /** A listed trashed result's record and images, at their paths on disk. */
 function trashedFiles(s: OutputSidecar): string[] {
-	return [s.id, ...s.files.filter((x) => isServable(x))];
+	return [s.id, ...imagesOf(s).filter((x) => isServable(x))];
 }
 
 /** How many results, files and bytes are in a workspace's Trash. */

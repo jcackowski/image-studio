@@ -26,6 +26,7 @@ const sha = (c: string) => c.repeat(64);
 const CUR = sha('c');
 const item = (seq: number, settings: Record<string, string> = {}): SessionItem => ({
 	...resultMeta(`Image ${seq}`, { settings }),
+	marked: null,
 	id: `outputs/2026-11/i${seq}.json`,
 	uid: `r_${String(seq).padStart(16, '0')}`,
 	createdAt: '2026-11-25T10:00:00.000Z',
