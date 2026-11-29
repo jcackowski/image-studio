@@ -21,11 +21,13 @@
 		url: string;
 		alt: string;
 		marks: Mark[];
+		/** The area whose note gets the cursor when it opens (one just drawn on the stage), or null. */
+		focus?: number | null;
 		onsave: (marks: Mark[]) => void;
 		onclose: () => void;
 	}
 
-	let { seq, url, alt, marks: initial, onsave, onclose }: Props = $props();
+	let { seq, url, alt, marks: initial, focus = null, onsave, onclose }: Props = $props();
 
 	const uid = $props.id();
 
@@ -36,8 +38,9 @@
 	let drawing = $state.raw<Point[] | null>(null);
 	/** The area whose outline the next drawing replaces, or null to add a new area. */
 	let redraw = $state<number | null>(null);
-	/** The area whose note shows on phones. */
-	let selected = $state(0);
+	/** The area whose note shows on phones: the one to focus on opening, if any. */
+	// svelte-ignore state_referenced_locally
+	let selected = $state(focus ?? 0);
 
 	// A second finger turns a stroke into a pinch, so the outline it started is dropped.
 	const zoom = new Zoom({ onpinch: () => (drawing = null), pan: 'space' });
@@ -144,6 +147,7 @@
 </script>
 
 <Modal fill describedby="{uid}-how"
+	initialFocus={focus === null ? undefined : () => document.getElementById(`${uid}-note-${focus}`)}
 	onclose={() => {
 		onsave(marks);
 		onclose();

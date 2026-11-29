@@ -18,6 +18,7 @@
 	import Chat from './Chat/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
+	import { addMark, type Point } from '#lib/marks.ts';
 	import SaveRecipeDialog from './SaveRecipeDialog/index.ts';
 	import References from './References.svelte';
 	import SessionPickDialog from './SessionPickDialog.svelte';
@@ -89,6 +90,17 @@
 	let savingRecipe = $state(false);
 	/** The board reference being renamed, by its place on the board. */
 	let renamingRef = $state<number | null>(null);
+	/** The area whose note Mark changes opens on: one just drawn on the stage. */
+	let markFocus = $state<number | null>(null);
+
+	/** An outline drawn on the stage becomes the next area, and Mark changes opens on its note. */
+	function drawn(points: Point[]) {
+		if (!c) return;
+		markFocus = c.marks.length;
+		act.setMarks(studio, c, addMark(c.marks, points));
+		c.marking = true;
+	}
+
 	let trashAsk = $state<{ kind: 'session' } | { kind: 'image'; item: SessionItem } | null>(null);
 	let pickFor = $state<SessionItem | null>(null);
 
@@ -236,6 +248,7 @@
 			onview={viewImage}
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
+			ondraw={drawn}
 			{part}
 		>
 			{@render board(false)}
@@ -312,8 +325,12 @@
 				{url}
 				alt={stripReferenceLines(current.prompt)}
 				marks={c.marks}
+				focus={markFocus}
 				onsave={(m) => act.setMarks(studio, c, m)}
-				onclose={() => (c.marking = false)}
+				onclose={() => {
+					c.marking = false;
+					markFocus = null;
+				}}
 			/>
 		{/if}
 	{/if}
