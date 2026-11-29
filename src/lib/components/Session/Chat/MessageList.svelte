@@ -104,12 +104,14 @@
 						</span>
 						<span class="visually-hidden">, show it large</span>
 					</button>
-					<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || onworkon(item)} />
-					{#if from}
-						<button class="btn small" type="button" disabled={studio.isBusy} onclick={() => ontryagain(item)}>
-							Try again<span class="visually-hidden">: put these marks back on #{from.seq}</span>
-						</button>
-					{/if}
+					<span class="result-actions">
+						<WorkOnButton seq={item.seq} current={item.uid === working} disabled={studio.isBusy} onclick={() => item.uid === working || onworkon(item)} />
+						{#if from}
+							<button class="btn small" type="button" disabled={studio.isBusy} onclick={() => ontryagain(item)}>
+								Try again<span class="visually-hidden">: put these marks back on #{from.seq}</span>
+							</button>
+						{/if}
+					</span>
 				</div>
 			{:else if m.result}
 				<p class="meta">Its image is no longer in this session.</p>
@@ -189,6 +191,13 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s-2);
+	}
+	/* Work on this and Try again stack beside their image, so both stay with it in a narrow chat. */
+	.result-actions {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--s-1);
 	}
 	.result {
 		display: flex;

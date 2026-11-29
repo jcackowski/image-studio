@@ -199,6 +199,17 @@
 		color: var(--text-2);
 		margin-left: var(--s-1);
 	}
+	/* Narrow phones: the mode would be cut short, so it is left to screen readers; the image's number stays. */
+	@media (max-width: 25rem) {
+		.mode {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
 	.actions {
 		grid-area: actions;
 		display: flex;
