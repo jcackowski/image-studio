@@ -1,6 +1,15 @@
 {
 	"releases": [
 		{
+			"id": "2026-11-29T05:18:37.892Z",
+			"notes": [
+				"Mark changes now keeps the rest of the image exactly as it was, changing only the areas you mark",
+				"Draw on the image to start marking, and Try again puts a marked edit's areas and notes back to adjust",
+				"Keep is gone: recipe lines go with new images and restyles, and typed edits always change the current image",
+				"Refinement history shows what each session has cost, deleted images and behind-the-scenes calls included"
+			]
+		},
+		{
 			"id": "2026-11-28T22:54:30.304Z",
 			"notes": [
 				"Zoom into the large image by pinching, double-clicking, Ctrl+scrolling or with Zoom in, then drag to look around",
@@ -26,13 +35,6 @@
 			"notes": [
 				"Mark changes: circle areas of the current image and say what to change in each; the rest stays as it is",
 				"Switch a reference on or off with its Send toggle on the References board; sent ones have a green edge"
-			]
-		},
-		{
-			"id": "2026-11-27T02:03:16.635Z",
-			"notes": [
-				"Settings is now a view, opened with the gear in the sidebar: key, library folder, free-model choice and theme",
-				"What's new, from the megaphone in the sidebar or the update banner, lists what each release adds"
 			]
 		}
 	]
