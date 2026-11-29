@@ -400,6 +400,8 @@
 		align-items: center;
 		gap: var(--s-2);
 		width: 100%;
+		/* A grid item: without this its text's full length sets its least width, and a long one pushes past the window. */
+		min-width: 0;
 		min-height: 48px;
 		padding: 0;
 		font: inherit;
