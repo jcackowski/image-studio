@@ -30,8 +30,8 @@ export function aspectList(aspects: readonly Aspect[], lower = false): string {
 }
 
 /**
- * The Save as recipe dialog's state: the name and summary, the Always lines (recipe lines filled in, the parts kept
- * from the image left to draft or type), and which images go with it. Read from the session once, when it opens;
+ * The Save as recipe dialog's state: the name and summary, the Always lines (recipe lines filled in, the subject
+ * left to draft or type when no recipe covers it), and which images go with it. Read from the session once, when it opens;
  * saving never changes the session.
  */
 export class SaveRecipeState {
@@ -105,12 +105,10 @@ export class SaveRecipeState {
 		this.refs = refs;
 
 		const model = studio.models.find((m) => m.id === session.target)?.name ?? (session.target ? shortModel(session.target) : '');
-		const kept = session.keep.filter((k) => k.from.kind === 'image').map((k) => k.aspect);
 		const parts = [
 			model ? `image model ${model}` : 'no image model',
 			session.aspect ? `aspect ${session.aspect}` : "the model's default aspect",
-			session.resolution ? `resolution ${session.resolution}` : "the model's default resolution",
-			kept.length ? `keeping ${aspectList(kept, true)} from the image` : 'nothing kept from the image'
+			session.resolution ? `resolution ${session.resolution}` : "the model's default resolution"
 		];
 		this.alsoSaved = `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
 	}

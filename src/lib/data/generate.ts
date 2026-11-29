@@ -42,7 +42,7 @@ export interface GenerateInput {
 	workspace: string;
 	/** The session the new result belongs to; it must be in the result's workspace. */
 	session: string;
-	/** The Keep block's lines (see keepPlan), used in place of `draft.keep` when given. */
+	/** The recipe lines sent after the prompt (see keepPlan), if any. */
 	keepPlan?: KeepPlan;
 	/** Aspects kept and where from, stored on the result as sent. */
 	keep?: KeepEntry[];

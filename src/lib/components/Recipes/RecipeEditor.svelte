@@ -7,7 +7,7 @@
 	import { isImageFile, makePreview } from '#lib/client/images.ts';
 	import { thumbUrl } from '#lib/client/library-image.ts';
 	import { routes } from '#lib/client/routes.ts';
-	import { MAX_RECIPE_NAME_LENGTH, recipeAspects } from '#lib/recipe-rules.ts';
+	import { MAX_RECIPE_NAME_LENGTH } from '#lib/recipe-rules.ts';
 	import { refLabel } from '#lib/slug.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import HeadButton from '#lib/components/HeadButton.svelte';
@@ -59,7 +59,6 @@
 
 	const busy = $derived(working || studio.libBusy);
 	const nameProblem = $derived(ed ? studio.recipeNameProblem(ed.draft.name, ed.saved.id) : null);
-	const covered = $derived(ed ? recipeAspects(ed.draft) : []);
 
 	onMount(async () => {
 		try {
@@ -347,10 +346,10 @@
 				<section class="part" aria-labelledby="{uid}-defaults-h">
 					<div class="about">
 						<h3 class="part-h" id="{uid}-defaults-h">Defaults</h3>
-						<p class="hint">The model, shape and parts to keep that a session from this recipe starts with.</p>
+						<p class="hint">The model and shape a session from this recipe starts with.</p>
 					</div>
 					<div class="body">
-						<RecipeDefaults bind:defaults={draft.defaults} {covered} disabled={busy} />
+						<RecipeDefaults bind:defaults={draft.defaults} disabled={busy} />
 					</div>
 				</section>
 			</section>

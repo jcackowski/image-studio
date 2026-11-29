@@ -3,7 +3,7 @@
 
 	/**
 	 * The marked changes in the message box, while there are any: each area's number, colour and note, with Edit
-	 * marks and Clear, which brings recipes, references and Keep back.
+	 * marks and Clear, which brings recipes and references back.
 	 */
 	interface Props {
 		marks: Mark[];
@@ -42,7 +42,7 @@
 			</li>
 		{/each}
 	</ol>
-	<p class="hint">Only these areas change. Recipes, references and Keep apply again once the marks are cleared.</p>
+	<p class="hint">Only these areas change. Recipes and references apply again once the marks are cleared.</p>
 </section>
 
 <style>

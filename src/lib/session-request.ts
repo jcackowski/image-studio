@@ -1,10 +1,9 @@
 import { ASPECT_INFO } from '#lib/config.ts';
-import { fromImage, newShot } from '#lib/keep.ts';
-import { keepsLayout } from '#lib/prompt.ts';
+import { recipeKeep } from '#lib/keep.ts';
 import { candidates, keepPlan, recipeLines, sendOrder, type Candidate, type KeepLine, type KeepPlan, type RecipeLines } from '#lib/request-plan.ts';
 import { refLabel } from '#lib/slug.ts';
 import { guideNote, marksPrompt, type Mark } from '#lib/marks.ts';
-import type { Aspect, Draft, DraftReference, KeepEntry, KeepItem, RecipeUse, Session, SessionItem, Setup, UiChoices, Working } from '#lib/types.ts';
+import type { Draft, DraftReference, KeepEntry, RecipeUse, Session, SessionItem, Setup, UiChoices, Working } from '#lib/types.ts';
 
 /*
  * The next message of a session, worked out from the session alone: what it works on, which references it
@@ -12,31 +11,30 @@ import type { Aspect, Draft, DraftReference, KeepEntry, KeepItem, RecipeUse, Ses
  * the estimate, Clean up and Plan all build what they send from it, so what is shown is what is sent.
  */
 
-/** What the last Clean up wrote that matters for sending: its Keep descriptions and suggestions, and the image it was written for. */
+/** What the last Clean up wrote that matters for sending: its suggestions, and the image it was written for. */
 export interface CleanupNotes {
 	model: string;
-	keep: KeepItem[];
 	suggested: Draft['suggested'];
 	/** The working image's uid when the cleanup ran, or null when there was none. */
 	forCurrent: string | null;
 }
 
 /**
- * The Keep descriptions and suggestions a message is sent with. A message about an image keeps that image's aspect
- * and resolution unless a cleanup written for that same image suggested others; a cleanup for another image is ignored.
+ * The suggestions a message is sent with. A message about an image keeps that image's aspect and resolution unless
+ * a cleanup written for that same image suggested others; a cleanup for another image is ignored.
  */
 export function fromCleanup(
 	current: { key: string; settings: { aspect_ratio?: string; resolution?: string } } | null,
 	cleaned: CleanupNotes | null
-): { keep: KeepItem[]; suggested: Draft['suggested']; cleanedBy?: string } {
+): { suggested: Draft['suggested']; cleanedBy?: string } {
 	const same: Draft['suggested'] = {};
 	if (current?.settings.aspect_ratio) same.aspect_ratio = current.settings.aspect_ratio;
 	if (current?.settings.resolution) same.resolution = current.settings.resolution;
-	if (!cleaned || cleaned.forCurrent !== (current?.key ?? null)) return { keep: [], suggested: same };
+	if (!cleaned || cleaned.forCurrent !== (current?.key ?? null)) return { suggested: same };
 	const suggested = { ...same };
 	if (cleaned.suggested.aspect_ratio) suggested.aspect_ratio = cleaned.suggested.aspect_ratio;
 	if (cleaned.suggested.resolution) suggested.resolution = cleaned.suggested.resolution;
-	return { keep: cleaned.keep, suggested, cleanedBy: cleaned.model };
+	return { suggested, cleanedBy: cleaned.model };
 }
 
 /** The aspect ratio and resolution you chose for a message, as request choices; empty ones are left out. */
@@ -59,31 +57,31 @@ export interface PlannedRef extends Candidate {
 /** A reference that is sent: `badge` is its number in the request ("Image 2"), which the prompt uses too. */
 export type SentRef = PlannedRef & { badge: number };
 
-/** A Keep line as the UI shows it: the aspect's label and where it is kept from, by name. */
+/** A Keep line as the UI shows it: the aspect's label and its recipe's name. */
 export interface PlannedKeepLine extends KeepLine {
 	label: string;
-	/** "#4" for the working image, otherwise the recipe's name. */
 	sourceName: string;
 }
 
 export interface NextMessageInput {
-	session: Pick<Session, 'working' | 'keep' | 'references' | 'refsOff' | 'recipes'>;
+	session: Pick<Session, 'working' | 'restyle' | 'references' | 'refsOff' | 'recipes'>;
 	/** The session's live images, numbered (sessionItems). */
 	items: readonly SessionItem[];
 	/** The most references the image model takes (0 when it takes none or isn't known). */
 	maxRefs: number;
-	/** The last Clean up, whose Keep descriptions and suggestions are used when it was written for the working image. */
+	/** The last Clean up, whose suggestions are used when it was written for the working image. */
 	cleaned: CleanupNotes | null;
 }
 
 /** The next message's plan: see nextMessage. */
 export interface NextMessage {
 	/**
-	 * The image it works on, its reference id (the SHA-256 of its file, as refs/ stores it), and whether it is
-	 * edited in place (composition, camera and setting are all kept from it; see keepsLayout) or redrawn.
-	 * Null for a new shot, or when the image it named is no longer in the session.
+	 * The image it changes and its reference id (the SHA-256 of its file, as refs/ stores it). Null for a new shot, or
+	 * when the image it named is no longer in the session.
 	 */
-	working: { item: SessionItem; ref: string; inPlace: boolean } | null;
+	working: { item: SessionItem; ref: string } | null;
+	/** The recipe it restyles the working image with (see Session.restyle), or null. */
+	restyle: { id: string; name: string } | null;
 	/** True when the session works on an image that isn't among its live images; the message then starts a new shot. */
 	missing: boolean;
 	/** Every reference it could send, in the fixed order (working image, recipe references, board); see candidates. */
@@ -92,7 +90,7 @@ export interface NextMessage {
 	sent: SentRef[];
 	/** What the image model's limit leaves out, from the end of the fixed order. */
 	dropped: PlannedRef[];
-	/** The Keep list as sent: without a working image, nothing is kept from one. */
+	/** What it keeps, as sent: every recipe's lines for a new image, the restyling recipe's for a restyle, else none. */
 	keep: KeepEntry[];
 	/** The Keep lines in aspect order, each with its source's name. */
 	lines: PlannedKeepLine[];
@@ -109,23 +107,23 @@ export interface NextMessage {
 }
 
 /**
- * Works out the next message from a session: its working image (looked up among `items`), the references in
- * the fixed order cut at `maxRefs` and sorted by role (request-plan.ts), and the Keep lines, with the
- * cleanup's descriptions for aspects kept from the image.
+ * Works out the next message from a session: its working image (looked up among `items`), always sent as the image
+ * to edit; the references in the fixed order cut at `maxRefs` and sorted by role (request-plan.ts); and the recipe
+ * lines, which go with a new image, or with a restyle of the working image, but not with other changes to it.
  */
 export function nextMessage(input: NextMessageInput): NextMessage {
 	const { session } = input;
 	const w = session.working;
 	const item = w.kind === 'image' ? (input.items.find((i) => i.uid === w.result) ?? null) : null;
 	const ref = item ? item.sha256[0] : null;
-	const keep = item ? [...session.keep] : newShot(session.keep);
+	const restyling = item && session.restyle !== null ? (session.recipes.find((r) => r.id === session.restyle) ?? null) : null;
+	const keep = !item ? recipeKeep(session.recipes) : restyling ? recipeKeep([restyling]) : [];
 	const notes = fromCleanup(item ? { key: item.uid, settings: item.settings } : null, input.cleaned);
 	const names = new Map(session.recipes.map((r) => [r.id, r.name]));
 	const paths = new Map([...session.recipes.flatMap((r) => r.references), ...session.references].map((r) => [r.id, r.path]));
 
 	const order: PlannedRef[] = candidates({
 		working: item && ref ? { ref, seq: item.seq } : null,
-		keep,
 		recipes: session.recipes,
 		board: session.references,
 		refsOff: session.refsOff
@@ -136,15 +134,12 @@ export function nextMessage(input: NextMessageInput): NextMessage {
 	});
 	const { sent, dropped } = sendOrder(order, input.maxRefs);
 
-	const plan = keepPlan({ working: ref, keep, described: notes.keep, recipes: session.recipes });
-	const lines = plan.lines.map((l) => ({
-		...l,
-		label: ASPECT_INFO[l.aspect].label,
-		sourceName: l.from.kind === 'recipe' ? l.from.name : `#${item!.seq}`
-	}));
+	const plan = keepPlan({ keep, recipes: session.recipes });
+	const lines = plan.lines.map((l) => ({ ...l, label: ASPECT_INFO[l.aspect].label, sourceName: l.from.name }));
 
 	return {
-		working: item && ref ? { item, ref, inPlace: keepsLayout(fromImage(keep)) } : null,
+		working: item && ref ? { item, ref } : null,
+		restyle: restyling ? { id: restyling.id, name: restyling.name } : null,
 		missing: w.kind === 'image' && !item,
 		order,
 		sent,
@@ -181,14 +176,15 @@ export function markedMessage(input: NextMessageInput, guide: { id: string; path
 	const image = sent.find((r) => r.source === 'working')?.badge ?? 1;
 	const withNote = (r: PlannedRef): PlannedRef => (r.source === 'guide' ? { ...r, note: guideNote(image) } : r);
 	return {
-		working: { item, ref, inPlace: true },
+		working: { item, ref },
+		restyle: null,
 		missing: false,
 		order: order.map(withNote),
 		sent: sent.map((r) => ({ ...withNote(r), badge: r.badge })),
 		dropped: dropped.map(withNote),
 		keep: [],
 		lines: [],
-		keepPlan: { ref, lines: [], notes: [] },
+		keepPlan: { lines: [], notes: [] },
 		recipes: [],
 		suggested: fromCleanup({ key: item.uid, settings: item.settings }, null).suggested,
 		cleanedBy: null,
@@ -244,12 +240,10 @@ export function messageSetup(plan: NextMessage, sent: { refIds: string[]; model:
 /**
  * What Clean up is sent: the same images as the image request, in the same order, so "image N" means the same
  * image to both. With a working image that is sent, the reply is an instruction for what to change in it
- * (`edit`), and the aspects kept from it are described (`refine`). `recipes` are the Keep lines and notes that
- * come from recipes, which the rewrite must not contradict.
+ * (`edit`). `recipes` are the recipe lines and notes the message is sent with, which the rewrite must not contradict.
  */
-export function cleanupInput(plan: NextMessage): { refs: SentRef[]; edit: boolean; refine?: { ref: string; pins: Aspect[] }; recipes: RecipeLines } {
+export function cleanupInput(plan: NextMessage): { refs: SentRef[]; edit: boolean; recipes: RecipeLines } {
 	const ref = plan.working?.ref;
 	const sendsWorking = ref !== undefined && plan.sent.some((r) => r.id === ref);
-	const pins = fromImage(plan.keep);
-	return { refs: plan.sent, edit: sendsWorking, ...(sendsWorking && pins.length ? { refine: { ref, pins } } : {}), recipes: recipeLines(plan.keepPlan) };
+	return { refs: plan.sent, edit: sendsWorking, recipes: recipeLines(plan.keepPlan) };
 }

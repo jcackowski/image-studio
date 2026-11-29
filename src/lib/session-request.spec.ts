@@ -15,7 +15,7 @@ import {
 	type NextMessageInput
 } from '#lib/session-request.ts';
 import { resultMeta } from '#lib/data/test-library.ts';
-import type { Aspect, CatalogModel, KeepEntry, Ref, RefRole, SessionItem, SessionRecipe } from '#lib/types.ts';
+import type { CatalogModel, Ref, RefRole, SessionItem, SessionRecipe } from '#lib/types.ts';
 
 const model: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -36,13 +36,31 @@ const item = (seq: number, settings: Record<string, string> = {}): SessionItem =
 	parentSeq: null
 });
 const board = (c: string, label = '', role: RefRole = 'other', note = ''): Ref => ({ id: sha(c), path: `refs/${sha(c)}.png`, label, role, note });
-const fromImg = (...aspects: Aspect[]): KeepEntry[] => aspects.map((aspect) => ({ aspect, from: { kind: 'image' } }));
+const mara: SessionRecipe = {
+	id: 'rc_0123456789ab',
+	version: 3,
+	name: 'Mara',
+	always: [{ aspect: 'subject', detail: 'a red-haired woman in her thirties, scar over her left brow, green wool coat' }],
+	notes: '',
+	references: [board('m', 'mara-face', 'subject')]
+};
+const ink: SessionRecipe = {
+	id: 'rc_ffffffffffff',
+	version: 1,
+	name: 'Ink wash',
+	always: [
+		{ aspect: 'colour', detail: 'muted indigo and sepia' },
+		{ aspect: 'style', detail: 'loose ink wash, visible brush texture' }
+	],
+	notes: 'Leave the paper showing',
+	references: [board('i', 'ink-wash-sample', 'style', 'brush texture')]
+};
 
-/** A session working on image `seq` (or a new shot for null), with board references and Keep. */
-function input(seq: number | null, refs: Ref[] = [], keep: KeepEntry[] = [], over: Partial<NextMessageInput> = {}): NextMessageInput {
+/** A session working on image `seq` (or a new shot for null), with board references and recipes. */
+function input(seq: number | null, refs: Ref[] = [], over: Partial<NextMessageInput> = {}, recipes: SessionRecipe[] = [], restyle: string | null = null): NextMessageInput {
 	const items = seq ? [item(seq)] : [];
 	return {
-		session: { working: seq ? { kind: 'image', result: items[0].uid } : { kind: 'new-shot' }, keep, references: refs, refsOff: [], recipes: [] },
+		session: { working: seq ? { kind: 'image', result: items[0].uid } : { kind: 'new-shot' }, restyle, references: refs, refsOff: [], recipes },
 		items,
 		maxRefs: 14,
 		cleaned: null,
@@ -54,7 +72,7 @@ const build = (i: NextMessageInput, text: string) => {
 	return buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan, rules: [] });
 };
 
-describe('the image request, as today', () => {
+describe('the image request', () => {
 	it('sends a first message as text alone when there are no references', () => {
 		const r = build(input(null), '  A red fox asleep in snow ');
 		expect(r.prompt).toBe('A red fox asleep in snow');
@@ -70,51 +88,19 @@ describe('the image request, as today', () => {
 	it('names board references by their labels in kebab case, but not the working image', () => {
 		const r = build(input(3, [board('f', 'Red Fox.png'), board('r', 'Image #2'), board('p', ''), { ...board('c', 'Image #3'), id: CUR }]), 'Make it night');
 		expect(r.prompt.split('\n\n').pop()).toBe(
-			['Image 1 is the subject: result #3, for reference.', 'Image 2 (red-fox) is a reference.', 'Image 3 (result-2) is a reference.', 'Image 4 is a reference.'].join('\n')
+			['Image 1 is the image to edit: result #3, to be changed.', 'Image 2 (red-fox) is a reference.', 'Image 3 (result-2) is a reference.', 'Image 4 is a reference.'].join('\n')
 		);
 	});
 
-	it('puts the working image first, as a subject with a Keep block for what is kept from it', () => {
-		const r = build(input(3, [board('s')], fromImg('subject', 'pose')), 'Make it night');
+	it('sends the working image first as the image to edit, with no earlier prompt text and no Keep block', () => {
+		const r = build(input(2, [board('s')]), 'Warmer light');
 		expect(r.usedRefIds).toEqual([CUR, sha('s')]);
-		expect(r.prompt).toBe(
-			[
-				'Make it night',
-				'From image 1, keep these exactly as they are:\n- Subject: as in image 1\n- Pose: as in image 1\nEnsure these remain completely unchanged; everything else follows the description above.',
-				'Image 1 is the subject: result #3; keep only what the Keep lines list.\nImage 2 is a reference.'
-			].join('\n\n')
-		);
-	});
-
-	it('sends the working image as the image to edit when composition, camera and setting are kept', () => {
-		const r = build(input(1, [], fromImg('composition', 'camera', 'setting')), 'Add a moon');
-		expect(r.prompt).toContain('Image 1 is the image to edit: result #1, to be changed.');
-	});
-
-	it('includes no earlier prompt text, and no Keep block with nothing kept', () => {
-		const r = build(input(2), 'Warmer light');
-		expect(r.prompt).toBe('Warmer light\n\nImage 1 is the subject: result #2, for reference.');
-	});
-
-	it("uses a cleanup's descriptions of kept aspects, only for aspects still kept and the image it was written for", () => {
-		const cleaned: CleanupNotes = {
-			model: 'm',
-			keep: [
-				{ aspect: 'subject', detail: 'a red fox curled up asleep.' },
-				{ aspect: 'pose', detail: 'curled up' }
-			],
-			suggested: {},
-			forCurrent: item(2).uid
-		};
-		const r = build(input(2, [], fromImg('subject'), { cleaned }), 'Make it night');
-		expect(r.prompt).toContain('- Subject: a red fox curled up asleep\n');
-		expect(r.prompt).not.toContain('Pose');
-		expect(build(input(2, [], fromImg('subject'), { cleaned: { ...cleaned, forCurrent: 'r_0000000000000009' } }), 'x').prompt).toContain('- Subject: as in image 1');
+		expect(r.prompt).toBe('Warmer light\n\nImage 1 is the image to edit: result #2, to be changed.\nImage 2 is a reference.');
 	});
 
 	it("uses a cleanup's suggested aspect ratio unless you chose one", () => {
-		const cleaned: CleanupNotes = { model: 'm', keep: [], suggested: { aspect_ratio: '16:9' }, forCurrent: null };
-		const req = messageRequest(nextMessage(input(null, [], [], { cleaned })), 'Wide shot');
+		const cleaned: CleanupNotes = { model: 'm', suggested: { aspect_ratio: '16:9' }, forCurrent: null };
+		const req = messageRequest(nextMessage(input(null, [], { cleaned })), 'Wide shot');
 		const wide = { ...model, supported_parameters: { ...model.supported_parameters, aspect_ratio: { type: 'enum' as const, values: ['1:1', '16:9'] } } };
 		const refs = req.refIds.map((id) => ({ id, url: id }));
 		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: {}, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('16:9');
@@ -122,30 +108,30 @@ describe('the image request, as today', () => {
 	});
 
 	it('gives a byte-identical body for the same input', () => {
-		const i = input(3, [board('s')], fromImg('subject'));
+		const i = input(3, [board('s')]);
 		expect(JSON.stringify(build(i, 'Make it night').body)).toBe(JSON.stringify(build(i, 'Make it night').body));
 	});
 });
 
 describe('nextMessage', () => {
-	it('names the working image and whether it is edited in place or redrawn', () => {
-		const redraw = nextMessage(input(3, [], fromImg('subject')));
-		expect(redraw.working).toMatchObject({ ref: CUR, inPlace: false });
-		expect(redraw.working?.item.seq).toBe(3);
-		expect(nextMessage(input(3, [], fromImg('composition', 'camera', 'setting'))).working?.inPlace).toBe(true);
+	it('names the working image, or none for a new shot', () => {
+		const plan = nextMessage(input(3));
+		expect(plan.working).toMatchObject({ ref: CUR });
+		expect(plan.working?.item.seq).toBe(3);
+		expect(plan.restyle).toBeNull();
 		expect(nextMessage(input(null)).working).toBeNull();
 	});
 
-	it('treats a working image that is gone as a new shot, keeping nothing from it', () => {
-		const i = input(3, [board('s')], fromImg('subject'));
+	it('treats a working image that is gone as a new shot, with every recipe', () => {
+		const i = input(3, [board('s')], {}, [mara]);
 		const plan = nextMessage({ ...i, items: [] });
-		expect(plan).toMatchObject({ working: null, missing: true, keep: [], lines: [] });
-		expect(plan.sent.map((r) => r.id)).toEqual([sha('s')]);
+		expect(plan).toMatchObject({ working: null, missing: true, keep: [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }] });
+		expect(plan.sent.map((r) => r.id)).toEqual([sha('m'), sha('s')]);
 	});
 
 	it('numbers what is sent in request order and lists what the limit drops', () => {
 		const refs = [board('a', 'Alpha'), board('b', 'beta', 'style'), board('d', 'delta')];
-		const plan = nextMessage({ ...input(3, refs, fromImg('subject')), maxRefs: 3 });
+		const plan = nextMessage({ ...input(3, refs), maxRefs: 3 });
 		expect(plan.sent.map((r) => [r.name, r.badge, r.source])).toEqual([
 			['#3', 1, 'working'],
 			['beta', 2, 'board'],
@@ -163,94 +149,53 @@ describe('nextMessage', () => {
 		expect(plan.order.map((r) => r.id)).toEqual([CUR, sha('b')]);
 	});
 
-	it('lists the Keep lines in aspect order with their source names', () => {
-		const mara: SessionRecipe = {
-			id: 'rc_0123456789ab',
-			version: 3,
-			name: 'Mara',
-			always: [{ aspect: 'subject', detail: 'red hair' }],
-			notes: '',
-			references: [board('m', 'mara-face', 'subject')],
-			keepFromImage: []
-		};
-		const keep: KeepEntry[] = [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }, ...fromImg('lighting')];
-		const i = input(4, [], keep);
-		const plan = nextMessage({ ...i, session: { ...i.session, recipes: [mara] } });
-		expect(plan.lines.map((l) => [l.label, l.sourceName, l.detail])).toEqual([
-			['Subject', 'Mara', 'red hair'],
-			['Lighting', '#4', '']
+	it("sends every recipe's lines with a new image, in aspect order with their recipe names", () => {
+		const plan = nextMessage(input(null, [], {}, [mara, ink]));
+		expect(plan.lines.map((l) => [l.label, l.sourceName])).toEqual([
+			['Subject', 'Mara'],
+			['Colour', 'Ink wash'],
+			['Style', 'Ink wash']
 		]);
-		expect(plan.recipes).toEqual([{ id: mara.id, version: 3 }]);
+		expect(plan.recipes).toEqual([
+			{ id: mara.id, version: 3 },
+			{ id: ink.id, version: 1 }
+		]);
 		expect(plan.sent.find((r) => r.id === sha('m'))).toMatchObject({ recipeName: 'Mara', path: `refs/${sha('m')}.png` });
 		// A recipe reference with no note is described by its recipe's name.
 		expect(messageRequest(plan, 'x').draft.references.find((r) => r.id === sha('m'))).toEqual({ id: sha('m'), role: 'subject', note: 'Mara', label: 'mara-face' });
 	});
+
+	it("sends no recipe lines with a change to the working image, and only the restyling recipe's with a restyle", () => {
+		expect(nextMessage(input(4, [], {}, [mara, ink])).keep).toEqual([]);
+		const restyle = nextMessage(input(4, [], {}, [mara, ink], ink.id));
+		expect(restyle.restyle).toEqual({ id: ink.id, name: 'Ink wash' });
+		expect(restyle.lines.map((l) => l.label)).toEqual(['Colour', 'Style']);
+	});
 });
 
 describe('the image request with recipes', () => {
-	const mara: SessionRecipe = {
-		id: 'rc_0123456789ab',
-		version: 3,
-		name: 'Mara',
-		always: [{ aspect: 'subject', detail: 'a red-haired woman in her thirties, scar over her left brow, green wool coat' }],
-		notes: '',
-		references: [board('m', 'mara-face', 'subject')],
-		keepFromImage: []
-	};
-	const ink: SessionRecipe = {
-		id: 'rc_ffffffffffff',
-		version: 1,
-		name: 'Ink wash',
-		always: [
-			{ aspect: 'colour', detail: 'muted indigo and sepia' },
-			{ aspect: 'style', detail: 'loose ink wash, visible brush texture' }
-		],
-		notes: 'Leave the paper showing',
-		references: [board('i', 'ink-wash-sample', 'style', 'brush texture')],
-		keepFromImage: []
-	};
-	const keep: KeepEntry[] = [
-		{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } },
-		{ aspect: 'lighting', from: { kind: 'image' } },
-		{ aspect: 'colour', from: { kind: 'recipe', id: ink.id } },
-		{ aspect: 'style', from: { kind: 'recipe', id: ink.id } }
-	];
-	const withRecipes = (seq: number | null, recipes = [mara, ink], k = keep): NextMessageInput => {
-		const i = input(seq, [board('b', 'harbour')], k);
-		return { ...i, session: { ...i.session, recipes } };
-	};
-
-	it('sends the merged Keep block, and names recipe references by their recipe unless they have a note', () => {
-		const cleaned: CleanupNotes = { model: 'm', keep: [{ aspect: 'lighting', detail: 'soft window light from the left' }], suggested: {}, forCurrent: item(4).uid };
-		const r = build({ ...withRecipes(4), cleaned }, 'Mara reads by the window');
-		expect(r.usedRefIds).toEqual([sha('4'), sha('m'), sha('i'), sha('b')]);
+	it('sends the Keep block with a new image, and names recipe references by their recipe unless they have a note', () => {
+		const r = build(input(null, [board('b', 'harbour')], {}, [mara, ink]), 'Mara reads by the window');
+		expect(r.usedRefIds).toEqual([sha('m'), sha('i'), sha('b')]);
 		expect(r.prompt).toBe(
 			[
 				'Mara reads by the window',
 				[
 					'Keep these in this image:',
 					'- Subject (Mara): a red-haired woman in her thirties, scar over her left brow, green wool coat',
-					'- Lighting (from image 1): soft window light from the left',
 					'- Colour (Ink wash): muted indigo and sepia',
 					'- Style (Ink wash): loose ink wash, visible brush texture',
 					'Ink wash: Leave the paper showing.',
 					SUBJECT_FIRST,
 					'Ensure these remain completely unchanged; everything else follows the description above.'
 				].join('\n'),
-				[
-					'Image 1 is the subject: result #4; keep only what the Keep lines list.',
-					'Image 2 (mara-face) is the subject: Mara.',
-					'Image 3 (ink-wash-sample) is the style reference: brush texture.',
-					'Image 4 (harbour) is a reference.'
-				].join('\n')
+				['Image 1 (mara-face) is the subject: Mara.', 'Image 2 (ink-wash-sample) is the style reference: brush texture.', 'Image 3 (harbour) is a reference.'].join('\n')
 			].join('\n\n')
 		);
 	});
 
-	it('tells Clean up the recipe lines and notes, and keeps only image aspects to describe', () => {
-		const c = cleanupInput(nextMessage(withRecipes(4)));
-		expect(c.refine).toEqual({ ref: sha('4'), pins: ['lighting'] });
-		expect(c.recipes).toEqual({
+	it('tells Clean up the recipe lines and notes it is sent with', () => {
+		expect(cleanupInput(nextMessage(input(null, [], {}, [mara, ink]))).recipes).toEqual({
 			lines: [
 				{ aspect: 'subject', detail: mara.always[0].detail, recipe: 'Mara' },
 				{ aspect: 'colour', detail: 'muted indigo and sepia', recipe: 'Ink wash' },
@@ -258,22 +203,23 @@ describe('the image request with recipes', () => {
 			],
 			notes: [{ recipe: 'Ink wash', text: 'Leave the paper showing' }]
 		});
-		expect(cleanupInput(nextMessage(input(2))).recipes).toEqual({ lines: [], notes: [] });
+		expect(cleanupInput(nextMessage(input(2, [], {}, [mara]))).recipes).toEqual({ lines: [], notes: [] });
 	});
 });
 
 describe('what a message records', () => {
 	it('records what was sent', () => {
-		const plan = nextMessage(input(3, [board('s')], fromImg('subject')));
+		const plan = nextMessage(input(3, [board('s')], {}, [mara], mara.id));
 		const req = messageRequest(plan, 'x', 'Night fox');
-		expect(req).toMatchObject({ parentId: item(3).uid, keep: fromImg('subject'), recipes: [], refIds: [CUR, sha('s')] });
+		const keep = [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }];
+		expect(req).toMatchObject({ parentId: item(3).uid, keep, recipes: [{ id: mara.id, version: 3 }] });
 		expect(req.draft.title).toBe('Night fox');
 		expect(messageSetup(plan, { refIds: [CUR], model: 'm', settings: { resolution: '1K' } })).toEqual({
 			working: { kind: 'image', result: item(3).uid },
-			keep: fromImg('subject'),
+			keep,
 			refIds: [CUR],
 			guide: null,
-			recipes: [],
+			recipes: [{ id: mara.id, version: 3 }],
 			model: 'm',
 			settings: { resolution: '1K' }
 		});
@@ -282,18 +228,16 @@ describe('what a message records', () => {
 });
 
 describe('cleanupInput', () => {
-	it('sends Clean up the same images in the same order as the image request', () => {
-		const plan = nextMessage({ ...input(3, [board('a'), board('b', '', 'style'), board('d')], fromImg('subject', 'pose')), maxRefs: 3 });
+	it('sends Clean up the same images in the same order as the image request, as an edit of the working image', () => {
+		const plan = nextMessage({ ...input(3, [board('a'), board('b', '', 'style'), board('d')]), maxRefs: 3 });
 		const c = cleanupInput(plan);
 		expect(c.refs.map((r) => r.id)).toEqual(plan.sent.map((r) => r.id));
-		expect(c).toMatchObject({ edit: true, refine: { ref: CUR, pins: ['subject', 'pose'] } });
+		expect(c.edit).toBe(true);
 	});
 
-	it('is not an edit without a working image, and describes nothing when nothing is kept from it', () => {
+	it('is not an edit without a working image, or when the working image is not sent', () => {
 		expect(cleanupInput(nextMessage(input(null, [board('a')])))).toMatchObject({ edit: false });
-		expect(cleanupInput(nextMessage(input(null, [board('a')]))).refine).toBeUndefined();
-		expect(cleanupInput(nextMessage(input(2))).refine).toBeUndefined();
-		expect(cleanupInput(nextMessage({ ...input(2, [], fromImg('subject')), maxRefs: 0 }))).toMatchObject({ refs: [], edit: false });
+		expect(cleanupInput(nextMessage({ ...input(2), maxRefs: 0 }))).toMatchObject({ refs: [], edit: false });
 	});
 });
 
@@ -304,19 +248,19 @@ describe('message helpers', () => {
 	});
 
 	const current = { key: 'r_1', settings: { aspect_ratio: '1:1', resolution: '1K' } };
-	const cleaned = { model: 'm', keep: [{ aspect: 'subject' as const, detail: 'a fox' }], suggested: { resolution: '2K' }, forCurrent: 'r_1' };
+	const cleaned = { model: 'm', suggested: { resolution: '2K' }, forCurrent: 'r_1' };
 
 	it('keeps the working image settings without a cleanup', () => {
-		expect(fromCleanup(current, null)).toEqual({ keep: [], suggested: { aspect_ratio: '1:1', resolution: '1K' } });
-		expect(fromCleanup(null, null)).toEqual({ keep: [], suggested: {} });
+		expect(fromCleanup(current, null)).toEqual({ suggested: { aspect_ratio: '1:1', resolution: '1K' } });
+		expect(fromCleanup(null, null)).toEqual({ suggested: {} });
 	});
 
-	it("uses a cleanup's suggestions and Keep descriptions for the image it was written for", () => {
-		expect(fromCleanup(current, cleaned)).toEqual({ keep: cleaned.keep, suggested: { aspect_ratio: '1:1', resolution: '2K' }, cleanedBy: 'm' });
+	it("uses a cleanup's suggestions for the image it was written for", () => {
+		expect(fromCleanup(current, cleaned)).toEqual({ suggested: { aspect_ratio: '1:1', resolution: '2K' }, cleanedBy: 'm' });
 	});
 
 	it('ignores a cleanup written for another image', () => {
-		expect(fromCleanup(current, { ...cleaned, forCurrent: 'r_0' })).toEqual({ keep: [], suggested: { aspect_ratio: '1:1', resolution: '1K' } });
+		expect(fromCleanup(current, { ...cleaned, forCurrent: 'r_0' })).toEqual({ suggested: { aspect_ratio: '1:1', resolution: '1K' } });
 	});
 });
 
@@ -326,23 +270,12 @@ describe('marked changes', () => {
 		{ points: [], note: 'Make the sign read NOODLES' },
 		{ points: [], note: 'Matte black case' }
 	];
-	const mara = {
-		id: 'rc_mara',
-		name: 'Mara',
-		version: 1,
-		always: [{ aspect: 'subject' as const, detail: 'red hair' }],
-		notes: '',
-		references: [board('m', 'mara')]
-	} as unknown as SessionRecipe;
-	const busy = () => {
-		const i = input(3, [board('a'), board('b', '', 'style')], [...fromImg('composition'), { aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } }]);
-		return { ...i, session: { ...i.session, recipes: [mara] } };
-	};
+	const busy = () => input(3, [board('a'), board('b', '', 'style')], {}, [mara], mara.id);
 
-	it('sends only the working image to edit and the guide, setting Keep, references and recipes aside', () => {
+	it('sends only the working image to edit and the guide, setting references and recipes aside', () => {
 		const plan = markedMessage(busy(), GUIDE);
 		expect(plan.marked).toBe(true);
-		expect(plan.working?.inPlace).toBe(true);
+		expect(plan.restyle).toBeNull();
 		expect(plan.sent.map((r) => [r.id, r.role, r.badge])).toEqual([
 			[CUR, 'edit-target', 1],
 			[GUIDE.id, 'other', 2]

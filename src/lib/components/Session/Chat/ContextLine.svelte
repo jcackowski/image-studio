@@ -8,7 +8,7 @@
 		label: string;
 		/** The group's name, for its section and sheet. */
 		title: string;
-		icon?: 'recipe' | 'pin';
+		icon?: 'recipe';
 		/** Small images shown as an overlapping stack before the text, in place of an icon; undefined while one loads. */
 		thumbs?: (string | undefined)[];
 		/** What the group holds, opened from the chip; or `go` instead, a place the chip takes you (its arrow says so). */

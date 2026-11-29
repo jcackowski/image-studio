@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candidates, hasRecipeLines, keepPlan, sendOrder, type CandidatesInput } from '#lib/request-plan.ts';
+import { candidates, keepPlan, sendOrder, type CandidatesInput } from '#lib/request-plan.ts';
 import type { Ref, RefRole, SessionRecipe } from '#lib/types.ts';
 
 const ref = (id: string, role: RefRole = 'other', note = ''): Ref => ({ id, path: `refs/${id}.png`, label: `${id}-label`, role, note });
@@ -10,12 +10,10 @@ const recipe = (over: Partial<SessionRecipe> = {}): SessionRecipe => ({
 	always: [{ aspect: 'subject', detail: 'red hair, green coat' }],
 	notes: '',
 	references: [ref('mara-face', 'subject')],
-	keepFromImage: [],
 	...over
 });
 const input = (over: Partial<CandidatesInput> = {}): CandidatesInput => ({
 	working: null,
-	keep: [],
 	recipes: [],
 	board: [],
 	refsOff: [],
@@ -31,24 +29,10 @@ describe('candidates', () => {
 		expect(list[1]).toEqual({ id: 'mara-face', label: 'mara-face-label', role: 'subject', note: '', source: { recipe: 'rc_mara' } });
 	});
 
-	it('gives the working image the role applyRefine gives it', () => {
-		const subject = candidates(input({ working: { ref: 'out', seq: 4 }, keep: [{ aspect: 'subject', from: { kind: 'image' } }] }));
-		expect(subject[0]).toEqual({ id: 'out', label: '', role: 'subject', note: 'result #4; keep only what the Keep lines list', source: 'working' });
-		const none = candidates(input({ working: { ref: 'out', seq: 4 }, keep: [{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } }] }));
-		expect(none[0]).toMatchObject({ role: 'subject', note: 'result #4, for reference' });
-		const layout = candidates(
-			input({
-				working: { ref: 'out', seq: 4 },
-				keep: (['composition', 'camera', 'setting'] as const).map((aspect) => ({ aspect, from: { kind: 'image' as const } }))
-			})
-		);
-		expect(layout[0]).toMatchObject({ role: 'edit-target', note: 'result #4, to be changed' });
-	});
-
-	it('makes no other reference the image to edit unless the working image is edited in place', () => {
-		const board = [ref('b1', 'edit-target')];
-		expect(candidates(input({ working: { ref: 'out', seq: 1 }, board }))[1].role).toBe('subject');
-		expect(candidates(input({ board }))[0].role).toBe('edit-target');
+	it('makes the working image the image to edit, and leaves other references their roles', () => {
+		const list = candidates(input({ working: { ref: 'out', seq: 4 }, board: [ref('b1', 'edit-target')] }));
+		expect(list[0]).toEqual({ id: 'out', label: '', role: 'edit-target', note: 'result #4, to be changed', source: 'working' });
+		expect(list[1].role).toBe('edit-target');
 	});
 
 	it('leaves out board and recipe references in refsOff, but never the working image', () => {
@@ -134,63 +118,47 @@ describe('keepPlan', () => {
 		notes: 'Sparse linework.'
 	});
 
-	it('lists lines in aspect order, each knowing its source', () => {
+	it('lists lines in aspect order, each knowing its recipe', () => {
 		const plan = keepPlan({
-			working: 'out',
 			keep: [
 				{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
-				{ aspect: 'lighting', from: { kind: 'image' } },
 				{ aspect: 'style', from: { kind: 'recipe', id: 'rc_ink' } },
 				{ aspect: 'colour', from: { kind: 'recipe', id: 'rc_ink' } }
 			],
-			described: [{ aspect: 'lighting', detail: 'window light' }],
 			recipes: [recipe(), ink]
 		});
 		expect(plan).toEqual({
-			ref: 'out',
 			lines: [
 				{ aspect: 'subject', detail: 'red hair, green coat', from: { kind: 'recipe', id: 'rc_mara', name: 'Mara' } },
-				{ aspect: 'lighting', detail: 'window light', from: { kind: 'image' } },
 				{ aspect: 'colour', detail: 'indigo and sepia', from: { kind: 'recipe', id: 'rc_ink', name: 'Ink wash' } },
 				{ aspect: 'style', detail: 'loose ink wash', from: { kind: 'recipe', id: 'rc_ink', name: 'Ink wash' } }
 			],
 			notes: [{ recipe: 'rc_ink', name: 'Ink wash', text: 'Sparse linework.' }]
 		});
-		expect(hasRecipeLines(plan)).toBe(true);
 	});
 
-	it('gives an undescribed image aspect an empty detail, and has no recipe lines with only image entries', () => {
-		const plan = keepPlan({ working: 'out', keep: [{ aspect: 'pose', from: { kind: 'image' } }], described: [], recipes: [] });
-		expect(plan.lines).toEqual([{ aspect: 'pose', detail: '', from: { kind: 'image' } }]);
-		expect(hasRecipeLines(plan)).toBe(false);
-	});
-
-	it('leaves out image lines with no working image, missing recipes, and empty Always lines', () => {
+	it('leaves out entries from the image (old messages), missing recipes, and empty Always lines', () => {
 		const plan = keepPlan({
-			working: null,
 			keep: [
 				{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } },
 				{ aspect: 'pose', from: { kind: 'image' } },
 				{ aspect: 'style', from: { kind: 'recipe', id: 'rc_ink' } },
 				{ aspect: 'text', from: { kind: 'recipe', id: 'rc_gone' } }
 			],
-			described: [],
 			recipes: [recipe({ always: [{ aspect: 'subject', detail: '  ' }], notes: 'Calm.' })]
 		});
-		expect(plan).toEqual({ ref: null, lines: [], notes: [] });
+		expect(plan).toEqual({ lines: [], notes: [] });
 	});
 
 	it('sends notes only for recipes with a line, in recipe order', () => {
 		const plan = keepPlan({
-			working: null,
 			keep: [
 				{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_theo' } },
 				{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_mara' } }
 			],
-			described: [],
 			recipes: [recipe({ notes: 'Calm.' }), ink, recipe({ id: 'rc_theo', name: 'Theo', notes: 'Tall.' })]
 		});
-		expect(plan.lines.map((l) => l.from.kind === 'recipe' && l.from.name)).toEqual(['Theo', 'Mara']);
+		expect(plan.lines.map((l) => l.from.name)).toEqual(['Theo', 'Mara']);
 		expect(plan.notes.map((n) => n.name)).toEqual(['Mara', 'Theo']);
 	});
 });

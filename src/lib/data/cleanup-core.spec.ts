@@ -42,27 +42,9 @@ describe('parseDraft', () => {
 		});
 	});
 
-	it('keeps one Keep detail per pinned aspect and ignores the rest', () => {
-		const content = JSON.stringify({
-			prompt: 'p',
-			references: [],
-			suggested: {},
-			questions: [],
-			keep: [
-				{ aspect: 'lighting', detail: ' hard neon from the left ' },
-				{ aspect: 'pose', detail: 'not pinned' },
-				{ aspect: 'lighting', detail: 'second answer' }
-			]
-		});
-		const d = parseDraft(content, { ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } });
-		expect(d.keep).toEqual({
-			ref: 'bbb',
-			items: [
-				{ aspect: 'subject', detail: '' },
-				{ aspect: 'lighting', detail: 'hard neon from the left' }
-			]
-		});
-		expect(parseDraft(content, input).keep).toBeUndefined();
+	it('ignores any keep list in the reply', () => {
+		const content = JSON.stringify({ prompt: 'p', references: [], suggested: {}, questions: [], keep: [{ aspect: 'lighting', detail: 'neon' }] });
+		expect('keep' in parseDraft(content, input)).toBe(false);
 	});
 
 	it('keeps a tidied title and omits an empty one', () => {
@@ -93,32 +75,20 @@ describe('buildCleanupBody', () => {
 		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
 	});
 
-	it('asks for a Keep entry per pinned aspect only when refining with pins', () => {
-		const plain = buildCleanupBody(input, 'm').response_format.json_schema.schema;
-		expect(plain.required).not.toContain('keep');
-		expect('keep' in plain.properties).toBe(false);
-
-		const refining = buildCleanupBody({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm');
-		const schema = refining.response_format.json_schema.schema as { required: string[]; properties: { keep: { items: { properties: { aspect: { enum: string[] } } } } } };
-		expect(schema.required).toContain('keep');
-		expect(schema.properties.keep.items.properties.aspect.enum).toEqual(['subject', 'lighting']);
-		const text = (refining.messages[1].content as { type: string; text?: string }[])[0].text!;
-		expect(text).toContain('Refining image 2. The person pinned these aspects of image 2 to keep: subject (');
-		expect(text).toContain('These aspects are not pinned and may change: pose, composition, camera, setting, colour, style, text.');
-
-		const unpinned = buildCleanupBody({ ...input, refine: { ref: 'bbb', pins: [] } }, 'm');
-		expect(unpinned.response_format.json_schema.schema.required).not.toContain('keep');
+	it('asks for no Keep entries', () => {
+		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema;
+		expect(schema.required).not.toContain('keep');
+		expect('keep' in schema.properties).toBe(false);
 	});
 
 	it('asks for an instruction about image 1 when the message is about the current image', () => {
-		const body = buildCleanupBody({ ...input, edit: true, refine: { ref: 'aaa', pins: ['subject'] } }, 'm');
+		const body = buildCleanupBody({ ...input, edit: true }, 'm');
 		const system = body.messages[0].content as string;
 		expect(system).toContain('Image 1 is the current image, the one to change.');
 		expect(system).toContain('what to change in image 1');
 		expect(system).not.toContain('rewrite or remove the earlier sentences');
 		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
 		expect(text.startsWith('Requested change to image 1:\nfox in snow')).toBe(true);
-		expect(body.response_format.json_schema.schema.required).toContain('keep');
 
 		const plain = buildCleanupBody(input, 'm');
 		expect(plain.messages[0].content as string).not.toContain('the one to change');
@@ -126,7 +96,7 @@ describe('buildCleanupBody', () => {
 		expect((plain.messages[1].content as { text?: string }[])[0].text!.startsWith('Idea:\nfox in snow')).toBe(true);
 	});
 
-	it('tells it the recipe lines, which it must not contradict, and describes only the aspects kept from the image', () => {
+	it('tells it the recipe lines, which it must not contradict', () => {
 		const recipes = {
 			lines: [
 				{ aspect: 'subject' as const, detail: 'red hair, scar over the left brow.', recipe: 'Mara' },
@@ -134,7 +104,7 @@ describe('buildCleanupBody', () => {
 			],
 			notes: [{ recipe: 'Ink wash', text: 'Leave the paper showing' }]
 		};
-		const body = buildCleanupBody({ ...input, edit: true, refine: { ref: 'aaa', pins: ['lighting'] }, recipes }, 'm');
+		const body = buildCleanupBody({ ...input, edit: true, recipes }, 'm');
 		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
 		expect(text).toContain(
 			[
@@ -142,17 +112,13 @@ describe('buildCleanupBody', () => {
 				'- Subject (Mara): red hair, scar over the left brow',
 				'- Style (Ink wash): loose ink wash',
 				'Ink wash: Leave the paper showing.',
-				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.',
-				'- Describe only the pinned aspects from image 1. Do not describe the recipe aspects from image 1, and do not add them to "keep".'
+				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.'
 			].join('\n')
 		);
-		expect(text).toContain('These aspects are not pinned and may change: pose, composition, camera, setting, colour, text.');
-		const schema = body.response_format.json_schema.schema as { properties: { keep: { items: { properties: { aspect: { enum: string[] } } } } } };
-		expect(schema.properties.keep.items.properties.aspect.enum).toEqual(['lighting']);
+		expect(text).not.toContain('pinned');
 
 		const first = (buildCleanupBody({ ...input, recipes }, 'm').messages[1].content as { text?: string }[])[0].text!;
 		expect(first).toContain('- Subject (Mara): red hair');
-		expect(first).not.toContain('pinned aspects');
 
 		const none = (buildCleanupBody({ ...input, recipes: { lines: [], notes: [] } }, 'm').messages[1].content as { text?: string }[])[0].text!;
 		expect(none).toBe((buildCleanupBody(input, 'm').messages[1].content as { text?: string }[])[0].text!);
@@ -211,9 +177,6 @@ describe('cacheKey', () => {
 		expect(await cacheKey(input, 'm')).toBe(await cacheKey(input, 'm'));
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey(input, 'other'));
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, idea: 'brighter' }, 'm'));
-		expect(await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject'] } }, 'm')).not.toBe(
-			await cacheKey({ ...input, refine: { ref: 'bbb', pins: ['subject', 'lighting'] } }, 'm')
-		);
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, edit: true }, 'm'));
 		const recipes = { lines: [{ aspect: 'style' as const, detail: 'ink', recipe: 'Ink wash' }], notes: [] };
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, recipes }, 'm'));

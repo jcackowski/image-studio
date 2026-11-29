@@ -1,10 +1,7 @@
 <script lang="ts">
-	import { ASPECT_INFO } from '#lib/config.ts';
-	import Icon from '#lib/components/Icon.svelte';
 	import ModelPicker from '#lib/components/Session/Chat/ModelPicker.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { ASPECTS } from '#lib/types.ts';
-	import type { Aspect, RecipeContent } from '#lib/types.ts';
+	import type { RecipeContent } from '#lib/types.ts';
 
 	/**
 	 * The settings a session started from the recipe begins with. Empty leaves the session's own choice; the aspect
@@ -12,12 +9,10 @@
 	 */
 	interface Props {
 		defaults: RecipeContent['defaults'];
-		/** Aspects the recipe's Always lines cover; keeping them from the image is pointless, so they are marked. */
-		covered: Aspect[];
 		disabled: boolean;
 	}
 
-	let { defaults = $bindable(), covered, disabled }: Props = $props();
+	let { defaults = $bindable(), disabled }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -33,12 +28,6 @@
 		const offers = studio.offers(id);
 		if (!offers.aspect.includes(defaults.aspect)) defaults.aspect = '';
 		if (!offers.resolution.includes(defaults.resolution)) defaults.resolution = '';
-	}
-
-	function toggleKeep(a: Aspect) {
-		const i = defaults.keepFromImage.indexOf(a);
-		if (i >= 0) defaults.keepFromImage.splice(i, 1);
-		else defaults.keepFromImage = ASPECTS.filter((x) => x === a || defaults.keepFromImage.includes(x));
 	}
 </script>
 
@@ -86,18 +75,6 @@
 			</select>
 		</label>
 	</div>
-	<div class="keep" role="group" aria-labelledby="{uid}-keep-h" aria-describedby="{uid}-keep-hint">
-		<span class="keep-h" id="{uid}-keep-h">Keep from the image</span>
-		<span class="chip-list">
-			{#each ASPECTS as a (a)}
-				{@const on = defaults.keepFromImage.includes(a)}
-				<button class="chip" type="button" aria-pressed={on} title={ASPECT_INFO[a].hint} {disabled} onclick={() => toggleKeep(a)}>
-					{#if on}<Icon name="pin" size={14} />{/if}{ASPECT_INFO[a].label}{#if covered.includes(a)}<span class="covered"> (Always line)</span>{/if}
-				</button>
-			{/each}
-		</span>
-		<span class="hint" id="{uid}-keep-hint">Once the session has an image, these are kept from it, except aspects an Always line already keeps.</span>
-	</div>
 </div>
 
 <style>
@@ -128,48 +105,5 @@
 	.link:focus-visible {
 		outline: var(--focus-ring);
 		outline-offset: 2px;
-	}
-	.keep {
-		display: grid;
-		gap: var(--s-2);
-	}
-	.keep-h {
-		font-size: var(--step--1);
-		font-weight: 500;
-		color: var(--text-2);
-	}
-	.chip-list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-1);
-	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 28px;
-		padding: 0 var(--s-2);
-		font: 500 var(--step--1) / 1.2 var(--font-ui);
-		color: var(--text-2);
-		background: var(--surface);
-		border: 1px solid var(--control);
-		border-radius: 999px;
-		cursor: pointer;
-	}
-	.chip[aria-pressed='true'] {
-		color: var(--accent-text);
-		background: var(--accent);
-		border-color: var(--accent);
-	}
-	.chip:focus-visible {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.chip:disabled {
-		cursor: not-allowed;
-		opacity: 0.6;
-	}
-	.covered {
-		font-weight: 400;
 	}
 </style>

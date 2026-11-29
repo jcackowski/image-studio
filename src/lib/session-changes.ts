@@ -1,9 +1,6 @@
-import { DEFAULT_PINS } from '#lib/config.ts';
-import { checkKeep, newShot, recipeOff, recipeOn, removeSource, restyle, setSource } from '#lib/keep.ts';
-import { recipeAspects } from '#lib/recipe-rules.ts';
 import { refLabel } from '#lib/slug.ts';
 import { FORMATS, REF_ROLES } from '#lib/types.ts';
-import type { Aspect, ChatEntry, ChatMarker, ChatMessageEntry, KeepSource, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Working } from '#lib/types.ts';
+import type { ChatEntry, ChatMarker, ChatMessageEntry, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Working } from '#lib/types.ts';
 
 /*
  * Every change the app makes to a session, as pure functions: each takes a session and returns the next one,
@@ -21,10 +18,15 @@ export function titleProblem(title: string): string | null {
 	return null;
 }
 
-/** The rules between a session's fields: Keep follows keep.ts's rule, and refsOff names only references the session has. */
-export function sessionProblem(s: Pick<Session, 'working' | 'keep' | 'recipes' | 'references' | 'refsOff'>): string | null {
-	const keep = checkKeep(s.keep, { hasImage: s.working.kind === 'image', recipeIds: s.recipes.map((r) => r.id) });
-	if (keep) return keep;
+/**
+ * The rules between a session's fields: refsOff names only references the session has, and a restyle names one of
+ * its recipes and has an image to restyle.
+ */
+export function sessionProblem(s: Pick<Session, 'working' | 'restyle' | 'recipes' | 'references' | 'refsOff'>): string | null {
+	if (s.restyle !== null) {
+		if (!s.recipes.some((r) => r.id === s.restyle)) return 'The recipe to restyle with is not in the session.';
+		if (s.working.kind !== 'image') return 'There is no image to restyle.';
+	}
 	const board = s.references.map((r) => r.id);
 	if (new Set(board).size !== board.length) return 'A reference is on the board more than once.';
 	const known = new Set([...board, ...s.recipes.flatMap((r) => r.references.map((x) => x.id))]);
@@ -41,13 +43,10 @@ function valid(s: Session): Session {
 
 /** What a new session can start with; everything else gets a default. */
 export type SessionInit = Partial<
-	Pick<Session, 'title' | 'named' | 'working' | 'references' | 'refsOff' | 'recipes' | 'keep' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'planModel' | 'plan' | 'chat'>
+	Pick<Session, 'title' | 'named' | 'working' | 'references' | 'refsOff' | 'recipes' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'planModel' | 'plan' | 'chat'>
 >;
 
-/**
- * A new session. It starts as a new shot with nothing kept, since there is no image to keep anything from;
- * the default aspects are kept from the first image it works on (see setWorking).
- */
+/** A new session. It starts as a new shot, so its first message makes a new image. */
 export function blankSession(workspace: string, id: string, now: string, init: SessionInit = {}): Session {
 	return valid({
 		format: FORMATS.session,
@@ -62,7 +61,7 @@ export function blankSession(workspace: string, id: string, now: string, init: S
 		references: init.references ?? [],
 		refsOff: init.refsOff ?? [],
 		recipes: init.recipes ?? [],
-		keep: init.keep ?? [],
+		restyle: null,
 		target: init.target ?? '',
 		aspect: init.aspect ?? '',
 		resolution: init.resolution ?? '',
@@ -155,47 +154,13 @@ export function setPlanModel(s: Session, id: string | null): Session {
 	return { ...s, planModel: id || null };
 }
 
-// ---------- Keep ----------
-
-/** Sets where an aspect is kept from; null turns it off. See setSource in keep.ts. */
-export function setKeepSource(s: Session, aspect: Aspect, source: KeepSource | null): Session {
-	return valid({ ...s, keep: setSource(s.keep, aspect, source) });
-}
-
-/** Removes one source of an aspect, such as one of several recipes keeping the subject. */
-export function removeKeepSource(s: Session, aspect: Aspect, source: KeepSource): Session {
-	return valid({ ...s, keep: removeSource(s.keep, aspect, source) });
-}
-
-/** Keeps an aspect from the working image, or stops keeping it from there. Needs an image to work on. */
-export function toggleKeepFromImage(s: Session, aspect: Aspect): Session {
-	const kept = s.keep.some((e) => e.aspect === aspect && e.from.kind === 'image');
-	if (!kept && s.working.kind !== 'image') throw new Error('There is no image to keep that from.');
-	return kept ? removeKeepSource(s, aspect, { kind: 'image' }) : setKeepSource(s, aspect, { kind: 'image' });
-}
-
 // ---------- What the next message works on ----------
 
-/**
- * What the next message works on. A new shot drops what was kept from the image (recipe entries stay).
- * Moving from no image to an image keeps aspects from it: those the session's recipes ask for
- * (keepFromImage), or DEFAULT_PINS when none ask for any; each one only when nothing else keeps that aspect
- * already. Moving between images leaves Keep as it is.
- */
-/** The aspects kept from a session's first image (or a new shot's): what its recipes ask for, else DEFAULT_PINS. */
-function firstImagePins(s: Session): readonly Aspect[] {
-	const asked = s.recipes.flatMap((r) => r.keepFromImage);
-	return asked.length ? [...new Set(asked)] : DEFAULT_PINS;
-}
-
+/** What the next message works on: an image, or a new shot. Any restyle waiting for the next message is dropped. */
 export function setWorking(s: Session, working: Working): Session {
-	if (working.kind === 'new-shot') return valid({ ...s, working: { kind: 'new-shot' }, keep: newShot(s.keep) });
+	if (working.kind === 'new-shot') return valid({ ...s, working: { kind: 'new-shot' }, restyle: null });
 	if (!/^r_[a-f0-9]{16}$/.test(working.result)) throw new Error('That is not an image of this session.');
-	let keep = s.keep;
-	if (s.working.kind === 'new-shot') {
-		for (const aspect of firstImagePins(s)) if (!keep.some((e) => e.aspect === aspect)) keep = setSource(keep, aspect, { kind: 'image' });
-	}
-	return valid({ ...s, working: { kind: 'image', result: working.result }, keep });
+	return valid({ ...s, working: { kind: 'image', result: working.result }, restyle: null });
 }
 
 /** After a message's image is saved: the new image becomes the working one. */
@@ -268,9 +233,9 @@ function knownRefsOff(s: Pick<Session, 'references' | 'recipes' | 'refsOff'>): s
 }
 
 /**
- * Copies a recipe into the session and switches the aspects its Always lines cover to it (see recipeOn:
- * subject joins any other recipes). A recipe already in the session has its copy replaced by this version, in
- * the same place, and its aspects applied again; references it no longer has stop being left out.
+ * Copies a recipe into the session; its Always lines go with the next new image (see recipeKeep). A recipe already
+ * in the session has its copy replaced by this version, in the same place; references it no longer has stop being
+ * left out.
  */
 export function addRecipe(s: Session, recipe: Recipe): Session {
 	if (recipe.trashedAt) throw new Error('That recipe is in the trash.');
@@ -280,45 +245,41 @@ export function addRecipe(s: Session, recipe: Recipe): Session {
 		name: recipe.name,
 		always: recipe.always.map((l) => ({ ...l })),
 		notes: recipe.notes,
-		references: recipe.references.map((r) => ({ ...r })),
-		keepFromImage: [...recipe.defaults.keepFromImage]
+		references: recipe.references.map((r) => ({ ...r }))
 	};
 	const there = s.recipes.some((r) => r.id === recipe.id);
 	const recipes = there ? s.recipes.map((r) => (r.id === recipe.id ? copy : r)) : [...s.recipes, copy];
-	const keep = recipeOn(recipeOff(s.keep, recipe.id), recipe.id, recipeAspects(copy));
-	return valid({ ...s, recipes, keep, refsOff: knownRefsOff({ ...s, recipes }) });
+	return valid({ ...s, recipes, refsOff: knownRefsOff({ ...s, recipes }) });
 }
 
-/** Replaces the session's copy of a recipe with a newer version, in the same place, and applies its aspects again (see addRecipe). */
+/** Replaces the session's copy of a recipe with a newer version, in the same place (see addRecipe). */
 export function useRecipeVersion(s: Session, recipe: Recipe): Session {
 	sessionRecipe(s, recipe.id);
 	return addRecipe(s, recipe);
 }
 
-/** How Apply recipe uses a recipe in a session that has images: in a new shot, or on the current image for the ticked aspects. */
-export type ApplyMode = { kind: 'new-shot' } | { kind: 'restyle'; aspects: Aspect[] };
+/** How Apply recipe uses a recipe in a session that has images: in a new shot, or restyling the current image. */
+export type ApplyMode = { kind: 'new-shot' } | { kind: 'restyle' };
 
 /**
- * Applies a recipe to a session (see addRecipe for the copy). A new shot drops the working image and what was kept
- * from it, and the recipe's aspects switch to it. Restyle keeps the working image; only the ticked aspects switch
- * to the recipe, even those kept from the image, and the rest stay as they are. The chat is marked when the next
- * message is sent (see addMessage).
+ * Applies a recipe to a session (see addRecipe for the copy). A new shot drops the working image, so the next
+ * message makes a new image with every recipe's lines. Restyle keeps the working image, and the next message
+ * changes it with this recipe's lines. The chat is marked when the next message is sent (see addMessage).
  */
 export function applyRecipe(s: Session, recipe: Recipe, mode: ApplyMode): Session {
 	const next = addRecipe(s, recipe);
 	if (mode.kind === 'restyle') {
 		if (s.working.kind !== 'image') throw new Error('There is no image to restyle.');
-		const covered = recipeAspects(recipe);
-		return valid({ ...next, keep: restyle(recipeOff(s.keep, recipe.id), recipe.id, mode.aspects.filter((a) => covered.includes(a))) });
+		return valid({ ...next, restyle: recipe.id });
 	}
 	return { ...setWorking(next, { kind: 'new-shot' }), chat: dropSinceLastMessage(s.chat, isSteer) };
 }
 
-/** Takes a recipe out of the session: its aspects become off, and its references are no longer left out unless the board or another recipe has them. */
+/** Takes a recipe out of the session, and any restyle with it; its references are no longer left out unless the board or another recipe has them. */
 export function removeRecipe(s: Session, id: string): Session {
 	sessionRecipe(s, id);
 	const recipes = s.recipes.filter((r) => r.id !== id);
-	return valid({ ...s, recipes, keep: recipeOff(s.keep, id), refsOff: knownRefsOff({ ...s, recipes }) });
+	return valid({ ...s, recipes, restyle: s.restyle === id ? null : s.restyle, refsOff: knownRefsOff({ ...s, recipes }) });
 }
 
 /**

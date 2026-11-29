@@ -151,8 +151,7 @@ describe('checkSession', () => {
 		name: 'Mara',
 		always: [{ aspect: 'subject' as const, detail: 'red hair' }],
 		notes: 'Calm.',
-		references: [{ ...board, id: 'b'.repeat(64), path: `refs/${'b'.repeat(64)}.jpg`, role: 'subject' as const }],
-		keepFromImage: []
+		references: [{ ...board, id: 'b'.repeat(64), path: `refs/${'b'.repeat(64)}.jpg`, role: 'subject' as const }]
 	};
 	const session: Session = {
 		...blankSession('default', SID, '2026-11-25T10:00:00.000Z', {
@@ -162,10 +161,6 @@ describe('checkSession', () => {
 			references: [board],
 			refsOff: ['b'.repeat(64)],
 			recipes: [recipe],
-			keep: [
-				{ aspect: 'subject', from: { kind: 'recipe', id: recipe.id } },
-				{ aspect: 'lighting', from: { kind: 'image' } }
-			],
 			target: 'google/gemini-nano-banana-2.1',
 			aspect: '16:9',
 			resolution: '1K',
@@ -212,7 +207,7 @@ describe('checkSession', () => {
 		expect(() => check(without(session, 'format'))).toThrow(OTHER_VERSION);
 	});
 
-	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'keep', 'target', 'aspect', 'resolution', 'cleanupModel', 'planModel', 'plan', 'chat'])(
+	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'restyle', 'target', 'aspect', 'resolution', 'cleanupModel', 'planModel', 'plan', 'chat'])(
 		'refuses a session without %s',
 		(key) => {
 			expect(() => check(without(session, key))).toThrow(new RegExp(`"${key}"`));
@@ -229,10 +224,11 @@ describe('checkSession', () => {
 		expect(() => check({ ...session, working: { kind: 'latest' } })).toThrow(/"working"/);
 	});
 
-	it('refuses Keep that breaks the rule', () => {
-		expect(() => check({ ...session, working: { kind: 'new-shot' } })).toThrow(/no image to work on/);
-		expect(() => check({ ...session, recipes: [] })).toThrow(/not in the session/);
-		expect(() => check({ ...session, keep: [...session.keep, { aspect: 'subject', from: { kind: 'image' } }] })).toThrow(/at the same time/);
+	it('reads a restyle, and refuses one that breaks the rule', () => {
+		expect(check({ ...session, restyle: recipe.id }).restyle).toBe(recipe.id);
+		expect(() => check({ ...session, restyle: recipe.id, working: { kind: 'new-shot' } })).toThrow(/no image to restyle/);
+		expect(() => check({ ...session, restyle: 'rc_ffffffffffff' })).toThrow(/not in the session/);
+		expect(() => check({ ...session, restyle: 'mara' })).toThrow(/"restyle"/);
 	});
 
 	it('refuses refsOff naming a reference the session does not have', () => {
@@ -282,7 +278,7 @@ describe('checkRecipe', () => {
 		notes: 'Always barefoot.',
 		references: [mara],
 		starter: 'Mara at the market',
-		defaults: { target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '1K', keepFromImage: ['pose' as const] }
+		defaults: { target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '1K' }
 	};
 	const recipe = recipeFile('Mara', {
 		id: ID,
@@ -303,7 +299,7 @@ describe('checkRecipe', () => {
 	});
 
 	it('says a recipe with another format was made by another version of the app', () => {
-		expect(() => checkRecipe({ ...recipe, format: 2 }, ID)).toThrow(OTHER_VERSION);
+		expect(() => checkRecipe({ ...recipe, format: FORMATS.recipe + 1 }, ID)).toThrow(OTHER_VERSION);
 	});
 
 	it.each(['id', 'name', 'summary', 'createdAt', 'updatedAt', 'trashedAt', 'version', 'always', 'notes', 'references', 'starter', 'defaults', 'history', 'from'])('refuses a recipe without %s', (key) => {
@@ -324,7 +320,6 @@ describe('checkRecipe', () => {
 			{ always: [{ aspect: 'subject', detail: ' ' }] },
 			{ references: [mara, mara] },
 			{ references: [{ ...mara, path: 'refs/other.png' }] },
-			{ defaults: { ...recipe.defaults, keepFromImage: ['mood'] } },
 			{ defaults: { ...recipe.defaults, resolution: 2 } },
 			{ history: [{ ...recipe.history[0], version: 3 }] },
 			{ history: [recipe.history[1], recipe.history[0]] },

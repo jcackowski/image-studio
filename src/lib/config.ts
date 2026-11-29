@@ -20,7 +20,7 @@ export const CLEANUP_CHAIN = [
 
 export const CLEANUP_SEED = 7;
 
-/** Labels and hints for the aspects that can be pinned when refining. */
+/** Labels and hints for the aspects a recipe's Always lines can set. */
 export const ASPECT_INFO: Record<Aspect, { label: string; hint: string }> = {
 	subject: { label: 'Subject', hint: 'who or what it is: face, product, building' },
 	pose: { label: 'Pose', hint: 'how the subject is posed or arranged' },
@@ -33,11 +33,7 @@ export const ASPECT_INFO: Record<Aspect, { label: string; hint: string }> = {
 	text: { label: 'Text', hint: 'any lettering in the image' }
 };
 
-/** Kept from the image when a session or shot starts working on one; see setWorking in session-changes.ts. */
-export const DEFAULT_PINS: readonly Aspect[] = ['subject'];
 
-/** Pinning all three of these keeps the layout, so the refined result is sent as the image to edit. */
-export const LAYOUT_ASPECTS: readonly Aspect[] = ['composition', 'camera', 'setting'];
 
 /** What a 1K Nano Banana 2.1 image costs in practice, for the "about N images" estimates on setup. */
 export const USD_PER_IMAGE_ESTIMATE = 0.041;
@@ -50,7 +46,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 10;
+export const CLEANUP_PROMPT_VERSION = 11;
 
 /** Free text models tried in order to plan an image from a long story. They read text only, which is all Plan sends. */
 export const PLAN_CHAIN = [

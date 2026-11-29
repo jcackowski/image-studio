@@ -9,6 +9,20 @@ import { FORMATS, type FileKind } from '#lib/types.ts';
  * One file for each kind and older format, as that version of the app wrote it, with where it lives. Add one with
  * each new step: the tests below convert every sample and run the current check on the result.
  */
+/** A blank session as format 2 stored it: with a Keep list, without a restyle. */
+function oldSession(over: FileData = {}): FileData {
+	const { restyle: _restyle, ...s } = blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true });
+	return { ...s, keep: [], format: 2, ...over };
+}
+
+const RECIPE_CONTENT = {
+	always: [{ aspect: 'subject', detail: 'red hair' }],
+	notes: '',
+	references: [],
+	starter: '',
+	defaults: { target: '', aspect: '2:3', resolution: '', keepFromImage: ['pose'] }
+};
+
 const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = [
 	{
 		kind: 'workspace',
@@ -37,7 +51,7 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 		format: 1,
 		path: 'workspaces/default/sessions/s_0123456789ab.json',
 		file: {
-			...blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true }),
+			...oldSession(),
 			format: 1,
 			chat: [
 				{
@@ -123,6 +137,37 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 			trashedWithWorkspace: false,
 			trashedWithSession: false
 		}
+	},
+	{
+		kind: 'session',
+		format: 2,
+		path: 'workspaces/default/sessions/s_0123456789ab.json',
+		file: oldSession({
+			working: { kind: 'image', result: 'r_0123456789abcdef' },
+			recipes: [{ id: 'rc_0123456789ab', version: 1, name: 'Mara', always: [{ aspect: 'subject', detail: 'red hair' }], notes: '', references: [], keepFromImage: ['pose'] }],
+			keep: [
+				{ aspect: 'subject', from: { kind: 'recipe', id: 'rc_0123456789ab' } },
+				{ aspect: 'pose', from: { kind: 'image' } }
+			]
+		})
+	},
+	{
+		kind: 'recipe',
+		format: 1,
+		path: 'recipes/rc_0123456789ab.json',
+		file: {
+			format: 1,
+			id: 'rc_0123456789ab',
+			name: 'Mara',
+			summary: '',
+			createdAt: '2026-11-25T10:00:00.000Z',
+			updatedAt: '2026-11-25T11:00:00.000Z',
+			trashedAt: null,
+			version: 2,
+			...RECIPE_CONTENT,
+			history: [{ ...RECIPE_CONTENT, notes: 'Calm.', version: 1, at: '2026-11-25T10:00:00.000Z' }],
+			from: null
+		}
 	}
 ];
 
@@ -166,7 +211,30 @@ describe('conversion steps', () => {
 		const chat = next.chat as FileData[];
 		expect(chat[0]).toEqual({ ...(old.chat as FileData[])[0], setup: { ...((old.chat as FileData[])[0].setup as FileData), guide: null } });
 		expect(chat[1]).toEqual((old.chat as FileData[])[1]);
-		expect({ ...next, chat: old.chat }).toEqual({ ...old, format: 2 });
+		const { keep: _keep, ...rest } = old;
+		expect({ ...next, chat: old.chat }).toEqual({ ...rest, format: 3, restyle: null });
+	});
+
+	it("drops a session's Keep and its recipes' pins, with no restyle waiting, keeping everything else", () => {
+		const old = OLD[5].file;
+		const { keep: _keep, ...rest } = old;
+		expect(upgrade('session', old)).toEqual({
+			...rest,
+			format: 3,
+			recipes: [{ id: 'rc_0123456789ab', version: 1, name: 'Mara', always: [{ aspect: 'subject', detail: 'red hair' }], notes: '', references: [] }],
+			restyle: null
+		});
+	});
+
+	it("drops a recipe's pins from its content and every earlier version, keeping everything else", () => {
+		const old = OLD[6].file;
+		const defaults = { target: '', aspect: '2:3', resolution: '' };
+		expect(upgrade('recipe', old)).toEqual({
+			...old,
+			format: 2,
+			defaults,
+			history: [{ ...RECIPE_CONTENT, notes: 'Calm.', version: 1, at: '2026-11-25T10:00:00.000Z', defaults }]
+		});
 	});
 
 	it('records that an old result has no marked areas, keeping everything else', () => {

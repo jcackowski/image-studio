@@ -147,7 +147,6 @@ export interface CleanupRequest {
 	/** The images in the order the image request sends them, so image N means the same in both (see cleanupInput). */
 	refs: { id: string; preview: string }[];
 	targetModel: string;
-	refine?: { ref: string; pins: Aspect[] };
 	/** A message about the current image (image 1): the reply is an instruction for what to change. */
 	edit?: boolean;
 	/** The Keep lines and notes from recipes, which the rewrite must not contradict (see cleanupInput). */
@@ -184,7 +183,6 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 			idea: body.idea ?? '',
 			refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
 			target,
-			refine: body.refine,
 			edit: body.edit,
 			recipes: body.recipes,
 			workspace: await details(body.workspace)

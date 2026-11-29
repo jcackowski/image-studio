@@ -31,7 +31,7 @@ describe('recipeProblem', () => {
 	it('accepts empty content and well-formed lines', () => {
 		expect(recipeProblem(emptyContent())).toBeNull();
 		expect(
-			recipeProblem(content({ always: [{ aspect: 'subject', detail: 'red hair' }, { aspect: 'style', detail: 'ink' }], references: [ref('a'), ref('b')], defaults: { target: '', aspect: '', resolution: '', keepFromImage: ['pose', 'lighting'] } }))
+			recipeProblem(content({ always: [{ aspect: 'subject', detail: 'red hair' }, { aspect: 'style', detail: 'ink' }], references: [ref('a'), ref('b')], defaults: { target: '', aspect: '', resolution: '' } }))
 		).toBeNull();
 	});
 
@@ -41,11 +41,8 @@ describe('recipeProblem', () => {
 		expect(recipeProblem(content({ always: [{ aspect: 'lighting', detail: '  ' }] }))).toBe('Describe lighting or remove its line.');
 	});
 
-	it('refuses a reference twice and bad aspects to keep from the image', () => {
+	it('refuses a reference twice', () => {
 		expect(recipeProblem(content({ references: [ref('a'), ref('a')] }))).toMatch(/more than once/);
-		const defaults = (keepFromImage: string[]) => ({ target: '', aspect: '', resolution: '', keepFromImage: keepFromImage as never });
-		expect(recipeProblem(content({ defaults: defaults(['mood']) }))).toMatch(/Unknown aspect "mood" to keep/);
-		expect(recipeProblem(content({ defaults: defaults(['pose', 'pose']) }))).toMatch(/listed more than once/);
 	});
 });
 
@@ -64,8 +61,7 @@ const sessionRecipe = (id: string, always: KeepItem[], references: Ref[] = []): 
 	name: id,
 	always,
 	notes: '',
-	references,
-	keepFromImage: []
+	references
 });
 
 describe('contentFromSession', () => {
@@ -73,12 +69,7 @@ describe('contentFromSession', () => {
 	const s = session({
 		working: { kind: 'image', result: IMAGE },
 		references: [ref('a'), ref('b')],
-		recipes: [mara],
-		keep: [
-			{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } },
-			{ aspect: 'lighting', from: { kind: 'image' } },
-			{ aspect: 'pose', from: { kind: 'image' } }
-		]
+		recipes: [mara]
 	});
 
 	it('puts the working image first, then the chosen board and recipe references, each once', () => {
@@ -100,44 +91,29 @@ describe('contentFromSession', () => {
 		]);
 	});
 
-	it('takes the session settings and the aspects kept from the image as defaults, with no notes or starter', () => {
+	it('takes the session settings as defaults, with no notes or starter', () => {
 		const c = contentFromSession(s, { workingRef: null, refIds: [], always: [] });
-		expect(c).toMatchObject({ notes: '', starter: '', defaults: { target: 'google/gemini-nano-banana-2.1', aspect: '16:9', resolution: '2K', keepFromImage: ['pose', 'lighting'] } });
+		expect(c).toMatchObject({ notes: '', starter: '', defaults: { target: 'google/gemini-nano-banana-2.1', aspect: '16:9', resolution: '2K' } });
 		expect(recipeProblem(c)).toBeNull();
 	});
 });
 
 describe('linesToDraft', () => {
-	it('drafts subject when nothing is kept', () => {
+	it('drafts subject when no recipe covers it', () => {
 		expect(linesToDraft(session())).toEqual({ draft: ['subject'], fromRecipes: [] });
+		const ink = sessionRecipe('rc_00000000000c', [{ aspect: 'style', detail: 'ink wash' }]);
+		expect(linesToDraft(session({ recipes: [ink] }))).toEqual({ draft: ['subject'], fromRecipes: [{ aspect: 'style', detail: 'ink wash' }] });
 	});
 
-	it('drafts aspects kept from the image and reuses lines of aspects kept from recipes', () => {
+	it("reuses the recipes' lines, joining subjects from several recipes, and drafts nothing when they cover subject", () => {
 		const mara = sessionRecipe('rc_00000000000a', [{ aspect: 'subject', detail: 'Mara, red hair' }, { aspect: 'style', detail: 'ink wash' }]);
 		const theo = sessionRecipe('rc_00000000000b', [{ aspect: 'subject', detail: ' Theo, grey beard ' }]);
-		const s = session({
-			working: { kind: 'image', result: IMAGE },
-			recipes: [mara, theo],
-			keep: [
-				{ aspect: 'subject', from: { kind: 'recipe', id: theo.id } },
-				{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } },
-				{ aspect: 'lighting', from: { kind: 'image' } },
-				{ aspect: 'style', from: { kind: 'recipe', id: mara.id } },
-				{ aspect: 'camera', from: { kind: 'image' } }
-			]
-		});
-		expect(linesToDraft(s)).toEqual({
-			draft: ['camera', 'lighting'],
+		expect(linesToDraft(session({ working: { kind: 'image', result: IMAGE }, recipes: [mara, theo] }))).toEqual({
+			draft: [],
 			fromRecipes: [
-				{ aspect: 'subject', detail: 'Theo, grey beard; Mara, red hair' },
+				{ aspect: 'subject', detail: 'Mara, red hair; Theo, grey beard' },
 				{ aspect: 'style', detail: 'ink wash' }
 			]
 		});
-	});
-
-	it('drafts nothing from the image when every kept aspect comes from a recipe', () => {
-		const mara = sessionRecipe('rc_00000000000a', [{ aspect: 'subject', detail: 'Mara' }]);
-		const s = session({ recipes: [mara], keep: [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }] });
-		expect(linesToDraft(s)).toEqual({ draft: [], fromRecipes: [{ aspect: 'subject', detail: 'Mara' }] });
 	});
 });

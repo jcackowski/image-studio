@@ -1,7 +1,7 @@
 import { ASPECT_INFO } from '#lib/config.ts';
-import { hasRecipeLines, sendOrder, type KeepLine, type KeepPlan, type RecipeNote } from '#lib/request-plan.ts';
+import { sendOrder, type KeepLine, type KeepPlan, type RecipeNote } from '#lib/request-plan.ts';
 import { REF_ROLES } from '#lib/types.ts';
-import type { Adjustment, CatalogModel, Draft, KeepItem, ParamSpec, RefRole, UiChoices, WorkspaceDetails } from '#lib/types.ts';
+import type { Adjustment, CatalogModel, Draft, ParamSpec, RefRole, UiChoices, WorkspaceDetails } from '#lib/types.ts';
 
 export interface ImageRequestBody {
 	model: string;
@@ -20,7 +20,7 @@ export interface BuildInput {
 	refs: { id: string; url: string }[];
 	ui: UiChoices;
 	defaults: UiChoices;
-	/** The Keep lines with their sources, used in place of `draft.keep` when given. */
+	/** The recipe lines sent after the prompt (see keepPlan), if any. */
 	keep?: KeepPlan;
 	/** The workspace's rules, sent after the Keep block. */
 	rules: string[];
@@ -56,64 +56,31 @@ export function maxReferences(model: CatalogModel): number {
 	return spec?.type === 'range' ? spec.max : 0;
 }
 
-/**
- * The lines that list what to keep from the refined image, numbered by its place in the request.
- * Google's image docs advise describing preserved details closely; an aspect not yet described points at the image.
- */
-export function keepBlock(image: number, items: KeepItem[]): string {
-	const lines = items.map((k) => {
-		const detail = k.detail.trim().replace(/[.\s]+$/, '');
-		return `- ${ASPECT_INFO[k.aspect].label}: ${detail || `as in image ${image}`}`;
-	});
-	return [
-		`From image ${image}, keep these exactly as they are:`,
-		...lines,
-		'Ensure these remain completely unchanged; everything else follows the description above.'
-	].join('\n');
-}
-
 function sentence(text: string): string {
 	const t = text.trim().replace(/\s+/g, ' ');
 	return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
-/**
- * The Keep block when at least one line comes from a recipe: every kept aspect in aspect order, each naming its
- * source, then each recipe's notes. Image lines are left out when the image is not sent (`image` is 0).
- */
-export function mergedKeepBlock(image: number, lines: KeepLine[], notes: RecipeNote[]): string {
-	const out = lines.flatMap((l) => {
-		const label = ASPECT_INFO[l.aspect].label;
-		const detail = l.detail.trim().replace(/[.\s]+$/, '');
-		if (l.from.kind === 'recipe') return [`- ${label} (${l.from.name}): ${detail}`];
-		if (image === 0) return [];
-		return [detail ? `- ${label} (from image ${image}): ${detail}` : `- ${label}: as in image ${image}`];
-	});
+/** The Keep block: every recipe line in aspect order, each naming its recipe, then each recipe's notes. */
+export function keepBlock(lines: KeepLine[], notes: RecipeNote[]): string {
+	const out = lines.map((l) => `- ${ASPECT_INFO[l.aspect].label} (${l.from.name}): ${l.detail.trim().replace(/[.\s]+$/, '')}`);
 	return [
 		'Keep these in this image:',
 		...out,
 		...notes.filter((n) => n.text.trim() !== '').map((n) => `${n.name}: ${sentence(n.text)}`),
-		...(subjectFirst(lines, image) ? [SUBJECT_FIRST] : []),
+		...(subjectFirst(lines) ? [SUBJECT_FIRST] : []),
 		'Ensure these remain completely unchanged; everything else follows the description above.'
 	].join('\n');
 }
 
-/** Said when a character comes from a recipe and the palette or style from elsewhere, so a style doesn't recolour the character. */
+/** Said when a character comes from a recipe and the palette or style from another, so a style doesn't recolour the character. */
 export const SUBJECT_FIRST =
 	"Where these overlap, the Subject lines win: keep each subject's own colours (hair, eyes, skin, clothes) as described; the Colour and Style lines set the rest of the palette and how everything is drawn.";
 
-/** True when a recipe keeps the subject and a different source keeps colour or style. */
-function subjectFirst(lines: KeepLine[], image: number): boolean {
-	const key = (l: KeepLine) => (l.from.kind === 'recipe' ? l.from.id : 'image');
-	const subjects = new Set(lines.filter((l) => l.aspect === 'subject' && l.from.kind === 'recipe').map(key));
-	return lines.some((l) => (l.aspect === 'colour' || l.aspect === 'style') && (l.from.kind === 'recipe' || image > 0) && [...subjects].some((s) => s !== key(l)));
-}
-
-function keepText(refs: { id?: string }[], keep: NonNullable<Draft['keep']> | KeepPlan): string | null {
-	const image = keep.ref === null ? 0 : refs.findIndex((r) => r.id === keep.ref) + 1;
-	if ('lines' in keep && hasRecipeLines(keep)) return mergedKeepBlock(image, keep.lines, keep.notes);
-	const items = 'lines' in keep ? keep.lines.map((l) => ({ aspect: l.aspect, detail: l.detail })) : keep.items;
-	return image > 0 && items.length > 0 ? keepBlock(image, items) : null;
+/** True when a recipe keeps the subject and a different recipe keeps colour or style. */
+function subjectFirst(lines: KeepLine[]): boolean {
+	const subjects = new Set(lines.filter((l) => l.aspect === 'subject').map((l) => l.from.id));
+	return lines.some((l) => (l.aspect === 'colour' || l.aspect === 'style') && [...subjects].some((s) => s !== l.from.id));
 }
 
 /** A workspace's rules, each on one line; empty ones are left out. */
@@ -149,17 +116,17 @@ export function workspaceContext(details: WorkspaceDetails): string {
 }
 
 /**
- * The prompt as sent: the description, the Keep block, the workspace's rules, then one line per reference in request order.
- * With only image lines, the Keep block is keepBlock's; with a recipe line, it is mergedKeepBlock's.
+ * The prompt as sent: the description, the Keep block (recipe lines, if any), the workspace's rules, then one line
+ * per reference in request order.
  */
 export function composePrompt(
 	prompt: string,
 	refs: { id?: string; role: RefRole; note: string; label?: string }[],
-	keep: Draft['keep'] | KeepPlan | undefined,
+	keep: KeepPlan | undefined,
 	rules: readonly string[]
 ): string {
 	const blocks = [prompt.trim()];
-	const block = keep ? keepText(refs, keep) : null;
+	const block = keep && keep.lines.length > 0 ? keepBlock(keep.lines, keep.notes) : null;
 	if (block) blocks.push(block);
 	const ruled = rulesBlock(rules);
 	if (ruled) blocks.push(ruled);
@@ -216,7 +183,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 	});
 	const { sent: kept, dropped } = sendOrder(refs, maxReferences(model));
 
-	const prompt = composePrompt(draft.prompt, kept, input.keep ?? draft.keep, input.rules);
+	const prompt = composePrompt(draft.prompt, kept, input.keep, input.rules);
 
 	const body: ImageRequestBody = { model: model.id, prompt, response_format: 'b64_json' };
 	if (settings.aspect_ratio) body.aspect_ratio = settings.aspect_ratio;

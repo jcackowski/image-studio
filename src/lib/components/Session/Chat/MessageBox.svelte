@@ -7,10 +7,9 @@
 	import { markedSendable } from '#lib/session-request.ts';
 	import { missingNotes, readyToSend } from '#lib/marks.ts';
 	import { DropdownMenu } from 'bits-ui';
-	import { ASPECT_INFO, CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
+	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
 	import { shotGroups } from '#lib/series.ts';
-	import { ASPECTS } from '#lib/types.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -19,21 +18,17 @@
 	import {
 		cleanUp,
 		newShot,
-		removeKeep,
 		removeRecipe,
 		useRecipeVersion,
 		schedulePreview,
 		send,
-		setKeep,
 		setMarks,
-		togglePin,
 		toggleRef,
 		undoCleanup,
 		workOn
 	} from '#lib/components/Session/session-actions.ts';
 	import ContextLine, { type ContextSection } from './ContextLine.svelte';
 	import FallbackNotice from './FallbackNotice.svelte';
-	import KeepControl from './KeepControl.svelte';
 	import Plan from './Plan';
 	import { startPlan, undoPlan } from './Plan/plan-actions.ts';
 	import Progress from './Progress.svelte';
@@ -45,9 +40,9 @@
 
 	/**
 	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then
-	 * one line saying which recipes, references and Keep it uses, each opening its group; the text, Clean up (or Plan
+	 * one line saying which recipes and references it uses, each opening its group; the text, Clean up (or Plan
 	 * image) with what it does in a tooltip, and Send; then the models and image size, which open in their own panel. While areas are marked on the image (Mark changes, under the image), the marked
-	 * changes take the place of recipes, references, Keep and Clean up, and the text is a note for all of them.
+	 * changes take the place of recipes, references and Clean up, and the text is a note for all of them.
 	 */
 	interface Props {
 		c: Composer;
@@ -174,15 +169,7 @@
 	});
 	/** The recipes' references, switched on and off in the Recipes group (the board holds only images you added). */
 	const recipeRefs = $derived(refPills.filter((p) => p.source !== 'board'));
-	/** Keep only has something to set once there is an image, or a recipe with Always lines to keep from. */
-	const keepShown = $derived(current !== null || c.session.recipes.some((r) => r.always.some((l) => l.detail.trim() !== '')));
-	/** The kept aspects, by name: up to two, then how many more. */
-	const keepLabel = $derived.by(() => {
-		const kept = ASPECTS.filter((a) => c.session.keep.some((e) => e.aspect === a)).map((a) => ASPECT_INFO[a].label);
-		if (!kept.length) return 'Keep: nothing';
-		return `Keep: ${kept.slice(0, 2).join(', ')}${kept.length > 2 ? ` +${kept.length - 2}` : ''}`;
-	});
-	/** The line's groups: empty ones are left out, except Keep once there is something to keep. */
+	/** The line's groups: empty ones are left out. */
 	const sections = $derived.by(() => {
 		const list: ContextSection[] = [];
 		const rs = c.session.recipes;
@@ -193,7 +180,6 @@
 			const on = board.filter((p) => p.on);
 			list.push({ key: 'refs', title: 'References', label: `${on.length} of ${board.length} references`, thumbs: on.slice(0, 3).map((p) => p.src), go: onshowrefs });
 		}
-		if (keepShown) list.push({ key: 'keep', title: 'Keep for the next image', icon: 'pin', label: keepLabel, content: keepGroup });
 		return list;
 	});
 	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
@@ -224,7 +210,7 @@
 	<div class={['composer-head', 'open']}>
 		<WorkingOn
 			working={next.working
-				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : next.working.inPlace ? 'editing' : 'redrawing' }
+				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : next.restyle ? `restyling with ${next.restyle.name}` : 'editing' }
 				: null}
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
@@ -242,7 +228,7 @@
 	</div>
 	{/if}
 	<div class="collapsible composer-body" id="{uid}-body" hidden={hidden}>
-		<!-- Marked changes set recipes, references and Keep aside; the session keeps them for after. -->
+		<!-- Marked changes set recipes and references aside; the session keeps them for after. -->
 		{#if !marks}
 			<ContextLine
 				label="What the next message uses"
@@ -384,18 +370,6 @@
 			{/each}
 		</ul>
 	{/if}
-{/snippet}
-
-{#snippet keepGroup()}
-	<KeepControl
-		keep={c.session.keep}
-		working={current ? { seq: current.seq } : null}
-		recipes={c.session.recipes}
-		disabled={busy}
-		ontoggle={(a) => togglePin(studio, c, a)}
-		onset={(a, source) => setKeep(studio, c, a, source)}
-		onremove={(a, source) => removeKeep(studio, c, a, source)}
-	/>
 {/snippet}
 
 <style>

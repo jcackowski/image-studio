@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepsLayout, refinedRef, stripReferenceLines } from '#lib/prompt.ts';
-import type { Draft } from '#lib/types.ts';
+import { refinedRef, stripReferenceLines } from '#lib/prompt.ts';
 
 describe('stripReferenceLines', () => {
 	it('removes the trailing reference block', () => {
@@ -53,9 +52,7 @@ describe('stripReferenceLines with a Keep block', () => {
 });
 
 describe('refinedRef', () => {
-	it('gives the refined result its role and note', () => {
-		expect(refinedRef('out', 3, ['composition', 'camera', 'setting'])).toEqual({ id: 'out', role: 'edit-target', note: 'result #3, to be changed' });
-		expect(refinedRef('out', 3, ['subject'])).toEqual({ id: 'out', role: 'subject', note: 'result #3; keep only what the Keep lines list' });
-		expect(refinedRef('out', 3, [])).toEqual({ id: 'out', role: 'subject', note: 'result #3, for reference' });
+	it('makes the image worked on the image to edit', () => {
+		expect(refinedRef('out', 3)).toEqual({ id: 'out', role: 'edit-target', note: 'result #3, to be changed' });
 	});
 });
