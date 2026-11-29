@@ -185,6 +185,37 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 			parentId: null,
 			title: 'Fox'
 		}
+	},
+	{
+		kind: 'record',
+		format: 3,
+		path: 'outputs/2026-11/fox-20261129-090000.json',
+		file: {
+			format: 3,
+			uid: 'r_0123456789abcded',
+			parentId: null,
+			shot: 'sh_0123456789ac',
+			title: 'Fox',
+			idea: 'A fox',
+			prompt: 'A fox',
+			model: 'google/gemini-nano-banana-2.1',
+			settings: { aspect_ratio: '1:1', resolution: '1K' },
+			refIds: [],
+			keep: [],
+			recipes: [],
+			cleanupModel: null,
+			costUsd: 0.04,
+			tokens: 1290,
+			createdAt: '2026-11-29T09:00:00.000Z',
+			files: ['outputs/2026-11/fox-20261129-090000.png'],
+			sha256: ['a'.repeat(64)],
+			marked: null,
+			workspace: 'default',
+			session: 's_0123456789ab',
+			trashedAt: null,
+			trashedWithWorkspace: false,
+			trashedWithSession: false
+		}
 	}
 ];
 
@@ -256,14 +287,20 @@ describe('conversion steps', () => {
 
 	it('records that an old result has no marked areas, keeping everything else', () => {
 		const old = OLD[3].file;
-		expect(upgrade('record', old)).toEqual({ ...old, format: 3, marked: null });
+		expect(upgrade('record', old)).toEqual({ ...old, format: 4, marked: null, imported: null });
+	});
+
+	it('records that an earlier result was made, not imported, keeping everything else', () => {
+		const old = OLD[8].file;
+		expect(upgrade('record', old)).toEqual({ ...old, format: 4, imported: null });
 	});
 
 	it("reads a marked result's notes back from its summary, keeping everything else", () => {
 		const old = OLD[4].file;
 		expect(upgrade('record', old)).toEqual({
 			...old,
-			format: 3,
+			format: 4,
+			imported: null,
 			marked: {
 				...(old.marked as FileData),
 				notes: ['Make this drink can bright red with a white label, same size and position.', 'Add a sign.'],

@@ -135,6 +135,11 @@ export async function addRefFile(file: Blob): Promise<RefInfo> {
 	return lib.saveRef(new Uint8Array(await file.arrayBuffer()));
 }
 
+/** Adds an image from a file to a session as a result of its own (see library.importImage). */
+export async function importImage(file: Blob, input: lib.ImportInput): Promise<OutputSidecar> {
+	return lib.importImage(new Uint8Array(await file.arrayBuffer()), input);
+}
+
 export const addOutputRef = lib.importOutput;
 export const readImage = lib.readImage;
 export const readThumb = lib.readThumb;

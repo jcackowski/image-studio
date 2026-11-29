@@ -92,7 +92,9 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		1: (r) => ({ ...r, marked: null }),
 		// Format 3 keeps each marked area's note and the note for all of them, so a marked edit can be tried again.
 		// Format 2 had them only in `idea`, as marksSummary lines; a record whose lines don't match gets none.
-		2: (r) => ({ ...r, marked: r.marked && typeof r.marked === 'object' ? { ...(r.marked as FileData), ...notesFromSummary(r) } : r.marked })
+		2: (r) => ({ ...r, marked: r.marked && typeof r.marked === 'object' ? { ...(r.marked as FileData), ...notesFromSummary(r) } : r.marked }),
+		// Format 4 can hold an image added from a file instead of made by a model; every earlier result was made.
+		3: (r) => ({ ...r, imported: null })
 	},
 	usage: {
 		// Format 2 names the session each call was made for. An image line takes its result's session while the result's

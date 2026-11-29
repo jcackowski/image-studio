@@ -61,6 +61,12 @@ export const FAQ: FaqGroup[] = [
 				]
 			},
 			{
+				q: 'Can I edit a picture I already have?',
+				a: [
+					'Yes. In a new session, drop the image on the empty image area or choose **Start from an image…**. It becomes image #1, free, and you can mark changes on it or say what to change straight away.'
+				]
+			},
+			{
 				q: 'How do I go back to an earlier version?',
 				a: [
 					'Find it in the **Refinement history** under the image and choose **Work on this**. Your next message changes that image instead.',

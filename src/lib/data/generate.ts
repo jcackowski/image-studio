@@ -220,6 +220,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				keep: input.keep ?? [],
 				recipes: input.recipes ?? [],
 				marked: use,
+				imported: null,
 				cleanupModel: input.cleanupModel,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
 				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null,

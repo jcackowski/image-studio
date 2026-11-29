@@ -18,7 +18,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 3, usage: 2 } as const;
+export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 4, usage: 2 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -434,6 +434,8 @@ export interface OutputSidecar {
 		/** SHA-256 of each raw image, in the same order. */
 		rawSha256: string[];
 	}) | null;
+	/** For an image added from a file instead of made by a model: the file's name. Null for every made image. */
+	imported: { name: string } | null;
 	/** The workspace the result belongs to. */
 	workspace: string;
 	/** The session the result was made in. */

@@ -25,6 +25,12 @@ describe('checkRecord', () => {
 		expect(checkRecord({ ...record, id: 'outputs/elsewhere.json' }, 'outputs/2026-12/moved.json').id).toBe('outputs/2026-12/moved.json');
 	});
 
+	it('reads where an imported image came from, and needs the field on every record', () => {
+		expect(checkRecord({ ...record, imported: { name: 'fox.jpg' } }, PATH).imported).toEqual({ name: 'fox.jpg' });
+		expect(() => checkRecord(without(record, 'imported'), PATH)).toThrow(/not an object/);
+		expect(() => checkRecord({ ...record, imported: { name: 3 } }, PATH)).toThrow(/"name"/);
+	});
+
 	it('checks the marked areas against the files: one raw image per file when pasted, none when the whole image was kept', () => {
 		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]];
 		const pasted = { areas, notes: ['Make it red'], note: '', kept: 'areas', raw: ['outputs/2026-11/fox-20261123-120000-model.jpg'], rawSha256: ['b'.repeat(64)] };

@@ -1,5 +1,5 @@
-import type { ImageBytes, OutputSidecar, RefInfo, TrashedResult, UnsavedResult, Workspace } from '#lib/types.ts';
-import { outputBaseName } from '#lib/slug.ts';
+import { FORMATS, type ImageBytes, type OutputSidecar, type RefInfo, type TrashedResult, type UnsavedResult, type Workspace } from '#lib/types.ts';
+import { fallbackTitle, outputBaseName } from '#lib/slug.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { storedRecords, writeRecord } from '#lib/data/records.ts';
 import { exists, move, readText, segments, writeJson, type Folder } from '#lib/data/folder.ts';
@@ -130,6 +130,45 @@ export function saveOutputs(images: ImageBytes[], meta: ResultMeta, raw: ImageBy
 			for (const path of written) await f.remove(path).catch(() => {});
 			throw e;
 		}
+	});
+}
+
+/** What adding an image from a file needs besides its bytes. `settings` holds the aspect ratio the next message keeps. */
+export interface ImportInput {
+	name: string;
+	settings: Record<string, string>;
+	workspace: string;
+	session: string;
+}
+
+/**
+ * Saves an image from a file as a session's result, starting a shot of its own, so it can be worked on like a made
+ * one. Nothing is sent or spent, so it costs 0 and has no prompt or model.
+ */
+export function importImage(bytes: Uint8Array, input: ImportInput): Promise<OutputSidecar> {
+	if (!sniffImage(bytes)) return Promise.reject(new Error(`${input.name} isn't a PNG, JPEG, WebP or GIF image.`));
+	return saveOutputs([{ bytes }], {
+		format: FORMATS.record,
+		parentId: null,
+		shot: newShot(),
+		title: fallbackTitle(input.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ')),
+		idea: '',
+		prompt: '',
+		model: '',
+		settings: input.settings,
+		refIds: [],
+		keep: [],
+		recipes: [],
+		marked: null,
+		imported: { name: input.name },
+		cleanupModel: null,
+		costUsd: 0,
+		tokens: null,
+		workspace: input.workspace,
+		session: input.session,
+		trashedAt: null,
+		trashedWithWorkspace: false,
+		trashedWithSession: false
 	});
 }
 

@@ -26,7 +26,7 @@
 	import SessionStage from './SessionStage.svelte';
 	import UnsavedPanel from './UnsavedPanel.svelte';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
-	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { resultAlt } from '#lib/prompt.ts';
 	import * as act from './session-actions.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
@@ -250,6 +250,7 @@
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
 			ondraw={drawn}
+			onimport={(files) => act.importImage(studio, c, files)}
 			spent={spendOf(c.session.id)}
 			{part}
 		>
@@ -325,7 +326,7 @@
 			<MarkDialog
 				seq={current.seq}
 				{url}
-				alt={stripReferenceLines(current.prompt)}
+				alt={resultAlt(current)}
 				marks={c.marks}
 				focus={markFocus}
 				onsave={(m) => act.setMarks(studio, c, m)}
