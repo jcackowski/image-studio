@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 
-	type IconName = 'plus' | 'close' | 'edit' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'checked' | 'unchecked' | 'refresh';
+	type IconName = 'plus' | 'close' | 'edit' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'checked' | 'unchecked' | 'refresh' | 'sparkle';
 
 	/**
 	 * A square icon button with a tooltip that names it. The tooltip shows on hover and on keyboard

@@ -1,20 +1,24 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { ASPECT_INFO } from '#lib/config.ts';
+	import type { KeepItem } from '#lib/types.ts';
 	import { Clock } from '#lib/client/clock.svelte.ts';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { MAX_RECIPE_NAME_LENGTH } from '#lib/recipe-rules.ts';
 	import Modal from '#lib/components/Modal.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import AlwaysLines from '#lib/components/Recipes/AlwaysLines.svelte';
 	import Progress from '#lib/components/Session/Chat/Progress.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { aspectList, SaveRecipeState } from './save-recipe.svelte.ts';
+	import { SaveRecipeState } from './save-recipe.svelte.ts';
 
 	/**
-	 * Saves a session as a new recipe: a name and summary, Always lines (filled in from the session's recipes, the
-	 * rest drafted from the working image by a free model or typed), and the images to keep with it. The session
-	 * itself is not changed.
+	 * Saves a session as a new recipe: a name and summary, Always lines (filled in from the session's recipes, each
+	 * one written or updated from the working image by a free model, or typed), and the images to keep with it. The
+	 * session itself is not changed.
 	 */
 	interface Props {
 		c: Composer;
@@ -29,12 +33,21 @@
 	// svelte-ignore state_referenced_locally
 	const st = new SaveRecipeState(studio, c);
 	const clock = new Clock();
-	const seconds = $derived(st.draftStartedAt === null ? 0 : Math.max(0, Math.floor((clock.now - st.draftStartedAt) / 1000)));
+	const seconds = $derived(st.rewriteStartedAt === null ? 0 : Math.max(0, Math.floor((clock.now - st.rewriteStartedAt) / 1000)));
 	const showName = $derived(st.touched && st.nameProblem !== null);
 	const seq = st.working?.seq;
 
 	let nameInput = $state<HTMLInputElement>();
 	let errorBox = $state<HTMLElement>();
+	let always = $state<HTMLElement>();
+
+	/** Undo removes its own button, so focus goes to the line it put back. */
+	async function undo() {
+		const aspect = st.undoRewrite();
+		await tick();
+		const i = st.lines.findIndex((l) => l.aspect === aspect);
+		if (i >= 0) always?.querySelectorAll<HTMLTextAreaElement>('ul textarea')[i]?.focus();
+	}
 
 	async function submit(e: SubmitEvent, close: () => void) {
 		e.preventDefault();
@@ -48,6 +61,16 @@
 		(st.nameProblem ? nameInput : errorBox)?.focus();
 	}
 </script>
+
+{#snippet rewriteButton(line: KeepItem)}
+	<IconButton
+		icon="sparkle"
+		label={line.detail.trim() ? `Update from #${seq}` : `Write from #${seq}`}
+		detail={ASPECT_INFO[line.aspect].label}
+		disabled={st.saving || (st.rewriting !== null && st.rewriting !== line.aspect)}
+		onclick={() => st.rewrite(line.aspect)}
+	/>
+{/snippet}
 
 <Modal
 	--modal-width="42rem"
@@ -94,31 +117,24 @@
 					</label>
 				</div>
 
-				<section aria-labelledby="{uid}-always-h">
+				<section aria-labelledby="{uid}-always-h" bind:this={always}>
 					<h3 id="{uid}-always-h">Always</h3>
 					<p class="hint">
-						What must hold in every image made with it, one line per aspect.{#if st.fromRecipes}
-							Lines from this session's recipes are filled in.{/if}
+						What must hold in every image made with it, one line per aspect.{#if st.fromRecipes}{' '}Lines from this session's recipes are filled in.{/if}
 					</p>
-					{#if st.canDraft && seq !== undefined}
-						<div class="draft">
-							<button class="btn small" type="button" disabled={st.drafting || st.saving || st.toDraft.length === 0} aria-describedby="{uid}-draft-hint" onclick={() => st.draft()}>
-								{#if st.drafting}<Progress label="Drafting" {seconds} />{:else if st.draftError}Try again{:else}Draft from #{seq}{/if}
-							</button>
-							<p class="hint" id="{uid}-draft-hint">
-								{#if st.toDraft.length}
-									Free: a free vision model looks at image #{seq} and writes {aspectList(st.toDraft, true)}, for you to edit.
-								{:else}
-									Every line has text. Clear one, or add a line, to draft it from #{seq}.
-								{/if}
-							</p>
-						</div>
-					{:else if !st.working}
+					{#if seq !== undefined}
+						<p class="hint">
+							<span class="inline-icon"><Icon name="sparkle" size={14} /></span> Free: a free vision model looks at image #{seq} and writes that line, or updates its text to match.
+						</p>
+					{:else}
 						<p class="hint">This session has no image to work on, so write the lines yourself.</p>
 					{/if}
-					<p class="hint" role="status">{st.draftDone}</p>
-					{#if st.draftError}<p class="error" role="alert">{st.draftError} Try again, or write the lines yourself.</p>{/if}
-					<AlwaysLines bind:lines={st.lines} disabled={st.saving} />
+					<p class="hint status" role="status">
+						{#if st.rewriting}<Progress label={st.rewriteDone} {seconds} /><span class="visually-hidden">{st.rewriteDone}</span>{:else}{st.rewriteDone}{/if}
+						{#if st.canUndo && !st.rewriting}<button class="btn small" type="button" onclick={undo}>Undo</button>{/if}
+					</p>
+					{#if st.rewriteError}<p class="error" role="alert">{st.rewriteError} Try again, or write the line yourself.</p>{/if}
+					<AlwaysLines bind:lines={st.lines} disabled={st.saving} locked={st.rewriting} lineAction={seq === undefined ? undefined : rewriteButton} />
 				</section>
 
 				<fieldset>
@@ -230,21 +246,16 @@
 		padding: 0;
 		margin-bottom: var(--s-2);
 	}
-	/* Drafting sits on a quiet band of its own, so it reads as an offer rather than a step that must be taken. */
-	.draft {
+	/* The result and its Undo on one line. */
+	.status {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--s-2) var(--s-3);
-		padding: var(--s-2) var(--s-3);
-		background: var(--surface-2);
-		border-radius: var(--r-control);
+		gap: var(--s-1) var(--s-3);
 	}
-	.draft .btn {
-		flex: none;
-	}
-	.draft .hint {
-		flex: 1 1 14rem;
+	.inline-icon {
+		display: inline-flex;
+		vertical-align: -2px;
 	}
 	.refs {
 		list-style: none;

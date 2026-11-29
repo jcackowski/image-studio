@@ -69,10 +69,10 @@ Also run `npm run check`, `npm test`, `npm run build`, and `npx @sveltejs/mcp sv
 ## Problems that cost time before
 
 - **Page scripts have no Node.** `run-code` functions can't use `require`, `process` or the file system. Anything needing a file or a secret is done from a Node wrapper (as `playwright-live.mjs` and `copy-library.mjs` do), which writes a temporary script.
-- **Buttons change name while busy.** "Open library" becomes "Checking…", "Draft from #1" becomes "Drafting…". Wait on the state you want (a dialog closing, text appearing), not on a button by name.
+- **Buttons change name while busy.** "Open library" becomes "Checking…", and a line's sparkle ("Update from #N" / "Write from #N") is disabled while any line is being written. Wait on the state you want (a dialog closing, text appearing), not on a button by name.
 - **New session is a link** on the Library view: `getByRole('link', { name: 'New session', exact: true })`. A button locator waits out its 30 s timeout.
 - **Production logs one console error, on purpose:** the security policy in `netlify.toml` blocks Netlify's injected `/.netlify/scripts/hud`. Any other error is real.
-- **Some buttons stay disabled on purpose.** "Draft from #N" stays disabled once every line has text, so waiting for it to be enabled again times out. Wait for the status text ("Drafted …" or "Couldn't …") instead.
+- **Save as recipe's sparkle buttons** answer through the status line: wait for "Updated …", "Wrote …", "… already matches" or "Couldn't …" rather than for the button. The mock marks an update "Updated: ".
 - **Long waits.** Image generation and free models can take 20–60 s. Give `run-code` calls a 130 s Bash timeout, and keep each `waitForFunction` under that.
 - **Free models fail sometimes** ("Every model tried failed"). Try once more before treating it as a bug.
 - **"The library folder … can't be found"** after the dev server reloaded code: the page holds a stale folder handle. `playwright-cli goto` the app again.

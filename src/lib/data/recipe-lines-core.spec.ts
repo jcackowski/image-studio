@@ -1,52 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { buildRecipeLinesBody, parseRecipeLines, recipeLinesCacheKey } from '#lib/data/recipe-lines-core.ts';
+import { buildRecipeLineBody, parseRecipeLine, recipeLineCacheKey } from '#lib/data/recipe-lines-core.ts';
 
-describe('parseRecipeLines', () => {
-	it('returns the requested aspects in aspect order, trimmed', () => {
-		const reply = JSON.stringify({ style: ' ink wash, loose brush ', subject: 'a red-haired woman in her thirties' });
-		expect(parseRecipeLines(reply, ['style', 'subject'])).toEqual([
-			{ aspect: 'subject', detail: 'a red-haired woman in her thirties' },
-			{ aspect: 'style', detail: 'ink wash, loose brush' }
-		]);
-	});
-
-	it('leaves out aspects not asked for, empty lines and non-text values', () => {
-		const reply = '```json\n{"subject": "a fox", "lighting": "  ", "colour": 3, "pose": "sitting"}\n```';
-		expect(parseRecipeLines(reply, ['subject', 'lighting', 'colour'])).toEqual([{ aspect: 'subject', detail: 'a fox' }]);
+describe('parseRecipeLine', () => {
+	it('returns the line, trimmed', () => {
+		expect(parseRecipeLine('{"line": " ink wash, loose brush "}')).toBe('ink wash, loose brush');
+		expect(parseRecipeLine('```json\n{"line": "a fox"}\n```')).toBe('a fox');
 	});
 
 	it('throws without a usable line, so the next model is tried', () => {
-		expect(() => parseRecipeLines('{"subject": ""}', ['subject'])).toThrow();
-		expect(() => parseRecipeLines('{"style": "ink"}', ['subject'])).toThrow();
-		expect(() => parseRecipeLines('null', ['subject'])).toThrow();
-		expect(() => parseRecipeLines('not json', ['subject'])).toThrow();
+		expect(() => parseRecipeLine('{"line": "  "}')).toThrow();
+		expect(() => parseRecipeLine('{"line": 3}')).toThrow();
+		expect(() => parseRecipeLine('{"subject": "a fox"}')).toThrow();
+		expect(() => parseRecipeLine('null')).toThrow();
+		expect(() => parseRecipeLine('not json')).toThrow();
 	});
 });
 
-describe('buildRecipeLinesBody', () => {
-	it('sends the image and asks for one string per requested aspect', () => {
-		const body = buildRecipeLinesBody('data:image/jpeg;base64,AAA', ['style', 'subject'], 'free/model', ['temperature']);
+describe('buildRecipeLineBody', () => {
+	it('sends the image, the aspect and the current line, and asks for one string', () => {
+		const body = buildRecipeLineBody('data:image/jpeg;base64,AAA', 'setting', ' a ruined kitchen ', 'free/model', ['temperature']);
 		expect(body).toMatchObject({
 			model: 'free/model',
 			temperature: 0,
-			response_format: {
-				type: 'json_schema',
-				json_schema: { name: 'recipe_lines', schema: { required: ['subject', 'style'], properties: { subject: { type: 'string' }, style: { type: 'string' } } } }
-			}
+			response_format: { type: 'json_schema', json_schema: { name: 'recipe_line', schema: { required: ['line'], properties: { line: { type: 'string' } } } } }
 		});
 		const text = JSON.stringify(body.messages);
 		expect(text).toContain('data:image/jpeg;base64,AAA');
-		expect(text).toContain('- style: style, medium and finish');
-		expect(text).not.toContain('- lighting:');
+		expect(text).toContain('Aspect: setting, where it is and what is behind it.');
+		expect(text).toContain('Current line: a ruined kitchen');
+	});
+
+	it('says there is no current line when it is empty', () => {
+		const text = JSON.stringify(buildRecipeLineBody('data:image/png;base64,AAA', 'subject', '  ', 'free/model').messages);
+		expect(text).toContain('There is no current line');
+		expect(text).not.toContain('Current line:');
 	});
 });
 
-describe('recipeLinesCacheKey', () => {
-	it('differs by image, aspects and model, not by the order aspects are given in', async () => {
-		const a = await recipeLinesCacheKey('sha-a', ['subject', 'style'], 'm1');
-		expect(await recipeLinesCacheKey('sha-a', ['style', 'subject'], 'm1')).toBe(a);
-		expect(await recipeLinesCacheKey('sha-b', ['subject', 'style'], 'm1')).not.toBe(a);
-		expect(await recipeLinesCacheKey('sha-a', ['subject'], 'm1')).not.toBe(a);
-		expect(await recipeLinesCacheKey('sha-a', ['subject', 'style'], 'm2')).not.toBe(a);
+describe('recipeLineCacheKey', () => {
+	it('differs by image, aspect, current text and model, not by surrounding spaces', async () => {
+		const a = await recipeLineCacheKey('sha-a', 'subject', 'a fox', 'm1');
+		expect(await recipeLineCacheKey('sha-a', 'subject', ' a fox ', 'm1')).toBe(a);
+		expect(await recipeLineCacheKey('sha-b', 'subject', 'a fox', 'm1')).not.toBe(a);
+		expect(await recipeLineCacheKey('sha-a', 'style', 'a fox', 'm1')).not.toBe(a);
+		expect(await recipeLineCacheKey('sha-a', 'subject', 'a wolf', 'm1')).not.toBe(a);
+		expect(await recipeLineCacheKey('sha-a', 'subject', 'a fox', 'm2')).not.toBe(a);
 	});
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { ASPECT_INFO } from '#lib/config.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -13,9 +13,13 @@
 	interface Props {
 		lines: KeepItem[];
 		disabled: boolean;
+		/** A button shown under each row's remove button, such as one that rewrites the line. */
+		lineAction?: Snippet<[KeepItem]>;
+		/** The aspect whose row is locked (being rewritten), or null. */
+		locked?: Aspect | null;
 	}
 
-	let { lines = $bindable(), disabled }: Props = $props();
+	let { lines = $bindable(), disabled, lineAction, locked = null }: Props = $props();
 
 	const uid = $props.id();
 	let list = $state<HTMLElement>();
@@ -50,9 +54,10 @@
 	{#if lines.length}
 		<ul class="lines" bind:this={list}>
 			{#each lines as line, i (i)}
-				<li class="line">
+				{@const off = disabled || line.aspect === locked}
+				<li class={['line', { 'has-action': lineAction }]}>
 					<label class="visually-hidden" for="{uid}-aspect-{i}">Aspect of line {i + 1}</label>
-					<select id="{uid}-aspect-{i}" value={line.aspect} {disabled} onchange={(e) => setAspect(i, e.currentTarget.value)}>
+					<select id="{uid}-aspect-{i}" value={line.aspect} disabled={off} onchange={(e) => setAspect(i, e.currentTarget.value)}>
 						{#each ASPECTS as a (a)}
 							<option value={a} disabled={a !== line.aspect && used.has(a)}>{ASPECT_INFO[a].label}</option>
 						{/each}
@@ -62,12 +67,13 @@
 						id="{uid}-detail-{i}"
 						rows="2"
 						bind:value={line.detail}
-						{disabled}
+						disabled={off}
 						placeholder={ASPECT_INFO[line.aspect].hint}
 						aria-invalid={line.detail.trim() ? undefined : 'true'}
 					></textarea>
-					<span class="remove">
-						<IconButton icon="close" label="Remove line" detail={ASPECT_INFO[line.aspect].label} tone="danger" {disabled} onclick={() => remove(i)} />
+					<span class="actions">
+						<IconButton icon="close" label="Remove line" detail={ASPECT_INFO[line.aspect].label} tone="danger" disabled={off} onclick={() => remove(i)} />
+						{@render lineAction?.(line)}
 					</span>
 				</li>
 			{/each}
@@ -117,9 +123,15 @@
 	.line textarea[aria-invalid='true']:not(:focus) {
 		border-style: dashed;
 	}
-	/* The remove button's top lines up with the aspect menu's and the text's. */
-	.remove {
+	/* The buttons' tops line up with the aspect menu's and the text's; a second button stacks under remove. */
+	.actions {
 		display: flex;
+		flex-direction: column;
+		gap: var(--s-1);
+	}
+	/* Tall enough for both stacked buttons (IconButton is 32px square), so the row has no gap under the text. */
+	.has-action textarea {
+		min-height: calc(2 * 32px + var(--s-1));
 	}
 	@container (max-width: 30rem) {
 		.line {
@@ -129,9 +141,15 @@
 			grid-column: 1 / -1;
 			grid-row: 2;
 		}
-		.remove {
+		/* Side by side on the aspect menu's row, remove at the outer edge. */
+		.actions {
 			grid-column: 2;
 			grid-row: 1;
+			flex-direction: row-reverse;
+			gap: var(--s-2);
+		}
+		.has-action textarea {
+			min-height: var(--target-main);
 		}
 	}
 	.row {
