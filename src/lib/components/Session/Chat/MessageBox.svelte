@@ -5,6 +5,7 @@
 	import { plural, priceTagged, shortModel } from '#lib/client/format.ts';
 	import { thumbUrl } from '#lib/client/library-image.ts';
 	import { markedSendable } from '#lib/session-request.ts';
+	import { REDRAW_WARN, redraws } from '#lib/redraws.ts';
 	import { missingNotes, readyToSend } from '#lib/marks.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import { CLEANUP_CHAIN, PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
@@ -41,7 +42,10 @@
 	/**
 	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then
 	 * one line saying which recipes and references it uses, each opening its group; the text, Clean up (or Plan
-	 * image) with what it does in a tooltip, and Send; then the models and image size, which open in their own panel. While areas are marked on the image (Mark changes, under the image), the marked
+	 * image) with what it does in a tooltip, and Send; then the models and image size, which open in their own panel.
+	 * After the first image it asks for marked changes (Mark changes), since each whole-image redraw costs quality:
+	 * typing a change to the whole image is one message at a time, behind "Change the whole image instead…", or a
+	 * recipe's restyle, and either shows how often the image has been redrawn. While areas are marked, the marked
 	 * changes take the place of recipes, references and Clean up, and the text is a note for all of them.
 	 */
 	interface Props {
@@ -87,6 +91,27 @@
 	}
 
 	const busy = $derived(studio.isBusy);
+	/** The marked changes, or null when nothing is marked. */
+	const marks = $derived(c.marks.length ? c.marks : null);
+	/** What the next message works on, keeps and sends, as the request will be built. */
+	const next = $derived(studio.messagePlan(c));
+	/** After the first image, with nothing marked, no restyle and no whole-image change chosen: the box asks for marks. */
+	const gated = $derived(current !== null && !marks && !c.wholeImage && !next.restyle);
+	/** How many times the working image has been redrawn whole, said on the whole-image path. */
+	const redrawn = $derived(current ? redraws(current, c.items) : 0);
+
+	/** Opens Mark changes; a docked box closes first so the image is clear. */
+	function startMarking() {
+		if (docked) setOpen(false);
+		c.marking = true;
+	}
+
+	/** Lets the next message change the whole image as typed, with the cursor in the text box. */
+	async function changeWhole() {
+		c.wholeImage = true;
+		await tick();
+		document.getElementById(`${uid}-message`)?.focus();
+	}
 	let applying = $state(false);
 	/** The Clean up and Plan image explanation is showing. */
 	let aboutShown = $state(false);
@@ -97,7 +122,9 @@
 			(c.marks.length && current
 				? `${plural(c.marks.length, 'marked change')} on #${current.seq}`
 				: current
-					? `Draw on #${current.seq} or say what to change`
+					? gated
+						? `Mark what to change on #${current.seq}`
+						: `Say what to change in the whole of #${current.seq}`
 					: 'Describe the image you want')
 	);
 	/**
@@ -105,8 +132,6 @@
 	 * Text that Plan or Clean up wrote is never held back, whatever its length.
 	 */
 	const locked = $derived(!current && !c.cleaned && !c.planned && c.text.trim().length >= PLAN_THRESHOLD);
-	/** The marked changes, or null when nothing is marked. */
-	const marks = $derived(c.marks.length ? c.marks : null);
 	/** Why marked changes can't be sent yet, or empty when they can. */
 	const touchBlock = $derived.by(() => {
 		if (!marks) return '';
@@ -114,7 +139,7 @@
 		const missing = missingNotes(marks);
 		return missing.length ? `Say what to change in area ${missing.join(', ')}` : '';
 	});
-	const canSend = $derived(marks ? !busy && c.session.target !== '' && readyToSend(marks) && touchBlock === '' : canAct && !locked);
+	const canSend = $derived(marks ? !busy && c.session.target !== '' && readyToSend(marks) && touchBlock === '' : canAct && !locked && !gated);
 	const cleanupChoice = $derived(c.session.cleanupModel || CLEANUP_CHAIN[0]);
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
@@ -129,8 +154,6 @@
 		const planning = `Plan image asks about your idea with ${plan} and writes a prompt.`;
 		return locked ? `${planning} It sends nothing.` : `Clean up rewrites your message with ${cleanup}. ${planning} Neither sends anything.`;
 	});
-	/** What the next message works on, keeps and sends, as the request will be built. */
-	const next = $derived(studio.messagePlan(c));
 	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
 	/** The Change list: grouped by shot, the working image's shot first, once the session has more than one shot. */
 	const workGroups = $derived.by(() => {
@@ -218,7 +241,7 @@
 	<div class={['composer-head', 'open']}>
 		<WorkingOn
 			working={next.working
-				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : next.restyle ? `restyling with ${next.restyle.name}` : 'editing' }
+				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked || gated ? 'marked edits' : next.restyle ? `restyling with ${next.restyle.name}` : 'whole image' }
 				: null}
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
@@ -253,6 +276,15 @@
 		{#if c.planning}
 			<Plan {c} plan={c.planning} {elapsed} />
 			<FallbackNotice {c} />
+		{:else if gated && current}
+			<p class="ask">Mark the areas to change on #{current.seq}; the rest stays exactly as it is.</p>
+			<FallbackNotice {c} />
+			<div class="send-row">
+				<button class="link" type="button" disabled={busy} onclick={changeWhole}>Change the whole image instead…</button>
+				<span class="buttons">
+					<button class="btn primary send" type="button" disabled={busy} onclick={startMarking}><Icon name="edit" size={16} />Mark changes</button>
+				</span>
+			</div>
 		{:else}
 			<label class="visually-hidden" for="{uid}-message">Message</label>
 			<textarea
@@ -262,12 +294,25 @@
 				placeholder={marks
 					? 'Optional: a note for all the areas, e.g. keep the painterly style'
 					: current
-						? `Draw on #${current.seq} to change part of it, or say what to change in the whole image`
+						? `Say what to change in the whole of #${current.seq}`
 						: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
-				aria-describedby="{uid}-send-hint {uid}-cleanup-hint"
+				aria-describedby="{current && !marks ? `${uid}-redraws ` : ''}{uid}-send-hint {uid}-cleanup-hint"
 				oninput={() => schedulePreview(studio, c)}
 				{onkeydown}
 			></textarea>
+			{#if current && !marks}
+				{@const warn = redrawn >= REDRAW_WARN}
+				<p class="redraws">
+					<span class={{ warn }} id="{uid}-redraws">
+						Redraws the whole picture. #{current.seq} {redrawn ? `has been redrawn ${plural(redrawn, 'time')}` : "hasn't been redrawn yet"}{warn
+							? `; quality drops after about ${REDRAW_WARN}. Mark changes keeps the rest exactly.`
+							: '.'}
+					</span>
+					{#if c.wholeImage}
+						<button class="link" type="button" disabled={busy} onclick={() => (c.wholeImage = false)}>Mark changes instead</button>
+					{/if}
+				</p>
+			{/if}
 			{#if c.cleaned}
 				<p class="cleaned">
 					<span>Cleaned up by {shortName(c.cleaned.model)}.</span>
@@ -591,6 +636,25 @@
 		margin: 0;
 		font-size: var(--step--1);
 		color: var(--text-2);
+	}
+	.ask {
+		color: var(--text-2);
+	}
+	/* The links to and from a whole-image change sit near other controls, so they get a full target's height. */
+	.redraws .link,
+	.send-row > .link {
+		min-height: var(--target-min);
+	}
+	.redraws {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--s-1) var(--s-3);
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	.warn {
+		color: var(--danger);
 	}
 	.cleaned {
 		display: flex;

@@ -186,10 +186,11 @@ export async function importImage(s: S, c: Composer, files: File[]) {
 		await s.ensureSession(c);
 		const r = await api.importImage(file, { name: file.name, settings: aspect ? { aspect_ratio: aspect } : {}, workspace: c.workspace, session: c.session.id });
 		c.marks = [];
+		c.wholeImage = false;
 		await s.reloadItems(c);
 		await s.change(c, (x) => change.resultSaved(change.titleFromImage(x, r.title), r.uid));
 		if (c.workspace === s.workspace) await s.reloadCards();
-		c.status = `Added image #${c.items.length} from ${file.name}. Mark changes or describe what to change.`;
+		c.status = `Added image #${c.items.length} from ${file.name}. Mark what to change on it.`;
 		await refreshPreview(s, c);
 	});
 }
@@ -266,8 +267,9 @@ function stamp(): change.Stamp {
 
 /** Makes an image the one the next message works on; the chat marks the move when it isn't to the latest image. */
 export async function workOn(s: S, c: Composer, item: SessionItem) {
-	// Marked areas belong to the image they were drawn on.
+	// Marked areas, and a whole-image change, belong to the image they were meant for.
 	c.marks = [];
+	c.wholeImage = false;
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'image', result: item.uid }, stamp())))) return;
 	c.status = `Working on #${item.seq}. Your next message changes it.`;
 	await s.reloadCards();
@@ -289,6 +291,7 @@ export async function setMarks(s: S, c: Composer, marks: Mark[]) {
 /** Starts a new shot: the next message makes a new image, with no image attached and nothing kept from one. */
 export async function newShot(s: S, c: Composer) {
 	c.marks = [];
+	c.wholeImage = false;
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'new-shot' }, stamp())))) return;
 	c.status = "New shot: your next message makes a new image. The session's recipes still apply.";
 	await s.reloadCards();
@@ -435,8 +438,9 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		if (res.kind === 'done') {
 			const r = res.sidecar;
 			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
-			// The new image is the one worked on next, so marks drawn on the old one go.
+			// The new image is the one worked on next, so marks drawn on the old one go, and a whole-image change was for one message.
 			if (marked) c.marks = [];
+			c.wholeImage = false;
 			await s.reloadItems(c);
 			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
 			if (c.workspace === s.workspace) await s.reloadCards();
@@ -638,6 +642,7 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	if (w.kind === 'image' && w.result === item.uid) {
 		const latest = c.items.at(-1);
 		c.marks = [];
+		c.wholeImage = false;
 		await s.change(c, (x) => change.steer(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }, stamp()));
 	}
 	await Promise.all([s.reloadCards(), s.trash.load()]);

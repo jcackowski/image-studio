@@ -63,7 +63,7 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'Can I edit a picture I already have?',
 				a: [
-					'Yes. In a new session, drop the image on the empty image area or choose **Start from an image…**. It becomes image #1, free, and you can mark changes on it or say what to change straight away.'
+					'Yes. In a new session, drop the image on the empty image area or choose **Start from an image…**. It becomes image #1, free, and you can mark changes on it straight away.'
 				]
 			},
 			{
@@ -81,8 +81,11 @@ export const FAQ: FaqGroup[] = [
 				]
 			},
 			{
-				q: 'What happens to the rest of the image when I type a change?',
-				a: ['A typed message changes the whole current image as it says, keeping its layout. To keep everything else exactly as it is, draw around the parts to change instead.']
+				q: 'Can I type a change to the whole image?',
+				a: [
+					'Yes, one message at a time: choose **Change the whole image instead…** in the message box. The model redraws the whole picture, and each redraw loses a little quality (noise, colour shifts, softer detail), so after about five the damage shows. The box says how many times the image has been redrawn.',
+					'Marked changes leave the rest of the picture exactly as it is, so they are what the box offers after the first image. For a change that needs the whole picture (light, time of day, overall style), type it; or start a **New shot**.'
+				]
 			},
 			{
 				q: 'How do I use my own pictures as references?',

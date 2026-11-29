@@ -86,6 +86,11 @@ export class Composer {
 	marks = $state.raw<Mark[]>([]);
 	/** The Mark changes dialog is open. */
 	marking = $state(false);
+	/**
+	 * The next message changes the whole working image as typed, instead of only marked areas. It lasts one message:
+	 * cleared once an image is made and when another image is worked on, as marks are.
+	 */
+	wholeImage = $state(false);
 
 	busy = $state<Busy>('');
 	/** When the current generation started, for the elapsed-time display. */
