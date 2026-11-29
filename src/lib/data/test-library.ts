@@ -64,6 +64,7 @@ export function usageLine(changes: Partial<UsageEntry> = {}): UsageEntry {
 		costUsd: 0,
 		tokens: 10,
 		workspace: null,
+		session: null,
 		resultId: null,
 		parentId: null,
 		title: null,

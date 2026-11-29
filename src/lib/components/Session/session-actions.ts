@@ -128,7 +128,7 @@ async function nameRefInBackground(s: S, c: Composer, ref: { id: string; preview
 		if (!c.busy) c.status = text;
 	};
 	try {
-		const res = await api.nameRef(ref, c.workspace);
+		const res = await api.nameRef(ref, c.workspace, c.session.id);
 		if (!res.ok) {
 			say(`Couldn't name the pasted image (${res.message}) Use its Rename button to name it.`);
 			return;
@@ -528,6 +528,7 @@ export async function cleanUp(s: S, c: Composer) {
 					edit: input.edit,
 					recipes: input.recipes,
 					workspace: c.workspace,
+					session: c.session.id,
 					...o
 				}),
 			(why, auto) => sayPaidSwitch(s, c, why, auto)

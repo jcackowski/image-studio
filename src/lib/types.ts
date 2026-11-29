@@ -18,7 +18,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 3, usage: 1 } as const;
+export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 3, usage: 2 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -352,6 +352,8 @@ export interface UsageEntry {
 	tokens: number | null;
 	/** The workspace the call was made for, or null when it wasn't made for one. */
 	workspace: string | null;
+	/** The session the call was made for (an image, or Clean up, Plan, naming or drafting in it), or null when none. */
+	session: string | null;
 	/** Image lines: the result's uid, or null when the image couldn't be saved. Null on other lines. */
 	resultId: string | null;
 	/** Image lines: the uid of the result it was refined from. Null on other lines and for a shot's first image. */

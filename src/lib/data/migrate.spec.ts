@@ -94,6 +94,22 @@ describe('converting a library when it opens', () => {
 		}
 	});
 
+	it("gives old usage lines the session of their image's record, read from the library before converting", async () => {
+		const { session: _s, ...line } = usageLine({ kind: 'image', workspace: 'default', resultId: 'r_0123456789abcdef', title: 'Fox' });
+		const gone = { ...line, resultId: 'r_ffffffffffffffff' };
+		const folder = library({
+			'workspaces/default/workspace.json': JSON.stringify(DEFAULT_WORKSPACE_FILE),
+			'outputs/2026-11/fox-20261125-100100.json': JSON.stringify({ uid: 'r_0123456789abcdef', session: 's_0123456789ab' }),
+			'usage/usage.jsonl': [JSON.stringify({ ...line, format: 1 }), JSON.stringify({ ...gone, format: 1 }), ''].join('\n')
+		});
+		await migrateLibrary();
+		const after = text(folder, 'usage/usage.jsonl')!.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+		expect(after.map((l) => [l.format, l.session])).toEqual([
+			[FORMATS.usage, 's_0123456789ab'],
+			[FORMATS.usage, null]
+		]);
+	});
+
 	it('gives an empty folder its Default file in the current format, with nothing converted', async () => {
 		library({});
 		expect(await openLibrary()).toEqual({ files: 0, backup: null, defaultRecreated: false });

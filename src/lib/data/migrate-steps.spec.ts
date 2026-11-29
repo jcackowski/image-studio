@@ -168,6 +168,23 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 			history: [{ ...RECIPE_CONTENT, notes: 'Calm.', version: 1, at: '2026-11-25T10:00:00.000Z' }],
 			from: null
 		}
+	},
+	{
+		kind: 'usage',
+		format: 1,
+		path: 'usage/usage.jsonl',
+		file: {
+			format: 1,
+			at: '2026-11-25T10:01:00.000Z',
+			kind: 'image',
+			model: 'google/gemini-nano-banana-2.1',
+			costUsd: 0.04,
+			tokens: 1290,
+			workspace: 'default',
+			resultId: 'r_0123456789abcdef',
+			parentId: null,
+			title: 'Fox'
+		}
 	}
 ];
 
@@ -261,6 +278,14 @@ describe('conversion steps', () => {
 		const short = { ...OLD[4].file, idea: '1 (red): Only one.' };
 		expect((upgrade('record', short)!.marked as FileData).notes).toEqual([]);
 		expect(upgrade('record', { ...OLD[4].file, marked: null })!.marked).toBeNull();
+	});
+
+	it("gives an old usage line its result's session when the record is still there, and none otherwise", () => {
+		const old = OLD[7].file;
+		const context = { sessionOfResult: new Map([['r_0123456789abcdef', 's_0123456789ab']]) };
+		expect(upgrade('usage', old, context)).toEqual({ ...old, format: 2, session: 's_0123456789ab' });
+		expect(upgrade('usage', old)).toEqual({ ...old, format: 2, session: null });
+		expect(upgrade('usage', { ...old, kind: 'cleanup', resultId: null, title: null }, context)).toMatchObject({ session: null });
 	});
 
 	it('never changes the file it is given', () => {

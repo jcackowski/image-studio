@@ -284,7 +284,7 @@ describe('usage log', () => {
 
 	it('skips damaged lines and lines made by another version of the app', async () => {
 		const good = usageLine();
-		await folder.write('usage/usage.jsonl', [JSON.stringify(good), '{not json', JSON.stringify({ ...good, format: 2 }), JSON.stringify({ ...good, workspace: undefined }), ''].join('\n'));
+		await folder.write('usage/usage.jsonl', [JSON.stringify(good), '{not json', JSON.stringify({ ...good, format: FORMATS.usage + 1 }), JSON.stringify({ ...good, workspace: undefined }), ''].join('\n'));
 		expect(await readUsage()).toEqual([good]);
 	});
 });

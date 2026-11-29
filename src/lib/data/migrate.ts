@@ -1,7 +1,7 @@
 import type { FileKind } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, timeStamp, walk, type Folder } from '#lib/data/folder.ts';
-import { convertible, upgrade, type FileData } from '#lib/data/migrate-steps.ts';
+import { convertible, upgrade, type FileData, type StepContext } from '#lib/data/migrate-steps.ts';
 import { checkRecipe, checkRecord, checkSession, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
 
 /*
@@ -34,14 +34,14 @@ export function checkFile(kind: FileKind, path: string, value: unknown): void {
 }
 
 /** The file converted, when it can be and the result passes its check; null leaves the original as it is. */
-function converted(kind: FileKind, path: string, text: string): FileData | null {
+function converted(kind: FileKind, path: string, text: string, context: StepContext): FileData | null {
 	let value: unknown;
 	try {
 		value = JSON.parse(text);
 	} catch {
 		return null;
 	}
-	const next = upgrade(kind, value);
+	const next = upgrade(kind, value, context);
 	if (!next) return null;
 	try {
 		checkFile(kind, path, next);
@@ -50,6 +50,21 @@ function converted(kind: FileKind, path: string, text: string): FileData | null 
 		return null;
 	}
 	return next;
+}
+
+/** What the steps may look up: each result record's session by its uid, read from the records as they are on disk. */
+async function stepContext(f: Folder): Promise<StepContext> {
+	const sessionOfResult = new Map<string, string>();
+	for (const p of await walk(f, FILES.record.dir)) {
+		if (!FILES.record.path.test(p)) continue;
+		try {
+			const r = JSON.parse((await readText(f, p)) ?? '') as { uid?: unknown; session?: unknown };
+			if (typeof r.uid === 'string' && typeof r.session === 'string') sessionOfResult.set(r.uid, r.session);
+		} catch {
+			// A damaged record has no session to give.
+		}
+	}
+	return { sessionOfResult };
 }
 
 /** Copies the original into the backup folder, then writes the converted contents in its place. */
@@ -68,13 +83,15 @@ export function migrateLibrary(): Promise<{ files: number; backup: string | null
 		const f = folder();
 		const backup = `${BACKUP_DIR}/${timeStamp()}`;
 		let files = 0;
-		for (const kind of convertible()) {
+		const kinds = convertible();
+		const context = kinds.includes('usage') ? await stepContext(f) : { sessionOfResult: new Map<string, string>() };
+		for (const kind of kinds) {
 			if (kind === 'usage') {
 				const text = await readText(f, USAGE_FILE);
 				if (text === null) continue;
 				let changed = false;
 				const lines = text.split('\n').map((line) => {
-					const next = line.trim() ? converted('usage', USAGE_FILE, line) : null;
+					const next = line.trim() ? converted('usage', USAGE_FILE, line, context) : null;
 					if (!next) return line;
 					changed = true;
 					return JSON.stringify(next);
@@ -90,7 +107,7 @@ export function migrateLibrary(): Promise<{ files: number; backup: string | null
 				if (!path.test(p)) continue;
 				const text = await readText(f, p);
 				if (text === null) continue;
-				const next = converted(kind, p, text);
+				const next = converted(kind, p, text, context);
 				if (!next) continue;
 				await replace(f, p, text, backup, JSON.stringify(next, null, 2));
 				files++;

@@ -242,6 +242,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 					costUsd: meta.costUsd,
 					tokens: meta.tokens,
 					workspace,
+					session: input.session,
 					resultId: null,
 					parentId,
 					title: meta.title
@@ -259,6 +260,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				costUsd: sidecar.costUsd,
 				tokens: sidecar.tokens,
 				workspace,
+				session: sidecar.session,
 				resultId: sidecar.uid,
 				parentId: sidecar.parentId,
 				title: sidecar.title

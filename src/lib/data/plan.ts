@@ -22,6 +22,7 @@ export interface PlanRun {
 	only?: string;
 	signal?: AbortSignal;
 	workspace?: string | null;
+	session?: string | null;
 }
 
 export function planChain(chosen?: string): string[] {
@@ -33,13 +34,13 @@ function models(run: PlanRun): string[] {
 }
 
 export function planStart(input: PlanStartInput, run: PlanRun = {}): Promise<ChainResult<PlanStart>> {
-	return runChain(models(run), { kind: 'plan', workspace: run.workspace ?? null, body: (m, p) => startBody(input, m, p), parse: parseStart, signal: run.signal });
+	return runChain(models(run), { kind: 'plan', workspace: run.workspace ?? null, session: run.session ?? null, body: (m, p) => startBody(input, m, p), parse: parseStart, signal: run.signal });
 }
 
 export function planQuestions(input: PlanQuestionsInput, run: PlanRun = {}): Promise<ChainResult<PlanQuestion[]>> {
 	return runChain(models(run), {
 		kind: 'plan',
-		workspace: run.workspace ?? null,
+		workspace: run.workspace ?? null, session: run.session ?? null,
 		body: (m, p) => questionsBody(input, m, p),
 		parse: (content) => parseQuestions(content, input.target),
 		signal: run.signal
@@ -47,5 +48,5 @@ export function planQuestions(input: PlanQuestionsInput, run: PlanRun = {}): Pro
 }
 
 export function planPrompt(input: PlanPromptInput, run: PlanRun = {}): Promise<ChainResult<PlanDraft>> {
-	return runChain(models(run), { kind: 'plan', workspace: run.workspace ?? null, body: (m, p) => promptBody(input, m, p), parse: parsePrompt, signal: run.signal });
+	return runChain(models(run), { kind: 'plan', workspace: run.workspace ?? null, session: run.session ?? null, body: (m, p) => promptBody(input, m, p), parse: parsePrompt, signal: run.signal });
 }

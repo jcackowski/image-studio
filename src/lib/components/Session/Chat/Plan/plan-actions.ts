@@ -30,7 +30,7 @@ async function step<T>(
 	s: S,
 	c: Composer,
 	what: string,
-	call: (o: { chosen: string; workspace: string; only?: string; signal?: AbortSignal }) => Promise<ChainResult<T>>
+	call: (o: { chosen: string; workspace: string; session: string; only?: string; signal?: AbortSignal }) => Promise<ChainResult<T>>
 ): Promise<{ value: T; model: string; note: string } | null> {
 	const chosen = c.session.planModel || PLAN_CHAIN[0];
 	c.busy = 'plan';
@@ -39,7 +39,7 @@ async function step<T>(
 	c.status = what;
 	let note = '';
 	try {
-		const res = await withPaidFallback(c, 'plan', isFreeModel(s, chosen), s.paidFallback.id, (o) => call({ chosen, workspace: c.workspace, ...o }), (why, auto) => {
+		const res = await withPaidFallback(c, 'plan', isFreeModel(s, chosen), s.paidFallback.id, (o) => call({ chosen, workspace: c.workspace, session: c.session.id, ...o }), (why, auto) => {
 			sayPaidSwitch(s, c, why, auto);
 			if (auto) note = c.status;
 		});

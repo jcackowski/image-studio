@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENERATION_CHAIN } from '#lib/config.ts';
-import type { CatalogModel } from '#lib/types.ts';
+import { FORMATS, type CatalogModel } from '#lib/types.ts';
 import { setApiKey } from '#lib/data/context.ts';
 import { createSession } from '#lib/data/sessions.ts';
 import { memoryLibrary } from '#lib/data/test-library.ts';
@@ -27,7 +27,8 @@ vi.mock('./catalog', () => ({
 }));
 
 const { generate } = await import('#lib/data/generate.ts');
-const { readUsage } = await import('#lib/data/usage.ts');
+const { readUsage, recordUsage, sessionSpend } = await import('#lib/data/usage.ts');
+const { usageLine } = await import('#lib/data/test-library.ts');
 
 let input: Parameters<typeof generate>[0];
 
@@ -54,7 +55,7 @@ describe('usage log and generate', () => {
 		const images = (await readUsage()).filter((e) => e.kind === 'image');
 		expect(images).toHaveLength(1);
 		if (r.kind !== 'done') return;
-		expect(images[0]).toMatchObject({ format: 1, resultId: r.sidecar.uid, workspace: 'default', parentId: null, title: 'Fox' });
+		expect(images[0]).toMatchObject({ format: FORMATS.usage, session: r.sidecar.session, resultId: r.sidecar.uid, workspace: 'default', parentId: null, title: 'Fox' });
 	});
 
 	it('links a refined image to its parent and its shot', async () => {
@@ -72,5 +73,20 @@ describe('usage log and generate', () => {
 		const ids = (await readUsage()).filter((e) => e.kind === 'image').map((e) => e.resultId);
 		expect(ids).toHaveLength(2);
 		expect(new Set(ids).size).toBe(2);
+	});
+});
+
+describe('sessionSpend', () => {
+	it("adds up every call logged for a session, deleted images and helper calls alike, and counts unpriced ones", async () => {
+		const r = await generate(input);
+		if (r.kind !== 'done') throw new Error('no image');
+		await recordUsage(usageLine({ kind: 'cleanup', costUsd: 0.002, session: input.session, workspace: 'default' }));
+		await recordUsage(usageLine({ kind: 'naming', costUsd: null, session: input.session, workspace: 'default' }));
+		await recordUsage(usageLine({ kind: 'image', costUsd: 0.05, session: 's_ffffffffffff', workspace: 'default' }));
+		const spend = await sessionSpend(input.session);
+		expect(spend.calls).toBe(3);
+		expect(spend.usd).toBeCloseTo(0.042, 6);
+		expect(spend.unpriced).toBe(1);
+		expect(await sessionSpend('s_000000000009')).toEqual({ usd: 0, calls: 0, unpriced: 0 });
 	});
 });

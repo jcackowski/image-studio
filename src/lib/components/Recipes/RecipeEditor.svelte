@@ -209,7 +209,7 @@
 	/** Asks a free vision model to name a pasted reference, and uses the name if the label is still the placeholder. */
 	async function nameInBackground(ref: { id: string; preview: string }) {
 		try {
-			const res = await api.nameRef(ref, studio.workspace);
+			const res = await api.nameRef(ref, studio.workspace, null);
 			const r = ed?.draft.references.find((x) => x.id === ref.id);
 			if (!res.ok || !r || r.label !== PASTED_LABEL) return;
 			r.label = refLabel(res.value) || PASTED_LABEL;
