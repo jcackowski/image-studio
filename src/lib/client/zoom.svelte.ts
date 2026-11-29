@@ -20,6 +20,8 @@ interface Options {
 	 * drag does something else (drawing). The middle button drags it either way.
 	 */
 	pan?: 'drag' | 'space';
+	/** The image's width over its height before it has loaded, when known, so its box has the right shape from the start. */
+	aspect?: number;
 }
 
 /** Space typed into a text field is text, not a pan. */
@@ -55,6 +57,7 @@ export class Zoom {
 
 	constructor(options: Options = {}) {
 		this.#options = options;
+		if (options.aspect && Number.isFinite(options.aspect) && options.aspect > 0) this.aspect = options.aspect;
 	}
 
 	zoomIn() {
