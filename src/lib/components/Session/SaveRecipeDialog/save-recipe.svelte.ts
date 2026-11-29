@@ -129,7 +129,7 @@ export class SaveRecipeState {
 		this.draftDone = `Drafting ${aspectList(aspects, true)} from #${item.seq}…`;
 		try {
 			const preview = await makePreview(await api.readImage(item.files[0], item.sha256[0]));
-			const res = await api.draftRecipeLines({ id: item.sha256[0], preview }, aspects, this.c.workspace);
+			const res = await api.draftRecipeLines({ id: item.sha256[0], preview }, aspects, this.c.workspace, this.c.session.id);
 			if (!this.#open) return;
 			if (!res.ok) {
 				this.draftDone = '';

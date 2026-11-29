@@ -19,6 +19,7 @@
 	import FallbackDialog from './FallbackDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
 	import { addMark, type Point } from '#lib/marks.ts';
+	import { spendOf } from '#lib/client/session-spend.svelte.ts';
 	import SaveRecipeDialog from './SaveRecipeDialog/index.ts';
 	import References from './References.svelte';
 	import SessionPickDialog from './SessionPickDialog.svelte';
@@ -249,6 +250,7 @@
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
 			ondraw={drawn}
+			spent={spendOf(c.session.id)}
 			{part}
 		>
 			{@render board(false)}

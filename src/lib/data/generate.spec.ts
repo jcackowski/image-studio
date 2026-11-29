@@ -149,13 +149,14 @@ describe('generate: workspaces', () => {
 		await generate({ ...input(GENERATION_CHAIN[0]), ...IN_A });
 		expect(saveOutputs.mock.calls[0][1]).toMatchObject(IN_A);
 		expect(recordUsage.mock.calls[0][0]).toEqual({
-			format: 1,
+			format: FORMATS.usage,
 			at: '2026-11-23T00:00:00.000Z',
 			kind: 'image',
 			model: GENERATION_CHAIN[0],
 			costUsd: 0.04,
 			tokens: 1290,
 			workspace: 'ws_aaaaaa',
+			session: 's_000000000001',
 			resultId: UID,
 			parentId: null,
 			title: 'Fox'
@@ -239,7 +240,7 @@ describe('generate: a billed image that cannot be saved', () => {
 		expect(res.unsaved.meta).toMatchObject({ model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox' });
 		expect(tried()).toEqual([GENERATION_CHAIN[0]]);
 		expect(recordUsage).toHaveBeenCalledTimes(1);
-		expect(recordUsage.mock.calls[0][0]).toMatchObject({ format: 1, kind: 'image', model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox', workspace: 'default', resultId: null });
+		expect(recordUsage.mock.calls[0][0]).toMatchObject({ format: FORMATS.usage, session: 's_000000000000', kind: 'image', model: GENERATION_CHAIN[0], costUsd: 0.04, title: 'Fox', workspace: 'default', resultId: null });
 	});
 });
 

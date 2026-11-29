@@ -5,12 +5,14 @@ import { buildRefNameBody, parseRefName, refNameCacheKey } from '#lib/data/ref-n
 
 /**
  * Names a reference image in kebab case with the free vision models (the Clean up chain); never a paid model.
- * A name is saved per image and model, so the same image pasted again needs no call. `workspace` is logged with each call.
+ * A name is saved per image and model, so the same image pasted again needs no call. `workspace` and `session` (null
+ * outside a session) are logged with each call.
  */
-export function nameRef(ref: { id: string; url: string }, workspace: string | null): Promise<ChainResult<string>> {
+export function nameRef(ref: { id: string; url: string }, workspace: string | null, session: string | null): Promise<ChainResult<string>> {
 	return runChain<string>(CLEANUP_CHAIN, {
 		kind: 'naming',
 		workspace,
+		session,
 		body: (model, params) => buildRefNameBody(ref.url, model, params),
 		parse: parseRefName,
 		timeoutMs: 60_000,

@@ -35,6 +35,23 @@ export async function readUsage(): Promise<UsageEntry[]> {
 	return out;
 }
 
+/**
+ * What a session has cost: every call logged for it, images (deleted ones too) and the calls made behind the scenes
+ * (Clean up, Plan, naming, recipe drafting). `unpriced` counts calls whose cost OpenRouter didn't report.
+ */
+export async function sessionSpend(session: string): Promise<{ usd: number; calls: number; unpriced: number }> {
+	let usd = 0;
+	let calls = 0;
+	let unpriced = 0;
+	for (const line of await readUsage()) {
+		if (line.session !== session) continue;
+		calls++;
+		if (line.costUsd === null) unpriced++;
+		else usd += line.costUsd;
+	}
+	return { usd, calls, unpriced };
+}
+
 interface KeyResponse {
 	data?: {
 		usage?: number;

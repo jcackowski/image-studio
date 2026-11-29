@@ -87,6 +87,13 @@ describe('checkRecord', () => {
 describe('checkUsageLine', () => {
 	const image = usageLine({ kind: 'image', workspace: 'default', resultId: 'r_0123456789abcdef', parentId: null, title: 'Fox' });
 
+	it('reads the session a call was made for, or none', () => {
+		expect(checkUsageLine({ ...image, session: 's_0123456789ab' }).session).toBe('s_0123456789ab');
+		expect(checkUsageLine(image).session).toBeNull();
+		expect(() => checkUsageLine({ ...image, session: 'mara' })).toThrow(/"session"/);
+		expect(() => checkUsageLine({ ...image, session: undefined })).toThrow(/"session"/);
+	});
+
 	it('returns a valid line with exactly its fields', () => {
 		expect(checkUsageLine(image)).toEqual(image);
 		expect(checkUsageLine({ ...usageLine(), extra: 1 })).toEqual(usageLine());
@@ -95,7 +102,7 @@ describe('checkUsageLine', () => {
 	});
 
 	it('says a line with another format was made by another version of the app', () => {
-		expect(() => checkUsageLine({ ...image, format: 2 })).toThrow(OTHER_VERSION);
+		expect(() => checkUsageLine({ ...image, format: FORMATS.usage + 1 })).toThrow(OTHER_VERSION);
 	});
 
 	it.each(['at', 'kind', 'model', 'costUsd', 'tokens', 'workspace', 'resultId', 'parentId', 'title'])('refuses a line without %s', (key) => {

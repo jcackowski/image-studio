@@ -9,7 +9,17 @@ import { FORMATS, type FileKind } from '#lib/types.ts';
 
 /** A file's parsed contents. A step returns a new object; it never changes the one it is given. */
 export type FileData = Record<string, unknown>;
-export type Step = (file: FileData) => FileData;
+
+/** What a step may look up in the rest of the library, read before any file is converted. */
+export interface StepContext {
+	/** Each result record's session, by the result's uid (records in the trash included). */
+	sessionOfResult: ReadonlyMap<string, string>;
+}
+
+export type Step = (file: FileData, context: StepContext) => FileData;
+
+/** A context with nothing in it, for converting a file on its own. */
+export const NO_CONTEXT: StepContext = { sessionOfResult: new Map() };
 
 function isMessage(e: unknown): e is FileData {
 	const o = e as FileData | null;
@@ -84,7 +94,11 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		// Format 2 had them only in `idea`, as marksSummary lines; a record whose lines don't match gets none.
 		2: (r) => ({ ...r, marked: r.marked && typeof r.marked === 'object' ? { ...(r.marked as FileData), ...notesFromSummary(r) } : r.marked })
 	},
-	usage: {}
+	usage: {
+		// Format 2 names the session each call was made for. An image line takes its result's session while the result's
+		// record is still in the library (the trash counts); any other line, and an image deleted for good, gets none.
+		1: (u, context) => ({ ...u, session: (typeof u.resultId === 'string' && context.sessionOfResult.get(u.resultId)) || null })
+	}
 };
 
 /** Kinds with at least one step that converts: only their files can be older than the current format and convertible. */
@@ -97,7 +111,7 @@ export function convertible(): FileKind[] {
  * another version of the app (a newer or unknown format), not an object with a format number, or a format whose
  * step is null. Anything left as it is gets the usual check when it is read.
  */
-export function upgrade(kind: FileKind, value: unknown): FileData | null {
+export function upgrade(kind: FileKind, value: unknown, context: StepContext = NO_CONTEXT): FileData | null {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 	let file = value as FileData;
 	const current = FORMATS[kind];
@@ -105,7 +119,7 @@ export function upgrade(kind: FileKind, value: unknown): FileData | null {
 	while ((file.format as number) < current) {
 		const step = STEPS[kind][file.format as number];
 		if (!step) return null;
-		file = { ...step(file), format: (file.format as number) + 1 };
+		file = { ...step(file, context), format: (file.format as number) + 1 };
 	}
 	return file;
 }

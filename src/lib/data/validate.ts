@@ -210,6 +210,7 @@ export function checkUsageLine(value: unknown): UsageEntry {
 		costUsd: numberOrNull(o, 'costUsd'),
 		tokens: numberOrNull(o, 'tokens'),
 		workspace: o.workspace === null ? null : matching(o, 'workspace', WORKSPACE),
+		session: o.session === null ? null : matching(o, 'session', SESSION),
 		resultId: o.resultId === null ? null : matching(o, 'resultId', UID),
 		parentId: o.parentId === null ? null : matching(o, 'parentId', UID),
 		title: textOrNull(o, 'title')

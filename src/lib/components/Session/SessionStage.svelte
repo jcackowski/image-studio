@@ -11,6 +11,7 @@
 	import { shotGroups } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import { extend, isTap, MAX_MARKS, type Point } from '#lib/marks.ts';
+	import type { Spend } from '#lib/client/session-spend.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
 	import WorkOnButton from './WorkOnButton.svelte';
 
@@ -52,6 +53,8 @@
 		onmark: () => void;
 		/** An outline drawn on the working image (0 to 1 across and down), to mark as a new area. */
 		ondraw: (points: Point[]) => void;
+		/** What the session has cost (see spendOf), shown with the history; undefined until read. */
+		spent?: Spend;
 		/**
 		 * What to show: everything (the image, the history, then `children`), the image alone filling its space (phones),
 		 * or the history alone, without its heading (a phone sheet).
@@ -60,7 +63,7 @@
 		children?: Snippet;
 	}
 
-	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, ondraw, part = 'all', children }: Props = $props();
+	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, ondraw, spent, part = 'all', children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
@@ -89,6 +92,10 @@
 		const to = neighbour(by);
 		if (to) onview(to);
 	}
+
+	/** What the session has cost, in words: "at least" when some calls reported no cost. */
+	const spentText = $derived(spent ? `${spent.unpriced ? 'at least ' : ''}${costLabel(spent.usd)} spent` : '');
+	const SPENT_TIP = 'Every image made in this session, deleted ones too, and the calls made for it behind the scenes (Clean up, Plan, naming)';
 
 	/** The last image the stage finished loading, shown while the next one is still being read, so paging never blanks. */
 	let held = $state<string | undefined>();
@@ -316,7 +323,7 @@
 {#if part === 'all' && items.length}
 	<section class="panel" aria-labelledby="{uid}-history-h">
 		<div class="panel-head">
-			<h2 id="{uid}-history-h" class="panel-title titled"><Icon name="history" size={16} />Refinement history <span class="hint mono">{items.length}</span></h2>
+			<h2 id="{uid}-history-h" class="panel-title titled"><Icon name="history" size={16} />Refinement history <span class="hint mono">{items.length}</span>{#if spentText}<span class="hint spent" title={SPENT_TIP}><span aria-hidden="true">·</span> {spentText}</span>{/if}</h2>
 			<IconButton icon={history.hidden ? 'down' : 'up'} label={history.hidden ? 'Show Refinement history' : 'Hide Refinement history'} expanded={!history.hidden} controls="{uid}-history-body" onclick={() => history.toggle()} />
 		</div>
 		<div class="collapsible history-body" id="{uid}-history-body" hidden={history.hidden}>
@@ -328,6 +335,7 @@
 
 {#if part === 'history'}
 	<div class="history-body">
+		{#if spentText}<p class="spent-line"><strong>{spentText}</strong> on this session, including deleted images and the calls made for it behind the scenes.</p>{/if}
 		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Tap an image to view it. Work on this picks the image the next message changes; the arrow adds one to a references board.</span>
 		{@render historyList()}
 	</div>
@@ -412,6 +420,20 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	/* The session's spend after the image count: secondary, and set in the body text's weight, not the heading's. */
+	.spent {
+		font-weight: 400;
+		white-space: nowrap;
+	}
+	.spent-line {
+		margin: 0;
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	.spent-line strong {
+		color: var(--text);
+		font-weight: 600;
 	}
 	.big-wrap {
 		/* A grid item: without this a zoomed image's full size sets its least width, and it pushes past the stage. */
