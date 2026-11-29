@@ -1,11 +1,26 @@
 ---
 name: design-review
-description: Look at AI Image Studio's views in a playwright-cli browser, measure and screenshot them in light and dark at 1440, 390 and 320 px, fix the objective design faults (clipped text, overflow, small targets, low contrast, missing focus rings, values off the tokens, near-miss alignment) and report the subjective ones (hierarchy, emphasis, density, wording) without changing them. Runs automatically as the visual part of the pass before calling any UI work done, and whenever the user asks for a design review, design polish, or "does this look right".
+description: Look at AI Image Studio's views in a playwright-cli browser, measure and screenshot them in light and dark at 1440, 390 and 320 px, fix the objective design faults (clipped text, overflow, small targets, low contrast, missing focus rings, values off the tokens, near-miss alignment) and report the subjective ones (hierarchy, emphasis, density, wording) without changing them, with a mobile lens (touch, thumb reach, no hover) at phone widths. Runs automatically as the visual part of the pass before calling any UI work done; before any design or feature change idea is planned or built, to judge the idea against the current views and feed the plan; and whenever the user asks for a design review, design polish, or "does this look right".
 ---
 
 # Design review for AI Image Studio
 
 This is the visual part of the pass before calling UI work done (`CLAUDE.local.md`). It runs on every change that touches a view, dialog or style, without being asked. Start the browser with the `browser-test` skill (mocked mode, free) and use `playwright-cli` for the CLI. Invoke `frontend-design` first for its critique lens, with one change: the brief here is the app's existing look, not a new direction. That look is described at the top of `src/lib/styles/tokens.css` (cool, technical app shell, one electric-blue accent), and the review refines it. It never proposes a new palette, typeface or layout concept.
+
+Invoke `mobile-design` as well, for the 390 and 320 px passes. It is written for native apps, so use only its touch and phone-UX guidance: `touch-psychology.md` (sections 1–4, 6, 7 and the checklist in 9) and the "Before Every Screen" list in its `SKILL.md`. Skip its platform and framework questions, its checkpoint, `mobile_audit.py`, and everything on React Native, Flutter, haptics, native fonts, performance, backend and security. Where it disagrees with this repo, the repo wins: the objective tap-size threshold stays `--target-min` (24px, AA), and a control between 24 and 44px is at most a subjective finding.
+
+There are two modes: **reviewing a change** that is built (the loop below), and **judging an idea** before it is planned or built (the next section).
+
+## Judging an idea before it's built
+
+When the user proposes a design or feature change, or you are about to suggest one, run this before writing any code. It feeds Plan mode: start the plan only after this, and build only after the plan is approved.
+
+1. Find the views and dialogs the idea would touch, the same way as "Which views" below.
+2. Run steps 1–3 of the loop on them as they are now (light and dark, 1440, 390 and 320 px) to get a baseline: screenshots plus `design-check.js` results.
+3. Judge the idea against the baseline, the objective table, the subjective checklist and the mobile lens. Ask: what does it fix or improve, what could it break (overflow at 320, a second primary action, accent used for something that isn't primary, selection or focus, a hover-only control, a primary action out of thumb reach, a gesture with no button), does it stay inside the tokens and shared components, and what does it change in `docs/GUIDE.md`.
+4. Put the findings into the plan under a **Design review** heading: baseline screenshot paths, the problems the idea fixes, the risks it brings and how the plan handles each, the open questions for the user, and which views and widths the post-build review must check. Fold pre-existing faults found in those views into the plan only when the idea touches that code; otherwise list them as out of scope.
+
+Make no fixes in this mode. Faults found in the baseline go into the plan or the report, not straight into code.
 
 ## Which views
 
@@ -54,6 +69,7 @@ Where a fair designer could disagree. Put each one in the report with the screen
 - **Density and rhythm:** related things are grouped by spacing, unrelated ones separated. Gaps that are the same between groups as within them flatten the structure.
 - **Structure as information:** borders, dividers, numbering and labels each say something about the content. Decoration that says nothing is a candidate for removal.
 - **Narrow widths:** at 390 and 320, does the important thing still come first, or does chrome push it below the fold?
+- **Touch (from `mobile-design`):** at 390 and 320, is the primary action within thumb reach (lower half) and the destructive ones away from it? Is anything only reachable by hover, or only by a gesture with no button? Are neighbouring targets far enough apart that a finger can't hit the wrong one? Do taps give visible feedback, and do loading and error states exist with a way to retry?
 - **Wording:** sentence case; buttons name what happens ("Save recipe", not "Submit"), and the same action keeps one name through the flow; errors say what happened and what to do; empty states point at the first action. `docs/GUIDE.md` uses the app's names for things.
 - **Generated-look tells** (from `frontend-design`): all-caps labels above every heading, `A · B · C` meta strings, `→` on buttons, identical cards with the same shadow, one word in a heading picked out in a colour.
 
