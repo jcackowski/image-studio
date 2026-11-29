@@ -184,6 +184,11 @@
 	});
 	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
+	/** Stops the cleanup, unless it started a moment ago: then the press is the second half of a double-click on Clean up. */
+	function stopCleanup() {
+		if (Date.now() - (c.startedAt ?? 0) >= 500) c.stop();
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
@@ -199,13 +204,16 @@
 		<div class="scrim" aria-hidden="true" onclick={() => setOpen(false)}></div>
 	{/if}
 	{#if hidden}
-		<!-- Collapsed, the whole bar opens the box; it looks like the text box it opens. -->
-		<button class="bar" type="button" aria-expanded="false" aria-controls="{uid}-body" onclick={expand}>
-			<span class="bar-thumb">{#if next.working}{@const t = thumbOf(next.working.item)}{#if t}<img src={t} alt="" />{/if}{:else}<Icon name="plus" size={14} />{/if}</span>
-			<span class="bar-field">{barText}</span>
-			<Icon name="up" size={16} />
-			<span class="visually-hidden">, show message box</span>
-		</button>
+		<!-- Collapsed, the whole bar opens the box; it looks like the text box it opens. Stop sits beside it while Clean up runs. -->
+		<div class="bar-row">
+			<button class="bar" type="button" aria-expanded="false" aria-controls="{uid}-body" onclick={expand}>
+				<span class="bar-thumb">{#if next.working}{@const t = thumbOf(next.working.item)}{#if t}<img src={t} alt="" />{/if}{:else}<Icon name="plus" size={14} />{/if}</span>
+				<span class="bar-field">{barText}</span>
+				<Icon name="up" size={16} />
+				<span class="visually-hidden">, show message box</span>
+			</button>
+			{#if c.busy === 'cleanup'}{@render cleanupButton(false)}{/if}
+		</div>
 	{:else}
 	<div class={['composer-head', 'open']}>
 		<WorkingOn
@@ -301,18 +309,14 @@
 					{#if marks}
 						<!-- Marked changes are sent as written: no Clean up or Plan image. -->
 					{:else if current}
-						<button class="btn" type="button" disabled={!canAct} onclick={() => cleanUp(studio, c)}>
-							{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else}Clean up{/if}
-						</button>
+						{@render cleanupButton(false)}
 					{:else if locked}
 						<button class="btn" type="button" disabled={!canAct} aria-describedby="{uid}-lock" onclick={() => startPlan(studio, c)}>
 							{#if c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Plan image{/if}
 						</button>
 					{:else}
 						<span class="split">
-							<button class="btn split-main" type="button" disabled={!canAct} onclick={() => cleanUp(studio, c)}>
-								{#if c.busy === 'cleanup'}<Progress label="Cleaning up" seconds={elapsed} />{:else if c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Clean up{/if}
-							</button>
+							{@render cleanupButton(true)}
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger class="btn split-toggle" disabled={!canAct} aria-label="Other ways to write the prompt">
 									<Icon name="down" size={16} />
@@ -342,6 +346,23 @@
 {#if applying}
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
 {/if}
+
+<!--
+	Clean up, which reads Stop while a cleanup runs; the split version also shows Plan image's progress. One element
+	for both, so keyboard focus stays on it after Stop.
+-->
+{#snippet cleanupButton(split: boolean)}
+	{@const running = c.busy === 'cleanup'}
+	<button
+		class={['btn', split && 'split-main']}
+		type="button"
+		aria-label={running ? 'Stop clean up' : undefined}
+		disabled={!running && !canAct}
+		onclick={() => (running ? stopCleanup() : cleanUp(studio, c))}
+	>
+		{#if running}<Progress label="Stop" seconds={elapsed} />{:else if split && c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Clean up{/if}
+	</button>
+{/snippet}
 
 {#snippet recipesGroup()}
 	<span class="chip-list">
@@ -393,6 +414,16 @@
 		margin-inline: calc(-1 * var(--s-4));
 		padding: 0 var(--s-4) var(--s-3);
 		border-bottom: 1px solid var(--grid);
+	}
+	/* A grid item: without min-width its bar's full text length sets its least width, and a long one pushes past the window. */
+	.bar-row {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		min-width: 0;
+	}
+	.bar-row > .btn {
+		flex: none;
 	}
 	/* Collapsed: one button the width of the box, shaped like the text box it opens. */
 	.bar {

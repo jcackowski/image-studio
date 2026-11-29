@@ -526,6 +526,8 @@ export async function cleanUp(s: S, c: Composer) {
 	const text = c.text.trim();
 	const target = c.session.target;
 	if (!text || !target) return;
+	const stopper = (c.stopper = new AbortController());
+	const stopped = 'Clean up stopped. Your message is unchanged.';
 	c.busy = 'cleanup';
 	c.startedAt = Date.now();
 	c.error = '';
@@ -558,8 +560,14 @@ export async function cleanUp(s: S, c: Composer) {
 					session: c.session.id,
 					...o
 				}),
-			(why, auto) => sayPaidSwitch(s, c, why, auto)
+			(why, auto) => sayPaidSwitch(s, c, why, auto),
+			stopper.signal
 		);
+		// Checked before the result, so a reply that arrived as Stop was pressed isn't used either.
+		if (stopper.signal.aborted) {
+			c.status = stopped;
+			return;
+		}
 		if (!res.ok) {
 			const tried = res.attempts.map((a) => `${a.model}: ${a.error}`).join(' | ');
 			c.fail(`${res.message} Your message is unchanged and nothing was paid for.${tried ? ` (${tried})` : ''}`);
@@ -583,10 +591,12 @@ export async function cleanUp(s: S, c: Composer) {
 		c.status = `${who}${done}${asks}`;
 		await refreshPreview(s, c);
 	} catch (e) {
-		c.fail((e as Error).message);
+		if (stopper.signal.aborted) c.status = stopped;
+		else c.fail((e as Error).message);
 	} finally {
 		c.busy = '';
 		c.startedAt = null;
+		c.stopper = null;
 	}
 }
 

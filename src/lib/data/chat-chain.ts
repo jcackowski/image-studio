@@ -68,6 +68,8 @@ export async function runChain<T>(models: string[], call: ChainCall<T>): Promise
 				title: null
 			});
 			const value = call.parse(content);
+			// A reply that arrives as it is stopped is logged above (it may have cost money) but not saved.
+			if (call.signal?.aborted) return { ok: false, attempts, message: STOPPED, stopped: true };
 			await call.cache?.write(model, value);
 			return { ok: true, value, model, cached: false, attempts };
 		} catch (e) {

@@ -71,47 +71,61 @@ export function decide(c: Composer, d: Decision, remember = false) {
 	closeNotice(c, d);
 }
 
-/** Runs one free-model task, offering or switching to the paid model `paid` as the setting says. */
+/**
+ * Runs one free-model task, offering or switching to the paid model `paid` as the setting says. Aborting `signal`
+ * stops the task at any stage: the call in progress is aborted, an open notice closes, and the paid model is not
+ * called. The result is then whatever the aborted call returned (normally `stopped`).
+ */
 export async function withPaidFallback<R extends { ok: boolean; stopped?: boolean }>(
 	c: Composer,
 	task: SlowNotice['task'],
 	free: boolean,
 	paid: string,
 	run: (o: { only?: string; signal?: AbortSignal }) => Promise<R>,
-	onswitch: (why: 'slow' | 'failed', auto: boolean) => void
+	onswitch: (why: 'slow' | 'failed', auto: boolean) => void,
+	signal?: AbortSignal
 ): Promise<R> {
-	if (!free) return run({});
-	const pref = readFallbackPref();
-	const ctrl = new AbortController();
-	let switched: boolean | null = null;
-	const timer = setTimeout(async () => {
-		if (pref === 'paid') {
-			switched = true;
-			ctrl.abort();
-		} else if (pref === 'ask' && (await ask(c, { task, failed: false })) === 'paid') {
-			switched = false;
-			ctrl.abort();
-		}
-	}, SLOW_AFTER_MS);
-	let res: R;
+	if (!free) return run({ signal });
+	const onstop = () => {
+		if (c.slow) closeNotice(c, 'cancel');
+	};
+	signal?.addEventListener('abort', onstop);
 	try {
-		res = await run({ signal: ctrl.signal });
+		const pref = readFallbackPref();
+		const ctrl = new AbortController();
+		let switched: boolean | null = null;
+		const timer = setTimeout(async () => {
+			if (pref === 'paid') {
+				switched = true;
+				ctrl.abort();
+			} else if (pref === 'ask' && (await ask(c, { task, failed: false })) === 'paid' && !signal?.aborted) {
+				switched = false;
+				ctrl.abort();
+			}
+		}, SLOW_AFTER_MS);
+		let res: R;
+		try {
+			res = await run({ signal: signal ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal });
+		} finally {
+			clearTimeout(timer);
+			if (c.slow && !c.slow.failed) closeNotice(c);
+		}
+		if (signal?.aborted) return res;
+		if (switched !== null) {
+			onswitch('slow', switched);
+			return run({ only: paid, signal });
+		}
+		if (res.ok || res.stopped) return res;
+		if (pref === 'paid') {
+			onswitch('failed', true);
+			return run({ only: paid, signal });
+		}
+		if ((await ask(c, { task, failed: true })) === 'paid' && !signal?.aborted) {
+			onswitch('failed', false);
+			return run({ only: paid, signal });
+		}
+		return res;
 	} finally {
-		clearTimeout(timer);
-		if (c.slow && !c.slow.failed) closeNotice(c);
+		signal?.removeEventListener('abort', onstop);
 	}
-	if (switched !== null) {
-		onswitch('slow', switched);
-		return run({ only: paid });
-	}
-	if (res.ok || res.stopped) return res;
-	if (pref === 'paid') {
-		onswitch('failed', true);
-		return run({ only: paid });
-	}
-	if ((await ask(c, { task, failed: true })) === 'paid') {
-		onswitch('failed', false);
-		return run({ only: paid });
-	}
-	return res;
 }

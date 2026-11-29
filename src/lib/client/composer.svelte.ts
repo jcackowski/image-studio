@@ -90,6 +90,8 @@ export class Composer {
 	busy = $state<Busy>('');
 	/** When the current generation started, for the elapsed-time display. */
 	startedAt = $state<number | null>(null);
+	/** Ends the running Clean up (stop); null when nothing can be stopped. */
+	stopper: AbortController | null = null;
 	#status = $state('');
 	#error = $state('');
 	/** Told about every status and error change, to show it as a toast. */
@@ -141,6 +143,11 @@ export class Composer {
 	/** True while a cleanup, plan step or generation runs: the work that continues in the background. */
 	get working(): boolean {
 		return this.busy === 'cleanup' || this.busy === 'plan' || this.busy === 'generate';
+	}
+
+	/** Stops the running Clean up: its model calls are aborted and the paid model is not offered. */
+	stop() {
+		this.stopper?.abort();
 	}
 
 	fail(message: string) {

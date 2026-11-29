@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFallbackModel, resolveFallbackModel, writeFallbackModel } from '#lib/client/fallback.ts';
-import { DEFAULT_PAID_FALLBACK } from '#lib/config.ts';
+import type { Composer } from '#lib/client/composer.svelte.ts';
+import { decide, readFallbackModel, resolveFallbackModel, withPaidFallback, writeFallbackModel } from '#lib/client/fallback.ts';
+import { DEFAULT_PAID_FALLBACK, SLOW_AFTER_MS } from '#lib/config.ts';
 import type { CleanupModelInfo } from '#lib/types.ts';
 
 function model(id: string, o: Partial<CleanupModelInfo> = {}): CleanupModelInfo {
@@ -33,6 +34,88 @@ describe('backup model pref', () => {
 		writeFallbackModel(DEFAULT_PAID_FALLBACK);
 		expect(readFallbackModel()).toBeNull();
 		expect(store.size).toBe(0);
+	});
+});
+
+describe('withPaidFallback stopping', () => {
+	type Res = { ok: boolean; stopped?: boolean };
+	interface Call {
+		only?: string;
+		signal?: AbortSignal;
+	}
+	let calls: Call[];
+	let c: Composer;
+
+	/** Free calls wait until aborted; the paid call answers after 1 s unless aborted first. */
+	const run = (o: Call) => {
+		calls.push(o);
+		return new Promise<Res>((resolve) => {
+			o.signal?.addEventListener('abort', () => resolve({ ok: false, stopped: true }));
+			if (o.only) setTimeout(() => resolve({ ok: true }), 1_000);
+		});
+	};
+	const start = (signal?: AbortSignal) => withPaidFallback(c, 'cleanup', true, 'paid/model', run, () => {}, signal);
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+		calls = [];
+		c = { slow: null } as unknown as Composer;
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it('stops the free chain before the slow notice, without a paid call', async () => {
+		const ctrl = new AbortController();
+		const pending = start(ctrl.signal);
+		await vi.advanceTimersByTimeAsync(1_000);
+		ctrl.abort();
+		expect(await pending).toEqual({ ok: false, stopped: true });
+		await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
+		expect(calls).toHaveLength(1);
+		expect(c.slow).toBeNull();
+	});
+
+	it('closes the slow notice when stopped while it waits, without a paid call', async () => {
+		const ctrl = new AbortController();
+		const pending = start(ctrl.signal);
+		await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
+		expect(c.slow).toEqual({ task: 'cleanup', failed: false });
+		ctrl.abort();
+		expect(await pending).toEqual({ ok: false, stopped: true });
+		expect(c.slow).toBeNull();
+		expect(calls).toHaveLength(1);
+	});
+
+	it('aborts the paid call when stopped during it', async () => {
+		const ctrl = new AbortController();
+		const pending = start(ctrl.signal);
+		await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
+		decide(c, 'paid');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls).toHaveLength(2);
+		expect(calls[1]).toMatchObject({ only: 'paid/model' });
+		ctrl.abort();
+		expect(await pending).toEqual({ ok: false, stopped: true });
+		expect(calls[1].signal?.aborted).toBe(true);
+	});
+
+	it('still switches to the paid model when nothing stops it', async () => {
+		const pending = start();
+		await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
+		decide(c, 'paid');
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(await pending).toEqual({ ok: true });
+		expect(calls.map((x) => x.only)).toEqual([undefined, 'paid/model']);
+	});
+
+	it('passes the signal to a paid chosen model', async () => {
+		const ctrl = new AbortController();
+		const pending = withPaidFallback(c, 'cleanup', false, 'paid/model', (o) => run({ ...o, only: 'chosen/paid' }), () => {}, ctrl.signal);
+		ctrl.abort();
+		expect(await pending).toEqual({ ok: false, stopped: true });
 	});
 });
 
