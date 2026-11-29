@@ -223,6 +223,18 @@ function bestUnshifted(diffs: number[][]): boolean {
 	return Number.isFinite(here) && diffs.every((row) => row.every((d) => d >= here));
 }
 
+/** How far apart two images' shapes (width over height) may be and still count as the same shape. */
+export const SHAPE_TOLERANCE = 0.01;
+
+/**
+ * True when two sizes differ but have the same shape, within SHAPE_TOLERANCE: a model given a large image (such as
+ * a photo you started from) returns it at its own size, and the image worked on is scaled to that size to match it.
+ */
+export function sameShapeOtherSize(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
+	if (a.width === b.width && a.height === b.height) return false;
+	return Math.abs((a.width / a.height) / (b.width / b.height) - 1) <= SHAPE_TOLERANCE;
+}
+
 /**
  * True when the model's image lines up with the image worked on: the same size, close where nothing was marked,
  * and a better match where it is than shifted by up to a few pixels (checked at full size, and at a quarter of the

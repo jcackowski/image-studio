@@ -3,7 +3,7 @@
 	import { formatDateTime, plural } from '#lib/client/format.ts';
 	import { formatBytes } from '#lib/bytes.ts';
 	import { libUrl } from '#lib/client/library-image.ts';
-	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { resultAlt } from '#lib/prompt.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import View from '#lib/components/Studio/View.svelte';
@@ -156,7 +156,7 @@
 		onclose={() => (forgetResult = null)}
 	>
 		{#snippet preview()}
-			<img class="preview" src={libUrl(item.files[0], item.sha256[0])} alt={stripReferenceLines(item.prompt)} />
+			<img class="preview" src={libUrl(item.files[0], item.sha256[0])} alt={resultAlt(item)} />
 		{/snippet}
 	</ConfirmDialog>
 {/if}

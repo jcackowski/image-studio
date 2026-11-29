@@ -2,7 +2,7 @@
 	import { costLabel, formatDateTime, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { isDamaged, knownUrl, openImage, thumbUrl } from '#lib/client/library-image.ts';
 	import { nearTracker } from '#lib/client/near.svelte.ts';
-	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { resultAlt } from '#lib/prompt.ts';
 	import type { OutputSidecar } from '#lib/types.ts';
 
 	/**
@@ -68,9 +68,9 @@
 			{@attach whenNear(item.id)}
 		>
 			{#if url}
-				<img src={url} alt={stripReferenceLines(item.prompt)} />
+				<img src={url} alt={resultAlt(item)} />
 			{:else}
-				<span class="placeholder" role="img" aria-label={stripReferenceLines(item.prompt)}></span>
+				<span class="placeholder" role="img" aria-label={resultAlt(item)}></span>
 			{/if}
 			<span class="visually-hidden">(opens full size in a new tab)</span>
 		</a>
@@ -86,11 +86,15 @@
 			<div class="info">
 				{#if item.title}<p class="title">{item.title}</p>{/if}
 				{#if workspaceNames && item.workspace}<p class="ws-name">In {workspaceNames.get(item.workspace) ?? 'Default'}</p>{/if}
-				<p class="model mono">{shortModel(item.model)}</p>
-				<p class="row">
-					<span class="mono">{settingsLabel(item.settings)}</span>
-					<span class="mono cost">{costLabel(item.costUsd)}</span>
-				</p>
+				{#if item.imported}
+					<p class="model mono" title={item.imported.name}>Imported</p>
+				{:else}
+					<p class="model mono">{shortModel(item.model)}</p>
+					<p class="row">
+						<span class="mono">{settingsLabel(item.settings)}</span>
+						<span class="mono cost">{costLabel(item.costUsd)}</span>
+					</p>
+				{/if}
 				<p class="when">
 					{dateLine}
 				</p>

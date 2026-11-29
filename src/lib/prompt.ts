@@ -1,4 +1,4 @@
-import type { DraftReference } from '#lib/types.ts';
+import type { DraftReference, OutputSidecar } from '#lib/types.ts';
 
 const BLOCK_HEADING = /^(From image \d+, keep these exactly as they are:|Keep these in this image:|Rules for every image in this workspace:)$/;
 
@@ -17,6 +17,11 @@ export function stripReferenceLines(prompt: string): string {
 		blocks.pop();
 	}
 	return blocks.join('\n\n').trim();
+}
+
+/** A result's alt text: the description it was made from, or an imported image's title. */
+export function resultAlt(item: Pick<OutputSidecar, 'prompt' | 'title' | 'imported'>): string {
+	return item.imported ? item.title : stripReferenceLines(item.prompt);
 }
 
 /** The image worked on as a reference: always the image to edit. */

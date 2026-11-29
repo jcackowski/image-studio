@@ -42,6 +42,7 @@ export function resultMeta(title: string, changes: Partial<ResultMeta> = {}): Re
 		keep: [],
 		recipes: [],
 		marked: null,
+		imported: null,
 		cleanupModel: null,
 		costUsd: 0.04,
 		tokens: 1290,

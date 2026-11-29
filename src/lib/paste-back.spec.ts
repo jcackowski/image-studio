@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, blur, colourMatch, composite, dilate, FEATHER, followed, REACH, RING, type Pixels } from '#lib/paste-back.ts';
+import { aligned, blur, colourMatch, composite, dilate, FEATHER, followed, REACH, RING, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
+
+describe('sameShapeOtherSize', () => {
+	it("is true for a model's smaller image of the same shape, within 1%", () => {
+		expect(sameShapeOtherSize({ width: 4032, height: 3024 }, { width: 1200, height: 896 })).toBe(true);
+		expect(sameShapeOtherSize({ width: 2752, height: 1536 }, { width: 1376, height: 768 })).toBe(true);
+	});
+
+	it('is false for the same size, or another shape', () => {
+		expect(sameShapeOtherSize({ width: 1200, height: 896 }, { width: 1200, height: 896 })).toBe(false);
+		expect(sameShapeOtherSize({ width: 4032, height: 3024 }, { width: 1376, height: 768 })).toBe(false);
+		expect(sameShapeOtherSize({ width: 1000, height: 1000 }, { width: 1030, height: 1000 })).toBe(false);
+	});
+});
 
 const W = 160;
 const H = 120;

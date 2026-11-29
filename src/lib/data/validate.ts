@@ -156,6 +156,12 @@ function marked(value: unknown, files: number): OutputSidecar['marked'] {
 	return { areas, notes, note, kept, raw, rawSha256 };
 }
 
+/** A record's `imported`: null, or the name of the file it was added from. */
+function imported(value: unknown): OutputSidecar['imported'] {
+	if (value === null) return null;
+	return { name: text(fields(value, '"imported"'), 'name') };
+}
+
 /** An image record from outputs/<month>/; `path` is where its file is, which becomes its `id`. */
 export function checkRecord(value: unknown, path: string): OutputSidecar {
 	const o = fields(value, 'the record');
@@ -185,6 +191,7 @@ export function checkRecord(value: unknown, path: string): OutputSidecar {
 		files,
 		sha256,
 		marked: marked(o.marked, files.length),
+		imported: imported(o.imported),
 		workspace: matching(o, 'workspace', WORKSPACE),
 		session: matching(o, 'session', SESSION),
 		trashedAt: timeOrNull(o, 'trashedAt'),

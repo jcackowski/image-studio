@@ -1,6 +1,6 @@
 import { MIME, sniffImage } from '#lib/data/library.ts';
 import type { Point } from '#lib/marks.ts';
-import { aligned, composite, GROW, type Pixels } from '#lib/paste-back.ts';
+import { aligned, composite, GROW, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
 
 /** A 2D canvas of this size, for reading or writing pixels. */
 function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -12,9 +12,10 @@ function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; c
 	return { canvas, ctx };
 }
 
-/** An image's pixels as stored, without colour conversion or premultiplied alpha. */
-async function pixelsOf(image: Blob): Promise<Pixels> {
-	const bitmap = await createImageBitmap(image, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+/** An image's pixels as stored (or scaled to `size`), without colour conversion or premultiplied alpha. */
+async function pixelsOf(image: Blob, size?: { width: number; height: number }): Promise<Pixels> {
+	const resize: ImageBitmapOptions = size ? { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: 'high' } : {};
+	const bitmap = await createImageBitmap(image, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...resize });
 	const { width, height } = bitmap;
 	const { ctx } = canvas2d(width, height);
 	ctx.drawImage(bitmap, 0, 0);
@@ -50,12 +51,14 @@ async function encodePng(img: Pixels): Promise<Uint8Array> {
 
 /**
  * The image worked on (`base`) with only the marked areas taken from the model's image (`edit`), as a PNG so the
- * rest stays exactly as it was. When the model's image doesn't line up with it, the model's image as it is, with
- * kept 'whole'.
+ * rest stays exactly as it was. When the model's image is the same shape at another size, the image worked on is
+ * scaled to its size first, so the result is at the model's size. When the model's image doesn't line up with it,
+ * the model's image as it is, with kept 'whole'.
  */
 export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[]): Promise<{ bytes: Uint8Array; kept: 'areas' | 'whole' }> {
-	const before = await pixelsOf(base);
 	const after = await pixelsOf(new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] }));
+	let before = await pixelsOf(base);
+	if (sameShapeOtherSize(before, after)) before = await pixelsOf(base, after);
 	const mask = areaMask(areas, before.width, before.height);
 	if (!aligned(before, after, mask)) return { bytes: edit, kept: 'whole' };
 	return { bytes: await encodePng(composite(before, after, mask)), kept: 'areas' };

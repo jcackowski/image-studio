@@ -21,6 +21,7 @@ import * as change from '#lib/session-changes.ts';
 import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
 import { marksSummary, readyToSend, savedOutline, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
+import { nearestAspect } from '#lib/aspect.ts';
 import type { ChatMessageEntry, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
@@ -165,6 +166,32 @@ export async function addFiles(s: S, c: Composer, files: File[], opts: { autoNam
 	});
 	// Naming runs after the upload finishes, so the board is usable while the model looks at the images.
 	for (const ref of toName) void nameRefInBackground(s, c, ref);
+}
+
+/**
+ * Adds an image from a file to the session as its next image, starting a shot of its own, and works on it: Mark
+ * changes and typed changes then apply to it with nothing sent. Only the first image file is used.
+ */
+export async function importImage(s: S, c: Composer, files: File[]) {
+	const file = files.find(isImageFile);
+	if (!file) {
+		c.fail('That file is not a PNG, JPEG, WebP or GIF image.');
+		return;
+	}
+	await uploading(c, async () => {
+		c.status = `Adding ${file.name}…`;
+		const bitmap = await createImageBitmap(file);
+		const aspect = nearestAspect(bitmap.width, bitmap.height, s.enumValues('aspect_ratio', c.session.target));
+		bitmap.close();
+		await s.ensureSession(c);
+		const r = await api.importImage(file, { name: file.name, settings: aspect ? { aspect_ratio: aspect } : {}, workspace: c.workspace, session: c.session.id });
+		c.marks = [];
+		await s.reloadItems(c);
+		await s.change(c, (x) => change.resultSaved(change.titleFromImage(x, r.title), r.uid));
+		if (c.workspace === s.workspace) await s.reloadCards();
+		c.status = `Added image #${c.items.length} from ${file.name}. Mark changes or describe what to change.`;
+		await refreshPreview(s, c);
+	});
 }
 
 /** Puts one of the session's images on its references board. */

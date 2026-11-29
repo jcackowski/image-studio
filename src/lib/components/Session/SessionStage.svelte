@@ -4,7 +4,7 @@
 	import { costLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
 	import { isDamaged, libUrl, openImage, thumbUrl } from '#lib/client/library-image.ts';
-	import { stripReferenceLines } from '#lib/prompt.ts';
+	import { resultAlt } from '#lib/prompt.ts';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -53,6 +53,8 @@
 		onmark: () => void;
 		/** An outline drawn on the working image (0 to 1 across and down), to mark as a new area. */
 		ondraw: (points: Point[]) => void;
+		/** Image files picked or dropped on the empty stage, to start from as the session's next image. */
+		onimport: (files: File[]) => void;
 		/** What the session has cost (see spendOf), shown with the history; undefined until read. */
 		spent?: Spend;
 		/**
@@ -63,7 +65,7 @@
 		children?: Snippet;
 	}
 
-	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, ondraw, spent, part = 'all', children }: Props = $props();
+	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, ondraw, onimport, spent, part = 'all', children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
@@ -113,6 +115,34 @@
 		const made = m ? Number(m[1]) / Number(m[2]) : undefined;
 		if (made === undefined) return lastAspect;
 		return lastAspect !== undefined && Math.abs(lastAspect / made - 1) < 0.03 ? lastAspect : made;
+	}
+
+	let fileInput = $state<HTMLInputElement>();
+	let dropZone = $state<HTMLElement>();
+	/** Image files are being dragged over the empty stage. */
+	let dragging = $state(false);
+
+	const hasFiles = (e: DragEvent) => !busy && (e.dataTransfer?.types ?? []).includes('Files');
+
+	function dragOver(e: DragEvent) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+		dragging = true;
+	}
+
+	function dropFiles(e: DragEvent) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		dragging = false;
+		const files = [...(e.dataTransfer?.files ?? [])];
+		if (files.length) onimport(files);
+	}
+
+	function pickFile(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		if (input.files?.length) onimport([...input.files]);
+		input.value = '';
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -227,7 +257,7 @@
 						<div class="zoom-box" style:width="{zoom.width}px" style:height="{zoom.height}px">
 							<img
 								{src}
-								alt={stripReferenceLines(shown.prompt)}
+								alt={resultAlt(shown)}
 								draggable="false"
 								onload={(e) => measure(e, zoom)}
 							/>
@@ -249,7 +279,7 @@
 						</div>
 					</div>
 				{:else}
-					<div class="big"><span class="loading" role="img" aria-label={stripReferenceLines(shown.prompt)}></span></div>
+					<div class="big"><span class="loading" role="img" aria-label={resultAlt(shown)}></span></div>
 				{/if}
 				<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
 				{#if phone && !working}
@@ -295,9 +325,13 @@
 			<div class="caption-row">
 				<p class="caption">
 					<strong>#{shown.seq}{#if shown.parentSeq}<span class="from">, from #{shown.parentSeq}</span>{/if}</strong>
-					<span class="mono">{shortModel(shown.model)}</span>
-					<span class="mono">{settingsLabel(shown.settings)}</span>
-					<span class="mono">{costLabel(shown.costUsd)}</span>
+					{#if shown.imported}
+						<span class="mono" title={shown.imported.name}>Imported</span>
+					{:else}
+						<span class="mono">{shortModel(shown.model)}</span>
+						<span class="mono">{settingsLabel(shown.settings)}</span>
+						<span class="mono">{costLabel(shown.costUsd)}</span>
+					{/if}
 				</p>
 				{#if stepping}
 					<div class="pager">
@@ -308,12 +342,26 @@
 			</div>
 		{/if}
 	{:else}
-		<div class="big empty">
+		<!-- A drop target for image files; the button inside is the way in for keyboards and phones. -->
+		<div
+			class={['big', 'empty', { dragging }]}
+			role="group"
+			aria-label="Start the image"
+			bind:this={dropZone}
+			ondragenter={dragOver}
+			ondragover={dragOver}
+			ondragleave={(e) => {
+				if (!dropZone?.contains(e.relatedTarget as Node)) dragging = false;
+			}}
+			ondrop={dropFiles}
+		>
 			{#if items.length}
-				<p>New shot: the next image starts afresh, without an earlier one attached. Describe it in the chat, or pick an image to work on from the history.</p>
+				<p>New shot: the next image starts afresh. Describe it in the chat, pick an image from the history, or start from an image of your own: drop it here or choose one.</p>
 			{:else}
-				<p>Your first image appears here. Describe it in the chat; tick any references you want it to use.</p>
+				<p>Your first image appears here. Describe it in the chat, or start from an image of your own: drop it here or choose one.</p>
 			{/if}
+			<button class="btn" type="button" disabled={busy} onclick={() => fileInput?.click()}>Start from an image…</button>
+			<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" tabindex="-1" aria-hidden="true" onchange={pickFile} />
 		</div>
 	{/if}
 </section>
@@ -565,8 +613,16 @@
 		border: 1px dashed var(--control);
 		background: transparent;
 	}
+	.empty {
+		place-content: center;
+		gap: var(--s-4);
+	}
+	.empty.dragging {
+		border: 2px solid var(--accent);
+		background: var(--accent-soft);
+	}
 	.empty p {
-		max-width: 32ch;
+		max-width: 36ch;
 		margin: 0;
 		color: var(--text-2);
 		text-align: center;

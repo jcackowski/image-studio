@@ -106,6 +106,34 @@ describe('results, trash and restore', () => {
 		expect((await lib.listAllResults())[0]).toEqual(s);
 	});
 
+	it('adds an image from a file as a free result that starts its own shot', async () => {
+		const input = { name: 'red_fox-photo.png', settings: { aspect_ratio: '4:3' }, workspace: 'default', session: 's_0123456789ab' };
+		const s = await lib.importImage(PNG, input);
+		expect(s).toMatchObject({
+			title: 'red fox photo',
+			imported: { name: 'red_fox-photo.png' },
+			parentId: null,
+			prompt: '',
+			model: '',
+			settings: { aspect_ratio: '4:3' },
+			costUsd: 0,
+			marked: null,
+			session: 's_0123456789ab'
+		});
+		expect(s.shot).toMatch(/^sh_[a-f0-9]{12}$/);
+		expect(s.files).toEqual([s.id.replace('.json', '.png')]);
+		expect(await folder.read(s.files[0])).toEqual(PNG);
+		const { id, ...rest } = s;
+		expect(await stored(id)).toEqual(rest);
+		expect(await readUsage()).toEqual([]);
+	});
+
+	it("refuses a file that isn't an image, and writes nothing", async () => {
+		const input = { name: 'notes.txt', settings: {}, workspace: 'default', session: 's_0123456789ab' };
+		await expect(lib.importImage(new TextEncoder().encode('hello'), input)).rejects.toThrow("notes.txt isn't a PNG, JPEG, WebP or GIF image.");
+		expect(await walk(folder, 'outputs')).toEqual([]);
+	});
+
 	it('refuses to save a record that fails its check, and writes nothing', async () => {
 		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { shot: 'shot-1' }))).rejects.toThrow(/"shot" is not a valid id/);
 		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { session: '' }))).rejects.toThrow(/"session"/);
