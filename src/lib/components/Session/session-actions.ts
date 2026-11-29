@@ -422,7 +422,9 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			if (c.workspace === s.workspace) await s.reloadCards();
 			const cost = r.costUsd === null ? 'Cost not reported' : `Cost ${costLabel(r.costUsd)}`;
 			const skipped = res.attempts.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
-			c.status = `Saved image #${c.items.length} from ${shortModel(r.model)}. ${cost}.${skipped}`;
+			// Marked changes normally take only the marked areas; say so when the model's image couldn't be lined up for that.
+			const whole = r.marked?.kept === 'whole' ? " Its image didn't line up with the one you marked, so all of it was used." : '';
+			c.status = `Saved image #${c.items.length} from ${shortModel(r.model)}. ${cost}.${skipped}${whole}`;
 			await refreshPreview(s, c);
 		} else if (res.kind === 'unsaved') {
 			const meta = res.unsaved.meta;

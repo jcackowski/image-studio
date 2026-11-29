@@ -4,7 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
-	import { addMark, badgeAt, extend, isTap, MAX_MARKS, MARK_COLOURS, moveMark, position, removeMark, setNote, setOutline, tapCircle, type Mark, type Point } from '#lib/marks.ts';
+	import { addMark, badgeAt, extend, isTap, MAX_MARKS, MARK_COLOURS, moveMark, position, removeMark, setNote, setOutline, tapCircle, unfinishedNotes, type Mark, type Point } from '#lib/marks.ts';
 
 	/**
 	 * Mark changes, filling the window (the whole screen on phones): the working image as large as it fits, where
@@ -48,6 +48,8 @@
 	let dragged = false;
 
 	const full = $derived(marks.length >= MAX_MARKS);
+	/** Areas whose note looks cut off (see unfinishedNotes). */
+	const unfinished = $derived(unfinishedNotes(marks));
 	const colour = (i: number) => `var(--mark-${i + 1})`;
 	const pointsAttr = (pts: readonly Point[]) => pts.map(([x, y]) => `${x},${y}`).join(' ');
 
@@ -243,9 +245,11 @@
 										rows="2"
 										placeholder="What should change here? e.g. make the sign read NOODLES, same sign"
 										value={m.note}
+										aria-describedby={unfinished.includes(i + 1) ? `${uid}-unfinished-${i}` : undefined}
 										onfocus={() => (selected = i)}
 										oninput={(e) => (marks = setNote(marks, i, e.currentTarget.value))}
 									></textarea>
+									{#if unfinished.includes(i + 1)}<p class="hint unfinished" id="{uid}-unfinished-{i}">Looks unfinished: check how this note ends.</p>{/if}
 								</li>
 							{/each}
 						</ol>
@@ -476,6 +480,9 @@
 		flex: 1;
 		min-width: 0;
 		font-size: var(--step--1);
+		font-weight: 600;
+	}
+	.unfinished {
 		font-weight: 600;
 	}
 	.area-label .hint {

@@ -101,6 +101,37 @@ export function missingNotes(marks: readonly Mark[]): number[] {
 	return marks.flatMap((m, i) => (m.note.trim() ? [] : [i + 1]));
 }
 
+/** Words a note can't end on: it was cut off before what they lead to. */
+const DANGLING = new Set(
+	'a an the of to for with without and or but nor in on at by from into onto over under near like than as so if my your its our their whose which'.split(' ')
+);
+/** Words that point at something: fine at the end ("fix that"), but not two in a row ("the object that this"). */
+const POINTING = new Set('this that these those it them here there'.split(' '));
+
+/**
+ * The areas' numbers (from 1) whose note looks cut off: a single word, a last word that leads to something that
+ * never came ("…on the"), two pointing words to end ("…that this"), or a stray single letter after other words
+ * ("…decorative i"). A hint only; such notes can still be sent.
+ */
+export function unfinishedNotes(marks: readonly Mark[]): number[] {
+	return marks.flatMap((m, i) => {
+		const words = m.note
+			.toLowerCase()
+			.replace(/[.!?,;:…]+\s*$/u, '')
+			.split(/\s+/u)
+			.filter(Boolean);
+		if (!words.length) return [];
+		const last = words[words.length - 1];
+		const before = words[words.length - 2];
+		const cut =
+			words.length === 1 ||
+			DANGLING.has(last) ||
+			(POINTING.has(last) && before !== undefined && POINTING.has(before)) ||
+			(last.length === 1 && /\p{L}/u.test(last) && last !== 'a' && words.length > 1);
+		return cut ? [i + 1] : [];
+	});
+}
+
 /** True when the marks can be sent: at least one area, each with a note. */
 export function readyToSend(marks: readonly Mark[]): boolean {
 	return marks.length > 0 && missingNotes(marks).length === 0;
