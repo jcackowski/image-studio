@@ -15,7 +15,7 @@ function draftOf(r: Recipe): RecipeDraft {
 		notes: r.notes,
 		references: r.references.map((x) => ({ ...x })),
 		starter: r.starter,
-		defaults: { ...r.defaults, keepFromImage: [...r.defaults.keepFromImage] }
+		defaults: { ...r.defaults }
 	};
 }
 

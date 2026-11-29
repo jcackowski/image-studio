@@ -15,13 +15,13 @@ import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
 import type { Composer, PendingMessage } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
-import { ASPECT_INFO, CLEANUP_CHAIN } from '#lib/config.ts';
+import { CLEANUP_CHAIN } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
 import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
 import { marksSummary, readyToSend, savedOutline, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
-import type { Aspect, ChatMessageEntry, KeepSource, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { ChatMessageEntry, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
 
@@ -203,33 +203,6 @@ export async function setRefRole(s: S, c: Composer, id: string, role: Parameters
 	await changed(s, c, (x) => change.setRefRole(x, id, role));
 }
 
-/** Keeps an aspect from the working image, or stops keeping it. */
-export async function togglePin(s: S, c: Composer, aspect: Aspect) {
-	const kept = c.session.keep.some((e) => e.aspect === aspect && e.from.kind === 'image');
-	if (await changed(s, c, (x) => change.toggleKeepFromImage(x, aspect))) c.status = `${ASPECT_INFO[aspect].label} ${kept ? 'unpinned' : 'pinned'}.`;
-}
-
-/** Sets where an aspect is kept from (the working image or a recipe in the session); null turns it off. */
-export async function setKeep(s: S, c: Composer, aspect: Aspect, source: KeepSource | null) {
-	if (!(await changed(s, c, (x) => change.setKeepSource(x, aspect, source)))) return;
-	const label = ASPECT_INFO[aspect].label;
-	c.status = source === null ? `${label} is off.` : `${label} is kept from ${keepSourceName(c, source)}.`;
-}
-
-/** Stops keeping an aspect from one source, such as one of several recipes keeping the subject. */
-export async function removeKeep(s: S, c: Composer, aspect: Aspect, source: KeepSource) {
-	if (await changed(s, c, (x) => change.removeKeepSource(x, aspect, source))) {
-		c.status = `${ASPECT_INFO[aspect].label} is no longer kept from ${keepSourceName(c, source)}.`;
-	}
-}
-
-function keepSourceName(c: Composer, source: KeepSource): string {
-	if (source.kind === 'recipe') return c.session.recipes.find((r) => r.id === source.id)?.name ?? 'the recipe';
-	const w = c.session.working;
-	const item = w.kind === 'image' ? c.items.find((i) => i.uid === w.result) : undefined;
-	return item ? `#${item.seq}` : 'the image';
-}
-
 /** Takes a recipe and its references out of the session; the recipe itself is unchanged. */
 export async function removeRecipe(s: S, c: Composer, id: string) {
 	const name = c.session.recipes.find((r) => r.id === id)?.name ?? 'the recipe';
@@ -282,7 +255,7 @@ export async function setMarks(s: S, c: Composer, marks: Mark[]) {
 	const had = c.marks.length > 0;
 	c.marks = marks;
 	if (marks.length && !had) c.cleaned = null;
-	if (had && !marks.length) c.status = 'Marks cleared: recipes, references and Keep apply again.';
+	if (had && !marks.length) c.status = 'Marks cleared: recipes and references apply again.';
 	await refreshPreview(s, c);
 }
 
@@ -553,7 +526,6 @@ export async function cleanUp(s: S, c: Composer) {
 					targetModel: target,
 					cleanupModel: chosen,
 					edit: input.edit,
-					...(input.refine ? { refine: input.refine } : {}),
 					recipes: input.recipes,
 					workspace: c.workspace,
 					...o
@@ -571,7 +543,7 @@ export async function cleanUp(s: S, c: Composer) {
 			c.status = 'You changed the message while it was being cleaned up, so the cleanup was not used.';
 			return;
 		}
-		c.cleaned = { original: c.text, model: res.model, keep: d.keep?.items ?? [], suggested: d.suggested, forCurrent: plan.working?.item.uid ?? null };
+		c.cleaned = { original: c.text, model: res.model, suggested: d.suggested, forCurrent: plan.working?.item.uid ?? null };
 		c.text = d.prompt;
 		if (d.title && !c.session.named) {
 			await s.change(c, (x) => change.suggestTitle(x, d.title!));

@@ -3,11 +3,11 @@ import type { Point } from '#lib/marks.ts';
 export const REF_ROLES = ['edit-target', 'subject', 'style', 'composition', 'other'] as const;
 export type RefRole = (typeof REF_ROLES)[number];
 
-/** Parts of an image that can be pinned when refining, so they are kept while the rest changes. */
+/** Parts of an image a recipe's Always lines can set, so they stay the same across images. */
 export const ASPECTS = ['subject', 'pose', 'composition', 'camera', 'setting', 'lighting', 'colour', 'style', 'text'] as const;
 export type Aspect = (typeof ASPECTS)[number];
 
-/** A pinned aspect and how it looks in the refined image, as described by the cleanup model. */
+/** An aspect and how it looks: a recipe's Always line, or a line drafted from an image. */
 export interface KeepItem {
 	aspect: Aspect;
 	detail: string;
@@ -18,7 +18,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 2, recipe: 1, record: 3, usage: 1 } as const;
+export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 3, usage: 1 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -36,10 +36,13 @@ export interface Ref {
 	note: string;
 }
 
-/** Where a kept aspect comes from: the image being worked on, or a recipe in the session. */
+/**
+ * Where a kept aspect came from, as a message and its image record it: a recipe in the session, or (in messages from
+ * before recipes were the only source) the image worked on.
+ */
 export type KeepSource = { kind: 'image' } | { kind: 'recipe'; id: string };
 
-/** One kept aspect. A session holds at most one per aspect, except subject, which may come from several recipes. */
+/** One kept aspect as sent: at most one per aspect, except subject, which may come from several recipes. */
 export interface KeepEntry {
 	aspect: Aspect;
 	from: KeepSource;
@@ -63,8 +66,8 @@ export interface RecipeContent {
 	references: Ref[];
 	/** A first message put in the message box when a session starts from it; may be empty. */
 	starter: string;
-	/** Settings a session starts with; empty strings leave the session's own choice. `keepFromImage` applies once there is an image. */
-	defaults: { target: string; aspect: string; resolution: string; keepFromImage: Aspect[] };
+	/** Settings a session starts with; empty strings leave the session's own choice. */
+	defaults: { target: string; aspect: string; resolution: string };
 }
 
 /** A reusable starting point. Stored in recipes/<id>.json. */
@@ -95,8 +98,6 @@ export interface SessionRecipe {
 	always: KeepItem[];
 	notes: string;
 	references: Ref[];
-	/** Aspects to keep from the first image made with it (the recipe's defaults.keepFromImage). */
-	keepFromImage: Aspect[];
 }
 
 /** What a message was sent with. */
@@ -160,7 +161,7 @@ export interface CleanupModelInfo {
 	params: string[];
 }
 
-/** What Plan asks about after the moment, broad to specific: the pin aspects in that order, then the shape. */
+/** What Plan asks about after the moment, broad to specific: the aspects in that order, then the shape. */
 export const PLAN_TOPICS = ['subject', 'pose', 'setting', 'composition', 'camera', 'lighting', 'colour', 'style', 'text', 'aspect'] as const;
 export type PlanTopic = 'moment' | (typeof PLAN_TOPICS)[number];
 
@@ -246,8 +247,6 @@ export interface Draft {
 	references: DraftReference[];
 	suggested: { aspect_ratio?: string; resolution?: string };
 	questions: string[];
-	/** When refining: the refined result's reference and each pinned aspect (detail is empty until described). */
-	keep?: { ref: string; items: KeepItem[] };
 }
 
 export interface UiChoices {
@@ -466,8 +465,11 @@ export interface Session {
 	/** Reference ids (board or recipe) left out of the next message. */
 	refsOff: string[];
 	recipes: SessionRecipe[];
-	/** Aspects kept for the next message, and where from; see keep.ts for the rule they follow. */
-	keep: KeepEntry[];
+	/**
+	 * The recipe (its id) the next message restyles the working image with, sending its Always lines; null otherwise.
+	 * Set by Apply recipe on the current image, and cleared once the next image is saved or another image is chosen.
+	 */
+	restyle: string | null;
 	/** Image model. */
 	target: string;
 	aspect: string;

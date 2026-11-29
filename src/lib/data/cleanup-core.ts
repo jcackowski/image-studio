@@ -1,7 +1,7 @@
 import { sha256Hex } from '#lib/data/hash.ts';
-import { ASPECT_INFO, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.ts';
+import { CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.ts';
 import { REF_ROLES } from '#lib/types.ts';
-import type { Aspect, CatalogModel, Draft, KeepItem, RefRole, WorkspaceDetails } from '#lib/types.ts';
+import type { CatalogModel, Draft, RefRole, WorkspaceDetails } from '#lib/types.ts';
 import { isLegal, maxReferences, workspaceContext } from '#lib/data/build-request.ts';
 import { enumOrAuto, extractJson, jsonRequest } from '#lib/data/chat-body.ts';
 import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
@@ -11,29 +11,20 @@ export interface CleanupInput {
 	/** Previews in your order; `url` is a small JPEG data URL. */
 	refs: { id: string; url: string }[];
 	target: CatalogModel;
-	/** When refining: the refined result's reference id and the aspects pinned to keep from it. */
-	refine?: { ref: string; pins: Aspect[] };
 	/**
 	 * A chat message about an existing image: image 1 is the current image, and the reply is an
 	 * instruction for what to change in it rather than a full prompt.
 	 */
 	edit?: boolean;
-	/** The Keep lines and notes from recipes, which the image request adds after the prompt. */
+	/** The recipe lines and notes the image request adds after the prompt. */
 	recipes: RecipeLines;
 	/** The workspace's description and rules, as they are when the cleanup runs. */
 	workspace: WorkspaceDetails;
 }
 
 /** The aspects set by recipe lines, in the order of the lines. */
-function recipeAspects(input: CleanupInput): Aspect[] {
+function recipeAspects(input: CleanupInput): string[] {
 	return [...new Set((input.recipes?.lines ?? []).map((l) => l.aspect))];
-}
-
-/** The refined image's number among the references, and its pins, when there is anything to describe. */
-function refineTarget(input: CleanupInput): { image: number; pins: Aspect[] } | null {
-	if (!input.refine || input.refine.pins.length === 0) return null;
-	const image = input.refs.findIndex((r) => r.id === input.refine!.ref) + 1;
-	return image > 0 ? { image, pins: input.refine.pins } : null;
 }
 
 /** The values an image model accepts for an enum setting, or null when it has no such setting. */
@@ -90,27 +81,12 @@ function editPrompt(target: CatalogModel): string {
 	].join('\n');
 }
 
-export function responseSchema(target: CatalogModel, refCount: number, pins: Aspect[] = []) {
-	const keep =
-		pins.length > 0
-			? {
-					keep: {
-						type: 'array',
-						items: {
-							type: 'object',
-							additionalProperties: false,
-							required: ['aspect', 'detail'],
-							properties: { aspect: { type: 'string', enum: [...pins] }, detail: { type: 'string' } }
-						}
-					}
-				}
-			: {};
+export function responseSchema(target: CatalogModel, refCount: number) {
 	return {
 		type: 'object',
 		additionalProperties: false,
-		required: ['title', 'prompt', 'references', 'suggested', 'questions', ...Object.keys(keep)],
+		required: ['title', 'prompt', 'references', 'suggested', 'questions'],
 		properties: {
-			...keep,
 			title: { type: 'string' },
 			prompt: { type: 'string' },
 			references: {
@@ -148,33 +124,13 @@ function userText(input: CleanupInput): string {
 			? `There are ${input.refs.length} reference images, attached below in order as image 1 to ${input.refs.length}.`
 			: 'There are no reference images.'
 	);
-	const refine = refineTarget(input);
 	const fromRecipes = recipeAspects(input);
-	if (refine) {
-		const n = refine.image;
-		const pinned = refine.pins.map((a) => `${a} (${ASPECT_INFO[a].hint})`).join('; ');
-		const free = (Object.keys(ASPECT_INFO) as Aspect[]).filter((a) => !refine.pins.includes(a) && !fromRecipes.includes(a));
-		const none = fromRecipes.length
-			? '- Every other aspect is set by a recipe: the prompt should describe only the changes the instructions ask for.'
-			: '- Every aspect is pinned: the prompt should describe only the changes the instructions ask for.';
-		parts.push(
-			[
-				`Refining image ${n}. The person pinned these aspects of image ${n} to keep: ${pinned}.`,
-				`- In "keep", give one entry per pinned aspect, describing it in great detail exactly as it appears in image ${n}, so the image model can preserve it.`,
-				free.length
-					? `- These aspects are not pinned and may change: ${free.join(', ')}. Describe them in the prompt as the idea and instructions ask, stated positively and in photographic terms for camera and lighting. Do not describe them from image ${n}, and do not tell the image model to take them from image ${n}.`
-					: none
-			].join('\n')
-		);
-	}
 	if (input.recipes && input.recipes.lines.length > 0) {
-		const n = refine?.image;
 		parts.push(
 			[
 				`These aspects are set by recipes: ${fromRecipes.join(', ')}. The image request adds these lines after your prompt, word for word:`,
 				...recipeLinesText(input.recipes),
-				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.',
-				...(n ? [`- Describe only the pinned aspects from image ${n}. Do not describe the recipe aspects from image ${n}, and do not add them to "keep".`] : [])
+				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.'
 			].join('\n')
 		);
 	}
@@ -188,7 +144,7 @@ export function buildCleanupBody(input: CleanupInput, model: string, params: rea
 		seed: CLEANUP_SEED,
 		maxTokens: 4000,
 		schemaName: 'image_prompt_draft',
-		schema: responseSchema(input.target, input.refs.length, refineTarget(input)?.pins),
+		schema: responseSchema(input.target, input.refs.length),
 		messages: [
 			{ role: 'system', content: systemPrompt(input.target, input.edit ?? false, input.workspace) },
 			{
@@ -209,7 +165,6 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.idea,
 		input.refs.map((r) => r.id),
 		input.target.id,
-		input.refine ?? null,
 		input.edit ?? false,
 		input.recipes?.lines.length ? input.recipes : null,
 		workspaceContext(input.workspace)
@@ -255,16 +210,5 @@ export function parseDraft(content: string, input: CleanupInput): Draft {
 
 	const title = typeof raw.title === 'string' ? raw.title.trim().replace(/^["']+|["'.!]+$/g, '').slice(0, 80) : '';
 
-	const pins = input.refine?.pins ?? [];
-	const described = new Map<Aspect, string>();
-	for (const k of Array.isArray(raw.keep) ? raw.keep : []) {
-		const { aspect, detail } = (k ?? {}) as { aspect?: unknown; detail?: unknown };
-		if (pins.includes(aspect as Aspect) && typeof detail === 'string' && detail.trim() && !described.has(aspect as Aspect)) {
-			described.set(aspect as Aspect, detail.trim());
-		}
-	}
-	const items: KeepItem[] = pins.map((aspect) => ({ aspect, detail: described.get(aspect) ?? '' }));
-	const keep = input.refine && items.length > 0 ? { keep: { ref: input.refine.ref, items } } : {};
-
-	return { ...(title ? { title } : {}), prompt: raw.prompt.trim(), references, suggested, questions, ...keep };
+	return { ...(title ? { title } : {}), prompt: raw.prompt.trim(), references, suggested, questions };
 }

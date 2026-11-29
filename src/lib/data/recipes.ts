@@ -75,7 +75,7 @@ function contentOf(r: RecipeContent): RecipeContent {
 		notes: r.notes,
 		references: r.references.map((x) => ({ id: x.id, path: x.path, label: x.label, role: x.role, note: x.note })),
 		starter: r.starter,
-		defaults: { target: d.target, aspect: d.aspect, resolution: d.resolution, keepFromImage: [...d.keepFromImage] }
+		defaults: { target: d.target, aspect: d.aspect, resolution: d.resolution }
 	};
 }
 

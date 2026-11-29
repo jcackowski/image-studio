@@ -86,7 +86,7 @@ export function recipeFile(name: string, changes: Partial<Recipe> = {}): Recipe 
 		notes: '',
 		references: [],
 		starter: '',
-		defaults: { target: '', aspect: '', resolution: '', keepFromImage: [] },
+		defaults: { target: '', aspect: '', resolution: '' },
 		history: [],
 		from: null,
 		...changes

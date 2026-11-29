@@ -1,8 +1,7 @@
 import { ASPECT_INFO, ROLE_ORDER } from '#lib/config.ts';
-import { fromImage } from '#lib/keep.ts';
 import { refinedRef } from '#lib/prompt.ts';
 import { ASPECTS } from '#lib/types.ts';
-import type { Aspect, KeepEntry, KeepItem, Ref, RefRole, SessionRecipe } from '#lib/types.ts';
+import type { Aspect, KeepEntry, Ref, RefRole, SessionRecipe } from '#lib/types.ts';
 
 /*
  * Request shaping: which images a message sends and in what order, and which Keep lines go with them.
@@ -28,8 +27,6 @@ export interface Candidate {
 export interface CandidatesInput {
 	/** The working image as a reference (its ref id) and its number in the session, or null for a new shot. */
 	working: { ref: string; seq: number } | null;
-	/** The Keep list; the aspects kept from the image decide the working image's role. */
-	keep: readonly KeepEntry[];
 	recipes: readonly SessionRecipe[];
 	/** The session's board, in board order. */
 	board: readonly Ref[];
@@ -40,9 +37,8 @@ export interface CandidatesInput {
 /**
  * The references a message could send, in the fixed order: the working image, then the references of
  * the session's recipes (in recipe order), then the board (in board order). References in `refsOff` are left out,
- * except the working image, and a reference that appears twice is kept where it first appears. With a working
- * image, its role follows the aspects kept from it (see refinedRef), and unless it is edited in place
- * no other reference is the image to edit.
+ * except the working image, and a reference that appears twice is kept where it first appears. A working image is
+ * always the image to edit (see refinedRef).
  */
 export function candidates(input: CandidatesInput): Candidate[] {
 	const out: Candidate[] = [];
@@ -52,20 +48,17 @@ export function candidates(input: CandidatesInput): Candidate[] {
 		seen.add(c.id);
 		out.push(c);
 	};
-	let editInPlace = false;
 	if (input.working) {
-		const mine = refinedRef(input.working.ref, input.working.seq, fromImage(input.keep));
-		editInPlace = mine.role === 'edit-target';
+		const mine = refinedRef(input.working.ref, input.working.seq);
 		add({ id: mine.id, label: '', role: mine.role, note: mine.note, source: 'working' });
 	}
-	const role = (r: RefRole): RefRole => (input.working && !editInPlace && r === 'edit-target' ? 'subject' : r);
 	const usable = (r: Ref) => !input.refsOff.includes(r.id);
 	for (const recipe of input.recipes) {
 		for (const r of recipe.references.filter(usable)) {
-			add({ id: r.id, label: r.label, role: role(r.role), note: r.note, source: { recipe: recipe.id } });
+			add({ id: r.id, label: r.label, role: r.role, note: r.note, source: { recipe: recipe.id } });
 		}
 	}
-	for (const r of input.board.filter(usable)) add({ id: r.id, label: r.label, role: role(r.role), note: r.note, source: 'board' });
+	for (const r of input.board.filter(usable)) add({ id: r.id, label: r.label, role: r.role, note: r.note, source: 'board' });
 	return out;
 }
 
@@ -84,11 +77,11 @@ export function sendOrder<T extends { role: RefRole }>(list: readonly T[], max: 
 	return { sent, dropped: list.slice(cut) };
 }
 
-/** One line of the Keep block: an aspect, how it looks (empty when not yet described), and where it comes from. */
+/** One line of the Keep block: an aspect, how it looks, and the recipe it comes from. */
 export interface KeepLine {
 	aspect: Aspect;
 	detail: string;
-	from: { kind: 'image' } | { kind: 'recipe'; id: string; name: string };
+	from: { kind: 'recipe'; id: string; name: string };
 }
 
 /** A recipe's free-text notes, sent under the Keep block after its lines. */
@@ -100,48 +93,38 @@ export interface RecipeNote {
 
 /** What the Keep block is built from. */
 export interface KeepPlan {
-	/** The working image's ref id, which image lines point at; null for a new shot. */
-	ref: string | null;
 	lines: KeepLine[];
 	notes: RecipeNote[];
 }
 
 export interface KeepPlanInput {
-	working: string | null;
+	/** The Keep list as sent (see recipeKeep). */
 	keep: readonly KeepEntry[];
-	/** Descriptions of the aspects kept from the image, as a cleanup wrote them. */
-	described: readonly KeepItem[];
 	recipes: readonly SessionRecipe[];
 }
 
 /**
- * The Keep lines in aspect order. An aspect kept from the image takes the cleanup's description (or none yet);
- * one kept from a recipe takes that recipe's Always lines for it. Image lines need a working image.
- * Notes come from each recipe that has a line, in recipe order.
+ * The Keep lines in aspect order: each kept aspect takes its recipe's Always line. Notes come from each recipe
+ * that has a line, in recipe order.
  */
 export function keepPlan(input: KeepPlanInput): KeepPlan {
 	const byId = new Map(input.recipes.map((r) => [r.id, r]));
 	const lines: KeepLine[] = [];
 	for (const aspect of ASPECTS) {
 		for (const entry of input.keep.filter((e) => e.aspect === aspect)) {
-			if (entry.from.kind === 'image') {
-				if (input.working === null) continue;
-				const detail = input.described.find((k) => k.aspect === aspect)?.detail ?? '';
-				lines.push({ aspect, detail, from: { kind: 'image' } });
-			} else {
-				const recipe = byId.get(entry.from.id);
-				if (!recipe) continue;
-				for (const item of recipe.always.filter((k) => k.aspect === aspect && k.detail.trim() !== '')) {
-					lines.push({ aspect, detail: item.detail, from: { kind: 'recipe', id: recipe.id, name: recipe.name } });
-				}
+			if (entry.from.kind !== 'recipe') continue;
+			const recipe = byId.get(entry.from.id);
+			if (!recipe) continue;
+			for (const item of recipe.always.filter((k) => k.aspect === aspect && k.detail.trim() !== '')) {
+				lines.push({ aspect, detail: item.detail, from: { kind: 'recipe', id: recipe.id, name: recipe.name } });
 			}
 		}
 	}
-	const used = new Set(lines.flatMap((l) => (l.from.kind === 'recipe' ? [l.from.id] : [])));
+	const used = new Set(lines.map((l) => l.from.id));
 	const notes = input.recipes
 		.filter((r) => used.has(r.id) && r.notes.trim() !== '')
 		.map((r) => ({ recipe: r.id, name: r.name, text: r.notes }));
-	return { ref: input.working, lines, notes };
+	return { lines, notes };
 }
 
 /** The recipe lines a message is sent with, as Clean up and Plan are told them so they don't contradict them. */
@@ -155,7 +138,7 @@ export interface RecipeLines {
 /** The recipe lines of a Keep plan: what the Keep block will say from recipes. */
 export function recipeLines(plan: KeepPlan): RecipeLines {
 	return {
-		lines: plan.lines.flatMap((l) => (l.from.kind === 'recipe' ? [{ aspect: l.aspect, detail: l.detail, recipe: l.from.name }] : [])),
+		lines: plan.lines.map((l) => ({ aspect: l.aspect, detail: l.detail, recipe: l.from.name })),
 		notes: plan.notes.map((n) => ({ recipe: n.name, text: n.text }))
 	};
 }
@@ -170,9 +153,4 @@ export function recipeLinesText(r: RecipeLines): string[] {
 		...r.lines.map((l) => `- ${ASPECT_INFO[l.aspect].label} (${l.recipe}): ${l.detail.trim().replace(/[.\s]+$/, '')}`),
 		...r.notes.filter((n) => n.text.trim() !== '').map((n) => `${n.recipe}: ${sentence(n.text)}`)
 	];
-}
-
-/** True when a Keep line comes from a recipe, so the merged block is used instead of today's image-only one. */
-export function hasRecipeLines(plan: KeepPlan): boolean {
-	return plan.lines.some((l) => l.from.kind === 'recipe');
 }

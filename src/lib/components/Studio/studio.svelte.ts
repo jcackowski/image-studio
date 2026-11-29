@@ -308,9 +308,9 @@ export class StudioState {
 	}
 
 	/**
-	 * The next message's plan for a session (nextMessage in session-request.ts): what it works on and whether that
-	 * is edited in place or redrawn, the references sent (with badge numbers) and dropped for the image model
-	 * (`modelId`, the session's by default), and the Keep lines with their sources. It reads only reactive state,
+	 * The next message's plan for a session (nextMessage in session-request.ts): what it works on and any restyle,
+	 * the references sent (with badge numbers) and dropped for the image model (`modelId`, the session's by default),
+	 * and the recipe lines it sends. It reads only reactive state,
 	 * so views can use it in $derived. `cleaned` is the cleanup it is sent with (the session's last one by default).
 	 */
 	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {

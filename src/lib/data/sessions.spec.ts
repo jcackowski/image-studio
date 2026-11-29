@@ -23,7 +23,7 @@ describe('sessions', () => {
 		const s = await createSession('default', { title: '  Fox in snow ', target: 'google/gemini-nano-banana-2.1' });
 		expect(s.id).toMatch(/^s_[a-f0-9]{12}$/);
 		expect(await folder.size(`workspaces/default/sessions/${s.id}.json`)).not.toBeNull();
-		expect(s).toMatchObject({ format: FORMATS.session, workspace: 'default', title: 'Fox in snow', trashedAt: null, working: { kind: 'new-shot' }, references: [], keep: [], chat: [] });
+		expect(s).toMatchObject({ format: FORMATS.session, workspace: 'default', title: 'Fox in snow', trashedAt: null, working: { kind: 'new-shot' }, references: [], restyle: null, chat: [] });
 		expect((await listSessions('default')).sessions).toEqual([s]);
 		expect(await getSession('default', s.id)).toEqual(s);
 	});
@@ -76,7 +76,7 @@ describe('sessions', () => {
 		const s = await createSession('default');
 		const path = `workspaces/default/sessions/${s.id}.json`;
 		const before = await readText(folder, path);
-		await expect(saveSession({ ...s, keep: [{ aspect: 'pose', from: { kind: 'image' } }] })).rejects.toThrow(/no image to work on/);
+		await expect(saveSession({ ...s, restyle: 'rc_0123456789ab' })).rejects.toThrow(/not in the session/);
 		await expect(saveSession({ ...s, target: 3 as never })).rejects.toThrow(/"target"/);
 		await expect(saveSession({ ...s, id: 's_ffffffffffff' })).rejects.toThrow(/no session/);
 		expect(await readText(folder, path)).toBe(before);

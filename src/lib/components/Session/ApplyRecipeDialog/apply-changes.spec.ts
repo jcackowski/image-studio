@@ -13,25 +13,15 @@ const ink = recipeFile('Ink wash', {
 });
 
 describe('applyChanges', () => {
-	const before = change.addRef(change.setKeepSource(change.resultSaved(change.blankSession('default', 's_0123456789ab', NOW), UID), 'style', { kind: 'image' }), ref('a'));
+	const before = change.addRef(change.resultSaved(change.blankSession('default', 's_0123456789ab', NOW), UID), ref('a'));
 
-	it('lists the references added and the Keep sources switched by a restyle', () => {
-		const after = change.applyRecipe(before, ink, { kind: 'restyle', aspects: ['colour', 'style'] });
-		expect(applyChanges(before, after, ink.id, '#4')).toEqual({
-			refsAdded: ['b-label'],
-			keep: [
-				{ aspect: 'colour', label: 'Colour', from: 'off', to: 'Ink wash' },
-				{ aspect: 'style', label: 'Style', from: '#4', to: 'Ink wash' }
-			],
-			newShot: false
-		});
+	it('lists the references a restyle adds', () => {
+		const after = change.applyRecipe(before, ink, { kind: 'restyle' });
+		expect(applyChanges(before, after, ink.id)).toEqual({ refsAdded: ['b-label'], newShot: false });
 	});
 
-	it('lists what stops being kept from the image in a new shot', () => {
+	it('says when it starts a new shot', () => {
 		const after = change.applyRecipe(before, ink, { kind: 'new-shot' });
-		const changes = applyChanges(before, after, ink.id, '#4');
-		expect(changes.newShot).toBe(true);
-		expect(changes.keep.filter((k) => k.to === 'off').every((k) => k.from === '#4')).toBe(true);
-		expect(changes.keep.find((k) => k.aspect === 'style')).toMatchObject({ from: '#4', to: 'Ink wash' });
+		expect(applyChanges(before, after, ink.id).newShot).toBe(true);
 	});
 });

@@ -17,6 +17,7 @@ import {
 	trashRecipe
 } from '#lib/data/recipes.ts';
 import { memoryLibrary, recipeFile, resultMeta } from '#lib/data/test-library.ts';
+import { FORMATS } from '#lib/types.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const sha = (c: string) => c.repeat(64);
@@ -79,7 +80,7 @@ describe('creating and reading recipes', () => {
 		const r = await createRecipe({ name: 'Mara' });
 		await trashRecipe(r.id);
 		await expect(getRecipe(r.id)).rejects.toThrow(/in the trash/);
-		await folder.write(fileOf(r.id), JSON.stringify({ ...r, format: 2 }));
+		await folder.write(fileOf(r.id), JSON.stringify({ ...r, format: FORMATS.recipe + 1 }));
 		await expect(getRecipe(r.id)).rejects.toThrow(`The recipe file ${fileOf(r.id)} could not be read: it was made by another version of the app.`);
 	});
 });
@@ -92,7 +93,7 @@ describe('saving and versions', () => {
 		expect(v2).toMatchObject({ version: 2, notes: 'Barefoot.', createdAt: v1.createdAt, updatedAt: '2026-11-25T11:00:00.000Z' });
 		expect(v2.history).toEqual([{ always: v1.always, notes: '', references: [], starter: '', defaults: v1.defaults, version: 1, at: v1.updatedAt }]);
 		at('12:00:00');
-		const v3 = await saveRecipe({ ...v2, defaults: { ...v2.defaults, keepFromImage: ['pose'] } });
+		const v3 = await saveRecipe({ ...v2, defaults: { ...v2.defaults, aspect: '2:3' } });
 		expect(v3.version).toBe(3);
 		expect(v3.history.map((h) => [h.version, h.at])).toEqual([
 			[2, '2026-11-25T11:00:00.000Z'],

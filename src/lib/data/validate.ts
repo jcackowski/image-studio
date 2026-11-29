@@ -3,7 +3,6 @@ import { MAX_RECIPE_NAME_LENGTH, recipeProblem } from '#lib/recipe-rules.ts';
 import { MAX_TITLE_LENGTH, sessionProblem } from '#lib/session-changes.ts';
 import { ASPECTS, FORMATS, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
 import type {
-	Aspect,
 	ChatEntry,
 	ChatMarker,
 	FileKind,
@@ -270,13 +269,6 @@ function keepItem(value: unknown): KeepItem {
 	return { aspect: o.aspect as KeepItem['aspect'], detail: text(o, 'detail') };
 }
 
-/** A list of aspects, each one known and listed once. */
-function aspects(o: Fields, key: string): Aspect[] {
-	const values = list(o, key);
-	if (values.some((a) => !(ASPECTS as readonly unknown[]).includes(a))) throw new Error(`"${key}" has an unknown aspect`);
-	if (new Set(values).size !== values.length) throw new Error(`"${key}" lists an aspect twice`);
-	return [...(values as Aspect[])];
-}
 
 function sessionRecipe(value: unknown): SessionRecipe {
 	const o = fields(value, 'a recipe');
@@ -286,8 +278,7 @@ function sessionRecipe(value: unknown): SessionRecipe {
 		name: text(o, 'name'),
 		always: list(o, 'always').map(keepItem),
 		notes: text(o, 'notes'),
-		references: list(o, 'references').map(ref),
-		keepFromImage: aspects(o, 'keepFromImage')
+		references: list(o, 'references').map(ref)
 	};
 }
 
@@ -400,7 +391,7 @@ export function checkSession(value: unknown, workspace: string, id: string): Ses
 		references: list(o, 'references').map(ref),
 		refsOff: texts(o, 'refsOff'),
 		recipes: list(o, 'recipes').map(sessionRecipe),
-		keep: list(o, 'keep').map(keepEntry),
+		restyle: o.restyle === null ? null : matching(o, 'restyle', RECIPE),
 		target: text(o, 'target'),
 		aspect: text(o, 'aspect'),
 		resolution: text(o, 'resolution'),
@@ -418,8 +409,6 @@ export function checkSession(value: unknown, workspace: string, id: string): Ses
 
 function recipeContent(o: Fields): RecipeContent {
 	const d = fields(o.defaults, '"defaults"');
-	const keepFromImage = list(d, 'keepFromImage');
-	if (keepFromImage.some((a) => !(ASPECTS as readonly unknown[]).includes(a))) throw new Error('"keepFromImage" has an unknown aspect');
 	return {
 		always: list(o, 'always').map(keepItem),
 		notes: text(o, 'notes'),
@@ -428,8 +417,7 @@ function recipeContent(o: Fields): RecipeContent {
 		defaults: {
 			target: text(d, 'target'),
 			aspect: text(d, 'aspect'),
-			resolution: text(d, 'resolution'),
-			keepFromImage: [...(keepFromImage as RecipeContent['defaults']['keepFromImage'])]
+			resolution: text(d, 'resolution')
 		}
 	};
 }

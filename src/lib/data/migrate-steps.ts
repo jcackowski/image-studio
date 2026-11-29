@@ -16,6 +16,17 @@ function isMessage(e: unknown): e is FileData {
 	return !!o && typeof o === 'object' && o.kind === 'message' && !!o.setup && typeof o.setup === 'object';
 }
 
+/** `o` without `key`. */
+function withoutKey(o: FileData, key: string): FileData {
+	const { [key]: _gone, ...rest } = o;
+	return rest;
+}
+
+/** Recipe content without defaults.keepFromImage. */
+function withoutPins(c: FileData): FileData {
+	return c.defaults && typeof c.defaults === 'object' ? { ...c, defaults: withoutKey(c.defaults as FileData, 'keepFromImage') } : c;
+}
+
 /**
  * A format 2 marked record's notes, read back from its `idea`: one "N (colour): note." line per area, then perhaps
  * "For all of them: note.". The full stop the summary added to a note without one is left on. When the lines
@@ -49,9 +60,22 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		1: (s) => ({
 			...s,
 			chat: Array.isArray(s.chat) ? s.chat.map((e) => (isMessage(e) ? { ...e, setup: { ...(e.setup as FileData), guide: null } } : e)) : s.chat
+		}),
+		// Format 3 dropped Keep: what the next message keeps comes from the session's recipes alone, and an Apply recipe
+		// restyle is waiting for the next message instead. A session's own Keep choices are lost; they were switches.
+		2: ({ keep: _keep, ...s }) => ({
+			...s,
+			recipes: Array.isArray(s.recipes) ? s.recipes.map((r) => (r && typeof r === 'object' ? withoutKey(r as FileData, 'keepFromImage') : r)) : s.recipes,
+			restyle: null
 		})
 	},
-	recipe: {},
+	recipe: {
+		// Format 2 dropped the aspects kept from a session's first image, in the recipe and every earlier version.
+		1: (r) => ({
+			...withoutPins(r),
+			history: Array.isArray(r.history) ? r.history.map((v) => (v && typeof v === 'object' ? withoutPins(v as FileData) : v)) : r.history
+		})
+	},
 	record: {
 		// Format 2 records, for marked changes, the areas and the model's own image kept beside the result. Earlier
 		// results never stored their areas, so none of them has any.
