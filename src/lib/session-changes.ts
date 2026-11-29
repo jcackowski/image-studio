@@ -259,15 +259,17 @@ export function useRecipeVersion(s: Session, recipe: Recipe): Session {
 }
 
 /** How Apply recipe uses a recipe in a session that has images: in a new shot, or restyling the current image. */
-export type ApplyMode = { kind: 'new-shot' } | { kind: 'restyle' };
+export type ApplyMode = { kind: 'add' } | { kind: 'new-shot' } | { kind: 'restyle' };
 
 /**
- * Applies a recipe to a session (see addRecipe for the copy). A new shot drops the working image, so the next
- * message makes a new image with every recipe's lines. Restyle keeps the working image, and the next message
- * changes it with this recipe's lines. The chat is marked when the next message is sent (see addMessage).
+ * Applies a recipe to a session (see addRecipe for the copy). Add keeps the working image as it is: the recipe's
+ * references go with whole-image changes, and its lines with a later new shot or restyle. A new shot drops the
+ * working image, so the next message makes a new image with every recipe's lines. Restyle keeps the working image,
+ * and the next message changes it with this recipe's lines. The chat is marked when the next message is sent (see addMessage).
  */
 export function applyRecipe(s: Session, recipe: Recipe, mode: ApplyMode): Session {
 	const next = addRecipe(s, recipe);
+	if (mode.kind === 'add') return next;
 	if (mode.kind === 'restyle') {
 		if (s.working.kind !== 'image') throw new Error('There is no image to restyle.');
 		return valid({ ...next, restyle: recipe.id });

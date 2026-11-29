@@ -1,18 +1,21 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { formatUsd, priceLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
+	import { formatUsd, plural, priceLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
+	import { REDRAW_WARN, redraws } from '#lib/redraws.ts';
 	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
+	import { RadioGroup } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
-	import Popup, { openPopup } from '#lib/components/Popup.svelte';
+	import Popup, { closePopup, openPopup } from '#lib/components/Popup.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { changeAspect, changeResolution, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 
 	/**
-	 * Models and image size for the request: one row with the model, size and estimate, which opens a panel of its own
-	 * (above the row; a sheet on phones) with the image and cleanup models, aspect and resolution, and what it will
-	 * cost and send.
+	 * Advanced settings for the request: one row with the model, size and estimate, which opens a panel of its own
+	 * (above the row; a sheet on phones) with, while there is an image to work on, how the next message changes it
+	 * (marked areas, or the whole image for one message); the image and cleanup models, aspect and resolution; and what
+	 * it will cost and send.
 	 */
 	interface Props {
 		c: Composer;
@@ -41,6 +44,16 @@
 	const refLabel = (id: string) => [...session.references, ...session.recipes.flatMap((r) => r.references)].find((r) => r.id === id)?.label;
 
 	let open = $state(false);
+	/** The image the next message works on, or null for a new image. */
+	const working = $derived(studio.workingItem(c));
+	/** How many times it has been redrawn whole (see redraws.ts). */
+	const redrawn = $derived(working ? redraws(working, c.items) : 0);
+
+	/** Marked areas, or the whole image for the next message only; choosing it closes the panel for the text box. */
+	function setChange(whole: boolean) {
+		if (whole) closePopup(`${uid}-panel`);
+		c.wholeImage = whole;
+	}
 	/** The row's anchor name, which places the panel above it. */
 	const anchor = `--${uid}-settings`;
 	/** What the row shows, so the settings can be read without opening them. */
@@ -67,12 +80,39 @@
 </script>
 
 <button class="row" type="button" aria-haspopup="dialog" style:anchor-name={anchor} onclick={() => openPopup(`${uid}-panel`)}>
-	<span class="row-h"><Icon name="gear" size={14} />Models and image size</span>
+	<span class="row-h"><Icon name="gear" size={14} />Advanced</span>
 	<span class="row-settings" title={summary}>{summary}</span>
 	<span class="mono row-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>
 	<span class="row-chevron" aria-hidden="true"><Icon name={open ? 'down' : 'up'} size={14} /></span>
 </button>
-<Popup id="{uid}-panel" label="Models and image size" {anchor} ontoggle={(o) => (open = o)}>
+<Popup id="{uid}-panel" label="Advanced" {anchor} ontoggle={(o) => (open = o)}>
+	{#if working && session.restyle === null}
+		{@const warn = redrawn >= REDRAW_WARN}
+		<div class="change">
+			<span class="change-h" id="{uid}-change-h">Change #{working.seq}</span>
+			<!-- One of two ways to change the image: a segmented control with radio semantics, so one is always chosen. -->
+			<RadioGroup.Root
+				class="segments"
+				orientation="horizontal"
+				value={c.wholeImage ? 'whole' : 'marked'}
+				onValueChange={(v) => setChange(v === 'whole')}
+				disabled={busy}
+				aria-labelledby="{uid}-change-h"
+				aria-describedby="{uid}-change-hint"
+			>
+				<RadioGroup.Item class="segment" value="marked">Marked areas</RadioGroup.Item>
+				<RadioGroup.Item class="segment" value="whole" disabled={c.marks.length > 0}>Whole image</RadioGroup.Item>
+			</RadioGroup.Root>
+			<p class="hint" id="{uid}-change-hint">
+				{c.marks.length
+					? 'Clear the marks to change the whole image.'
+					: 'Marked areas change only what you mark; Whole image redraws the whole picture, for the next message only.'}
+				<span class={{ warn }}>
+					{#if warn}#{working.seq} has been redrawn {plural(redrawn, 'time')}; quality is dropping.{:else}#{working.seq} {redrawn ? `has been redrawn ${plural(redrawn, 'time')}` : "hasn't been redrawn yet"}.{/if}
+				</span>
+			</p>
+		</div>
+	{/if}
 	<div class="field">
 		<label for="{uid}-model">Image model</label>
 		<ModelPicker
@@ -243,6 +283,54 @@
 		width: var(--target-min);
 		height: var(--target-min);
 		color: var(--text-2);
+	}
+	.change {
+		display: grid;
+		gap: var(--s-1);
+		min-width: 0;
+	}
+	.change-h {
+		font: 600 var(--step--1) / 1.2 var(--font-ui);
+	}
+	/* Two options sharing one outline; the chosen one is filled with the accent, as a selection. */
+	.change :global(.segments) {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		padding: 2px;
+		border: 1px solid var(--control);
+		border-radius: var(--r-control);
+	}
+	.change :global(.segment) {
+		min-height: var(--target-min);
+		padding: var(--s-1) var(--s-3);
+		font: 500 var(--step--1) / 1.2 var(--font-ui);
+		color: var(--text);
+		background: none;
+		border: 0;
+		border-radius: calc(var(--r-control) - 2px);
+		cursor: pointer;
+	}
+	.change :global(.segment:hover:not([data-disabled])) {
+		background: var(--surface-2);
+	}
+	.change :global(.segment[data-state='checked']) {
+		color: var(--accent-text);
+		background: var(--accent);
+	}
+	.change :global(.segment:focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.change :global(.segment[data-disabled]) {
+		color: var(--text-2);
+		cursor: not-allowed;
+	}
+	.change .hint {
+		font-size: var(--step--1);
+		color: var(--text-2);
+	}
+	.change .warn {
+		color: var(--danger);
 	}
 	.pair {
 		display: grid;

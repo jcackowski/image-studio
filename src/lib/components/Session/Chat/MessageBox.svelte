@@ -44,9 +44,9 @@
 	 * one line saying which recipes and references it uses, each opening its group; the text, Clean up (or Plan
 	 * image) with what it does in a tooltip, and Send; then the models and image size, which open in their own panel.
 	 * After the first image it asks for marked changes (Mark changes), since each whole-image redraw costs quality:
-	 * typing a change to the whole image is one message at a time, behind "Change the whole image instead…", or a
-	 * recipe's restyle, and either shows how often the image has been redrawn. While areas are marked, the marked
-	 * changes take the place of recipes, references and Clean up, and the text is a note for all of them.
+	 * typing a change to the whole image is one message at a time, chosen in Advanced, or a recipe's
+	 * restyle, and either shows how often the image has been redrawn. While areas are marked, the marked changes take
+	 * the place of recipes, references, the text and Clean up, with their own Send; only the area notes are sent.
 	 */
 	interface Props {
 		c: Composer;
@@ -100,18 +100,17 @@
 	/** How many times the working image has been redrawn whole, said on the whole-image path. */
 	const redrawn = $derived(current ? redraws(current, c.items) : 0);
 
+	/** Puts the cursor in the text box when it appears because a whole-image change was chosen (in Advanced). */
+	const focusWhenChosen = (el: HTMLTextAreaElement) => {
+		if (c.wholeImage) el.focus();
+	};
+
 	/** Opens Mark changes; a docked box closes first so the image is clear. */
 	function startMarking() {
 		if (docked) setOpen(false);
 		c.marking = true;
 	}
 
-	/** Lets the next message change the whole image as typed, with the cursor in the text box. */
-	async function changeWhole() {
-		c.wholeImage = true;
-		await tick();
-		document.getElementById(`${uid}-message`)?.focus();
-	}
 	let applying = $state(false);
 	/** The Clean up and Plan image explanation is showing. */
 	let aboutShown = $state(false);
@@ -271,17 +270,30 @@
 			/>
 		{/if}
 		{#if marks && current}
-			<MarksPanel {marks} seq={current.seq} disabled={busy} onmark={() => (c.marking = true)} onclear={() => setMarks(studio, c, [])} />
+			<MarksPanel
+				{marks}
+				seq={current.seq}
+				disabled={busy}
+				onmark={() => (c.marking = true)}
+				onclear={() => setMarks(studio, c, [])}
+				onsend={() => send(studio, c)}
+				cansend={canSend}
+				block={touchBlock}
+				generating={c.busy === 'generate' ? elapsed : null}
+			/>
 		{/if}
 
 		{#if c.planning}
 			<Plan {c} plan={c.planning} {elapsed} />
 			<FallbackNotice {c} />
+		{:else if marks}
+			<FallbackNotice {c} />
 		{:else if gated && current}
-			<p class="ask">Mark the areas to change on #{current.seq}; the rest stays exactly as it is.</p>
+			<p class="ask">
+				Mark the areas to change on #{current.seq}; the rest stays exactly as it is. To change the whole image, choose it in Advanced.
+			</p>
 			<FallbackNotice {c} />
 			<div class="send-row">
-				<button class="link" type="button" disabled={busy} onclick={changeWhole}>Change the whole image instead…</button>
 				<span class="buttons">
 					<button class="btn primary send" type="button" disabled={busy} onclick={startMarking}><Icon name="edit" size={16} />Mark changes</button>
 				</span>
@@ -292,16 +304,15 @@
 				id="{uid}-message"
 				bind:value={c.text}
 				rows="3"
-				placeholder={marks
-					? 'Optional: a note for all the areas, e.g. keep the painterly style'
-					: current
-						? `Say what to change in the whole of #${current.seq}`
-						: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
-				aria-describedby="{current && !marks ? `${uid}-redraws ` : ''}{uid}-send-hint {uid}-cleanup-hint"
+				placeholder={current
+					? `Say what to change in the whole of #${current.seq}`
+					: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
+				aria-describedby="{current ? `${uid}-redraws ` : ''}{uid}-send-hint {uid}-cleanup-hint"
+				{@attach focusWhenChosen}
 				oninput={() => schedulePreview(studio, c)}
 				{onkeydown}
 			></textarea>
-			{#if current && !marks}
+			{#if current}
 				{@const warn = redrawn >= REDRAW_WARN}
 				<p class="redraws">
 					<span class={{ warn }} id="{uid}-redraws">
@@ -311,9 +322,6 @@
 							Redraws the whole picture. #{current.seq} {redrawn ? `has been redrawn ${plural(redrawn, 'time')}` : "hasn't been redrawn yet"}.
 						{/if}
 					</span>
-					{#if c.wholeImage}
-						<button class="link" type="button" disabled={busy} onclick={() => (c.wholeImage = false)}>Mark changes instead</button>
-					{/if}
 				</p>
 			{/if}
 			{#if c.cleaned}
@@ -335,8 +343,7 @@
 			<FallbackNotice {c} />
 			<div class="send-row">
 				<span class="hint-row">
-					<span class="hint" id="{uid}-send-hint">{touchBlock || (locked ? 'Plan the image to send it' : 'Ctrl+Enter sends')}</span>
-					{#if !marks}
+					<span class="hint" id="{uid}-send-hint">{locked ? 'Plan the image to send it' : 'Ctrl+Enter sends'}</span>
 					<Tip text={about} wide bind:show={aboutShown}>
 						<button
 							class="about"
@@ -350,13 +357,10 @@
 							<Icon name="info" size={16} /><span class="visually-hidden">About {current ? 'Clean up' : locked ? 'Plan image' : 'Clean up and Plan image'}</span>
 						</button>
 					</Tip>
-					{/if}
-					<span class="visually-hidden" id="{uid}-cleanup-hint">{marks ? 'Marked changes are sent with the image and a copy of it with the areas outlined.' : about}</span>
+					<span class="visually-hidden" id="{uid}-cleanup-hint">{about}</span>
 				</span>
 				<span class="buttons">
-					{#if marks}
-						<!-- Marked changes are sent as written: no Clean up or Plan image. -->
-					{:else if current}
+					{#if current}
 						{@render cleanupButton(false)}
 					{:else if locked}
 						<button class="btn" type="button" disabled={!canAct} aria-describedby="{uid}-lock" onclick={() => startPlan(studio, c)}>
@@ -642,11 +646,6 @@
 	}
 	.ask {
 		color: var(--text-2);
-	}
-	/* The links to and from a whole-image change sit near other controls, so they get a full target's height. */
-	.redraws .link,
-	.send-row > .link {
-		min-height: var(--target-min);
 	}
 	.redraws {
 		display: flex;

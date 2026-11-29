@@ -11,8 +11,9 @@
 	import { applyChanges } from './apply-changes.ts';
 
 	/**
-	 * Applies a recipe to the open session. With an image to work on, it is used either in a new shot (no image
-	 * attached) or to restyle that image with its Always lines on the next message. What changes is listed before
+	 * Applies a recipe to the open session. With an image to work on, it is added while that image stays the one
+	 * worked on (the default), used in a new shot (no image attached), or used to restyle that image with its Always
+	 * lines on the next message. What changes is listed before
 	 * you confirm; nothing is sent.
 	 */
 	interface Props {
@@ -30,14 +31,14 @@
 	// The first recipe is picked when the dialog opens.
 	// svelte-ignore state_referenced_locally
 	let picked = $state(recipes[0]?.id ?? '');
-	let how = $state<'new-shot' | 'restyle'>('new-shot');
+	let how = $state<'add' | 'new-shot' | 'restyle'>('add');
 	let error = $state('');
 	let applying = $state(false);
 
 	const recipe = $derived(recipes.find((r) => r.id === picked));
 	/** True when the recipe has Always lines, which a restyle sends with the next message. */
 	const hasLines = $derived(recipe ? recipeAspects(recipe).length > 0 : false);
-	const mode = $derived<change.ApplyMode>(working && how === 'restyle' ? { kind: 'restyle' } : { kind: 'new-shot' });
+	const mode = $derived<change.ApplyMode>(working ? { kind: how } : { kind: 'new-shot' });
 	const inSession = (id: string) => c.session.recipes.find((r) => r.id === id);
 
 	/** What applying would change, worked out on a copy of the session. */
@@ -104,6 +105,13 @@
 						<fieldset>
 							<legend><h3>How</h3></legend>
 							<label class="choice">
+								<input type="radio" name="{uid}-how" value="add" bind:group={how} disabled={applying} />
+								<span class="text">
+									<span class="name">Keep working on #{working.seq}</span>
+									<span class="hint small">Its references go with changes to the whole image; its Always lines go with a new shot or a restyle.</span>
+								</span>
+							</label>
+							<label class="choice">
 								<input type="radio" name="{uid}-how" value="new-shot" bind:group={how} disabled={applying} />
 								<span class="text">
 									<span class="name">New shot with this recipe</span>
@@ -126,13 +134,14 @@
 							{@const ch = preview.changes}
 							<ul class="changes">
 								{#if ch.newShot}<li>Starts a new shot: #{working?.seq} is no longer worked on.</li>{/if}
+								{#if working && mode.kind === 'add'}<li>#{working.seq} stays the image you're working on.</li>{/if}
 								{#if mode.kind === 'restyle'}
 									<li>{hasLines ? `Your next message restyles #${working?.seq} with ${recipe?.name}'s Always lines.` : 'This recipe has no Always lines, so only its references are added.'}</li>
 								{/if}
 								{#if ch.refsAdded.length}
 									<li>Adds {plural(ch.refsAdded.length, 'reference')}: {ch.refsAdded.join(', ')}</li>
 								{/if}
-								{#if !ch.newShot && mode.kind !== 'restyle' && !ch.refsAdded.length}<li>Nothing else changes.</li>{/if}
+								{#if !ch.newShot && mode.kind === 'new-shot' && !ch.refsAdded.length}<li>Nothing else changes.</li>{/if}
 							</ul>
 						{:else if preview?.problem}
 							<p class="error">{preview.problem}</p>
