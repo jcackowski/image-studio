@@ -30,6 +30,15 @@ const MIN_STEP = 0.004;
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
+/** Places kept per coordinate when an outline is saved with a result: a 10,000th of the image, under a pixel at any size the app makes. */
+const SAVED_PLACES = 4;
+
+/** An outline as saved with a result: each coordinate rounded to SAVED_PLACES decimals, which keeps records small. */
+export function savedOutline(points: readonly Point[]): Point[] {
+	const round = (v: number) => Number(v.toFixed(SAVED_PLACES));
+	return points.map(([x, y]) => [round(x), round(y)] as Point);
+}
+
 /** Adds `p` to an outline being drawn, unless it is right next to the last point. */
 export function extend(points: readonly Point[], p: Point): Point[] {
 	const q: Point = [clamp(p[0]), clamp(p[1])];
