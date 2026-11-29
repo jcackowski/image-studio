@@ -97,7 +97,7 @@
 			(c.marks.length && current
 				? `${plural(c.marks.length, 'marked change')} on #${current.seq}`
 				: current
-					? `What should change in #${current.seq}?`
+					? `Draw on #${current.seq} or say what to change`
 					: 'Describe the image you want')
 	);
 	/**
@@ -254,7 +254,7 @@
 				placeholder={marks
 					? 'Optional: a note for all the areas, e.g. keep the painterly style'
 					: current
-						? `What should change in #${current.seq}?`
+						? `Draw on #${current.seq} to change part of it, or say what to change in the whole image`
 						: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
 				aria-describedby="{uid}-send-hint {uid}-cleanup-hint"
 				oninput={() => schedulePreview(studio, c)}

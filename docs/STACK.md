@@ -33,7 +33,7 @@ There is no back end. The browser does everything:
 | `src/lib/components/` | Svelte components. A larger one is a folder named after it, with an `index.ts` re-export, the root component, its leaf components, and any state or actions it owns (`Studio/` holds the shell and `studio.svelte.ts`, the app state every view reads through context; `Session/`, `Session/Chat/`, `Recipes/` (the recipe list and editor, with the editor's state in `recipe.svelte.ts`), `Trash/`, `Library/`, `Sidebar/`, `Setup/`, `Usage/`). Small shared pieces (dialogs on `Modal.svelte`, buttons, icons) sit at the top level. |
 | `src/lib/client/` | Browser-only helpers: settings and key storage, OAuth, the one-tab lock, image loading and thumbnails, toasts, the per-session `Composer` state, routes, formatting, browser preferences (`prefs.ts`), theme, collapsible sections |
 | `src/lib/data/` | The data layer: library folder storage, workspaces, sessions, trash, the OpenRouter client, the model catalog, generation, prompt cleanup and usage. It works on a small `Folder` interface, with an in-memory folder for tests. `api.ts` is what the page calls. |
-| `src/lib/` (top level) | Pure logic shared by both: types, config (model lists and defaults), prompt and request building, numbering, usage summaries |
+| `src/lib/` (top level) | Pure logic shared by both: types, config (model lists and defaults), prompt and request building, marked changes and their paste-back (`marks.ts`, `paste-back.ts`: only the marked areas are taken from the model's image), numbering, usage summaries |
 | `src/lib/styles/` | Design tokens (colour, type, spacing for light and dark) and global styles |
 | `src/service-worker/` | The service worker |
 | `scripts/contrast.mjs` | Checks the colour-token pairs against WCAG contrast minimums |
@@ -46,7 +46,7 @@ Model lists and defaults are in `src/lib/config.ts`:
 
 - `GENERATION_CHAIN`: paid image models tried in order. If one fails with a temporary error, the next is tried automatically; if all fail, the app offers other models and their prices before sending anything.
 - `CLEANUP_CHAIN`: free vision models that write the prompt, tried in order after the workspace's chosen cleanup model.
-- `ASPECT_INFO`, `DEFAULT_PINS`, `LAYOUT_ASPECTS`: the aspects you can pin when refining, which are pinned to start, and which together keep the layout.
+- `ASPECT_INFO`: the aspects a recipe's Always lines can set, with their labels and hints.
 - `DEFAULTS`: aspect ratio and resolution used when neither you nor the cleanup model chose one.
 
 Any image model from OpenRouter's catalog can also be picked in the app's model menu. After editing the cleanup instructions in `src/lib/data/cleanup-core.ts`, bump `CLEANUP_PROMPT_VERSION` so cached drafts aren't reused.
