@@ -16,6 +16,7 @@ import {
 	setOutline,
 	tapCircle,
 	marksPrompt,
+	savedOutline,
 	type Mark,
 	type Point
 } from '#lib/marks.ts';
@@ -148,5 +149,11 @@ describe('marksPrompt', () => {
 
 	it('describes the guide by the image number', () => {
 		expect(guideNote(1)).toContain('image 1 with numbered coloured outlines');
+	});
+});
+
+describe('savedOutline', () => {
+	it('rounds each coordinate to 4 decimals, keeping the shape', () => {
+		expect(savedOutline([[0.123456789, 0.987654321], [0, 1], [0.5, 0.33333333]])).toEqual([[0.1235, 0.9877], [0, 1], [0.5, 0.3333]]);
 	});
 });

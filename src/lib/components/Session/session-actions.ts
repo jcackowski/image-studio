@@ -19,7 +19,7 @@ import { ASPECT_INFO, CLEANUP_CHAIN } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
 import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
-import { marksSummary, readyToSend, type Mark } from '#lib/marks.ts';
+import { marksSummary, readyToSend, savedOutline, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import type { Aspect, ChatMessageEntry, KeepSource, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
@@ -350,7 +350,7 @@ async function pasteFor(s: S, c: Composer, marks: readonly Mark[]): Promise<NonN
 	const item = s.workingItem(c);
 	if (!item) throw new Error('There is no image to mark changes on.');
 	const base = await api.readImage(item.files[0], item.sha256[0]);
-	const areas = marks.map((m) => [...m.points]);
+	const areas = marks.map((m) => savedOutline(m.points));
 	return { areas, paste: (image) => pasteMarked(base, image, areas) };
 }
 
