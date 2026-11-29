@@ -14,7 +14,6 @@ export const GENERATION_CHAIN = [
 /** Free vision models used to clean up the idea into a prompt, tried in order. */
 export const CLEANUP_CHAIN = [
 	'nvidia/nemotron-3.5-super-vl:free',
-	'inclusionai/ling-3.2-flash:free',
 	'particle-ai/particle-1:free'
 ];
 
