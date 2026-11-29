@@ -198,7 +198,8 @@
 		const rs = c.session.recipes;
 		if (rs.length) list.push({ key: 'recipes', title: 'Recipes', icon: 'recipe', label: plural(rs.length, 'recipe'), content: recipesGroup });
 		const board = refPills.filter((p) => p.source === 'board');
-		if (board.length && onshowrefs) {
+		// Marked changes send no references, so the chip waits until a whole-image change or a restyle.
+		if (board.length && onshowrefs && !gated) {
 			// The board's references, as the board shows them: the first few sent as small thumbnails, then the count.
 			const on = board.filter((p) => p.on);
 			list.push({ key: 'refs', title: 'References', label: `${on.length} of ${board.length} references`, thumbs: on.slice(0, 3).map((p) => p.src), go: onshowrefs });
@@ -241,7 +242,7 @@
 	<div class={['composer-head', 'open']}>
 		<WorkingOn
 			working={next.working
-				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked || gated ? 'marked edits' : next.restyle ? `restyling with ${next.restyle.name}` : 'whole image' }
+				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : gated ? 'mark changes' : next.restyle ? `restyling with ${next.restyle.name}` : 'whole image' }
 				: null}
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
@@ -304,9 +305,11 @@
 				{@const warn = redrawn >= REDRAW_WARN}
 				<p class="redraws">
 					<span class={{ warn }} id="{uid}-redraws">
-						Redraws the whole picture. #{current.seq} {redrawn ? `has been redrawn ${plural(redrawn, 'time')}` : "hasn't been redrawn yet"}{warn
-							? `; quality drops after about ${REDRAW_WARN}. Mark changes keeps the rest exactly.`
-							: '.'}
+						{#if warn}
+							#{current.seq} has been redrawn {plural(redrawn, 'time')}; quality is dropping. Mark changes keeps the rest exactly.
+						{:else}
+							Redraws the whole picture. #{current.seq} {redrawn ? `has been redrawn ${plural(redrawn, 'time')}` : "hasn't been redrawn yet"}.
+						{/if}
 					</span>
 					{#if c.wholeImage}
 						<button class="link" type="button" disabled={busy} onclick={() => (c.wholeImage = false)}>Mark changes instead</button>
@@ -334,7 +337,7 @@
 				<span class="hint-row">
 					<span class="hint" id="{uid}-send-hint">{touchBlock || (locked ? 'Plan the image to send it' : 'Ctrl+Enter sends')}</span>
 					{#if !marks}
-					<Tip text={about} wide bind:show={aboutShown}>
+					<Tip text={about} wide below bind:show={aboutShown}>
 						<button
 							class="about"
 							type="button"
