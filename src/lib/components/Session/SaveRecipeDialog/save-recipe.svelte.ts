@@ -7,7 +7,6 @@ import { contentFromSession, emptyContent, linesToDraft, recipeProblem } from '#
 import { refLabel } from '#lib/slug.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import type { Aspect, KeepItem, Recipe, Ref, SessionItem } from '#lib/types.ts';
-import { emptyAspects, mergeDrafted } from './drafted-lines.ts';
 
 /** An image that can be saved with the recipe: the working image, a board reference, or a recipe's reference. */
 export interface RefChoice {
@@ -23,16 +22,17 @@ export interface RefChoice {
 	on: boolean;
 }
 
-/** "Subject, pose and style" from aspects, in the order given. */
-export function aspectList(aspects: readonly Aspect[], lower = false): string {
-	const names = aspects.map((a) => (lower ? ASPECT_INFO[a].label.toLowerCase() : ASPECT_INFO[a].label));
-	return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+/** The last rewrite, so it can be undone while the line still holds what the model wrote. */
+interface Rewrite {
+	aspect: Aspect;
+	before: string;
+	after: string;
 }
 
 /**
- * The Save as recipe dialog's state: the name and summary, the Always lines (recipe lines filled in, the subject
- * left to draft or type when no recipe covers it), and which images go with it. Read from the session once, when it opens;
- * saving never changes the session.
+ * The Save as recipe dialog's state: the name and summary, the Always lines (recipe lines filled in, an empty
+ * subject when no recipe covers it, each one written or updated from the working image on request), and which
+ * images go with it. Read from the session once, when it opens; saving never changes the session.
  */
 export class SaveRecipeState {
 	name = $state('');
@@ -44,25 +44,28 @@ export class SaveRecipeState {
 
 	/** The image the session's next message works on, or null. */
 	readonly working: SessionItem | null;
-	/** Drafting is offered when there is a working image and the session keeps something from it (or keeps nothing). */
-	readonly canDraft: boolean;
 	/** How many lines came from the session's recipes. */
 	readonly fromRecipes: number;
 	/** The settings saved as the recipe's defaults, in one line. */
 	readonly alsoSaved: string;
 
-	drafting = $state(false);
-	draftStartedAt = $state<number | null>(null);
-	/** What the last draft did, for the status line. */
-	draftDone = $state('');
-	draftError = $state('');
+	/** The aspect whose line is being rewritten, or null. */
+	rewriting = $state<Aspect | null>(null);
+	rewriteStartedAt = $state<number | null>(null);
+	/** What the last rewrite did, for the status line. */
+	rewriteDone = $state('');
+	rewriteError = $state('');
+	#last = $state<Rewrite | null>(null);
 
 	saving = $state(false);
 	error = $state('');
 
 	readonly nameProblem = $derived.by(() => this.studio.recipeNameProblem(this.name));
-	/** The aspects drafting would describe: lines with nothing written yet. */
-	readonly toDraft = $derived(emptyAspects(this.lines));
+	/** True while the last rewrite can be undone: its line is still there and holds what the model wrote. */
+	readonly canUndo = $derived.by(() => {
+		const last = this.#last;
+		return last !== null && this.lines.some((l) => l.aspect === last.aspect && l.detail === last.after);
+	});
 
 	#open = true;
 
@@ -77,7 +80,6 @@ export class SaveRecipeState {
 
 		const { draft, fromRecipes } = linesToDraft(session);
 		this.fromRecipes = fromRecipes.length;
-		this.canDraft = this.working !== null && draft.length > 0;
 		this.lines = [
 			...fromRecipes.map((l) => ({ ...l })),
 			...draft.filter((a) => !fromRecipes.some((l) => l.aspect === a)).map((aspect) => ({ aspect, detail: '' }))
@@ -118,36 +120,62 @@ export class SaveRecipeState {
 		this.#open = false;
 	}
 
-	/** Asks a free vision model to write the empty lines from the working image. Lines written meanwhile are kept. */
-	async draft() {
+	/**
+	 * Asks a free vision model to write the line for `aspect` from the working image, or to update the text it has
+	 * so it matches the image. One line at a time; the line is locked meanwhile, and pressing again does nothing.
+	 */
+	async rewrite(aspect: Aspect) {
 		const item = this.working;
-		const aspects = this.toDraft;
-		if (!item || !this.canDraft || this.drafting || !aspects.length) return;
-		this.drafting = true;
-		this.draftStartedAt = Date.now();
-		this.draftError = '';
-		this.draftDone = `Drafting ${aspectList(aspects, true)} from #${item.seq}…`;
+		const line = this.lines.find((l) => l.aspect === aspect);
+		if (!item || !line || this.rewriting || this.saving) return;
+		const before = line.detail;
+		const name = ASPECT_INFO[aspect].label.toLowerCase();
+		const updating = before.trim() !== '';
+		this.rewriting = aspect;
+		this.rewriteStartedAt = Date.now();
+		this.rewriteError = '';
+		this.#last = null;
+		this.rewriteDone = `${updating ? 'Updating' : 'Writing'} ${name} from #${item.seq}…`;
 		try {
 			const preview = await makePreview(await api.readImage(item.files[0], item.sha256[0]));
-			const res = await api.draftRecipeLines({ id: item.sha256[0], preview }, aspects, this.c.workspace, this.c.session.id);
+			const res = await api.rewriteRecipeLine({ id: item.sha256[0], preview }, aspect, before, this.c.workspace, this.c.session.id);
 			if (!this.#open) return;
 			if (!res.ok) {
-				this.draftDone = '';
-				this.draftError = `Couldn't draft the lines: ${res.message}`;
+				this.rewriteDone = '';
+				this.rewriteError = `Couldn't ${updating ? 'update' : 'write'} ${name}: ${res.message}`;
 				return;
 			}
-			const { filled, kept } = mergeDrafted(this.lines, res.value);
-			this.draftDone = filled.length
-				? `Drafted ${aspectList(filled, true)} from #${item.seq}. Check ${filled.length === 1 ? 'it' : 'them'} before saving.${kept.length ? ` Kept what you wrote for ${aspectList(kept, true)}.` : ''}`
-				: `The model didn't describe ${aspectList(aspects, true)}. Write ${aspects.length === 1 ? 'it' : 'them'} yourself, or try again.`;
+			// The line may have been removed meanwhile; then there is nothing to put the text in.
+			const target = this.lines.find((l) => l.aspect === aspect);
+			if (!target) {
+				this.rewriteDone = '';
+				return;
+			}
+			target.detail = res.value;
+			this.#last = { aspect, before, after: res.value };
+			this.rewriteDone =
+				res.value === before.trim()
+					? `${ASPECT_INFO[aspect].label} already matches #${item.seq}.`
+					: `${updating ? 'Updated' : 'Wrote'} ${name} from #${item.seq}. Check it before saving.`;
 		} catch (e) {
 			if (!this.#open) return;
-			this.draftDone = '';
-			this.draftError = `Couldn't draft the lines: ${(e as Error).message}`;
+			this.rewriteDone = '';
+			this.rewriteError = `Couldn't ${updating ? 'update' : 'write'} ${name}: ${(e as Error).message}`;
 		} finally {
-			this.drafting = false;
-			this.draftStartedAt = null;
+			this.rewriting = null;
+			this.rewriteStartedAt = null;
 		}
+	}
+
+	/** Puts back what the last rewritten line said before, while it still holds what the model wrote; returns its aspect. */
+	undoRewrite(): Aspect | null {
+		const last = this.#last;
+		if (!last || !this.canUndo) return null;
+		const line = this.lines.find((l) => l.aspect === last.aspect && l.detail === last.after);
+		if (line) line.detail = last.before;
+		this.#last = null;
+		this.rewriteDone = `Put back what ${ASPECT_INFO[last.aspect].label.toLowerCase()} said before.`;
+		return last.aspect;
 	}
 
 	/**

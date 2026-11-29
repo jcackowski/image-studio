@@ -103,11 +103,14 @@ async (page) => {
 		if (p === '/api/v1/chat/completions') {
 			const body = route.request().postDataJSON() ?? {};
 			await page.evaluate((m) => (window.__chatModels = [...(window.__chatModels ?? []), m]), body.model).catch(() => {});
-			if (body.response_format?.json_schema?.name === 'recipe_lines') {
-				const asked = body.response_format.json_schema.schema?.required ?? [];
+			// One line per call: the aspect and any current line are read from the request; an update is marked "Updated: ".
+			if (body.response_format?.json_schema?.name === 'recipe_line') {
+				const ask = (body.messages?.[1]?.content ?? []).find((part) => part.type === 'text')?.text ?? '';
+				const aspect = Object.keys(recipeLines).find((a) => ask.toLowerCase().startsWith(`aspect: ${a}`)) ?? 'subject';
+				const updating = ask.includes('Current line:');
 				await new Promise((r) => setTimeout(r, 1_000));
-				const reply = Object.fromEntries(asked.map((a) => [a, recipeLines[a] ?? '']));
-				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(reply) } }], usage: { cost: 0, total_tokens: 900 } }));
+				const line = `${updating ? 'Updated: ' : ''}${recipeLines[aspect]}`;
+				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify({ line }) } }], usage: { cost: 0, total_tokens: 900 } }));
 			}
 			const plan = planReply(body.response_format?.json_schema?.name);
 			if (!plan) return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
