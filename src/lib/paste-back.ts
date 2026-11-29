@@ -18,6 +18,20 @@ export const FEATHER = 8;
 /** How wide the strip outside the areas is that the model's colours are matched on, in pixels. */
 export const RING = 20;
 /**
+ * Following what the model drew past the outline (a cord, a handle, a muzzle), so it isn't faded out at the edge:
+ * pixels that differ from the image worked on by more than STRONG grey levels (after colour matching; the model's
+ * drift elsewhere is about 4) and connect to a marked area, at most REACH pixels beyond it, are pasted too, with a
+ * near-sharp edge since their edge is the object's own outline. Parts smaller than MIN_PART pixels are dropped, and
+ * if more than MAX_FOLLOW times the marked area would be added, nothing is (the model changed something big next
+ * to it, which isn't what was asked for). Tuned on a painted scene where the model drew past three outlines.
+ */
+export const STRONG = 28;
+export const REACH = 80;
+const MIN_PART = 24;
+const MAX_FOLLOW = 0.5;
+const EDGE_GROW = 2;
+const EDGE_SOFT = 1.5;
+/**
  * When checking that the model's image lines up: how far a shifted copy is looked for at full size and at a quarter
  * of the size (pixels at that size), and the largest average difference allowed where nothing was marked (grey
  * levels, after evening out the overall brightness). Measured on real marked edits: about 3 where it lines up,
@@ -65,12 +79,89 @@ export function blur(src: Float32Array, w: number, h: number, sigma: number): Fl
 	return out;
 }
 
+/** 1 where `mask` is 0, and 0 where it is set. */
+function invert(mask: Uint8Array): Uint8Array {
+	const out = new Uint8Array(mask.length);
+	for (let i = 0; i < mask.length; i++) out[i] = mask[i] ? 0 : 1;
+	return out;
+}
+
+/** True where `mask` and every pixel within `r` of it (a square neighbourhood) are set. */
+function erode(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
+	return invert(dilate(invert(mask), w, h, r));
+}
+
+/**
+ * The pixels of `allowed` that connect to `from` through `allowed` (side by side, not corner to corner), without
+ * `from` itself, each connected part only if it has at least `minPart` pixels.
+ */
+function reached(from: Uint8Array, allowed: Uint8Array, w: number, h: number, minPart: number): Uint8Array {
+	const out = new Uint8Array(w * h);
+	const queue = new Int32Array(w * h);
+	let head = 0;
+	let tail = 0;
+	for (let i = 0; i < w * h; i++) if (from[i]) queue[tail++] = i;
+	const visit = (j: number) => {
+		if (!from[j] && allowed[j] && !out[j]) {
+			out[j] = 1;
+			queue[tail++] = j;
+		}
+	};
+	while (head < tail) {
+		const i = queue[head++];
+		const x = i % w;
+		if (x > 0) visit(i - 1);
+		if (x < w - 1) visit(i + 1);
+		if (i >= w) visit(i - w);
+		if (i < w * (h - 1)) visit(i + w);
+	}
+	// Drop the small parts: stray pixels along the outline rather than anything the model drew.
+	const part = new Int32Array(w * h);
+	const seen = new Uint8Array(w * h);
+	for (let start = 0; start < w * h; start++) {
+		if (!out[start] || seen[start]) continue;
+		let n = 0;
+		part[n++] = start;
+		seen[start] = 1;
+		for (let k = 0; k < n; k++) {
+			const i = part[k];
+			const x = i % w;
+			if (x > 0 && out[i - 1] && !seen[i - 1]) seen[(part[n++] = i - 1)] = 1;
+			if (x < w - 1 && out[i + 1] && !seen[i + 1]) seen[(part[n++] = i + 1)] = 1;
+			if (i >= w && out[i - w] && !seen[i - w]) seen[(part[n++] = i - w)] = 1;
+			if (i < w * (h - 1) && out[i + w] && !seen[i + w]) seen[(part[n++] = i + w)] = 1;
+		}
+		if (n < minPart) for (let k = 0; k < n; k++) out[part[k]] = 0;
+	}
+	return out;
+}
+
+/** `mask` grown by `r` along rows or columns: set where any pixel within `r` along that line is set. */
+function growPass(mask: Uint8Array, w: number, h: number, r: number, alongRows: boolean): Uint8Array {
+	const out = new Uint8Array(mask.length);
+	const lines = alongRows ? h : w;
+	const len = alongRows ? w : h;
+	const step = alongRows ? 1 : w;
+	const stride = alongRows ? w : 1;
+	for (let line = 0; line < lines; line++) {
+		const start = line * stride;
+		// How many set pixels are in the window round position i, counted as the window slides.
+		let count = 0;
+		for (let i = 0; i <= Math.min(r, len - 1); i++) count += mask[start + i * step] ? 1 : 0;
+		for (let i = 0; i < len; i++) {
+			out[start + i * step] = count > 0 ? 1 : 0;
+			const add = i + r + 1;
+			const drop = i - r;
+			if (add < len && mask[start + add * step]) count++;
+			if (drop >= 0 && mask[start + drop * step]) count--;
+		}
+	}
+	return out;
+}
+
 /** True where `mask` is set or lies within `r` pixels of a set pixel (a square neighbourhood). */
 export function dilate(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
-	const grown = boxPass(boxPass(Float32Array.from(mask), w, h, r, true), w, h, r, false);
-	// The smallest true value is one set pixel in a full window; anything far below it is rounding left by the sums.
-	const least = 0.5 / ((2 * r + 1) * (2 * r + 1));
-	return Uint8Array.from(grown, (v) => (v >= least ? 1 : 0));
+	return growPass(growPass(mask, w, h, r, true), w, h, r, false);
 }
 
 /** Greyscale at 1/`scale` of the size, each value the average of a scale×scale block. */
@@ -187,17 +278,114 @@ export function colourMatch(base: Pixels, edit: Pixels, ring: Uint8Array): { gai
 }
 
 /**
+ * What the model drew past the marked areas: strongly changed pixels (after colour matching) connected to them,
+ * within REACH, pinholes closed and small parts dropped; none at all when it would be more than MAX_FOLLOW times
+ * the areas.
+ */
+export function followed(base: Pixels, edit: Pixels, inside: Uint8Array, match: { gain: number; offset: number }[]): Uint8Array {
+	const { width: w, height: h } = base;
+	const diff = new Float32Array(w * h);
+	for (let i = 0; i < w * h; i++) {
+		let most = 0;
+		for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(base.data[i * 4 + c] - (edit.data[i * 4 + c] * match[c].gain + match[c].offset)));
+		diff[i] = most;
+	}
+	const smooth = blur(diff, w, h, EDGE_SOFT);
+	const within = dilate(inside, w, h, REACH);
+	const strong = new Uint8Array(w * h);
+	for (let i = 0; i < w * h; i++) strong[i] = smooth[i] > STRONG && within[i] ? 1 : 0;
+	const linked = reached(inside, strong, w, h, 1);
+	for (let i = 0; i < w * h; i++) linked[i] = linked[i] || inside[i] ? 1 : 0;
+	// Close pinholes, so the added parts paste as solid shapes, then keep only the parts big enough to be objects.
+	const closed = erode(dilate(linked, w, h, 3), w, h, 3);
+	for (let i = 0; i < w * h; i++) closed[i] = closed[i] && within[i] ? 1 : 0;
+	const added = reached(inside, closed, w, h, MIN_PART);
+	let n = 0;
+	let m = 0;
+	for (let i = 0; i < w * h; i++) {
+		n += added[i];
+		m += inside[i];
+	}
+	return n > MAX_FOLLOW * m ? new Uint8Array(w * h) : added;
+}
+
+/**
  * The image worked on with the model's pixels blended in where `mask` (coverage of the grown areas, 0 to 255) is
- * set: colour-matched on the strip outside the areas, with a soft edge. Pixels the soft edge doesn't reach are the
- * image worked on's, unchanged.
+ * set, and where the model drew past it (see followed): colour-matched on the strip outside the areas, with a soft
+ * edge round the areas and a near-sharp one round what was followed. Pixels neither reaches are the image worked
+ * on's, unchanged.
  */
 export function composite(base: Pixels, edit: Pixels, mask: Uint8Array): Pixels {
+	// Nothing can change further from the areas than the reach of following plus the soft edges, so the work is done
+	// on a box round them that includes that margin; the result is the same as working on the whole image.
+	const box = around(mask, base.width, base.height, REACH + EDGE_GROW + 4 * FEATHER + RING);
+	const out = new Uint8ClampedArray(base.data);
+	if (!box) return { ...base, data: out };
+	const part = blend(crop(base, box), crop(edit, box), cropMask(mask, base.width, box));
+	for (let y = 0; y < box.h; y++) out.set(part.data.subarray(y * box.w * 4, (y + 1) * box.w * 4), ((box.y + y) * base.width + box.x) * 4);
+	return { ...base, data: out };
+}
+
+interface Box {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/** The smallest box holding every set pixel of `mask`, grown by `margin` and kept inside the image; null when none is set. */
+function around(mask: Uint8Array, w: number, h: number, margin: number): Box | null {
+	let x0 = w;
+	let y0 = h;
+	let x1 = -1;
+	let y1 = -1;
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			if (!mask[y * w + x]) continue;
+			if (x < x0) x0 = x;
+			if (x > x1) x1 = x;
+			if (y < y0) y0 = y;
+			if (y > y1) y1 = y;
+		}
+	}
+	if (x1 < 0) return null;
+	const x = Math.max(0, x0 - margin);
+	const y = Math.max(0, y0 - margin);
+	return { x, y, w: Math.min(w, x1 + margin + 1) - x, h: Math.min(h, y1 + margin + 1) - y };
+}
+
+function crop(img: Pixels, box: Box): Pixels {
+	const data = new Uint8ClampedArray(box.w * box.h * 4);
+	for (let y = 0; y < box.h; y++) {
+		const from = ((box.y + y) * img.width + box.x) * 4;
+		data.set(img.data.subarray(from, from + box.w * 4), y * box.w * 4);
+	}
+	return { width: box.w, height: box.h, data };
+}
+
+function cropMask(mask: Uint8Array, width: number, box: Box): Uint8Array {
+	const out = new Uint8Array(box.w * box.h);
+	for (let y = 0; y < box.h; y++) {
+		const from = (box.y + y) * width + box.x;
+		out.set(mask.subarray(from, from + box.w), y * box.w);
+	}
+	return out;
+}
+
+/** The composite on images and a mask of the same size: see composite. */
+function blend(base: Pixels, edit: Pixels, mask: Uint8Array): Pixels {
 	const { width: w, height: h } = base;
-	const inside = Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0));
+	const inside = new Uint8Array(w * h);
+	for (let i = 0; i < w * h; i++) inside[i] = mask[i] > 0 ? 1 : 0;
 	const near = dilate(inside, w, h, RING);
-	const ring = Uint8Array.from(near, (v, i) => (v && !inside[i] ? 1 : 0));
+	const ring = new Uint8Array(w * h);
+	for (let i = 0; i < w * h; i++) ring[i] = near[i] && !inside[i] ? 1 : 0;
 	const match = colourMatch(base, edit, ring);
-	const alpha = blur(Float32Array.from(mask, (v) => v / 255), w, h, FEATHER);
+	const coverage = new Float32Array(w * h);
+	for (let i = 0; i < w * h; i++) coverage[i] = mask[i] / 255;
+	const alpha = blur(coverage, w, h, FEATHER);
+	const sharp = blur(Float32Array.from(dilate(followed(base, edit, inside, match), w, h, EDGE_GROW)), w, h, EDGE_SOFT);
+	for (let i = 0; i < w * h; i++) if (sharp[i] > alpha[i]) alpha[i] = sharp[i];
 	const out = new Uint8ClampedArray(base.data);
 	for (let i = 0; i < w * h; i++) {
 		const a = alpha[i];

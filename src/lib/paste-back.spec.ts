@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, blur, colourMatch, composite, dilate, FEATHER, RING, type Pixels } from '#lib/paste-back.ts';
+import { aligned, blur, colourMatch, composite, dilate, FEATHER, followed, REACH, RING, type Pixels } from '#lib/paste-back.ts';
 
 const W = 160;
 const H = 120;
@@ -142,5 +142,64 @@ describe('composite', () => {
 		// Just outside the area, the drifted edit was matched back, so the blend lands close to the original.
 		const i = (60 * W + 56) * 4 + 1;
 		expect(Math.abs(out.data[i] - base.data[i])).toBeLessThan(40);
+	});
+});
+
+/** A copy of `p` with the pixels where `paint` is true set to a strong red. */
+function painted(p: Pixels, paint: (x: number, y: number) => boolean): Pixels {
+	const data = new Uint8ClampedArray(p.data);
+	for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) if (paint(x, y)) data.set([250, 0, 0], (y * p.width + x) * 4);
+	return { ...p, data };
+}
+
+describe('followed', () => {
+	const base = picture();
+	const inside = Uint8Array.from(rect(60, 40, 100, 80), (v) => (v ? 1 : 0));
+	const same = [0, 1, 2].map(() => ({ gain: 1, offset: 0 }));
+	const count = (m: Uint8Array) => m.reduce((a, b) => a + b, 0);
+
+	it('follows a thin object the model drew from the marked area out past it', () => {
+		// A 3-pixel-wide bar from the middle of the area out to x = 130, 30 pixels past it.
+		const edit = painted(base, (x, y) => y >= 59 && y <= 61 && x >= 80 && x < 130);
+		const added = followed(base, edit, inside, same);
+		expect(added[60 * W + 120]).toBe(1);
+		expect(added[60 * W + 128]).toBe(1);
+		expect(added[20 * W + 120]).toBe(0);
+	});
+
+	it('leaves out changes that do not touch the marked area, and tiny bits that do', () => {
+		const apart = painted(base, (x, y) => x >= 110 && x < 120 && y >= 55 && y < 65);
+		expect(count(followed(base, apart, inside, same))).toBe(0);
+		const speck = painted(base, (x, y) => x >= 100 && x < 102 && y >= 60 && y < 62);
+		expect(count(followed(base, speck, inside, same))).toBe(0);
+	});
+
+	it('adds nothing when the model changed far more around the area than inside it', () => {
+		const big = painted(base, (x, y) => !(x >= 60 && x < 100 && y >= 40 && y < 80) && x >= 20 && x < 150 && y >= 5 && y < 115);
+		expect(count(followed(base, big, inside, same))).toBe(0);
+	});
+
+	it('reaches at most REACH pixels past the area', () => {
+		const long = picture(400, 120);
+		const area = new Uint8Array(400 * 120);
+		for (let y = 40; y < 80; y++) for (let x = 60; x < 100; x++) area[y * 400 + x] = 1;
+		const edit = painted(long, (x, y) => y >= 58 && y <= 62 && x >= 80 && x < 390);
+		const added = followed(long, edit, area, same);
+		expect(added[60 * 400 + 100 + REACH - 2]).toBe(1);
+		expect(added[60 * 400 + 100 + REACH + 5]).toBe(0);
+	});
+});
+
+describe('composite, following the model past the outline', () => {
+	it('pastes a thin object drawn past the outline at full strength, and nothing else outside', () => {
+		const base = picture();
+		const mask = rect(60, 40, 100, 80);
+		const edit = painted(drifted(picture()), (x, y) => y >= 59 && y <= 61 && x >= 70 && x < 130);
+		const out = composite(base, edit, mask);
+		const i = (60 * W + 125) * 4;
+		expect(out.data[i]).toBeGreaterThan(230);
+		expect(out.data[i + 1]).toBeLessThan(25);
+		// Above and below the bar, beyond the soft edge of the area, nothing changed.
+		for (const y of [10, 110]) for (let x = 0; x < W; x++) expect(out.data[(y * W + x) * 4]).toBe(base.data[(y * W + x) * 4]);
 	});
 });
