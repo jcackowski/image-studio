@@ -23,7 +23,7 @@
 	 * wide screens, with the caption and Previous and Next under it; on phones (`part` 'image') one bar under the image
 	 * holds Previous and Next, the number and the buttons, with Open in new tab and Download in a menu. Previous and
 	 * Next, and the left and right arrow keys while focus is on the stage, step through the history's order without
-	 * changing the working image. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
+	 * changing the working image, looping from the last image back to the first and the other way. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
 	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
 	 * drag moves it. On phones another image has Work on this on its top left corner, and the working image a blue check
 	 * there instead, so the bar fits one row with the menu always first. Previous and Next follow the
@@ -80,15 +80,32 @@
 		e.dataTransfer.effectAllowed = 'copy';
 	}
 
+	/** The image `by` steps from the shown one, looping from the last back to the first and the other way. */
+	function neighbour(by: -1 | 1): SessionItem | null {
+		return index < 0 || order.length < 2 ? null : order[(index + by + order.length) % order.length];
+	}
+
 	function step(by: -1 | 1) {
-		const to = index + by;
-		if (index < 0 || to < 0 || to >= order.length) return;
-		// The button for this direction is disabled at the end, so focus moves to its partner rather than being lost.
-		const pressed = document.activeElement;
-		if ((to === 0 || to === order.length - 1) && pressed instanceof HTMLElement && pressed.dataset.step === String(by)) {
-			pressed.parentElement?.querySelector<HTMLElement>(`[data-step="${-by}"]`)?.focus();
-		}
-		onview(order[to]);
+		const to = neighbour(by);
+		if (to) onview(to);
+	}
+
+	/** The last image the stage finished loading, shown while the next one is still being read, so paging never blanks. */
+	let held = $state<string | undefined>();
+
+	/** The last loaded image's measured width over height; not state, only read when the next image's zoom starts. */
+	let lastAspect: number | undefined;
+
+	/**
+	 * The shape to start an image at before it loads: the one it was made at (its settings' "16:9"), or the last
+	 * image's measured shape when that is within a few percent of it, since models round sizes (16:9 comes back as
+	 * 1376 by 768), so stepping between images of one shape doesn't move the page by a pixel or two.
+	 */
+	function startAspect(item: SessionItem): number | undefined {
+		const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(item.settings.aspect_ratio ?? '');
+		const made = m ? Number(m[1]) / Number(m[2]) : undefined;
+		if (made === undefined) return lastAspect;
+		return lastAspect !== undefined && Math.abs(lastAspect / made - 1) < 0.03 ? lastAspect : made;
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -102,11 +119,11 @@
 	/** The outline being drawn on the working image, or null. */
 	let drawing = $state.raw<Point[] | null>(null);
 
-	/** Zoom for the shown image; another image starts again at fit. A second finger turns a stroke into a pinch. */
-	const zoom = $derived.by(() => {
-		void shown?.uid;
-		return new Zoom({ doubleTap: true, pan: 'drag', onpinch: () => (drawing = null) });
-	});
+	/**
+	 * Zoom for the shown image; another image starts again at fit, in the shape it was made at. A second finger turns a
+	 * stroke into a pinch.
+	 */
+	const zoom = $derived(new Zoom({ doubleTap: true, pan: 'drag', aspect: shown ? startAspect(shown) : undefined, onpinch: () => (drawing = null) }));
 	/** Drawing marks areas only on the working image, at fit, while nothing is being sent and there is room for one. */
 	const canDraw = $derived(working && !zoom.zoomed && !busy && marked < MAX_MARKS);
 
@@ -136,7 +153,9 @@
 
 	function measure(e: Event, z: Zoom) {
 		const img = e.currentTarget as HTMLImageElement;
-		z.aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+		held = img.src;
+		lastAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+		z.aspect = lastAspect;
 	}
 
 	/** Work on this on a phone's image corner: the button goes once pressed, so focus moves to the stage. */
@@ -167,7 +186,10 @@
 	<h2 id="{uid}-stage-h" class="visually-hidden">{working || !shown ? 'Current image' : `Viewing image #${shown.seq}`}</h2>
 	{#if shown}
 		{@const url = libUrl(shown.files[0], shown.sha256[0])}
+		{@const src = url ?? held}
 		{@const damaged = isDamaged(shown.files[0])}
+		<!-- The images either side start loading now, so stepping to them shows them straight away. -->
+		{#each [neighbour(-1), neighbour(1)] as near, i (i)}{#if near}{void libUrl(near.files[0], near.sha256[0])}{/if}{/each}
 		{@const fileName = shown.files[0].split('/').pop() ?? 'image.png'}
 		{#if !phone}
 			<div class="stage-bar">
@@ -193,11 +215,11 @@
 			{#if damaged}
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
-				{#if url}
+				{#if src}
 					<div class={['big', 'zoom', { zoomed: zoom.zoomed, grabbing: zoom.grabbing }]} style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
 						<div class="zoom-box" style:width="{zoom.width}px" style:height="{zoom.height}px">
 							<img
-								src={url}
+								{src}
 								alt={stripReferenceLines(shown.prompt)}
 								draggable="false"
 								onload={(e) => measure(e, zoom)}
@@ -319,7 +341,6 @@
 		data-step={by}
 		aria-keyshortcuts={by < 0 ? 'ArrowLeft' : 'ArrowRight'}
 		title={by < 0 ? 'Previous image (←)' : 'Next image (→)'}
-		disabled={by < 0 ? index === 0 : index === order.length - 1}
 		onclick={() => step(by)}
 	>
 		<Icon name={by < 0 ? 'left' : 'right'} size={18} /><span class="visually-hidden">{by < 0 ? 'Previous image' : 'Next image'}</span>
@@ -393,6 +414,8 @@
 		flex-direction: column;
 	}
 	.big-wrap {
+		/* A grid item: without this a zoomed image's full size sets its least width, and it pushes past the stage. */
+		min-width: 0;
 		position: relative;
 	}
 	/* The box takes only the room left over (a zero base), and the image fits inside it at any shape. */
