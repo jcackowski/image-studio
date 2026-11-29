@@ -68,18 +68,15 @@ export const FAQ: FaqGroup[] = [
 				]
 			},
 			{
-				q: 'How do I keep parts of the image the same?',
+				q: 'How do I change just one part of an image?',
 				a: [
-					'Use **Keep** above the text box. Pin the parts to keep, such as subject, pose, lighting or style; everything else follows your message.',
-					'Keeping composition, camera and setting together edits the image in place. Otherwise a new picture is drawn.'
+					'Draw around it on the current image (or choose **Mark changes**), say what to change there, then **Done** and **Send**. You can mark up to five areas. Only those areas change; the rest of the image stays exactly as it is.',
+					'Notes work best when they also say what to keep, for example "make the sign read NOODLES, same sign". If an edit misses, **Try again** under its image puts the same areas and notes back to change and send again.'
 				]
 			},
 			{
-				q: 'How do I change just one area of an image?',
-				a: [
-					'Choose **Mark changes** on the image. Draw around each area to change (up to five) and say what to change in each, then **Done** and **Send**. The rest of the image stays as it is.',
-					'Notes work best when they also say what to keep, for example "make the sign read NOODLES, same sign".'
-				]
+				q: 'What happens to the rest of the image when I type a change?',
+				a: ['A typed message changes the whole current image as it says, keeping its layout. To keep everything else exactly as it is, draw around the parts to change instead.']
 			},
 			{
 				q: 'How do I use my own pictures as references?',
