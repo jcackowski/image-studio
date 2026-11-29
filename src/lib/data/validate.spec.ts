@@ -12,7 +12,8 @@ const record: OutputSidecar = {
 	uid: 'r_0123456789abcdef',
 	createdAt: '2026-11-23T12:00:00.000Z',
 	files: ['outputs/2026-11/fox-20261123-120000.png'],
-	sha256: ['a'.repeat(64)]
+	sha256: ['a'.repeat(64)],
+	marked: null
 };
 const without = (value: object, key: string) => Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
 const OTHER_VERSION = /another version of the app/;
@@ -24,8 +25,23 @@ describe('checkRecord', () => {
 		expect(checkRecord({ ...record, id: 'outputs/elsewhere.json' }, 'outputs/2026-12/moved.json').id).toBe('outputs/2026-12/moved.json');
 	});
 
+	it('checks the marked areas against the files: one raw image per file when pasted, none when the whole image was kept', () => {
+		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]];
+		const pasted = { areas, kept: 'areas', raw: ['outputs/2026-11/fox-20261123-120000-model.jpg'], rawSha256: ['b'.repeat(64)] };
+		expect(checkRecord({ ...record, marked: pasted }, PATH).marked).toEqual(pasted);
+		expect(checkRecord({ ...record, marked: { areas, kept: 'whole', raw: [], rawSha256: [] } }, PATH).marked).toEqual({ areas, kept: 'whole', raw: [], rawSha256: [] });
+		expect(() => checkRecord(without(record, 'marked'), PATH)).toThrow(/not an object/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, raw: [], rawSha256: [] } }, PATH)).toThrow(/one image per file/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, kept: 'whole' } }, PATH)).toThrow(/no images/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, kept: 'some' } }, PATH)).toThrow(/"marked.kept"/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, rawSha256: ['x'] } }, PATH)).toThrow(/one checksum/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, areas: [] } }, PATH)).toThrow(/no areas/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, areas: [[[0.1, 0.1], [0.5, 0.1]]] } }, PATH)).toThrow(/three points/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, areas: [[[0.1, 0.1], [0.5, 0.1], [1.5, 0.5]]] } }, PATH)).toThrow(/from 0 to 1/);
+	});
+
 	it('says a record with another format was made by another version of the app', () => {
-		expect(() => checkRecord({ ...record, format: 2 }, PATH)).toThrow(OTHER_VERSION);
+		expect(() => checkRecord({ ...record, format: FORMATS.record + 1 }, PATH)).toThrow(OTHER_VERSION);
 		expect(() => checkRecord(without(record, 'format'), PATH)).toThrow(OTHER_VERSION);
 	});
 

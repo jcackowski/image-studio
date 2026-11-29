@@ -1,3 +1,4 @@
+import type { Point } from '#lib/marks.ts';
 import { MAX_RECIPE_NAME_LENGTH, recipeProblem } from '#lib/recipe-rules.ts';
 import { MAX_TITLE_LENGTH, sessionProblem } from '#lib/session-changes.ts';
 import { ASPECTS, FORMATS, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
@@ -127,6 +128,32 @@ function recipeUse(value: unknown): RecipeUse {
 	return { id: matching(o, 'id', RECIPE), version };
 }
 
+/** A marked area's outline: at least three points, each two numbers from 0 to 1. */
+function area(value: unknown): Point[] {
+	if (!Array.isArray(value) || value.length < 3) throw new Error('a marked area needs at least three points');
+	return value.map((p) => {
+		if (!Array.isArray(p) || p.length !== 2 || p.some((v) => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1)) {
+			throw new Error('a marked area has a point that is not two numbers from 0 to 1');
+		}
+		return [p[0], p[1]] as Point;
+	});
+}
+
+/** A record's `marked`, checked against its files: one raw image per file when the areas were pasted, none otherwise. */
+function marked(value: unknown, files: number): OutputSidecar['marked'] {
+	if (value === null) return null;
+	const o = fields(value, '"marked"');
+	const areas = list(o, 'areas').map(area);
+	if (areas.length === 0) throw new Error('"marked" has no areas');
+	const kept = o.kept;
+	if (kept !== 'areas' && kept !== 'whole') throw new Error('"marked.kept" must be "areas" or "whole"');
+	const raw = texts(o, 'raw');
+	const rawSha256 = texts(o, 'rawSha256');
+	if (raw.length !== (kept === 'areas' ? files : 0)) throw new Error(`"marked.raw" must hold ${kept === 'areas' ? 'one image per file' : 'no images'}`);
+	if (rawSha256.length !== raw.length || rawSha256.some((s) => !SHA.test(s))) throw new Error('"marked.rawSha256" must hold one checksum per raw image');
+	return { areas, kept, raw, rawSha256 };
+}
+
 /** An image record from outputs/<month>/; `path` is where its file is, which becomes its `id`. */
 export function checkRecord(value: unknown, path: string): OutputSidecar {
 	const o = fields(value, 'the record');
@@ -155,6 +182,7 @@ export function checkRecord(value: unknown, path: string): OutputSidecar {
 		createdAt: time(o, 'createdAt'),
 		files,
 		sha256,
+		marked: marked(o.marked, files.length),
 		workspace: matching(o, 'workspace', WORKSPACE),
 		session: matching(o, 'session', SESSION),
 		trashedAt: timeOrNull(o, 'trashedAt'),

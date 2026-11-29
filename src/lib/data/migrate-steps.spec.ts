@@ -54,6 +54,36 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 				{ kind: 'marker', id: 'm_0123456789ac', at: '2026-11-25T10:02:00.000Z', marker: 'new-shot', result: null, recipe: null }
 			]
 		} as unknown as FileData
+	},
+	{
+		kind: 'record',
+		format: 1,
+		path: 'outputs/2026-11/fox-20261125-100100.json',
+		file: {
+			format: 1,
+			uid: 'r_0123456789abcdef',
+			parentId: null,
+			shot: 'sh_0123456789ab',
+			title: 'Fox',
+			idea: 'A fox',
+			prompt: 'A fox',
+			model: 'google/gemini-nano-banana-2.1',
+			settings: { aspect_ratio: '16:9', resolution: '1K' },
+			refIds: [],
+			keep: [],
+			recipes: [],
+			cleanupModel: null,
+			costUsd: 0.04,
+			tokens: 1290,
+			createdAt: '2026-11-25T10:01:00.000Z',
+			files: ['outputs/2026-11/fox-20261125-100100.jpg'],
+			sha256: ['a'.repeat(64)],
+			workspace: 'default',
+			session: 's_0123456789ab',
+			trashedAt: null,
+			trashedWithWorkspace: false,
+			trashedWithSession: false
+		}
 	}
 ];
 
@@ -98,6 +128,11 @@ describe('conversion steps', () => {
 		expect(chat[0]).toEqual({ ...(old.chat as FileData[])[0], setup: { ...((old.chat as FileData[])[0].setup as FileData), guide: null } });
 		expect(chat[1]).toEqual((old.chat as FileData[])[1]);
 		expect({ ...next, chat: old.chat }).toEqual({ ...old, format: 2 });
+	});
+
+	it('records that an old result has no marked areas, keeping everything else', () => {
+		const old = OLD[3].file;
+		expect(upgrade('record', old)).toEqual({ ...old, format: 2, marked: null });
 	});
 
 	it('never changes the file it is given', () => {

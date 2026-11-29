@@ -7,6 +7,7 @@ import * as lib from '#lib/data/library.ts';
 import { createSession, renameSession } from '#lib/data/sessions.ts';
 import { memoryLibrary, resultMeta, usageLine } from '#lib/data/test-library.ts';
 import { readUsage, recordUsage } from '#lib/data/usage.ts';
+import { FORMATS } from '#lib/types.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
@@ -101,7 +102,7 @@ describe('results, trash and restore', () => {
 		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { keep, recipes }));
 		const { id, ...rest } = s;
 		expect(await stored(id)).toEqual(rest);
-		expect(rest).toMatchObject({ format: 1, shot: 'sh_000000000001', keep, recipes, trashedAt: null, trashedWithWorkspace: false, trashedWithSession: false });
+		expect(rest).toMatchObject({ format: FORMATS.record, marked: null, shot: 'sh_000000000001', keep, recipes, trashedAt: null, trashedWithWorkspace: false, trashedWithSession: false });
 		expect((await lib.listAllResults())[0]).toEqual(s);
 	});
 
@@ -186,6 +187,37 @@ describe('results, trash and restore', () => {
 		expect((await walk(folder, 'outputs')).sort()).toEqual([keep.files[0], keep.id].sort());
 	});
 
+	it("saves the model's own image beside a pasted result, and deletes it with the result", async () => {
+		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
+		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'areas' } }), [{ bytes: JPG }]);
+		const raw = s.id.replace('.json', '-model.jpg');
+		expect(s.marked).toEqual({ areas, kept: 'areas', raw: [raw], rawSha256: [await sha256Hex(JPG)] });
+		expect(await folder.read(raw)).toEqual(JPG);
+		expect(await stored(s.id)).toMatchObject({ marked: s.marked });
+		await lib.trashResult('default', s.id);
+		expect(await lib.trashSummary('default')).toEqual({ results: 1, files: 3, bytes: PNG.length + JPG.length + (await folder.size(s.id))! });
+		await lib.deleteForever('default', s.id);
+		expect(await walk(folder, 'outputs')).toEqual([]);
+	});
+
+	it('empties a trash with pasted results, their own images too', async () => {
+		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
+		const s = await lib.saveOutputs([{ bytes: PNG }, { bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'areas' } }), [{ bytes: JPG }, { bytes: JPG }]);
+		expect(s.marked?.raw).toEqual([s.id.replace('.json', '-1-model.jpg'), s.id.replace('.json', '-2-model.jpg')]);
+		await lib.trashResult('default', s.id);
+		expect(await lib.emptyTrash('default')).toEqual({ results: 1, files: 5 });
+		expect(await walk(folder, 'outputs')).toEqual([]);
+	});
+
+	it("keeps no raw image when the model's whole image was used, and refuses raw images without marked areas", async () => {
+		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
+		const s = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'whole' } }));
+		expect(s.marked).toEqual({ areas, kept: 'whole', raw: [], rawSha256: [] });
+		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox'), [{ bytes: JPG }])).rejects.toThrow(/only be kept for marked changes/);
+		await expect(lib.saveOutputs([{ bytes: PNG }], resultMeta('Fox', { marked: { areas, kept: 'areas' } }))).rejects.toThrow(/one image per file/);
+		expect((await walk(folder, 'outputs')).filter((f) => f.endsWith('.png'))).toEqual(s.files);
+	});
+
 	it('deletes forever even when an image is already missing', async () => {
 		const s = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
 		await lib.trashResult('default', s.id);
@@ -227,7 +259,7 @@ describe('results, trash and restore', () => {
 		const { shot: _shot, ...noShot } = record;
 		await folder.write('outputs/2026-11/bad.json', '{not json');
 		await folder.write('outputs/2026-11/no-shot.json', JSON.stringify({ ...noShot, uid: 'r_0000000000000001' }));
-		await folder.write('outputs/2026-11/newer.json', JSON.stringify({ ...record, uid: 'r_0000000000000002', format: 2 }));
+		await folder.write('outputs/2026-11/newer.json', JSON.stringify({ ...record, uid: 'r_0000000000000002', format: FORMATS.record + 1 }));
 		api.rereadFolder();
 		expect((await lib.listAllResults()).map((r) => r.id)).toEqual([good.id]);
 	});

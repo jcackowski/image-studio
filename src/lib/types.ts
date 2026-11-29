@@ -1,3 +1,5 @@
+import type { Point } from '#lib/marks.ts';
+
 export const REF_ROLES = ['edit-target', 'subject', 'style', 'composition', 'other'] as const;
 export type RefRole = (typeof REF_ROLES)[number];
 
@@ -16,7 +18,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 2, recipe: 1, record: 1, usage: 1 } as const;
+export const FORMATS = { workspace: 3, session: 2, recipe: 1, record: 2, usage: 1 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -310,8 +312,27 @@ export type GenerateResult =
 
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {
-	images: { bytes: Uint8Array; mediaType?: string }[];
-	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt' | 'workspace'> & { workspace: string };
+	images: ImageBytes[];
+	/** The image model's own images, one per image, when only the marked areas were taken from them; otherwise empty. */
+	raw: ImageBytes[];
+	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt' | 'workspace' | 'marked'> & { workspace: string; marked: MarkedUse | null };
+}
+
+/** An image's bytes as the image model returned them (or as pasted back), with the type it said, if any. */
+export interface ImageBytes {
+	bytes: Uint8Array;
+	mediaType?: string;
+}
+
+/** How a result made with marked changes used the image model's image. */
+export interface MarkedUse {
+	/** Each marked area's outline, 0 to 1 across and down, as sent. */
+	areas: Point[][];
+	/**
+	 * 'areas': only the marked areas were taken from the model's image and blended into the image worked on.
+	 * 'whole': the model's whole image was kept, because it didn't line up with the image worked on.
+	 */
+	kept: 'areas' | 'whole';
 }
 
 export type CleanupResult =
@@ -401,6 +422,13 @@ export interface OutputSidecar {
 	files: string[];
 	/** SHA-256 of each image file, in the same order as files. */
 	sha256: string[];
+	/** For marked changes: the areas sent and how the model's image was used. Null for any other result. */
+	marked: (MarkedUse & {
+		/** The model's own images, unchanged: one per file in `files` when kept is 'areas', none when it is 'whole'. */
+		raw: string[];
+		/** SHA-256 of each raw image, in the same order. */
+		rawSha256: string[];
+	}) | null;
 	/** The workspace the result belongs to. */
 	workspace: string;
 	/** The session the result was made in. */

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENERATION_CHAIN } from '#lib/config.ts';
-import type { CatalogModel, OutputSidecar } from '#lib/types.ts';
+import { FORMATS, type CatalogModel, type OutputSidecar } from '#lib/types.ts';
 
 // Everything that would touch the network or disk is replaced, so no test can spend money.
 vi.mock('./context', () => ({ apiKey: () => 'test-key', onFolderChange: () => {} }));
@@ -23,7 +23,7 @@ vi.mock('./catalog', () => ({
 }));
 
 const UID = 'r_0123456789abcdef';
-const saveOutputs = vi.fn(async (_images: unknown[], meta: Partial<OutputSidecar>) => ({
+const saveOutputs = vi.fn(async (_images: unknown[], meta: Partial<OutputSidecar>, _raw: unknown[] = []) => ({
 	...meta,
 	id: 'outputs/2026-11/test.json',
 	uid: UID,
@@ -41,7 +41,7 @@ vi.mock('./library', async (importOriginal) => {
 		listAllResults: async () => [],
 		findResult: async (uid: string) => results.get(uid) ?? null,
 		refDataUrl: async () => 'data:image/png;base64,AA',
-		saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>) => saveOutputs(images, meta)
+		saveOutputs: (images: unknown[], meta: Partial<OutputSidecar>, raw?: unknown[]) => saveOutputs(images, meta, raw)
 	};
 });
 /** Each workspace's rules as its file holds them now. */
@@ -96,6 +96,53 @@ beforeEach(() => {
 	RULES.clear();
 });
 
+describe('generate: marked changes', () => {
+	const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
+	/** What the model returned in `ok`: base64 "AAAA". */
+	const MODEL_IMAGE = new Uint8Array([0, 0, 0]);
+	const PASTED = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+	it("saves the pasted image as the result and the model's own image beside it", async () => {
+		failFor([], transient);
+		const paste = vi.fn(async () => ({ bytes: PASTED, kept: 'areas' as const }));
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, paste } });
+		expect(res.kind).toBe('done');
+		expect(paste).toHaveBeenCalledWith(MODEL_IMAGE);
+		const [images, meta, raw] = saveOutputs.mock.calls[0];
+		expect(images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
+		expect(raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(meta.marked).toEqual({ areas, kept: 'areas' });
+	});
+
+	it("keeps the model's whole image when it doesn't line up", async () => {
+		failFor([], transient);
+		const paste = vi.fn(async (bytes: Uint8Array) => ({ bytes, kept: 'whole' as const }));
+		await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, paste } });
+		const [images, meta, raw] = saveOutputs.mock.calls[0];
+		expect(images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(raw).toEqual([]);
+		expect(meta.marked).toEqual({ areas, kept: 'whole' });
+	});
+
+	it("keeps the paid-for image as the model made it when pasting fails", async () => {
+		failFor([], transient);
+		const paste = vi.fn(async () => {
+			throw new Error('Could not decode.');
+		});
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, paste } });
+		expect(res.kind).toBe('done');
+		expect(saveOutputs.mock.calls[0][0]).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(saveOutputs.mock.calls[0][1].marked).toEqual({ areas, kept: 'whole' });
+	});
+
+	it('records no marked areas for any other message', async () => {
+		failFor([], transient);
+		await generate(input(GENERATION_CHAIN[0]));
+		expect(saveOutputs.mock.calls[0][1].marked).toBeNull();
+		expect(saveOutputs.mock.calls[0][2]).toEqual([]);
+	});
+});
+
 describe('generate: workspaces', () => {
 	it('saves the result and its usage line in the chosen workspace and session', async () => {
 		failFor([], transient);
@@ -139,7 +186,7 @@ describe('generate: workspaces', () => {
 		const recipes = [{ id: 'rc_0123456789ab', version: 3 }];
 		await generate({ ...input(GENERATION_CHAIN[0]), keep, recipes });
 		await generate(input(GENERATION_CHAIN[0]));
-		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ format: 1, keep, recipes, trashedAt: null, trashedWithWorkspace: false, trashedWithSession: false });
+		expect(saveOutputs.mock.calls[0][1]).toMatchObject({ format: FORMATS.record, keep, recipes, marked: null, trashedAt: null, trashedWithWorkspace: false, trashedWithSession: false });
 		expect(saveOutputs.mock.calls[1][1]).toMatchObject({ keep: [], recipes: [] });
 	});
 

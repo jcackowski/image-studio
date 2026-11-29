@@ -1,6 +1,22 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
 import { FORMATS } from '#lib/types.ts';
-import type { Attempt, CatalogModel, Draft, FallbackOption, GenerateResult, KeepEntry, OutputSidecar, Preview, RecipeUse, UiChoices, UnsavedResult, Workspace } from '#lib/types.ts';
+import type { Point } from '#lib/marks.ts';
+import type {
+	Attempt,
+	CatalogModel,
+	Draft,
+	FallbackOption,
+	GenerateResult,
+	ImageBytes,
+	KeepEntry,
+	MarkedUse,
+	OutputSidecar,
+	Preview,
+	RecipeUse,
+	UiChoices,
+	UnsavedResult,
+	Workspace
+} from '#lib/types.ts';
 import type { KeepPlan } from '#lib/request-plan.ts';
 import { buildRequest, type BuildResult } from '#lib/data/build-request.ts';
 import { getCatalog, getPrices } from '#lib/data/catalog.ts';
@@ -32,10 +48,15 @@ export interface GenerateInput {
 	keep?: KeepEntry[];
 	/** Recipes that were on, stored on the result as sent. */
 	recipes?: RecipeUse[];
+	/** For marked changes: the areas, and how to take only them from an image the model returns (client/paste-back.ts). */
+	marked?: { areas: Point[][]; paste: PasteMarked };
 }
 
+/** Takes only the marked areas from the model's image, or says it can't because the image doesn't line up. */
+export type PasteMarked = (image: Uint8Array) => Promise<{ bytes: Uint8Array; kept: 'areas' | 'whole' }>;
+
 /** What an estimate needs: a request as it would be sent, without where its result would go. */
-export type PreviewInput = Omit<GenerateInput, 'session' | 'keep' | 'recipes'>;
+export type PreviewInput = Omit<GenerateInput, 'session' | 'keep' | 'recipes' | 'marked'>;
 
 
 interface ImagesResponse {
@@ -124,6 +145,18 @@ async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
 	throw new Error('OpenRouter returned an image with no data.');
 }
 
+/**
+ * For marked changes, the model's images with only the marked areas taken into the image worked on, and the model's
+ * own images to keep beside them. When any of them doesn't line up, they are all kept as the model made them.
+ */
+async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']): Promise<{ images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse | null }> {
+	if (!marked) return { images, raw: [], use: null };
+	// The image is paid for by now, so a paste that fails for any reason keeps the model's image rather than losing it.
+	const pasted = await Promise.all(images.map((img) => marked.paste(img.bytes).catch(() => ({ bytes: img.bytes, kept: 'whole' as const }))));
+	if (pasted.some((p) => p.kept === 'whole')) return { images, raw: [], use: { areas: marked.areas, kept: 'whole' } };
+	return { images: pasted.map((p) => ({ bytes: p.bytes, mediaType: 'image/png' })), raw: images, use: { areas: marked.areas, kept: 'areas' } };
+}
+
 async function fallbackOptions(input: GenerateInput, exclude: string[], rules: string[]): Promise<FallbackOption[]> {
 	const catalog = await getCatalog();
 	const candidates = catalog.filter(
@@ -172,7 +205,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				timeoutMs: 300_000
 			});
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
-			const images = await Promise.all(res.data.map(decodeImage));
+			const { images, raw, use } = await pasteBack(await Promise.all(res.data.map(decodeImage)), input.marked);
 			const meta: UnsavedResult['meta'] = {
 				format: FORMATS.record,
 				parentId,
@@ -185,6 +218,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				refIds: r.usedRefIds,
 				keep: input.keep ?? [],
 				recipes: input.recipes ?? [],
+				marked: use,
 				cleanupModel: input.cleanupModel,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
 				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null,
@@ -196,7 +230,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			};
 			let sidecar;
 			try {
-				sidecar = await saveOutputs(images, meta);
+				sidecar = await saveOutputs(images, meta, raw);
 			} catch (e) {
 				// The image was made and paid for, so the spend is logged even though there is no result to link it to.
 				await recordUsage({
@@ -214,7 +248,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				const billed = meta.costUsd === null ? 'and billed' : `and billed $${meta.costUsd.toFixed(4)}`;
 				const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
 				attempts.push({ model: id, error: message });
-				return { kind: 'unsaved', message, unsaved: { images, meta }, attempts };
+				return { kind: 'unsaved', message, unsaved: { images, raw, meta }, attempts };
 			}
 			await recordUsage({
 				format: FORMATS.usage,

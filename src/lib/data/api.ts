@@ -139,7 +139,7 @@ export const writeThumb = lib.writeThumb;
 
 /** Saves an image again after its first save failed. Its cost was logged when it was made, so nothing is added to the usage log. */
 export async function saveUnsaved(unsaved: UnsavedResult): Promise<OutputSidecar> {
-	return lib.saveOutputs(unsaved.images, unsaved.meta);
+	return lib.saveOutputs(unsaved.images, unsaved.meta, unsaved.raw);
 }
 
 export interface CleanupRequest {
