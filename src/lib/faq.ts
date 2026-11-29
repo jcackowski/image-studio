@@ -83,7 +83,7 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'Can I type a change to the whole image?',
 				a: [
-					'Yes, one message at a time: choose **Change the whole image instead…** in the message box. The model redraws the whole picture, and each redraw loses a little quality (a darker, softer picture with colour shifts), and by the third in a row the damage shows. The box says how many times the image has been redrawn.',
+					'Yes, one message at a time: open **Advanced** and choose **Whole image**. The model redraws the whole picture, and each redraw loses a little quality (a darker, softer picture with colour shifts), and by the third in a row the damage shows. The box says how many times the image has been redrawn.',
 					'Marked changes leave the rest of the picture exactly as it is, so they are what the box offers after the first image. For a change that needs the whole picture (light, time of day, overall style), type it; or start a **New shot**.'
 				]
 			},
@@ -126,7 +126,7 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'How much does an image cost?',
 				a: [
-					'It depends on the model and size. **Models and image size**, under the text box, shows an estimate before you send, and each image shows what it actually cost.',
+					'It depends on the model and size. **Advanced**, under the text box, shows an estimate before you send, and each image shows what it actually cost.',
 					'Clean up, Plan image and naming references use free models by default.'
 				]
 			},

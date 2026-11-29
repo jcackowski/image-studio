@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { MAX_MARKS, MARK_COLOURS, position, unfinishedNotes, type Mark } from '#lib/marks.ts';
+	import Progress from './Progress.svelte';
 
 	/**
-	 * The marked changes in the message box, while there are any: each area's number, colour and note, with Edit
-	 * marks and Clear, which brings recipes and references back.
+	 * The marked changes in the message box, while there are any: each area's number, colour and note, then one
+	 * toolbar with Clear (which brings recipes and references back), Edit marks and Send. Only the area notes are sent.
 	 */
 	interface Props {
 		marks: Mark[];
@@ -13,9 +14,16 @@
 		/** Opens the Mark changes dialog. */
 		onmark: () => void;
 		onclear: () => void;
+		onsend: () => void;
+		/** Every area has a note and the model can take the image and its outlined copy. */
+		cansend: boolean;
+		/** Why Send waits, or empty. */
+		block: string;
+		/** Seconds the generation has taken, while it runs; null otherwise. */
+		generating: number | null;
 	}
 
-	let { marks, seq, disabled, onmark, onclear }: Props = $props();
+	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, generating }: Props = $props();
 
 	const uid = $props.id();
 
@@ -24,13 +32,7 @@
 </script>
 
 <section class="marks" aria-labelledby="{uid}-h">
-	<div class="head">
-		<h3 class="title" id="{uid}-h">Marked changes on #{seq} <span class="mono hint">{marks.length}/{MAX_MARKS}</span></h3>
-		<span class="actions">
-			<button class="btn small" type="button" {disabled} onclick={onclear}>Clear</button>
-			<button class="btn small" type="button" {disabled} onclick={onmark}>Edit marks</button>
-		</span>
-	</div>
+	<h3 class="title" id="{uid}-h">Marked changes on #{seq} <span class="mono hint">{marks.length}/{MAX_MARKS}</span></h3>
 	<ol class="list">
 		{#each marks as m, i (i)}
 			<li>
@@ -42,7 +44,14 @@
 			</li>
 		{/each}
 	</ol>
-	<p class="hint">Only these areas change. Recipes and references apply again once the marks are cleared.</p>
+	<p class="hint" id="{uid}-hint">{block || 'Only these areas change. Recipes and references apply again once the marks are cleared.'}</p>
+	<div class="toolbar">
+		<button class="btn" type="button" {disabled} onclick={onclear}>Clear</button>
+		<button class="btn" type="button" {disabled} onclick={onmark}>Edit marks</button>
+		<button class="btn primary send" type="button" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
+			{#if generating !== null}<Progress label="Generating" seconds={generating} />{:else}Send{/if}
+		</button>
+	</div>
 </section>
 
 <style>
@@ -51,21 +60,22 @@
 		gap: var(--s-2);
 		min-width: 0;
 	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-2);
-	}
 	.title {
 		margin: 0;
 		font-size: var(--step--1);
 		font-weight: 600;
 	}
-	.actions {
+	/* Clear, Edit marks and Send: one size; Send, the one primary, at the far end. */
+	.toolbar {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--s-2);
+	}
+	.toolbar .btn {
+		justify-content: center;
+	}
+	.send {
+		min-width: 6.5rem;
 		margin-left: auto;
 	}
 	.hint {

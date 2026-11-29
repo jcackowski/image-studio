@@ -303,17 +303,20 @@ export async function useRecipeVersion(s: S, c: Composer, recipe: Recipe) {
 }
 
 /**
- * Applies a recipe to the session, in a new shot or restyling the working image (see applyRecipe in
- * session-changes.ts). Throws for the dialog.
+ * Applies a recipe to the session: added while the working image stays, in a new shot, or restyling the working
+ * image (see applyRecipe in session-changes.ts). Throws for the dialog.
  */
 export async function applyRecipe(s: S, c: Composer, recipe: Recipe, mode: change.ApplyMode) {
 	await changeOrThrow(c, (x) => change.applyRecipe(x, recipe, mode));
 	await refreshPreview(s, c);
 	await s.reloadCards();
+	const seq = s.workingItem(c)?.seq;
 	c.status =
 		mode.kind === 'new-shot'
 			? `Applied ${recipe.name} v${recipe.version} in a new shot: your next message makes a new image with it.`
-			: `Applied ${recipe.name} v${recipe.version}: your next message restyles the current image.`;
+			: mode.kind === 'restyle'
+				? `Applied ${recipe.name} v${recipe.version}: your next message restyles the current image.`
+				: `Added ${recipe.name} v${recipe.version}.${seq ? ` You're still working on #${seq}.` : ''}`;
 }
 
 // ---------- Send ----------
@@ -373,30 +376,30 @@ export async function tryAgain(s: S, c: Composer, item: SessionItem) {
 	const marks = item.marked.areas.map((points, i) => ({ points, note: item.marked!.notes[i] }));
 	if (s.workingItem(c)?.uid !== parent.uid) await workOn(s, c, parent);
 	await setMarks(s, c, marks);
-	c.text = item.marked.note;
 	c.status = `The marks from #${item.seq} are back on #${parent.seq}. Change anything you like, then Send.`;
 }
 
 /**
- * Sends the session's message, or retries its pending one with another model. With marked changes it sends the areas
- * (and the box text as the note for all of them) with the image and its guide; they stay until an image is saved.
+ * Sends the session's message, or retries its pending one with another model. With marked changes it sends only the
+ * areas and their notes with the image and its guide (they stay until an image is saved), and the text box is left
+ * as it is, for a later change to the whole image.
  */
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
 	const retry = c.pending;
-	const marked: PendingMessage['marked'] = retry ? retry.marked : c.marks.length ? { marks: c.marks, note: c.text.trim(), guide: null } : null;
+	const marked: PendingMessage['marked'] = retry ? retry.marked : c.marks.length ? { marks: c.marks, note: '', guide: null } : null;
 	if (marked && !readyToSend(marked.marks)) return;
 	/** The message as the chat shows it; marked changes show their notes, and their prompt is built once the plan is known. */
 	const text = retry ? retry.text : marked ? marksSummary(marked.marks, marked.note) : c.text.trim();
 	if (!text) return;
-	/** What goes back in the text box if nothing is sent: your own text, or the note for the marked changes. */
-	const yours = marked ? marked.note : text;
+	/** What goes back in the text box if nothing is sent: your own text (marked changes never took it). */
+	const yours = marked ? '' : text;
 	c.busy = 'generate';
 	c.startedAt = Date.now();
 	c.error = '';
 	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marked ? null : c.cleaned, marked };
 	c.pending = pending;
-	if (!retry) {
+	if (!retry && !marked) {
 		c.text = '';
 		c.cleaned = null;
 		c.planned = null;
@@ -474,7 +477,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 /** Closing the model offer sends nothing; the message goes back in the text box. */
 export function closeFallback(c: Composer) {
 	c.fallback = null;
-	if (c.pending && !c.text) c.text = c.pending.marked ? c.pending.marked.note : c.pending.text;
+	if (c.pending && !c.pending.marked && !c.text) c.text = c.pending.text;
 	c.pending = null;
 }
 

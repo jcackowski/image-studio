@@ -178,6 +178,19 @@ describe('recipes', () => {
 		expect(change.removeRecipe(restyled, INK).restyle).toBeNull();
 	});
 
+	it('adds a recipe and keeps the working image and any restyle', () => {
+		const working = change.resultSaved(blank(), UID);
+		const added = change.applyRecipe(working, theo, { kind: 'add' });
+		expect(added.working).toEqual(working.working);
+		expect(added.restyle).toBeNull();
+		expect(added.recipes.map((r) => r.id)).toEqual([INK]);
+		expect(added.chat).toEqual(working.chat);
+		const restyled = change.applyRecipe(working, theo, { kind: 'restyle' });
+		const both = change.applyRecipe(restyled, maraRecipe, { kind: 'add' });
+		expect(both.restyle).toBe(INK);
+		expect(both.working).toEqual(working.working);
+	});
+
 	it('sets up a new session from a recipe: its default settings and its name', () => {
 		const s = change.sessionFromRecipe(change.setResolution(blank(), '2K'), maraRecipe);
 		expect(s).toMatchObject({ title: 'Mara', named: false, target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '2K' });
