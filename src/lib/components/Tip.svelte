@@ -3,7 +3,7 @@
 	import type { Attachment } from 'svelte/attachments';
 
 	/**
-	 * A tooltip above its control. It shows on hover and on keyboard focus, stays while the pointer is over it,
+	 * A tooltip above its control (or below it, with `below`). It shows on hover and on keyboard focus, stays while the pointer is over it,
 	 * and Escape hides it. It is hidden from screen readers: the control must carry the same words itself.
 	 */
 	interface Props {
@@ -13,16 +13,18 @@
 		wide?: boolean;
 		/** Shown; a control may also open and close it, e.g. on a tap. */
 		show?: boolean;
+		/** Sits below the control, or above it when the window has no room below; for a control with text just above it. */
+		below?: boolean;
 		children: Snippet;
 	}
 
-	let { text, wide = false, show = $bindable(false), children }: Props = $props();
+	let { text, wide = false, show = $bindable(false), below = false, children }: Props = $props();
 
 	/** Where the tooltip sits in the window, once measured. */
 	let at = $state<{ left: number; top: number } | null>(null);
 
 	/**
-	 * Places the tooltip, once drawn, above its control and inside the window. It is fixed to the window, so it
+	 * Places the tooltip, once drawn, above (or below) its control and inside the window. It is fixed to the window, so it
 	 * neither widens the page nor is cut off by a scrolling column.
 	 */
 	const place: Attachment<HTMLElement> = (tip) => {
@@ -30,7 +32,10 @@
 		const width = tip.offsetWidth;
 		const room = document.documentElement.clientWidth;
 		const left = Math.min(Math.max(8, anchor.left + anchor.width / 2 - width / 2), room - 8 - width);
-		at = { left: Math.max(8, left), top: Math.max(8, anchor.top - tip.offsetHeight - 6) };
+		const above = Math.max(8, anchor.top - tip.offsetHeight - 6);
+		const under = anchor.bottom + 6;
+		const fits = under + tip.offsetHeight + 8 <= document.documentElement.clientHeight;
+		at = { left: Math.max(8, left), top: below && fits ? under : above };
 		return () => (at = null);
 	};
 </script>
