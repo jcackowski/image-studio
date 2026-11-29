@@ -78,6 +78,12 @@
 		min-width: 6.5rem;
 		margin-left: auto;
 	}
+	/* The narrowest phones: Send gives up its minimum width so the three stay on one row. */
+	@media (max-width: 22rem) {
+		.send {
+			min-width: 0;
+		}
+	}
 	.hint {
 		margin: 0;
 		font-size: var(--step--1);
