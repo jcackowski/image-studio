@@ -289,15 +289,13 @@
 		{:else if marks}
 			<FallbackNotice {c} />
 		{:else if gated && current}
-			<p class="ask">
-				Mark the areas to change on #{current.seq}; the rest stays exactly as it is. To change the whole image, choose it in Advanced.
-			</p>
-			<FallbackNotice {c} />
-			<div class="send-row">
-				<span class="buttons">
-					<button class="btn primary send" type="button" disabled={busy} onclick={startMarking}><Icon name="edit" size={16} />Mark changes</button>
-				</span>
+			<div class="ask-wrap">
+				<div class="ask-row">
+					<p class="ask">Mark the areas to change on #{current.seq}. For the whole image, see Advanced.</p>
+					<button class="btn primary ask-btn" type="button" disabled={busy} onclick={startMarking}><Icon name="edit" size={16} />Mark changes</button>
+				</div>
 			</div>
+			<FallbackNotice {c} />
 		{:else}
 			<label class="visually-hidden" for="{uid}-message">Message</label>
 			<textarea
@@ -644,8 +642,34 @@
 		font-size: var(--step--1);
 		color: var(--text-2);
 	}
+	/* The line and Mark changes: side by side when the box is wide enough, stacked with a full-width button when not.
+	   It follows the box's own width, which is a rail on wide screens and the whole screen on phones. */
+	.ask-wrap {
+		container-type: inline-size;
+	}
+	.ask-row {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+	}
 	.ask {
 		color: var(--text-2);
+	}
+	.ask-btn {
+		justify-content: center;
+	}
+	@container (min-width: 24rem) {
+		.ask-row {
+			flex-direction: row;
+			align-items: center;
+		}
+		.ask {
+			flex: 1;
+			min-width: 0;
+		}
+		.ask-btn {
+			flex: none;
+		}
 	}
 	.redraws {
 		display: flex;

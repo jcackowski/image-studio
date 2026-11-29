@@ -106,7 +106,7 @@
 			<p class="hint" id="{uid}-change-hint">
 				{c.marks.length
 					? 'Clear the marks to change the whole image.'
-					: 'Marked areas change only what you mark; Whole image redraws the whole picture, for the next message only.'}
+					: 'Whole image redraws the whole picture, for one message.'}
 				<span class={{ warn }}>
 					{#if warn}#{working.seq} has been redrawn {plural(redrawn, 'time')}; quality is dropping.{:else}#{working.seq} {redrawn ? `has been redrawn ${plural(redrawn, 'time')}` : "hasn't been redrawn yet"}.{/if}
 				</span>
