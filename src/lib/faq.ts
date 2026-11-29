@@ -71,7 +71,7 @@ export const FAQ: FaqGroup[] = [
 				q: 'How do I change just one part of an image?',
 				a: [
 					'Draw around it on the current image (or choose **Mark changes**), say what to change there, then **Done** and **Send**. You can mark up to five areas. Only those areas change; the rest of the image stays exactly as it is.',
-					'Notes work best when they also say what to keep, for example "make the sign read NOODLES, same sign". If an edit misses, **Try again** under its image puts the same areas and notes back to change and send again.'
+					'Notes work best when they also say what to keep, for example "make the sign read NOODLES, same sign". If an edit misses, **Try again** (the circular arrows beside its image in the chat) puts the same areas and notes back to change and send again.'
 				]
 			},
 			{
