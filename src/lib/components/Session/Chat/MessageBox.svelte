@@ -337,7 +337,7 @@
 				<span class="hint-row">
 					<span class="hint" id="{uid}-send-hint">{touchBlock || (locked ? 'Plan the image to send it' : 'Ctrl+Enter sends')}</span>
 					{#if !marks}
-					<Tip text={about} wide below bind:show={aboutShown}>
+					<Tip text={about} wide bind:show={aboutShown}>
 						<button
 							class="about"
 							type="button"
