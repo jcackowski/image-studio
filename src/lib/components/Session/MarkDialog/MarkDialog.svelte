@@ -13,7 +13,8 @@
 	 * Escape during a drag puts it back. Redraw replaces an area's outline with the next one drawn, keeping its note.
 	 * The image zooms: two fingers pinch and pan, Ctrl+wheel, or Zoom in and Zoom out under it; one finger or the mouse
 	 * draws, and a mouse moves a zoomed image by dragging with Space held or with the middle button. Wide screens list every area beside the image; phones have a row of area numbers
-	 * under it and show the chosen area's note. Closing it, by Done or otherwise, keeps the areas.
+	 * under it and show the chosen area's note. Under the notes, the references sent with the marks are listed by their
+	 * number in the request, so a note can name one. Closing it, by Done or otherwise, keeps the areas.
 	 */
 	interface Props {
 		/** The working image's number and address. */
@@ -21,13 +22,15 @@
 		url: string;
 		alt: string;
 		marks: Mark[];
+		/** The references sent with the marks, after the image and its outlined copy: their number in the request, label as the prompt names it (may be empty) and thumbnail (undefined while it loads). */
+		refs: { badge: number; label: string; src: string | undefined }[];
 		/** The area whose note gets the cursor when it opens (one just drawn on the stage), or null. */
 		focus?: number | null;
 		onsave: (marks: Mark[]) => void;
 		onclose: () => void;
 	}
 
-	let { seq, url, alt, marks: initial, focus = null, onsave, onclose }: Props = $props();
+	let { seq, url, alt, marks: initial, refs, focus = null, onsave, onclose }: Props = $props();
 
 	const uid = $props.id();
 
@@ -257,6 +260,20 @@
 								</li>
 							{/each}
 						</ol>
+					{/if}
+					{#if refs.length}
+						<section class="sent" aria-labelledby="{uid}-sent">
+							<h3 class="sent-h" id="{uid}-sent">Sent with the marks</h3>
+							<p class="hint">Name one in a note by its number, e.g. “like image 3”.</p>
+							<ul class="sent-list">
+								{#each refs as r (r.badge)}
+									<li class="sent-ref">
+										<img src={r.src} alt="" />
+										<span class="sent-text"><span class="mono">Image {r.badge}</span>{#if r.label}<span class="sent-label" title={r.label}>{r.label}</span>{/if}</span>
+									</li>
+								{/each}
+							</ul>
+						</section>
 					{/if}
 				</div>
 			</div>
@@ -496,6 +513,49 @@
 	textarea {
 		resize: vertical;
 	}
+	/* The references sent with the marks: read-only, switched on and off on the References board. */
+	.sent {
+		display: grid;
+		gap: var(--s-1);
+		padding-top: var(--s-3);
+		border-top: 1px solid var(--grid);
+	}
+	.sent-h {
+		margin: 0;
+		font-size: var(--step--1);
+	}
+	.sent-list {
+		display: grid;
+		gap: var(--s-2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.sent-ref {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		min-width: 0;
+	}
+	.sent-ref img {
+		flex: none;
+		width: var(--s-7);
+		height: var(--s-7);
+		object-fit: cover;
+		border-radius: var(--r-control);
+		background: var(--surface-2);
+	}
+	.sent-text {
+		display: grid;
+		min-width: 0;
+		font-size: var(--step--1);
+	}
+	.sent-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-2);
+	}
 	/*
 	 * Phones: the image takes the screen above a short panel; the numbers under the image pick which area's note
 	 * shows, and the long hint gives way to the one in the panel while nothing is marked.
@@ -520,6 +580,15 @@
 		}
 		.area:not(.selected) {
 			display: none;
+		}
+		/* One row that scrolls sideways within itself, so the note stays near the top of the short panel. */
+		.sent-list {
+			display: flex;
+			overflow-x: auto;
+		}
+		.sent-ref {
+			flex: none;
+			max-width: 10rem;
 		}
 		textarea {
 			resize: none;

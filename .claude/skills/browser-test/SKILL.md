@@ -57,6 +57,7 @@ Run with `playwright-cli run-code --filename=$S/<name>`:
 - `state.js`: the open session: chat with markers, Working on line, shots and frames, recipe pills, reference pills (ticked, with their Image N tooltip text), status and alerts.
 - `send.js`: sends the message box's text (or "Test message N") and waits up to 115 s for the image, a failure or a dialog. Paid in live mode.
 - `layout-check.js`: whether the page scrolls sideways, and what overflows in an open dialog.
+- `mark-one.js`: from a session asking for marks, opens Mark changes (opening a collapsed phone box first), taps one area and writes its note, then Done, leaving the box in its marked state.
 
 For one-off steps, pass code inline: `playwright-cli run-code "async (page) => { … }"`. Select by role and name (`getByRole('button', { name: 'Apply recipe…' })`). When a name matches several elements, filter by text or use `.first()`.
 

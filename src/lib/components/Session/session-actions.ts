@@ -71,6 +71,7 @@ export async function refreshPreview(s: S, c: Composer) {
 			draft: req.draft,
 			ui: uiChoices(c.session),
 			refIds: req.refIds,
+			lead: req.lead,
 			keepPlan: req.keepPlan,
 			cleanupModel: null,
 			model: target,
@@ -277,14 +278,14 @@ export async function workOn(s: S, c: Composer, item: SessionItem) {
 
 /**
  * Replaces the marked changes, as the Mark changes dialog leaves them. Marking the first area sets the message's
- * cleanup aside, since marked changes are sent as written; clearing the last brings recipes, references and Keep back.
+ * cleanup aside, since marked changes are sent as written.
  */
 export async function setMarks(s: S, c: Composer, marks: Mark[]) {
 	if (!s.workingItem(c)) return;
 	const had = c.marks.length > 0;
 	c.marks = marks;
 	if (marks.length && !had) c.cleaned = null;
-	if (had && !marks.length) c.status = 'Marks cleared: recipes and references apply again.';
+	if (had && !marks.length) c.status = 'Marks cleared.';
 	await refreshPreview(s, c);
 }
 
@@ -421,6 +422,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			draft: req.draft,
 			ui: uiChoices(c.session),
 			refIds: req.refIds,
+			lead: req.lead,
 			keepPlan: req.keepPlan,
 			keep: req.keep,
 			recipes: req.recipes,

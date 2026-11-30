@@ -36,6 +36,7 @@ function input(over: Partial<BuildInput> = {}): BuildInput {
 		model: nanoBanana,
 		draft,
 		refs: [],
+		lead: 0,
 		ui: {},
 		defaults: { aspect_ratio: '1:1', resolution: '1K' },
 		rules: [],

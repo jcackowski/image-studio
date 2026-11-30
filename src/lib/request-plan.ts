@@ -64,17 +64,22 @@ export function candidates(input: CandidatesInput): Candidate[] {
 
 /**
  * What is sent: the first `max` references in the order given (the fixed order from `candidates`), the rest
- * dropped; then the sent ones sorted by role (ROLE_ORDER, keeping the given order within a role). That sorted
- * list is the request order, and each sent reference's badge is its 1-based place in it.
+ * dropped; then the sent ones sorted by role (ROLE_ORDER, keeping the given order within a role). The first `lead`
+ * of them (the image to edit and the guide of marked changes) stay first, in their order, and are the last dropped.
+ * That list is the request order, and each sent reference's badge is its 1-based place in it.
  */
-export function sendOrder<T extends { role: RefRole }>(list: readonly T[], max: number): { sent: (T & { badge: number })[]; dropped: T[] } {
+export function sendOrder<T extends { role: RefRole }>(list: readonly T[], max: number, lead: number): { sent: (T & { badge: number })[]; dropped: T[] } {
 	const cut = Math.max(0, max);
-	const sent = list
-		.slice(0, cut)
+	const head = list.slice(0, lead);
+	const rest = list.slice(lead);
+	const room = Math.max(0, cut - head.length);
+	const sorted = rest
+		.slice(0, room)
 		.map((item, index) => ({ item, index }))
 		.sort((a, b) => ROLE_ORDER.indexOf(a.item.role) - ROLE_ORDER.indexOf(b.item.role) || a.index - b.index)
-		.map(({ item }, i) => ({ ...item, badge: i + 1 }));
-	return { sent, dropped: list.slice(cut) };
+		.map(({ item }) => item);
+	const sent = [...head.slice(0, cut), ...sorted].map((item, i) => ({ ...item, badge: i + 1 }));
+	return { sent, dropped: [...head.slice(cut), ...rest.slice(room)] };
 }
 
 /** One line of the Keep block: an aspect, how it looks, and the recipe it comes from. */

@@ -46,7 +46,8 @@
 	 * After the first image it asks for marked changes (Mark changes), since each whole-image redraw costs quality:
 	 * typing a change to the whole image is one message at a time, chosen in Advanced, or a recipe's
 	 * restyle, and either shows how often the image has been redrawn. While areas are marked, the marked changes take
-	 * the place of recipes, references, the text and Clean up, with their own Send; only the area notes are sent.
+	 * the place of the text and Clean up, with their own Send: the area notes are sent with the image, its outlined
+	 * copy and the references switched on, but no recipe lines.
 	 */
 	interface Props {
 		c: Composer;
@@ -96,7 +97,7 @@
 	/** What the next message works on, keeps and sends, as the request will be built. */
 	const next = $derived(studio.messagePlan(c));
 	/** After the first image, with nothing marked, no restyle and no whole-image change chosen: the box asks for marks. */
-	const gated = $derived(current !== null && !marks && !c.wholeImage && !next.restyle);
+	const gated = $derived(next.marked && !marks);
 	/** How many times the working image has been redrawn whole, said on the whole-image path. */
 	const redrawn = $derived(current ? redraws(current, c.items) : 0);
 
@@ -197,8 +198,7 @@
 		const rs = c.session.recipes;
 		if (rs.length) list.push({ key: 'recipes', title: 'Recipes', icon: 'recipe', label: plural(rs.length, 'recipe'), content: recipesGroup });
 		const board = refPills.filter((p) => p.source === 'board');
-		// Marked changes send no references, so the chip waits until a whole-image change or a restyle.
-		if (board.length && onshowrefs && !gated) {
+		if (board.length && onshowrefs) {
 			// The board's references, as the board shows them: the first few sent as small thumbnails, then the count.
 			const on = board.filter((p) => p.on);
 			list.push({ key: 'refs', title: 'References', label: `${on.length} of ${board.length} references`, thumbs: on.slice(0, 3).map((p) => p.src), go: onshowrefs });
@@ -241,7 +241,7 @@
 	<div class={['composer-head', 'open']}>
 		<WorkingOn
 			working={next.working
-				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: next.marked ? 'marked edits' : gated ? 'mark changes' : next.restyle ? `restyling with ${next.restyle.name}` : 'whole image' }
+				? { seq: next.working.item.seq, thumb: thumbOf(next.working.item), mode: marks ? 'marked edits' : gated ? 'mark changes' : next.restyle ? `restyling with ${next.restyle.name}` : 'whole image' }
 				: null}
 			groups={workGroups}
 			current={next.working?.item.uid ?? null}
@@ -259,16 +259,14 @@
 	</div>
 	{/if}
 	<div class="collapsible composer-body" id="{uid}-body" hidden={hidden}>
-		<!-- Marked changes set recipes and references aside; the session keeps them for after. -->
-		{#if !marks}
-			<ContextLine
-				label="What the next message uses"
-				{sections}
-				action={!c.session.recipes.length && studio.recipes.length ? { label: 'Apply recipe…', onclick: () => (applying = true) } : undefined}
-				closeKey={c.chat.length}
-				disabled={busy}
-			/>
-		{/if}
+		<!-- Marked changes send the references switched on here; a recipe applied now would restyle, which marks can't. -->
+		<ContextLine
+			label="What the next message uses"
+			{sections}
+			action={!marks && !c.session.recipes.length && studio.recipes.length ? { label: 'Apply recipe…', onclick: () => (applying = true) } : undefined}
+			closeKey={c.chat.length}
+			disabled={busy}
+		/>
 		{#if marks && current}
 			<MarksPanel
 				{marks}
@@ -279,6 +277,7 @@
 				onsend={() => send(studio, c)}
 				cansend={canSend}
 				block={touchBlock}
+				refs={next.sent.filter((r) => r.source !== 'working' && r.source !== 'guide').length}
 				generating={c.busy === 'generate' ? elapsed : null}
 			/>
 		{/if}
@@ -425,7 +424,7 @@
 				onusenewer={() => rc.saved && useRecipeVersion(studio, c, rc.saved)}
 			/>
 		{/each}
-		{#if studio.recipes.length}
+		{#if studio.recipes.length && !marks}
 			<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
 		{/if}
 	</span>

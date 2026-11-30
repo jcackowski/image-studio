@@ -4,7 +4,7 @@
 
 	/**
 	 * The marked changes in the message box, while there are any: each area's number, colour and note, then one
-	 * toolbar with Clear (which brings recipes and references back), Edit marks and Send. Only the area notes are sent.
+	 * toolbar with Clear, Edit marks and Send. The area notes are sent, with the references switched on.
 	 */
 	interface Props {
 		marks: Mark[];
@@ -19,16 +19,26 @@
 		cansend: boolean;
 		/** Why Send waits, or empty. */
 		block: string;
+		/** How many references go with the marks, after the image and its outlined copy. */
+		refs: number;
 		/** Seconds the generation has taken, while it runs; null otherwise. */
 		generating: number | null;
 	}
 
-	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, generating }: Props = $props();
+	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating }: Props = $props();
 
 	const uid = $props.id();
 
 	/** Areas whose note looks cut off (see unfinishedNotes); they can still be sent. */
 	const unfinished = $derived(unfinishedNotes(marks));
+	/** What goes with the areas: the references after the image (Image 1) and its outlined copy (Image 2). */
+	const hint = $derived(
+		refs === 0
+			? 'Only these areas change.'
+			: refs === 1
+				? 'Only these areas change. The reference switched on goes with them as Image 3.'
+				: `Only these areas change. The ${refs} references switched on go with them as Image 3–${refs + 2}.`
+	);
 </script>
 
 <section class="marks" aria-labelledby="{uid}-h">
@@ -44,7 +54,7 @@
 			</li>
 		{/each}
 	</ol>
-	<p class="hint" id="{uid}-hint">{block || 'Only these areas change. Recipes and references apply again once the marks are cleared.'}</p>
+	<p class="hint" id="{uid}-hint">{block || hint}</p>
 	<div class="toolbar">
 		<button class="btn" type="button" {disabled} onclick={onclear}>Clear</button>
 		<button class="btn" type="button" {disabled} onclick={onmark}>Edit marks</button>

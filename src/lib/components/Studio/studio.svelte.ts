@@ -318,11 +318,13 @@ export class StudioState {
 	}
 
 	/**
-	 * What the next message sends: with marked changes, only the working image and its guide (markedMessage, the
-	 * guide planned under a placeholder); otherwise nextMessage's.
+	 * What the next message sends. With areas marked, or when the box asks for them (an image to work on, with no
+	 * whole-image change or restyle chosen), it is marked changes (markedMessage, the guide planned under a
+	 * placeholder): the image, its guide and the references switched on. Otherwise nextMessage's.
 	 */
 	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
-		return c.marks.length ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
+		const marking = c.marks.length > 0 || (!c.wholeImage && c.session.restyle === null);
+		return marking ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 
 	/** The next message as marked changes (markedMessage); `guide` is the saved guide, null until Send draws it. */

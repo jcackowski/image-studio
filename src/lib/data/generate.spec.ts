@@ -72,6 +72,7 @@ const input = (first: string) => ({
 	draft: { title: 'Fox', prompt: 'A fox.', references: [], suggested: {}, questions: [] },
 	ui: {},
 	refIds: [],
+	lead: 0,
 	cleanupModel: null,
 	model: first,
 	workspace: 'default',

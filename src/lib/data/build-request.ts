@@ -18,6 +18,8 @@ export interface BuildInput {
 	draft: Draft;
 	/** References in the order you arranged them. `url` is a data URL or https URL. */
 	refs: { id: string; url: string }[];
+	/** How many of `refs` lead the request in their given order, before the rest are sorted by role (see sendOrder). */
+	lead: number;
 	ui: UiChoices;
 	defaults: UiChoices;
 	/** The recipe lines sent after the prompt (see keepPlan), if any. */
@@ -181,7 +183,7 @@ export function buildRequest(input: BuildInput): BuildResult {
 		const role: RefRole = d && (REF_ROLES as readonly string[]).includes(d.role) ? d.role : 'other';
 		return { ...r, role, note: d?.note ?? '', label: d?.label };
 	});
-	const { sent: kept, dropped } = sendOrder(refs, maxReferences(model));
+	const { sent: kept, dropped } = sendOrder(refs, maxReferences(model), input.lead);
 
 	const prompt = composePrompt(draft.prompt, kept, input.keep, input.rules);
 

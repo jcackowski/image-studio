@@ -107,6 +107,26 @@ export interface NextMessage {
 }
 
 /**
+ * Every reference a message about `item` (or a new shot, when null) could send, in the fixed order: the working image,
+ * then the recipes' references and the board's, without those switched off (candidates in request-plan.ts).
+ */
+function plannedOrder(session: NextMessageInput['session'], item: SessionItem | null): PlannedRef[] {
+	const ref = item ? item.sha256[0] : null;
+	const names = new Map(session.recipes.map((r) => [r.id, r.name]));
+	const paths = new Map([...session.recipes.flatMap((r) => r.references), ...session.references].map((r) => [r.id, r.path]));
+	return candidates({
+		working: item && ref ? { ref, seq: item.seq } : null,
+		recipes: session.recipes,
+		board: session.references,
+		refsOff: session.refsOff
+	}).map((c) => {
+		if (c.source === 'working') return { ...c, name: `#${item!.seq}`, recipeName: null, path: item!.files[0], sha256: ref };
+		const recipeName = typeof c.source === 'object' ? (names.get(c.source.recipe) ?? null) : null;
+		return { ...c, name: c.label, recipeName, path: paths.get(c.id) ?? '', sha256: null };
+	});
+}
+
+/**
  * Works out the next message from a session: its working image (looked up among `items`), always sent as the image
  * to edit; the references in the fixed order cut at `maxRefs` and sorted by role (request-plan.ts); and the recipe
  * lines, which go with a new image, or with a restyle of the working image, but not with other changes to it.
@@ -119,20 +139,8 @@ export function nextMessage(input: NextMessageInput): NextMessage {
 	const restyling = item && session.restyle !== null ? (session.recipes.find((r) => r.id === session.restyle) ?? null) : null;
 	const keep = !item ? recipeKeep(session.recipes) : restyling ? recipeKeep([restyling]) : [];
 	const notes = fromCleanup(item ? { key: item.uid, settings: item.settings } : null, input.cleaned);
-	const names = new Map(session.recipes.map((r) => [r.id, r.name]));
-	const paths = new Map([...session.recipes.flatMap((r) => r.references), ...session.references].map((r) => [r.id, r.path]));
-
-	const order: PlannedRef[] = candidates({
-		working: item && ref ? { ref, seq: item.seq } : null,
-		recipes: session.recipes,
-		board: session.references,
-		refsOff: session.refsOff
-	}).map((c) => {
-		if (c.source === 'working') return { ...c, name: `#${item!.seq}`, recipeName: null, path: item!.files[0], sha256: ref };
-		const recipeName = typeof c.source === 'object' ? (names.get(c.source.recipe) ?? null) : null;
-		return { ...c, name: c.label, recipeName, path: paths.get(c.id) ?? '', sha256: null };
-	});
-	const { sent, dropped } = sendOrder(order, input.maxRefs);
+	const order = plannedOrder(session, item);
+	const { sent, dropped } = sendOrder(order, input.maxRefs, 0);
 
 	const plan = keepPlan({ keep, recipes: session.recipes });
 	const lines = plan.lines.map((l) => ({ ...l, label: ASPECT_INFO[l.aspect].label, sourceName: l.from.name }));
@@ -154,12 +162,16 @@ export function nextMessage(input: NextMessageInput): NextMessage {
 	};
 }
 
+/** How many images lead marked changes in a fixed order: the image to edit, then its guide. */
+export const MARKED_LEAD = 2;
+
 /** The id the guide for marked changes is planned under until Send draws and saves it (the preview needs only the order). */
 export const GUIDE_PLACEHOLDER = 'marks-guide';
 
 /**
- * The next message as marked changes: exactly the working image, as the image to edit, and the guide (the image with
- * the marked areas outlined; `guide` is null until Send saves it). Keep, references and recipes are set aside,
+ * The next message as marked changes: the working image, as the image to edit, and the guide (the image with the
+ * marked areas outlined; `guide` is null until Send saves it) always as Image 1 and 2, then the references switched
+ * on, as nextMessage orders them, cut at what the model takes after those two. Keep and recipe lines are set aside,
  * and the image keeps its own aspect ratio and resolution. Without a working image it is the usual next message.
  */
 export function markedMessage(input: NextMessageInput, guide: { id: string; path: string } | null): NextMessage {
@@ -167,21 +179,19 @@ export function markedMessage(input: NextMessageInput, guide: { id: string; path
 	const item = w.kind === 'image' ? (input.items.find((i) => i.uid === w.result) ?? null) : null;
 	if (!item) return nextMessage(input);
 	const ref = item.sha256[0];
-	const order: PlannedRef[] = [
+	const head: PlannedRef[] = [
 		{ id: ref, label: '', role: 'edit-target', note: `result #${item.seq}, to be changed`, source: 'working', name: `#${item.seq}`, recipeName: null, path: item.files[0], sha256: ref },
-		{ id: guide?.id ?? GUIDE_PLACEHOLDER, label: 'marks', role: 'other', note: '', source: 'guide', name: 'marks', recipeName: null, path: guide?.path ?? '', sha256: null }
+		{ id: guide?.id ?? GUIDE_PLACEHOLDER, label: 'marks', role: 'other', note: guideNote(1), source: 'guide', name: 'marks', recipeName: null, path: guide?.path ?? '', sha256: null }
 	];
-	const { sent, dropped } = sendOrder(order, input.maxRefs);
-	// The guide's note names the working image by its number in the request.
-	const image = sent.find((r) => r.source === 'working')?.badge ?? 1;
-	const withNote = (r: PlannedRef): PlannedRef => (r.source === 'guide' ? { ...r, note: guideNote(image) } : r);
+	const order = [...head, ...plannedOrder(input.session, item).filter((r) => r.source !== 'working')];
+	const { sent, dropped } = sendOrder(order, input.maxRefs, MARKED_LEAD);
 	return {
 		working: { item, ref },
 		restyle: null,
 		missing: false,
-		order: order.map(withNote),
-		sent: sent.map((r) => ({ ...withNote(r), badge: r.badge })),
-		dropped: dropped.map(withNote),
+		order,
+		sent,
+		dropped,
 		keep: [],
 		lines: [],
 		keepPlan: { lines: [], notes: [] },
@@ -192,9 +202,9 @@ export function markedMessage(input: NextMessageInput, guide: { id: string; path
 	};
 }
 
-/** True when a plan for marked changes sends both its images, so it can be sent. */
+/** True when a plan for marked changes sends the image and its guide, so it can be sent (references may be cut). */
 export function markedSendable(plan: NextMessage): boolean {
-	return plan.marked && plan.dropped.length === 0 && plan.sent.length === 2;
+	return plan.marked && ['working', 'guide'].every((s) => plan.sent.some((r) => r.source === s));
 }
 
 /** The prompt marked changes send: the changes and the note for all of them, with the images' numbers in the request. */
@@ -213,7 +223,8 @@ export function sentWorking(plan: NextMessage): Working {
  * The image request for a message: the draft (its prompt is the text, word for word; earlier messages are not
  * included), every reference in the fixed order, and what records store. References are named by their labels in
  * kebab case (the working image is not named), and a recipe reference without a note gets its recipe's name.
- * The request builder cuts and sorts the references for the model it sends to, as nextMessage did for the UI.
+ * The request builder cuts and sorts the references for the model it sends to, as nextMessage did for the UI, keeping
+ * the first `lead` in place (marked changes' image and guide).
  */
 export function messageRequest(plan: NextMessage, text: string, title?: string) {
 	const references: DraftReference[] = plan.order.map((r) => {
@@ -224,6 +235,7 @@ export function messageRequest(plan: NextMessage, text: string, title?: string) 
 	return {
 		draft,
 		refIds: plan.order.map((r) => r.id),
+		lead: plan.marked ? MARKED_LEAD : 0,
 		keepPlan: plan.keepPlan,
 		keep: plan.keep,
 		recipes: plan.recipes,
