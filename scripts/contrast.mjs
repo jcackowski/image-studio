@@ -40,6 +40,7 @@ const PAIRS = [
 	['danger', 'surface', 4.5, 'error text on panels'],
 	['danger', 'ticket', 4.5, 'adjustment notes on the ticket'],
 	['ok', 'surface', 4.5, 'success text on panels'],
+	['ok', 'bg', 4.5, 'phone References tab label while references are on'],
 	['control', 'surface', 3, 'control outlines on panels'],
 	['control', 'bg', 3, 'control outlines on the chrome'],
 	['control', 'ticket', 3, 'control outlines on the ticket'],

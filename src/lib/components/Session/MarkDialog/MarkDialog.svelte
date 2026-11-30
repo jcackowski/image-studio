@@ -3,7 +3,10 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Toasts from '#lib/components/Toasts.svelte';
+	import { Toasts as Notices } from '#lib/client/toasts.svelte.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
+	import { emptyHistory, record, redo, stepLabel, undo, type MarkHistory, type MarkStep } from '#lib/mark-history.ts';
 	import { addMark, badgeAt, extend, isTap, MAX_MARKS, MARK_COLOURS, moveMark, position, removeMark, setNote, setOutline, tapCircle, unfinishedNotes, type Mark, type Point } from '#lib/marks.ts';
 
 	/**
@@ -11,10 +14,12 @@
 	 * drawing around an area (or tapping one) adds it with the next number and colour, and a note box per area. An
 	 * area's number on the image is its handle: dragging it (or the arrow keys while it has focus) moves the area, and
 	 * Escape during a drag puts it back. Redraw replaces an area's outline with the next one drawn, keeping its note.
-	 * The image zooms: two fingers pinch and pan, Ctrl+wheel, or Zoom in and Zoom out under it; one finger or the mouse
-	 * draws, and a mouse moves a zoomed image by dragging with Space held or with the middle button. Wide screens list every area beside the image; phones have a row of area numbers
-	 * under it and show the chosen area's note. Under the notes, the references sent with the marks are listed by their
-	 * number in the request, so a note can name one. Closing it, by Done or otherwise, keeps the areas.
+	 * Undo and Redo under the image step back and forward through adding, deleting, moving and redrawing areas while it
+	 * is open; drawing once every area is used says so in a toast. The image zooms: two fingers pinch and pan,
+	 * Ctrl+wheel, or Zoom in and Zoom out under it (wide screens); one finger or the mouse draws, and a mouse moves a
+	 * zoomed image by dragging with Space held or with the middle button. Wide screens list every area beside the image;
+	 * phones have a row of area numbers under it and show the chosen area's note. Closing it, by Done or otherwise,
+	 * keeps the areas.
 	 */
 	interface Props {
 		/** The working image's number and address. */
@@ -22,15 +27,11 @@
 		url: string;
 		alt: string;
 		marks: Mark[];
-		/** The references sent with the marks, after the image and its outlined copy: their number in the request, label as the prompt names it (may be empty) and thumbnail (undefined while it loads). */
-		refs: { badge: number; label: string; src: string | undefined }[];
-		/** The area whose note gets the cursor when it opens (one just drawn on the stage), or null. */
-		focus?: number | null;
 		onsave: (marks: Mark[]) => void;
 		onclose: () => void;
 	}
 
-	let { seq, url, alt, marks: initial, refs, focus = null, onsave, onclose }: Props = $props();
+	let { seq, url, alt, marks: initial, onsave, onclose }: Props = $props();
 
 	const uid = $props.id();
 
@@ -41,9 +42,12 @@
 	let drawing = $state.raw<Point[] | null>(null);
 	/** The area whose outline the next drawing replaces, or null to add a new area. */
 	let redraw = $state<number | null>(null);
-	/** The area whose note shows on phones: the one to focus on opening, if any. */
-	// svelte-ignore state_referenced_locally
-	let selected = $state(focus ?? 0);
+	/** The area whose note shows on phones. */
+	let selected = $state(0);
+	/** Undo and Redo for the areas, while the dialog is open. */
+	let history = $state.raw<MarkHistory>(emptyHistory());
+	/** Toasts shown inside the dialog: the app's own stack sits under it, where they can't be seen or dismissed. */
+	const notices = new Notices();
 
 	// A second finger turns a stroke into a pinch, so the outline it started is dropped.
 	const zoom = new Zoom({ onpinch: () => (drawing = null), pan: 'space' });
@@ -70,7 +74,11 @@
 	}
 
 	function down(e: PointerEvent) {
-		if ((full && redraw === null) || e.button !== 0 || !e.isPrimary || zoom.pinching || zoom.spaceHeld) return;
+		if (e.button !== 0 || !e.isPrimary || zoom.pinching || zoom.spaceHeld) return;
+		if (full && redraw === null) {
+			notices.set('full', 'status', `${MAX_MARKS} of ${MAX_MARKS} areas: delete one to mark another.`);
+			return;
+		}
 		(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
 		drawing = [at(e)];
 	}
@@ -84,6 +92,7 @@
 		const points = isTap(drawing) ? tapCircle(drawing[0], zoom.aspect) : drawing;
 		drawing = null;
 		const i = redraw ?? marks.length;
+		history = record(history, redraw === null ? { kind: 'add', i, mark: { points, note: '' } } : { kind: 'redraw', i, from: marks[i].points, to: points });
 		marks = redraw === null ? addMark(marks, points) : setOutline(marks, redraw, points);
 		redraw = null;
 		await focusNote(i);
@@ -97,9 +106,23 @@
 	}
 
 	function remove(i: number) {
+		history = record(history, { kind: 'remove', i, mark: marks[i] });
 		marks = removeMark(marks, i);
 		redraw = null;
 		selected = Math.max(0, Math.min(selected > i ? selected - 1 : selected, marks.length - 1));
+	}
+
+	const undoStep = $derived(history.done.at(-1));
+	const redoStep = $derived(history.undone.at(-1));
+
+	/** Steps back or forward through the areas' history; the area it changed becomes the chosen one. */
+	function stepHistory(by: typeof undo, step: MarkStep | undefined) {
+		const r = by(history, marks);
+		if (!r || !step) return;
+		history = r.history;
+		marks = r.marks;
+		redraw = null;
+		selected = Math.max(0, Math.min(step.i, marks.length - 1));
 	}
 
 	function grab(e: PointerEvent, i: number) {
@@ -124,6 +147,7 @@
 	function drop(e: PointerEvent, cancelled = false) {
 		if (!grabbed || e.pointerId !== grabbed.id) return;
 		if (cancelled) marks = grabbed.from;
+		else if (grabbed.moved) history = record(history, { kind: 'move', i: grabbed.i, from: grabbed.from[grabbed.i].points, to: marks[grabbed.i].points });
 		dragged = grabbed.moved;
 		grabbed = null;
 	}
@@ -145,12 +169,13 @@
 		const step = steps[e.key];
 		if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
 		e.preventDefault();
+		const from = marks[i].points;
 		marks = moveMark(marks, i, step[0], step[1]);
+		history = record(history, { kind: 'move', i, from, to: marks[i].points }, true);
 	}
 </script>
 
 <Modal fill describedby="{uid}-how"
-	initialFocus={focus === null ? undefined : () => document.getElementById(`${uid}-note-${focus}`)}
 	onclose={() => {
 		onsave(marks);
 		onclose();
@@ -221,20 +246,21 @@
 								{/each}
 							</div>
 						{/if}
-						<span class="zoom-tools">
+						<span class="tool-group history-tools">
+							<button class="btn small tool" type="button" title={undoStep ? `Undo ${stepLabel(undoStep)}` : 'Undo'} disabled={!undoStep} onclick={() => stepHistory(undo, undoStep)}><Icon name="undo" size={16} /><span class="visually-hidden">{undoStep ? `Undo ${stepLabel(undoStep)}` : 'Undo'}</span></button>
+							<button class="btn small tool" type="button" title={redoStep ? `Redo ${stepLabel(redoStep)}` : 'Redo'} disabled={!redoStep} onclick={() => stepHistory(redo, redoStep)}><Icon name="redo" size={16} /><span class="visually-hidden">{redoStep ? `Redo ${stepLabel(redoStep)}` : 'Redo'}</span></button>
+						</span>
+						<span class="tool-group zoom-tools">
 							<button class="btn small tool" type="button" title="Zoom out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button>
 							<button class="btn small tool" type="button" title="Zoom in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button>
 						</span>
 					</div>
 				</div>
 				<div class="side">
-					<div class="side-head">
-						<h3 class="side-h">Areas <span class="mono hint">{marks.length}/{MAX_MARKS}</span></h3>
-						<button class="btn small" type="button" disabled={marks.length === 0} onclick={() => remove(marks.length - 1)}>Undo last area</button>
-					</div>
+					<h3 class="side-h">Areas</h3>
 					{#if redraw !== null}
 						<p class="hint" role="status">Draw area {redraw + 1} again on the image, or tap for a circle. Its note stays.</p>
-					{:else if full}<p class="hint" role="status">{MAX_MARKS} of {MAX_MARKS} areas: delete one to mark another.</p>{/if}
+					{/if}
 					{#if marks.length === 0}
 						<p class="hint">No areas yet. Draw around something on the image, or tap it for a circle.</p>
 					{:else}
@@ -261,23 +287,10 @@
 							{/each}
 						</ol>
 					{/if}
-					{#if refs.length}
-						<section class="sent" aria-labelledby="{uid}-sent">
-							<h3 class="sent-h" id="{uid}-sent">Sent with the marks</h3>
-							<p class="hint">Name one in a note by its number, e.g. “like image 3”.</p>
-							<ul class="sent-list">
-								{#each refs as r (r.badge)}
-									<li class="sent-ref">
-										<img src={r.src} alt="" />
-										<span class="sent-text"><span class="mono">Image {r.badge}</span>{#if r.label}<span class="sent-label" title={r.label}>{r.label}</span>{/if}</span>
-									</li>
-								{/each}
-							</ul>
-						</section>
-					{/if}
 				</div>
 			</div>
 		</div>
+		<Toasts toasts={notices} />
 	{/snippet}
 </Modal>
 
@@ -316,6 +329,8 @@
 	}
 	.work {
 		display: grid;
+		/* A zero minimum: the image's box is sized from this column, so it must never widen the column itself. */
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr) auto;
 		gap: var(--s-2);
 		min-width: 0;
@@ -450,9 +465,12 @@
 		outline: var(--focus-ring);
 		outline-offset: 2px;
 	}
-	.zoom-tools {
+	.tool-group {
 		display: flex;
+		flex: none;
 		gap: var(--s-1);
+	}
+	.history-tools {
 		margin-left: auto;
 	}
 	.tool {
@@ -467,12 +485,6 @@
 		min-width: 0;
 		min-height: 0;
 		overflow: auto;
-	}
-	.side-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-2);
 	}
 	.side-h {
 		margin: 0;
@@ -513,49 +525,6 @@
 	textarea {
 		resize: vertical;
 	}
-	/* The references sent with the marks: read-only, switched on and off on the References board. */
-	.sent {
-		display: grid;
-		gap: var(--s-1);
-		padding-top: var(--s-3);
-		border-top: 1px solid var(--grid);
-	}
-	.sent-h {
-		margin: 0;
-		font-size: var(--step--1);
-	}
-	.sent-list {
-		display: grid;
-		gap: var(--s-2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.sent-ref {
-		display: flex;
-		align-items: center;
-		gap: var(--s-2);
-		min-width: 0;
-	}
-	.sent-ref img {
-		flex: none;
-		width: var(--s-7);
-		height: var(--s-7);
-		object-fit: cover;
-		border-radius: var(--r-control);
-		background: var(--surface-2);
-	}
-	.sent-text {
-		display: grid;
-		min-width: 0;
-		font-size: var(--step--1);
-	}
-	.sent-label {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--text-2);
-	}
 	/*
 	 * Phones: the image takes the screen above a short panel; the numbers under the image pick which area's note
 	 * shows, and the long hint gives way to the one in the panel while nothing is marked.
@@ -572,23 +541,25 @@
 			grid-template-rows: minmax(0, 1fr) auto;
 			gap: var(--s-2);
 		}
+		/* The numbers give up a little width before the row runs out at 320px; they keep the full height. */
 		.chips {
 			display: flex;
+			min-width: 0;
+		}
+		.chip {
+			flex: 0 1 var(--target-main);
+			min-width: var(--s-6);
+		}
+		/* Phones pinch to zoom; the row keeps Undo and Redo. */
+		.zoom-tools,
+		.side-h {
+			display: none;
 		}
 		.side {
 			max-height: 40dvh;
 		}
 		.area:not(.selected) {
 			display: none;
-		}
-		/* One row that scrolls sideways within itself, so the note stays near the top of the short panel. */
-		.sent-list {
-			display: flex;
-			overflow-x: auto;
-		}
-		.sent-ref {
-			flex: none;
-			max-width: 10rem;
 		}
 		textarea {
 			resize: none;

@@ -18,7 +18,6 @@
 	import Chat from './Chat/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
-	import { addMark, type Point } from '#lib/marks.ts';
 	import { spendOf } from '#lib/client/session-spend.svelte.ts';
 	import SaveRecipeDialog from './SaveRecipeDialog/index.ts';
 	import References from './References.svelte';
@@ -27,7 +26,6 @@
 	import UnsavedPanel from './UnsavedPanel.svelte';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { resultAlt } from '#lib/prompt.ts';
-	import { refLabel } from '#lib/slug.ts';
 	import * as act from './session-actions.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
@@ -82,19 +80,6 @@
 	/** What the next message sends, for the "Image N" badges on the board. */
 	const next = $derived(c ? studio.messagePlan(c) : null);
 	const badges = $derived(Object.fromEntries((next?.sent ?? []).filter((r) => r.source === 'board').map((r) => [r.id, r.badge])));
-	/**
-	 * The references marked changes send after the image and its outlined copy, for the Mark changes dialog, each
-	 * labelled as the prompt names it (messageRequest), so `Image #13` reads `result-13` there too.
-	 */
-	const markedRefs = $derived.by(() => {
-		if (!c?.marking) return [];
-		const previews = new Map(c.boardRefs.map((r) => [r.id, r.preview]));
-		return studio
-			.markedPlan(c)
-			.sent.filter((r) => r.source !== 'working' && r.source !== 'guide')
-			.map((r) => ({ badge: r.badge, label: refLabel(r.label), src: previews.get(r.id) || thumbUrl(r.path, r.id) }));
-	});
-
 	// Seconds elapsed while the session's task runs, for the progress indicators. The clock only ticks while a task has started.
 	const clock = new Clock();
 	const elapsed = $derived(c?.startedAt == null ? 0 : Math.max(0, Math.floor((clock.now - c.startedAt) / 1000)));
@@ -104,16 +89,6 @@
 	let savingRecipe = $state(false);
 	/** The board reference being renamed, by its place on the board. */
 	let renamingRef = $state<number | null>(null);
-	/** The area whose note Mark changes opens on: one just drawn on the stage. */
-	let markFocus = $state<number | null>(null);
-
-	/** An outline drawn on the stage becomes the next area, and Mark changes opens on its note. */
-	function drawn(points: Point[]) {
-		if (!c) return;
-		markFocus = c.marks.length;
-		act.setMarks(studio, c, addMark(c.marks, points));
-		c.marking = true;
-	}
 
 	let trashAsk = $state<{ kind: 'session' } | { kind: 'image'; item: SessionItem } | null>(null);
 	let pickFor = $state<SessionItem | null>(null);
@@ -227,7 +202,7 @@
 							{:else}
 								<Icon name="studio" />
 							{/if}
-							<span class="tool-label">References <span class="mono count">{boardOn.length}/{c.boardRefs.length}</span></span>
+							<span class={['tool-label', { on: boardOn.length > 0 }]}>References <span class="mono count">{boardOn.length}/{c.boardRefs.length}</span></span>
 						</button>
 						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('chat'))}>
 							<Icon name="chat" /><span class="tool-label">Chat <span class="mono count">{messages}</span></span>
@@ -262,7 +237,6 @@
 			onview={viewImage}
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
-			ondraw={drawn}
 			onimport={(files) => act.importImage(studio, c, files)}
 			spent={spendOf(c.session.id)}
 			{part}
@@ -341,13 +315,8 @@
 				{url}
 				alt={resultAlt(current)}
 				marks={c.marks}
-				refs={markedRefs}
-				focus={markFocus}
 				onsave={(m) => act.setMarks(studio, c, m)}
-				onclose={() => {
-					c.marking = false;
-					markFocus = null;
-				}}
+				onclose={() => (c.marking = false)}
 			/>
 		{/if}
 	{/if}
@@ -446,6 +415,15 @@
 	}
 	.count {
 		color: var(--text-2);
+	}
+	/* References switched on: the label is green, so it shows at a glance that they go with the next message. */
+	.tool-label.on,
+	.tool-label.on .count {
+		color: var(--ok);
+	}
+	/* The hover background is too light for the green; the label takes the hover's text colour. */
+	.tool:hover:not(:disabled) :is(.tool-label.on, .tool-label.on .count) {
+		color: var(--text);
 	}
 	/* The sent references' pictures, overlapping, in place of the References icon. */
 	.stack {

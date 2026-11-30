@@ -201,7 +201,7 @@
 		if (board.length && onshowrefs) {
 			// The board's references, as the board shows them: the first few sent as small thumbnails, then the count.
 			const on = board.filter((p) => p.on);
-			list.push({ key: 'refs', title: 'References', label: `${on.length} of ${board.length} references`, thumbs: on.slice(0, 3).map((p) => p.src), go: onshowrefs });
+			list.push({ key: 'refs', title: 'References', label: `${on.length} of ${board.length} references`, on: on.length > 0, thumbs: on.slice(0, 3).map((p) => p.src), go: onshowrefs });
 		}
 		return list;
 	});
