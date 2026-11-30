@@ -10,7 +10,7 @@
 
 <script lang="ts">
 	/**
-	 * The text button on history cards, chat images and the stage's bar that makes an image the one the next message works on.
+	 * The text button on Outputs cards, images in Prompts and the stage's bar that makes an image the one the next message works on.
 	 * On the working image it reads Working on, so its name carries the state (no aria-pressed: a toggle's name stays fixed).
 	 */
 	let { seq, current, disabled, onclick }: Props = $props();

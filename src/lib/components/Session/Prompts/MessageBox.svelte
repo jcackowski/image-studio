@@ -74,7 +74,7 @@
 	const uid = $props.id();
 
 	/** The message box can be hidden to give the messages more room; remembered in this browser. */
-	const box = new Collapsible('chat-composer-collapsed');
+	const box = new Collapsible('message-box-collapsed');
 	/** Docked (phones), it is open only while you use it, so the image is clear when you arrive. */
 	let dockOpen = $state(false);
 	const hidden = $derived(docked ? !dockOpen : box.hidden);

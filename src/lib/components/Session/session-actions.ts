@@ -261,12 +261,12 @@ export async function setPlanModel(s: S, c: Composer, id: string, name: string) 
 	if (await s.change(c, (x) => change.setPlanModel(x, id))) c.status = `Plan image in this session now starts with ${name}.`;
 }
 
-/** A new chat marker's id and time. */
+/** A new marker's id and time, for Prompts. */
 function stamp(): change.Stamp {
 	return { id: `m_${randomHex(6)}`, at: new Date().toISOString() };
 }
 
-/** Makes an image the one the next message works on; the chat marks the move when it isn't to the latest image. */
+/** Makes an image the one the next message works on; Prompts marks the move when it isn't to the latest image. */
 export async function workOn(s: S, c: Composer, item: SessionItem) {
 	// Marked areas, and a whole-image change, belong to the image they were meant for.
 	c.marks = [];
@@ -322,7 +322,7 @@ export async function applyRecipe(s: S, c: Composer, recipe: Recipe, mode: chang
 
 // ---------- Send ----------
 
-/** A message as the chat records it, with what its image request used. */
+/** A message as Prompts records it, with what its image request used. */
 function messageEntry(
 	id: string,
 	at: string,
@@ -390,7 +390,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	const retry = c.pending;
 	const marked: PendingMessage['marked'] = retry ? retry.marked : c.marks.length ? { marks: c.marks, note: '', guide: null } : null;
 	if (marked && !readyToSend(marked.marks)) return;
-	/** The message as the chat shows it; marked changes show their notes, and their prompt is built once the plan is known. */
+	/** The message as Prompts shows it; marked changes show their notes, and their prompt is built once the plan is known. */
 	const text = retry ? retry.text : marked ? marksSummary(marked.marks, marked.note) : c.text.trim();
 	if (!text) return;
 	/** What goes back in the text box if nothing is sent: your own text (marked changes never took it). */

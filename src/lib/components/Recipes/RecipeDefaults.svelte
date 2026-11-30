@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ModelPicker from '#lib/components/Session/Chat/ModelPicker.svelte';
+	import ModelPicker from '#lib/components/Session/Prompts/ModelPicker.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import type { RecipeContent } from '#lib/types.ts';
 

@@ -15,7 +15,7 @@
 	import WorkOnButton from './WorkOnButton.svelte';
 
 	/**
-	 * A session's shown image, large; then its refinement history as numbered frames, newest first, grouped by shot
+	 * A session's shown image, large; then its outputs as numbered frames, newest first, grouped by shot
 	 * once there is more than one (the working image's shot first); then `children` (the references board).
 	 *
 	 * The stage shows the working image (the one the next message changes: accent edge, and Working on in its bar)
@@ -23,7 +23,7 @@
 	 * wide screens, with the caption and Previous and Next under it; on phones (`part` 'image') one bar under the image
 	 * holds Previous and Next, the number and the buttons, with Open in new tab and Download in a menu. Previous and
 	 * Next, the left and right arrow keys while focus is on the stage, and a sideways swipe on the image at fit (touch
-	 * or pen) step through the history's order without changing the working image, looping from the last image back to
+	 * or pen) step through the outputs' order without changing the working image, looping from the last image back to
 	 * the first and the other way. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
 	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
 	 * drag moves it. On phones another image has Work on this on its top left corner, and the working image a blue check
@@ -51,24 +51,24 @@
 		onmark: () => void;
 		/** Image files picked or dropped on the empty stage, to start from as the session's next image. */
 		onimport: (files: File[]) => void;
-		/** What the session has cost (see spendOf), shown with the history; undefined until read. */
+		/** What the session has cost (see spendOf), shown with the outputs; undefined until read. */
 		spent?: Spend;
 		/**
-		 * What to show: everything (the image, the history, then `children`), the image alone filling its space (phones),
-		 * or the history alone, without its heading (a phone sheet).
+		 * What to show: everything (the image, the outputs, then `children`), the image alone filling its space (phones),
+		 * or the outputs alone, without their heading (a phone sheet).
 		 */
-		part?: 'all' | 'image' | 'history';
+		part?: 'all' | 'image' | 'outputs';
 		children?: Snippet;
 	}
 
 	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, onimport, spent, part = 'all', children }: Props = $props();
 
-	const history = new Collapsible('history-collapsed');
+	const outputs = new Collapsible('outputs-collapsed');
 	const uid = $props.id();
 
 	/** Newest first within each shot, so the latest image is leftmost. */
 	const shots = $derived(shotGroups(items, current?.uid ?? null));
-	/** Every image in the history's order, for stepping. */
+	/** Every image in the outputs' order, for stepping. */
 	const order = $derived(shots.flatMap((s) => s.items));
 	const index = $derived(shown ? order.findIndex((x) => x.uid === shown.uid) : -1);
 	const stepping = $derived(order.length > 1 && index >= 0);
@@ -156,7 +156,7 @@
 
 	/**
 	 * A sideways swipe on the image at fit with a finger or pen steps: towards the left for the next image, as in the
-	 * history. A zoomed image pans instead, and a second finger makes it a pinch.
+	 * outputs. A zoomed image pans instead, and a second finger makes it a pinch.
 	 */
 	function swipe(el: HTMLElement) {
 		let start: { id: number; x: number; y: number } | null = null;
@@ -209,7 +209,7 @@
 	}
 </script>
 
-{#if part !== 'history'}
+{#if part !== 'outputs'}
 <!-- The arrow keys step while focus is anywhere on the stage. It takes focus from a click (tabindex -1) but isn't a
      tab stop: keyboard users reach it through its buttons. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -335,9 +335,9 @@
 			ondrop={dropFiles}
 		>
 			{#if items.length}
-				<p>New shot: the next image starts afresh. Describe it in the chat, pick an image from the history, or start from an image of your own: drop it here or choose one.</p>
+				<p>New shot: the next image starts afresh. Describe it in the message box, pick an image from Outputs, or start from an image of your own: drop it here or choose one.</p>
 			{:else}
-				<p>Your first image appears here. Describe it in the chat, or start from an image of your own: drop it here or choose one.</p>
+				<p>Your first image appears here. Describe it in the message box, or start from an image of your own: drop it here or choose one.</p>
 			{/if}
 			<button class="btn" type="button" disabled={busy} onclick={() => fileInput?.click()}>Start from an image…</button>
 			<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" tabindex="-1" aria-hidden="true" onchange={pickFile} />
@@ -348,23 +348,23 @@
 {/if}
 
 {#if part === 'all' && items.length}
-	<section class="panel" aria-labelledby="{uid}-history-h">
+	<section class="panel" aria-labelledby="{uid}-outputs-h">
 		<div class="panel-head">
-			<h2 id="{uid}-history-h" class="panel-title titled"><Icon name="history" size={16} />Refinement history <span class="hint mono">{items.length}</span>{#if spentText}<span class="hint spent" title={SPENT_TIP}><span aria-hidden="true">·</span> {spentText}</span>{/if}</h2>
-			<IconButton icon={history.hidden ? 'down' : 'up'} label={history.hidden ? 'Show Refinement history' : 'Hide Refinement history'} expanded={!history.hidden} controls="{uid}-history-body" onclick={() => history.toggle()} />
+			<h2 id="{uid}-outputs-h" class="panel-title titled"><Icon name="history" size={16} />Outputs <span class="hint mono">{items.length}</span>{#if spentText}<span class="hint spent" title={SPENT_TIP}><span aria-hidden="true">·</span> {spentText}</span>{/if}</h2>
+			<IconButton icon={outputs.hidden ? 'down' : 'up'} label={outputs.hidden ? 'Show Outputs' : 'Hide Outputs'} expanded={!outputs.hidden} controls="{uid}-outputs-body" onclick={() => outputs.toggle()} />
 		</div>
-		<div class="collapsible history-body" id="{uid}-history-body" hidden={history.hidden}>
+		<div class="collapsible outputs-body" id="{uid}-outputs-body" hidden={outputs.hidden}>
 			<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Click an image to view it above. The next message works on the image marked Working on; press Work on this to choose another. Drag an image to References below to add it.</span>
-			{@render historyList()}
+			{@render outputsList()}
 		</div>
 	</section>
 {/if}
 
-{#if part === 'history'}
-	<div class="history-body">
+{#if part === 'outputs'}
+	<div class="outputs-body">
 		{#if spentText}<p class="spent-line"><strong>{spentText}</strong> on this session, including deleted images and the calls made for it behind the scenes.</p>{/if}
 		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Tap an image to view it. Work on this picks the image the next message changes; the arrow adds one to a references board.</span>
-		{@render historyList()}
+		{@render outputsList()}
 	</div>
 {/if}
 
@@ -395,7 +395,7 @@
 	</button>
 {/snippet}
 
-{#snippet historyList()}
+{#snippet outputsList()}
 	{#if shots.length > 1}
 		{#each shots as shot (shot.shot)}
 			<section class="shot" aria-labelledby="{uid}-{shot.shot}">
@@ -490,7 +490,7 @@
 		border-radius: var(--r-control);
 		overflow: hidden;
 	}
-	/* The working image has the accent edge, as its history card does. */
+	/* The working image has the accent edge, as its card in Outputs does. */
 	.big-wrap.working .big {
 		box-shadow: 0 0 0 2px var(--accent);
 	}
@@ -769,7 +769,7 @@
 		color: var(--text-2);
 		white-space: nowrap;
 	}
-	.history-body {
+	.outputs-body {
 		display: grid;
 		gap: var(--s-3);
 	}

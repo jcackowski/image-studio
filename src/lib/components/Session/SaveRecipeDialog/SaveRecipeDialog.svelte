@@ -11,7 +11,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import AlwaysLines from '#lib/components/Recipes/AlwaysLines.svelte';
-	import Progress from '#lib/components/Session/Chat/Progress.svelte';
+	import Progress from '#lib/components/Session/Prompts/Progress.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { SaveRecipeState } from './save-recipe.svelte.ts';
 

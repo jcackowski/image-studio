@@ -2,7 +2,7 @@
 
 ## What it is
 
-AI Image Studio is a personal tool for making and refining images with paid image models on [OpenRouter](https://openrouter.ai), Google's Nano Banana by default. You describe an image in a chat, and each later message says what to change in it. Every version is kept, so you can go back to any earlier one and carry on from there.
+AI Image Studio is a personal tool for making and refining images with paid image models on [OpenRouter](https://openrouter.ai), Google's Nano Banana by default. You describe an image in a message, and each later message says what to change in it. Every version is kept, so you can go back to any earlier one and carry on from there.
 
 It is a single-page web app that runs entirely in the browser. It is live at https://imagestudio.jaycackowski.com, runs in Chrome, Edge, Firefox and Safari (including on phones), and can be installed as a desktop app from Chrome or Edge.
 
@@ -21,9 +21,9 @@ It is a single-page web app that runs entirely in the browser. It is live at htt
 | **Library folder** | The folder you pick at setup, or a folder in browser storage where there is no picker. Holds everything the app saves; see "Where files go" in `docs/GUIDE.md`. |
 | **Backup** | One zip of the whole library, made and restored from Settings; the only copy outside the browser of a library kept in browser storage. |
 | **Workspace** | A project. Each has its own Library of sessions and its own Trash. **Default** always exists. |
-| **Session** | One image being worked on: its chat, its references board, its recipes and settings, and every image made in it (the **Refinement history**). |
+| **Session** | One image being worked on: its prompts (the messages you sent), its references board, its recipes and settings, and every image made in it (its **Outputs**). |
 | **Current image** | The image the next message changes. Each new image becomes the current one; **Work on this** picks another. |
-| **Shot** | One chain of edits inside a session. **New shot** starts another from scratch; the Refinement history groups images by shot. |
+| **Shot** | One chain of edits inside a session. **New shot** starts another from scratch; Outputs groups images by shot. |
 | **References** | Images you add to a session's board for the model to use, ticked per message. |
 | **Recipe** | A reusable starting point, shared by every workspace: Always lines that must hold in every image, the references that show them, and default settings. A session started from one, or one it is applied to, gets a copy, which keeps a character, style or place the same across sessions. |
 | **Marked changes** | Areas circled on the current image with **Mark changes**, each with what to change there; only those areas change. The model is sent the image, a copy with the areas outlined and numbered, and the references switched on, which a note can name by number. Only the marked areas are taken from the model's image and blended in, so the rest stays pixel for pixel. Recipe lines aren't sent with marks. |

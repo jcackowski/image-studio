@@ -2,7 +2,7 @@
 	import { canBeBackup, readFallbackPref, writeFallbackPref, type FallbackPref } from '#lib/client/fallback.ts';
 	import { priceLabel, shortModel } from '#lib/client/format.ts';
 	import { DEFAULT_PAID_FALLBACK, SLOW_AFTER_MS } from '#lib/config.ts';
-	import ModelPicker from '#lib/components/Session/Chat/ModelPicker.svelte';
+	import ModelPicker from '#lib/components/Session/Prompts/ModelPicker.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import type { CleanupModelInfo } from '#lib/types.ts';
 

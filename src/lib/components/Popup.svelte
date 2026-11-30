@@ -31,9 +31,9 @@
 		anchor?: string;
 		/** Told when it opens or closes. */
 		ontoggle?: (open: boolean) => void;
-		/** On phones, as tall as it may be whatever it holds, for a list such as the history or the chat. */
+		/** On phones, as tall as it may be whatever it holds, for a list such as Outputs or Prompts. */
 		tall?: boolean;
-		/** Opens scrolled to the end, for a list whose newest item is last (the chat). */
+		/** Opens scrolled to the end, for a list whose newest item is last (Prompts). */
 		atEnd?: boolean;
 		children: Snippet;
 	}

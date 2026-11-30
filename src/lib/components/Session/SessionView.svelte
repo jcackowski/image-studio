@@ -15,7 +15,7 @@
 	import NameDialog from '#lib/components/NameDialog.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import Chat from './Chat/index.ts';
+	import Prompts from './Prompts/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
 	import { spendOf } from '#lib/client/session-spend.svelte.ts';
@@ -31,9 +31,9 @@
 	import type { SessionItem } from '#lib/types.ts';
 
 	/**
-	 * One session: its current image, history and references, and the chat in the rail. On phones the image fills the
+	 * One session: its current image, its outputs and references, and its prompts in the rail. On phones the image fills the
 	 * screen under a bar of its own (back, the title's menu, the main menu), with the message box docked below it and a
-	 * bar of History, References and Chat, each opening a sheet over the image.
+	 * bar of Outputs, References and Prompts, each opening a sheet over the image.
 	 */
 	interface Props {
 		/** The session's id, or null for a new one. */
@@ -45,9 +45,9 @@
 	const studio = getStudio();
 	const uid = $props.id();
 	const phone = new MediaQuery('max-width: 50rem');
-	const sheet = (name: 'history' | 'refs' | 'chat') => `${uid}-${name}`;
+	const sheet = (name: 'outputs' | 'refs' | 'prompts') => `${uid}-${name}`;
 	/** Closes a phone sheet, when one is open. */
-	const closeSheet = (name: 'history' | 'refs' | 'chat') => closePopup(sheet(name));
+	const closeSheet = (name: 'outputs' | 'refs' | 'prompts') => closePopup(sheet(name));
 
 	// The address names the session; opening it loads its file (or reuses its open copy) once the studio is ready.
 	// An effect because it follows the URL, which changes without this component remounting (a new session getting
@@ -114,8 +114,8 @@
 		if (!c) return;
 		view = item && item.uid !== current?.uid ? { c, uid: item.uid, working: current?.uid ?? null } : null;
 		if (phone.current) {
-			closeSheet('history');
-			closeSheet('chat');
+			closeSheet('outputs');
+			closeSheet('prompts');
 		}
 		await tick();
 		const el = document.querySelector<HTMLElement>('[data-stage]');
@@ -128,8 +128,8 @@
 		if (!c) return;
 		act.workOn(studio, c, item);
 		if (phone.current) {
-			closeSheet('history');
-			closeSheet('chat');
+			closeSheet('outputs');
+			closeSheet('prompts');
 		}
 	}
 
@@ -137,7 +137,7 @@
 	function tryAgain(item: SessionItem) {
 		if (!c) return;
 		act.tryAgain(studio, c, item);
-		if (phone.current) closeSheet('chat');
+		if (phone.current) closeSheet('prompts');
 	}
 
 	const messages = $derived(c ? c.chat.filter((e) => e.kind === 'message').length : 0);
@@ -187,12 +187,12 @@
 			<div class="phone">
 				{@render stage('image')}
 				<div class="dock">
-					<div class="dock-box" id="chat-rail">
-						<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="box" docked />
+					<div class="dock-box" id="prompts-rail">
+						<Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="box" docked />
 					</div>
 					<nav class="tools" aria-label="Session panels">
-						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('history'))} disabled={!c.items.length}>
-							<Icon name="history" /><span class="tool-label">History <span class="mono count">{c.items.length}</span></span>
+						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('outputs'))} disabled={!c.items.length}>
+							<Icon name="history" /><span class="tool-label">Outputs <span class="mono count">{c.items.length}</span></span>
 						</button>
 						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('refs'))}>
 							{#if boardOn.length}
@@ -204,8 +204,8 @@
 							{/if}
 							<span class={['tool-label', { on: boardOn.length > 0 }]}>References <span class="mono count">{boardOn.length}/{c.boardRefs.length}</span></span>
 						</button>
-						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('chat'))}>
-							<Icon name="chat" /><span class="tool-label">Chat <span class="mono count">{messages}</span></span>
+						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('prompts'))}>
+							<Icon name="prompts" /><span class="tool-label">Prompts <span class="mono count">{messages}</span></span>
 						</button>
 					</nav>
 				</div>
@@ -216,16 +216,16 @@
 	</View>
 
 	{#if phone.current}
-		<Popup id={sheet('history')} label="Refinement history" tall>{@render stage('history')}</Popup>
+		<Popup id={sheet('outputs')} label="Outputs" tall>{@render stage('outputs')}</Popup>
 		<Popup id={sheet('refs')} label="References" tall>{@render board(true)}</Popup>
-		<Popup id={sheet('chat')} label="Chat" tall atEnd><Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="messages" /></Popup>
+		<Popup id={sheet('prompts')} label="Prompts" tall atEnd><Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="messages" /></Popup>
 	{:else}
-		<aside class="rail" id="chat-rail" aria-label="Chat">
-			<Chat {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} onshowrefs={() => boardPanel?.reveal()} />
+		<aside class="rail" id="prompts-rail" aria-label="Prompts">
+			<Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} onshowrefs={() => boardPanel?.reveal()} />
 		</aside>
 	{/if}
 
-	{#snippet stage(part: 'all' | 'image' | 'history')}
+	{#snippet stage(part: 'all' | 'image' | 'outputs')}
 		<SessionStage
 			items={c.items}
 			{current}

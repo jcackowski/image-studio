@@ -1,6 +1,6 @@
 # AI Image Studio
 
-A local web app for making images with [OpenRouter](https://openrouter.ai). Each image you work on is a session: you describe it in a chat, a paid image model (Nano Banana by default) makes it, and each further message says what to change in it.
+A local web app for making images with [OpenRouter](https://openrouter.ai). Each image you work on is a session: you describe it in a message, a paid image model (Nano Banana by default) makes it, and each further message says what to change in it.
 
 It runs entirely in your browser. Calls go straight from the browser to OpenRouter with your own key, and everything you make is saved as files on your device: in a folder you pick (Chrome, Edge), or in the browser's own storage (Firefox, Safari), with a zip backup. There is no server and no account.
 

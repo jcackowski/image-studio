@@ -10,7 +10,7 @@
 	import { triedOn } from '#lib/components/Session/session-actions.ts';
 	import Progress from './Progress.svelte';
 
-	/** The chat's messages and markers, oldest first, then the message being sent; an intro while there are none. */
+	/** The session's prompts and markers, oldest first, then the message being sent; an intro while there are none. */
 	interface Props {
 		c: Composer;
 		/** Seconds the running generation has taken. */

@@ -14,7 +14,7 @@
 		maxRefs: number;
 		busy: boolean;
 		onfiles: (files: File[]) => void;
-		/** A Refinement history image dropped on the drop area, by its uid. */
+		/** An Outputs image dropped on the drop area, by its uid. */
 		onresult: (key: string) => void;
 		onrename: (index: number) => void;
 		onremove: (index: number) => void;

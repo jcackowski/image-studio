@@ -7,7 +7,7 @@
 	import MessageList from './MessageList.svelte';
 
 	/**
-	 * A session's chat: its messages, oldest first, and a text box that is always there. Above the box are
+	 * A session's prompts: its messages, oldest first, and a text box that is always there. Above the box are
 	 * the recipes and references for the next message; under it, Clean up, Send, and the request's models and image size.
 	 */
 	interface Props {
@@ -48,14 +48,14 @@
 	const planOptions = $derived(withChain(studio.chatModels, PLAN_CHAIN, c.session.planModel ?? ''));
 </script>
 
-<section class="chat" aria-labelledby="{uid}-h">
-	<h2 id="{uid}-h" class="visually-hidden">Chat</h2>
+<section class="prompts" aria-labelledby="{uid}-h">
+	<h2 id="{uid}-h" class="visually-hidden">Prompts</h2>
 	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onview} {ontryagain} />{/if}
 	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} {docked} />{/if}
 </section>
 
 <style>
-	.chat {
+	.prompts {
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-3);
