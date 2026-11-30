@@ -9,6 +9,8 @@
 		/** The group's name, for its section and sheet. */
 		title: string;
 		icon?: 'recipe';
+		/** The group is in use (references switched on): its text is green. */
+		on?: boolean;
 		/** Small images shown as an overlapping stack before the text, in place of an icon; undefined while one loads. */
 		thumbs?: (string | undefined)[];
 		/** What the group holds, opened from the chip; or `go` instead, a place the chip takes you (its arrow says so). */
@@ -75,7 +77,7 @@
 				{@const expanded = phone.current ? sheet === s.key : open === s.key}
 				{#if s.go}
 					<button class="ctx" type="button" {disabled} onclick={s.go}>
-						{@render lead(s)}<span class="text">{s.label}</span><Icon name="arrow" size={14} />
+						{@render lead(s)}<span class={['text', { on: s.on }]}>{s.label}</span><Icon name="arrow" size={14} />
 					</button>
 				{:else if phone.current}
 					<button class={['ctx', { expanded }]} type="button" aria-haspopup="dialog" {disabled} onclick={() => openPopup(`${uid}-${s.key}`)}>
@@ -161,6 +163,10 @@
 	.text {
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	/* References switched on: green, so it shows at a glance that they go with the next message. */
+	.text.on {
+		color: var(--ok);
 	}
 	.ctx.expanded {
 		background: var(--accent-soft);

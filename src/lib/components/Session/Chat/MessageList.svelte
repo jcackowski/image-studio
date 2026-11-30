@@ -119,7 +119,7 @@
 	{#if c.chat.length === 0 && !c.pending}
 		<li class="intro" {@attach revealed}>
 			<p>Describe the image you want. It's sent word for word, with the references you tick below.</p>
-			<p>After that, draw on the image to change part of it, or say what to change in the whole image.</p>
+			<p>After that, mark the areas to change with Mark changes, or say what to change in the whole image.</p>
 		</li>
 	{/if}
 </ol>

@@ -10,7 +10,6 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { shotGroups } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
-	import { extend, isTap, MAX_MARKS, type Point } from '#lib/marks.ts';
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
 	import WorkOnButton from './WorkOnButton.svelte';
@@ -23,14 +22,13 @@
 	 * unless another is being viewed, whose bar has Work on this instead. Its buttons are in a bar above the image on
 	 * wide screens, with the caption and Previous and Next under it; on phones (`part` 'image') one bar under the image
 	 * holds Previous and Next, the number and the buttons, with Open in new tab and Download in a menu. Previous and
-	 * Next, and the left and right arrow keys while focus is on the stage, step through the history's order without
-	 * changing the working image, looping from the last image back to the first and the other way. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
+	 * Next, the left and right arrow keys while focus is on the stage, and a sideways swipe on the image at fit (touch
+	 * or pen) step through the history's order without changing the working image, looping from the last image back to
+	 * the first and the other way. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
 	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
 	 * drag moves it. On phones another image has Work on this on its top left corner, and the working image a blue check
 	 * there instead, so the bar fits one row with the menu always first. Previous and Next follow the
 	 * position, at the end of the caption line on wide screens and of the bar on phones.
-	 * Drawing around something on the working image (at fit, not zoomed in) marks it for a change: the outline goes to
-	 * `ondraw`, which opens Mark changes. A tap or double-tap still zooms, and a zoomed image still pans.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -51,8 +49,6 @@
 		marked: number;
 		/** Opens Mark changes for the current image. */
 		onmark: () => void;
-		/** An outline drawn on the working image (0 to 1 across and down), to mark as a new area. */
-		ondraw: (points: Point[]) => void;
 		/** Image files picked or dropped on the empty stage, to start from as the session's next image. */
 		onimport: (files: File[]) => void;
 		/** What the session has cost (see spendOf), shown with the history; undefined until read. */
@@ -65,7 +61,7 @@
 		children?: Snippet;
 	}
 
-	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, ondraw, onimport, spent, part = 'all', children }: Props = $props();
+	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, onimport, spent, part = 'all', children }: Props = $props();
 
 	const history = new Collapsible('history-collapsed');
 	const uid = $props.id();
@@ -152,41 +148,39 @@
 		step(e.key === 'ArrowLeft' ? -1 : 1);
 	}
 
+	/** Zoom for the shown image; another image starts again at fit, in the shape it was made at. */
+	const zoom = $derived(new Zoom({ doubleTap: true, pan: 'drag', aspect: shown ? startAspect(shown) : undefined }));
+
 	/** On phones the stage is the image alone, with one bar under it. */
-	/** The outline being drawn on the working image, or null. */
-	let drawing = $state.raw<Point[] | null>(null);
+	const phone = $derived(part === 'image');
 
 	/**
-	 * Zoom for the shown image; another image starts again at fit, in the shape it was made at. A second finger turns a
-	 * stroke into a pinch.
+	 * A sideways swipe on the image at fit with a finger or pen steps: towards the left for the next image, as in the
+	 * history. A zoomed image pans instead, and a second finger makes it a pinch.
 	 */
-	const zoom = $derived(new Zoom({ doubleTap: true, pan: 'drag', aspect: shown ? startAspect(shown) : undefined, onpinch: () => (drawing = null) }));
-	/** Drawing marks areas only on the working image, at fit, while nothing is being sent and there is room for one. */
-	const canDraw = $derived(working && !zoom.zoomed && !busy && marked < MAX_MARKS);
-
-	function at(e: PointerEvent): Point {
-		const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-		return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+	function swipe(el: HTMLElement) {
+		let start: { id: number; x: number; y: number } | null = null;
+		const down = (e: PointerEvent) => {
+			start = e.pointerType !== 'mouse' && e.isPrimary && !zoom.zoomed ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+		};
+		const up = (e: PointerEvent) => {
+			if (!start || e.pointerId !== start.id) return;
+			const dx = e.clientX - start.x;
+			const dy = e.clientY - start.y;
+			start = null;
+			if (zoom.zoomed || zoom.pinching) return;
+			if (Math.abs(dx) >= 40 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+		};
+		const cancel = () => (start = null);
+		el.addEventListener('pointerdown', down);
+		el.addEventListener('pointerup', up);
+		el.addEventListener('pointercancel', cancel);
+		return () => {
+			el.removeEventListener('pointerdown', down);
+			el.removeEventListener('pointerup', up);
+			el.removeEventListener('pointercancel', cancel);
+		};
 	}
-
-	function drawStart(e: PointerEvent) {
-		if (e.button !== 0 || !e.isPrimary || zoom.pinching) return;
-		(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
-		drawing = [at(e)];
-	}
-
-	function drawMove(e: PointerEvent) {
-		if (drawing && e.isPrimary) drawing = extend(drawing, at(e));
-	}
-
-	/** A drawn outline becomes an area; a tap is left to the zoom (double-tap zooms). */
-	function drawEnd(e: PointerEvent) {
-		if (!drawing || !e.isPrimary) return;
-		const points = drawing;
-		drawing = null;
-		if (!isTap(points)) ondraw(points);
-	}
-	const phone = $derived(part === 'image');
 
 	function measure(e: Event, z: Zoom) {
 		const img = e.currentTarget as HTMLImageElement;
@@ -248,7 +242,7 @@
 				</div>
 			</div>
 		{/if}
-		<div class={['big-wrap', { working }]}>
+		<div class={['big-wrap', { working }]} {@attach swipe}>
 			{#if damaged}
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
@@ -261,21 +255,6 @@
 								draggable="false"
 								onload={(e) => measure(e, zoom)}
 							/>
-							{#if canDraw}
-								<!-- Pointer drawing only; keyboard users mark areas with Mark changes. -->
-								<svg
-									class="draw"
-									viewBox="0 0 1 1"
-									preserveAspectRatio="none"
-									aria-hidden="true"
-									onpointerdown={drawStart}
-									onpointermove={drawMove}
-									onpointerup={drawEnd}
-									onpointercancel={() => (drawing = null)}
-								>
-									{#if drawing}<polyline points={drawing.map(([x, y]) => `${x},${y}`).join(' ')} />{/if}
-								</svg>
-							{/if}
 						</div>
 					</div>
 				{:else}
@@ -540,6 +519,16 @@
 		touch-action: pan-x pan-y;
 	}
 	/*
+	 * At fit there is nothing to pan, so a sideways drag stays with the page as a swipe (see swipe); wide screens keep
+	 * vertical drags for scrolling the page, phones (where the page doesn't scroll) keep everything.
+	 */
+	.big.zoom:not(.zoomed) {
+		touch-action: pan-y;
+	}
+	.stage.fill .big.zoom:not(.zoomed) {
+		touch-action: none;
+	}
+	/*
 	 * On wide screens the wheel goes on to the page at fit, and past a zoomed image's end. Phones keep it on the image,
 	 * where the page doesn't scroll and a pan past its top would pull to refresh.
 	 */
@@ -572,23 +561,6 @@
 	.zoom-box {
 		position: relative;
 		margin: auto;
-	}
-	/* Over the working image at fit: drawing marks an area. It takes one-finger drags, so they draw rather than scroll. */
-	.draw {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		touch-action: none;
-		cursor: crosshair;
-	}
-	.draw polyline {
-		fill: none;
-		stroke: var(--mark-1);
-		stroke-width: 3px;
-		stroke-linejoin: round;
-		stroke-linecap: round;
-		vector-effect: non-scaling-stroke;
 	}
 	.zoom-box img {
 		width: 100%;
