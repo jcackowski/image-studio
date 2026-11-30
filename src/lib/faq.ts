@@ -69,7 +69,7 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'How do I go back to an earlier version?',
 				a: [
-					'Find it in the **Refinement history** under the image and choose **Work on this**. Your next message changes that image instead.',
+					'Find it in **Outputs** under the image and choose **Work on this**. Your next message changes that image instead.',
 					'**New shot** in the message box starts afresh: the next message makes a new image without using the current one.'
 				]
 			},

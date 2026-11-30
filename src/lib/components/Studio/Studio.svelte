@@ -20,7 +20,7 @@
 	import { libraryBackup } from '#lib/client/backup.svelte.ts';
 	import { getConnection } from '#lib/client/connection.ts';
 
-	/** The app shell: sidebar, the current view (`children`, from the route) and, in a session, the chat rail. */
+	/** The app shell: sidebar, the current view (`children`, from the route) and, in a session, the prompts rail. */
 	interface Props {
 		children: Snippet;
 	}
@@ -148,8 +148,8 @@
 	/>
 	{#if view === 'session'}
 		<ResizeHandle
-			label="Resize chat"
-			controls="chat-rail"
+			label="Resize prompts"
+			controls="prompts-rail"
 			edge="right"
 			width={railNow}
 			min={railLimits.min}
@@ -213,7 +213,7 @@
 <style>
 	/*
 	 * App shell: sidebar | main | rail, each column scrolling on its own.
-	 * In a session the chat rail follows the main column in the DOM, so on phones it comes after the image,
+	 * In a session the prompts rail follows the main column in the DOM, so on phones it comes after the image,
 	 * history and references. On wide screens it is pinned over the grid's empty third column.
 	 */
 	.shell {
@@ -270,7 +270,7 @@
 		}
 	}
 
-	/* Phone: top bar, then the image, history, references and chat in one scrolling column */
+	/* Phone: top bar, then the image, outputs, references and prompts in one scrolling column */
 	@media (max-width: 50rem) {
 		.shell,
 		.shell.library {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'chat' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle' | 'undo' | 'redo';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'prompts' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle' | 'undo' | 'redo';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -52,8 +52,8 @@
 		<path d="M16 10a6 6 0 0 1-10.4 4.1" /><path d="M4 10a6 6 0 0 1 10.4-4.1" /><path d="M14.4 3v3.1h-3.1" /><path d="M5.6 17v-3.1h3.1" />
 	{:else if name === 'history'}
 		<path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6" /><path d="M3.2 3.5v2.9h2.9" /><path d="M10 6.5V10l2.5 1.5" />
-	{:else if name === 'chat'}
-		<path d="M4 4h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9.5L5.5 16.5v-3H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+	{:else if name === 'prompts'}
+		<rect x="3" y="3.5" width="14" height="13" rx="2" /><path d="M6.5 7.5h7M6.5 10.5h7M6.5 13.5h4" />
 	{:else if name === 'up'}
 		<path d="M5 12.5l5-5 5 5" />
 	{:else if name === 'down'}

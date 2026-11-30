@@ -35,7 +35,7 @@ export interface SlowNotice {
 	failed: boolean;
 }
 
-/** A message on its way: shown in the chat until its image is saved or it fails. */
+/** A message on its way: shown in Prompts until its image is saved or it fails. */
 export interface PendingMessage {
 	text: string;
 	at: string;
