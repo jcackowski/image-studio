@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	/** One link in the sidebar's navigation, with an optional count. */
 	interface Props {
@@ -20,10 +21,12 @@
 </script>
 
 <li>
-	<a {href} aria-current={current} title={label} {onclick}>
-		<Icon name={icon} /><span class="rail-hidden">{label}</span>
-		{#if count !== undefined && (count || showZero)}<span class="count mono rail-hidden" aria-label={countLabel}>{count}</span>{/if}
-	</a>
+	<Tip text={label} class="rail-tip">
+		<a {href} aria-current={current} {onclick}>
+			<Icon name={icon} /><span class="rail-hidden">{label}</span>
+			{#if count !== undefined && (count || showZero)}<span class="count mono rail-hidden" aria-label={countLabel}>{count}</span>{/if}
+		</a>
+	</Tip>
 </li>
 
 <style>

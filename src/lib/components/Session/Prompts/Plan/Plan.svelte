@@ -3,6 +3,7 @@
 	import { ASPECT_INFO } from '#lib/config.ts';
 	import type { PlanTopic } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
+	import Tip from '#lib/components/Tip.svelte';
 	import Progress from '../Progress.svelte';
 	import { answer, back, cancelPlan, finish, next, removeAssumed } from './plan-actions.ts';
 
@@ -64,7 +65,7 @@
 					{#each plan.assumed as item, i (i)}
 						<li>
 							<span>{item}</span>
-							<button class="remove" type="button" disabled={busy} aria-label="Leave out: {item}" title="Leave this out" onclick={() => removeAssumed(c, i)}>×</button>
+							<Tip text="Leave this out"><button class="remove" type="button" disabled={busy} aria-label="Leave out: {item}" onclick={() => removeAssumed(c, i)}>×</button></Tip>
 						</li>
 					{/each}
 				</ul>

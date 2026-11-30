@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { routes } from '#lib/client/routes.ts';
@@ -52,9 +53,11 @@
 			</li>
 		{/each}
 		<li class="ws-row">
-			<button class="ws new" type="button" disabled={studio.libBusy} onclick={() => (studio.wsDialog = 'create')} title={studio.libBusy ? busyNote : 'New workspace'}>
-				<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="rail-hidden">New workspace…</span>
-			</button>
+			<Tip text={studio.libBusy ? busyNote : 'New workspace'} class="rail-tip">
+				<button class="ws new" type="button" disabled={studio.libBusy} onclick={() => (studio.wsDialog = 'create')}>
+					<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="rail-hidden">New workspace…</span>
+				</button>
+			</Tip>
 		</li>
 	</ul>
 </section>

@@ -367,8 +367,10 @@
 						<span class="split">
 							{@render cleanupButton(true)}
 							<DropdownMenu.Root>
-								<DropdownMenu.Trigger class="btn split-toggle" disabled={!canAct} aria-label="Other ways to write the prompt">
-									<Icon name="down" size={16} />
+								<DropdownMenu.Trigger disabled={!canAct}>
+									{#snippet child({ props })}
+										<Tip text="Other ways to write the prompt"><button {...props} class="btn split-toggle" aria-label="Other ways to write the prompt"><Icon name="down" size={16} /></button></Tip>
+									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Portal>
 									<DropdownMenu.Content class="menu-content" align="end" sideOffset={4}>

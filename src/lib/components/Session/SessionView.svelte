@@ -4,6 +4,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import { routes } from '#lib/client/routes.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import Popup, { closePopup, openPopup } from '#lib/components/Popup.svelte';
 	import { plural } from '#lib/client/format.ts';
 	import { isImageFile } from '#lib/client/images.ts';
@@ -160,7 +161,7 @@
 		{/snippet}
 
 		{#snippet phoneHead()}
-			<a class="bar-button" href={routes.library}><Icon name="left" /><span class="visually-hidden">Back to the Library</span></a>
+			<Tip text="Back to the Library"><a class="bar-button" href={routes.library}><Icon name="left" /><span class="visually-hidden">Back to the Library</span></a></Tip>
 			{#if c.saved}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger class="bar-title" disabled={studio.isBusy}>
@@ -300,7 +301,7 @@
 			title={ask.kind === 'session' ? `Delete session "${c.session.title || 'Untitled session'}"?` : `Delete image #${ask.item.seq}?`}
 			message={ask.kind === 'session'
 				? `The session and its ${plural(c.items.length, 'image')} move to the trash. You can restore them together from Trash.`
-				: `It moves to the trash and leaves this session's history. You can restore it from Trash.${current && current.uid === ask.item.uid ? ' The next message then works on the latest image left.' : ''}`}
+				: `It moves to the trash and leaves this session's Outputs. You can restore it from Trash.${current && current.uid === ask.item.uid ? ' The next message then works on the latest image left.' : ''}`}
 			confirmLabel={ask.kind === 'session' ? 'Delete session' : 'Delete image'}
 			onconfirm={() => (ask.kind === 'session' ? act.trashSession(studio, c) : act.trashImage(studio, c, ask.item))}
 			onclose={() => (trashAsk = null)}
@@ -374,7 +375,7 @@
 		z-index: 6;
 	}
 	/* The image's buttons are out of reach under that backdrop, so they make way for a larger, uncovered image. */
-	.phone:has(:global(.scrim)) :global(:is(.stage-bar, .stage-corner, .stage-check)) {
+	.phone:has(:global(.scrim)) :global(:is(.stage-bar, .stage-corner, .stage-check, .caption-row)) {
 		display: none;
 	}
 	/* The message box's own edges reach out by this much, as in the rail. */

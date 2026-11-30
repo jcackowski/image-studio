@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { ClassValue } from 'svelte/elements';
 	import type { Attachment } from 'svelte/attachments';
 
 	/**
@@ -13,10 +14,12 @@
 		wide?: boolean;
 		/** Shown; a control may also open and close it, e.g. on a tap. */
 		show?: boolean;
+		/** Classes for the wrapper around the control, e.g. to position it where the control sat on its own. */
+		class?: ClassValue;
 		children: Snippet;
 	}
 
-	let { text, wide = false, show = $bindable(false), children }: Props = $props();
+	let { text, wide = false, show = $bindable(false), class: className, children }: Props = $props();
 
 	/** Where the tooltip sits in the window, once measured. */
 	let at = $state<{ left: number; top: number } | null>(null);
@@ -38,7 +41,7 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && show && (show = false)} />
 
 <span
-	class="wrap"
+	class={['wrap', className]}
 	role="presentation"
 	onpointerenter={() => (show = true)}
 	onpointerleave={() => (show = false)}

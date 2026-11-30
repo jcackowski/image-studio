@@ -247,6 +247,21 @@ select:disabled {
 	clip: rect(0 0 0 0);
 	white-space: nowrap;
 }
+/* A sidebar item's tooltip fills its row, as the item does without one. */
+.rail-tip {
+	display: flex;
+	width: 100%;
+}
+.rail-tip > * {
+	flex: 1;
+	min-width: 0;
+}
+/* The tooltips repeat the names the sidebar shows; only the icon rail, which drops them, needs them. */
+@container sidebar (width >= 10rem) {
+	.rail-tip .tip {
+		display: none;
+	}
+}
 /* Text the sidebar's icon rail drops (the sidebar column is a container, Studio.svelte); screen readers still read it. */
 @container sidebar (width < 10rem) {
 	.rail-hidden {
@@ -344,6 +359,11 @@ select:disabled {
 }
 .menu-item[data-highlighted] {
 	background: var(--accent-soft);
+}
+/* A removal, such as Delete…: red, icon and name. */
+.menu-item.menu-danger,
+.menu-item.menu-danger > svg {
+	color: var(--danger);
 }
 .menu-name {
 	font-size: var(--step--1);

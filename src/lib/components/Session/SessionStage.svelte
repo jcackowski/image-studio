@@ -8,6 +8,7 @@
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { shotGroups } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
@@ -18,17 +19,18 @@
 	 * A session's shown image, large; then its outputs as numbered frames, newest first, grouped by shot
 	 * once there is more than one (the working image's shot first); then `children` (the references board).
 	 *
-	 * The stage shows the working image (the one the next message changes: accent edge, and Working on in its bar)
-	 * unless another is being viewed, whose bar has Work on this instead. Its buttons are in a bar above the image on
-	 * wide screens, with the caption and Previous and Next under it; on phones (`part` 'image') one bar under the image
-	 * holds Previous and Next, the number and the buttons, with Open in new tab and Download in a menu. Previous and
-	 * Next, the left and right arrow keys while focus is on the stage, and a sideways swipe on the image at fit (touch
-	 * or pen) step through the outputs' order without changing the working image, looping from the last image back to
-	 * the first and the other way. Clicking anywhere on the stage focuses it, so the arrow keys step from there.
-	 * The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out (in the phone menu); once zoomed in, a
-	 * drag moves it. On phones another image has Work on this on its top left corner, and the working image a blue check
-	 * there instead, so the bar fits one row with the menu always first. Previous and Next follow the
-	 * position, at the end of the caption line on wide screens and of the bar on phones.
+	 * The stage shows the working image (the one the next message changes: accent edge, and Working on) unless
+	 * another is being viewed, which has Work on this instead. The stage's own width sets the layout (container
+	 * queries, so it looks the same at the same width on any screen): a roomy stage has Work on this and the buttons
+	 * (Mark changes, Open in new tab, Download, Zoom out and in, Delete) in a bar above the image, labelled once there
+	 * is room, and the caption with Previous and Next under it; a compact one has one bar under the image with a menu
+	 * (Open in new tab, Download, Zoom in and out, Delete), Mark changes, the number, its position and Previous and Next,
+	 * and Work on this on the image's top left corner (a blue check on the working image). Delete asks first
+	 * (`ondelete`). Previous and Next, the left and right arrow keys while focus is on the stage, and a sideways swipe
+	 * on the image at fit (touch or pen) step through the outputs' order without changing the working image, looping
+	 * from the last image back to the first and the other way. Clicking anywhere on the stage focuses it, so the arrow
+	 * keys step from there. The image zooms: pinch, double-tap, Ctrl+wheel, or Zoom in and Zoom out; once zoomed in, a
+	 * drag moves it. `part` 'image' (phones) makes the image fill the space it is given.
 	 */
 	interface Props {
 		items: SessionItem[];
@@ -151,8 +153,8 @@
 	/** Zoom for the shown image; another image starts again at fit, in the shape it was made at. */
 	const zoom = $derived(new Zoom({ doubleTap: true, pan: 'drag', aspect: shown ? startAspect(shown) : undefined }));
 
-	/** On phones the stage is the image alone, with one bar under it. */
-	const phone = $derived(part === 'image');
+	/** The image fills the space it is given (phones), instead of keeping its own shape. */
+	const fill = $derived(part === 'image');
 
 	/**
 	 * A sideways swipe on the image at fit with a finger or pen steps: towards the left for the next image, as in the
@@ -189,7 +191,7 @@
 		z.aspect = lastAspect;
 	}
 
-	/** Work on this on a phone's image corner: the button goes once pressed, so focus moves to the stage. */
+	/** Work on this on the image's corner: the button goes once pressed, so focus moves to the stage. */
 	async function workOnFromCorner(item: SessionItem) {
 		onworkon(item);
 		await tick();
@@ -200,7 +202,7 @@
 		openImage(item.files[0], item.sha256[0]).catch(() => {});
 	}
 
-	/** Saves the image, from the phone bar's menu (where a download link can't be the item itself). */
+	/** Saves the image, from the compact bar's menu (where a download link can't be the item itself). */
 	function download(url: string, name: string) {
 		const a = document.createElement('a');
 		a.href = url;
@@ -213,7 +215,7 @@
 <!-- The arrow keys step while focus is anywhere on the stage. It takes focus from a click (tabindex -1) but isn't a
      tab stop: keyboard users reach it through its buttons. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class={['panel', 'stage', { fill: phone }]} id="{uid}-stage" aria-labelledby="{uid}-stage-h" tabindex="-1" data-stage aria-keyshortcuts={stepping ? 'ArrowLeft ArrowRight' : undefined} {onkeydown}>
+<section class={['panel', 'stage', { fill }]} id="{uid}-stage" aria-labelledby="{uid}-stage-h" tabindex="-1" data-stage aria-keyshortcuts={stepping ? 'ArrowLeft ArrowRight' : undefined} {onkeydown}>
 	<h2 id="{uid}-stage-h" class="visually-hidden">{working || !shown ? 'Current image' : `Viewing image #${shown.seq}`}</h2>
 	{#if shown}
 		{@const url = libUrl(shown.files[0], shown.sha256[0])}
@@ -222,32 +224,34 @@
 		<!-- The images either side start loading now, so stepping to them shows them straight away. -->
 		{#each [neighbour(-1), neighbour(1)] as near, i (i)}{#if near}{void libUrl(near.files[0], near.sha256[0])}{/if}{/each}
 		{@const fileName = shown.files[0].split('/').pop() ?? 'image.png'}
-		{#if !phone}
-			<div class="stage-bar">
-				{@render workOn(damaged)}
-				<div class="bar-actions">
-					{#if working && !damaged}{@render markButton()}{/if}
-					{#if !damaged}
-						<button class="btn small bar-btn" type="button" title="Open in new tab" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="bar-label">Open in new tab</span></button>
-						{#if url}
-							<a class="btn small bar-btn" href={url} download={fileName} title="Download"><Icon name="download" size={16} /><span class="bar-label">Download</span></a>
-						{/if}
-						{#if url}
-							<span class="zoom-tools">
-								<button class="btn small bar-btn" type="button" title="Zoom out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button>
-								<button class="btn small bar-btn" type="button" title="Zoom in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button>
-							</span>
-						{/if}
+		<!-- Both arrangements are here; the stage's own width picks one (see the container queries below). -->
+		<div class="stage-bar roomy">
+			{@render workOn(damaged)}
+			<div class="bar-actions">
+				{#if working && !damaged}{@render markButton()}{/if}
+				{#if !damaged}
+					<Tip text="Open in new tab" class="labelled"><button class="btn small bar-btn" type="button" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="bar-label">Open in new tab</span></button></Tip>
+					{#if url}
+						<Tip text="Download" class="labelled"><a class="btn small bar-btn" href={url} download={fileName}><Icon name="download" size={16} /><span class="bar-label">Download</span></a></Tip>
+						<span class="zoom-tools">
+							<Tip text="Zoom out"><button class="btn small bar-btn" type="button" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button></Tip>
+							<Tip text="Zoom in"><button class="btn small bar-btn" type="button" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button></Tip>
+						</span>
 					{/if}
-				</div>
+				{/if}
+				<span class="delete">
+					<Tip text="Delete image #{shown.seq}">
+						<button class="btn small bar-btn remove" type="button" disabled={busy} onclick={() => ondelete(shown)}><Icon name="trash" size={16} /><span class="visually-hidden">Delete image #{shown.seq}</span></button>
+					</Tip>
+				</span>
 			</div>
-		{/if}
+		</div>
 		<div class={['big-wrap', { working }]} {@attach swipe}>
 			{#if damaged}
 				<div class="big damaged" role="img" aria-label="Image #{shown.seq}: damaged or incomplete"><p aria-hidden="true">This image is damaged or incomplete</p></div>
 			{:else}
 				{#if src}
-					<div class={['big', 'zoom', { zoomed: zoom.zoomed, grabbing: zoom.grabbing }]} style:aspect-ratio={phone ? undefined : zoom.aspect} {@attach zoom.viewport}>
+					<div class={['big', 'zoom', { zoomed: zoom.zoomed, grabbing: zoom.grabbing }]} style:aspect-ratio={fill ? undefined : zoom.aspect} {@attach zoom.viewport}>
 						<div class="zoom-box" style:width="{zoom.width}px" style:height="{zoom.height}px">
 							<img
 								{src}
@@ -261,65 +265,63 @@
 					<div class="big"><span class="loading" role="img" aria-label={resultAlt(shown)}></span></div>
 				{/if}
 				<span class="visually-hidden">Image #{shown.seq}{working ? ', working on' : ''}</span>
-				{#if phone && !working}
-					<div class="stage-corner">
+				{#if !working}
+					<div class="stage-corner compact">
 						<WorkOnButton seq={shown.seq} current={false} disabled={busy} onclick={() => workOnFromCorner(shown)} />
 					</div>
-				{:else if phone}
-					<span class="stage-check" title="Working on"><Icon name="check-circle" size={22} /><span class="visually-hidden">Working on #{shown.seq}</span></span>
+				{:else}
+					<span class="stage-check compact"><Icon name="check-circle" size={22} /><span class="visually-hidden">Working on #{shown.seq}</span></span>
 				{/if}
 			{/if}
 		</div>
-		{#if phone}
-			<div class="stage-bar">
-				<div class="bar-actions">
-					{#if !damaged}
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger>
-								{#snippet child({ props })}
-									<button {...props} class="btn small bar-btn" type="button" title="More"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{shown.seq}</span></button>
-								{/snippet}
-							</DropdownMenu.Trigger>
-							<DropdownMenu.Portal>
-								<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
-									<DropdownMenu.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></DropdownMenu.Item>
-									{#if url}
-										<DropdownMenu.Item class="menu-item" onSelect={() => download(url, fileName)}><Icon name="download" size={16} /><span class="menu-name">Download</span></DropdownMenu.Item>
-										<DropdownMenu.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></DropdownMenu.Item>
-										<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="menu-name">Zoom out</span></DropdownMenu.Item>
-									{/if}
-								</DropdownMenu.Content>
-							</DropdownMenu.Portal>
-						</DropdownMenu.Root>
-					{/if}
-					<!-- After the menu, so the menu keeps its place whether or not this image has Mark changes. -->
-					{#if working && !damaged}{@render markButton()}{/if}
-				</div>
-				<div class="nav">
-					<p class="nav-pos"><strong>#{shown.seq}</strong>{#if stepping}<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>{/if}</p>
-					{#if stepping}<span class="arrows">{@render stepButton(-1)}{@render stepButton(1)}</span>{/if}
-				</div>
+		<div class="stage-bar compact">
+			<div class="bar-actions">
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Tip text="More"><button {...props} class="btn small bar-btn" type="button"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{shown.seq}</span></button></Tip>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
+							{#if !damaged}
+								<DropdownMenu.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></DropdownMenu.Item>
+								{#if url}
+									<DropdownMenu.Item class="menu-item" onSelect={() => download(url, fileName)}><Icon name="download" size={16} /><span class="menu-name">Download</span></DropdownMenu.Item>
+									<DropdownMenu.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></DropdownMenu.Item>
+									<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="menu-name">Zoom out</span></DropdownMenu.Item>
+								{/if}
+							{/if}
+							<DropdownMenu.Item class="menu-item menu-danger" disabled={busy} onSelect={() => ondelete(shown)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+				<!-- After the menu, so the menu keeps its place whether or not this image has Mark changes. -->
+				{#if working && !damaged}{@render markButton()}{/if}
 			</div>
-		{:else}
-			<div class="caption-row">
-				<p class="caption">
-					<strong>#{shown.seq}{#if shown.parentSeq}<span class="from">, from #{shown.parentSeq}</span>{/if}</strong>
-					{#if shown.imported}
-						<span class="mono" title={shown.imported.name}>Imported</span>
-					{:else}
-						<span class="mono">{shortModel(shown.model)}</span>
-						<span class="mono">{settingsLabel(shown.settings)}</span>
-						<span class="mono">{costLabel(shown.costUsd)}</span>
-					{/if}
-				</p>
-				{#if stepping}
-					<div class="pager">
-						<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>
-						<span class="arrows">{@render stepButton(-1)}{@render stepButton(1)}</span>
-					</div>
+			<div class="nav">
+				<p class="nav-pos"><strong>#{shown.seq}</strong>{#if stepping}<span class="pos" aria-live="polite"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>{/if}</p>
+				{#if stepping}<span class="arrows">{@render stepButton(-1)}{@render stepButton(1)}</span>{/if}
+			</div>
+		</div>
+		<div class="caption-row roomy">
+			<p class="caption">
+				<strong>#{shown.seq}{#if shown.parentSeq}<span class="from">, from #{shown.parentSeq}</span>{/if}</strong>
+				{#if shown.imported}
+					<span class="mono" title={shown.imported.name}>Imported</span>
+				{:else}
+					<span class="mono">{shortModel(shown.model)}</span>
+					<span class="mono">{settingsLabel(shown.settings)}</span>
+					<span class="mono">{costLabel(shown.costUsd)}</span>
 				{/if}
-			</div>
-		{/if}
+			</p>
+			{#if stepping}
+				<div class="pager">
+					<span class="pos"><span class="visually-hidden">Image #{shown.seq}, </span>{index + 1} of {order.length}</span>
+					<span class="arrows">{@render stepButton(-1)}{@render stepButton(1)}</span>
+				</div>
+			{/if}
+		</div>
 	{:else}
 		<!-- A drop target for image files; the button inside is the way in for keyboards and phones. -->
 		<div
@@ -368,18 +370,13 @@
 	</div>
 {/if}
 
-<!-- After the position: at the end of the caption line on wide screens, and of the bar under the image on phones. -->
+<!-- After the position: at the end of the caption line on a roomy stage, and of the bar under the image on a compact one. -->
 {#snippet stepButton(by: -1 | 1)}
-	<button
-		class="btn small step"
-		type="button"
-		data-step={by}
-		aria-keyshortcuts={by < 0 ? 'ArrowLeft' : 'ArrowRight'}
-		title={by < 0 ? 'Previous image (←)' : 'Next image (→)'}
-		onclick={() => step(by)}
-	>
-		<Icon name={by < 0 ? 'left' : 'right'} size={18} /><span class="visually-hidden">{by < 0 ? 'Previous image' : 'Next image'}</span>
-	</button>
+	<Tip text={by < 0 ? 'Previous image (←)' : 'Next image (→)'}>
+		<button class="btn small step" type="button" data-step={by} aria-keyshortcuts={by < 0 ? 'ArrowLeft' : 'ArrowRight'} onclick={() => step(by)}>
+			<Icon name={by < 0 ? 'left' : 'right'} size={18} /><span class="visually-hidden">{by < 0 ? 'Previous image' : 'Next image'}</span>
+		</button>
+	</Tip>
 {/snippet}
 
 {#snippet workOn(damaged: boolean)}
@@ -390,9 +387,11 @@
 
 {#snippet markButton()}
 	{@const label = marked ? `Edit marks (${marked})` : 'Mark changes'}
-	<button class="btn small bar-btn" type="button" title={label} disabled={busy} onclick={onmark}>
-		<Icon name="edit" size={16} /><span class="bar-label">{label}</span>{#if marked}<span class="bar-count mono" aria-hidden="true">{marked}</span>{/if}
-	</button>
+	<Tip text={label} class="labelled">
+		<button class="btn small bar-btn" type="button" disabled={busy} onclick={onmark}>
+			<Icon name="edit" size={16} /><span class="bar-label">{label}</span>{#if marked}<span class="bar-count mono" aria-hidden="true">{marked}</span>{/if}
+		</button>
+	</Tip>
 {/snippet}
 
 {#snippet outputsList()}
@@ -542,7 +541,7 @@
 	.big.zoom.grabbing {
 		cursor: grabbing;
 	}
-	/* Phones: Work on this (or Working on) on the image's top left corner, lifted off it. */
+	/* Compact: Work on this on the image's top left corner, lifted off it. */
 	.stage-corner {
 		position: absolute;
 		top: var(--s-2);
@@ -602,13 +601,14 @@
 	.damaged {
 		border: 1px dashed var(--danger);
 	}
-	/* The stage's width sets whether the bar's buttons have room for their labels. */
+	/* The stage's own width, not the window's, sets how its buttons and caption are laid out. */
 	.stage {
 		container: stage / inline-size;
 	}
 	/*
-	 * The image's buttons, off the image so they never cover it: Work on this (or Working on) and the rest. On phones
-	 * the bar also holds Previous and Next and the image's number, wrapping onto a second row when it has to.
+	 * The image's buttons, off the image so they never cover it. A compact stage (under 36rem) has one bar under the
+	 * image (the menu and Mark changes, then the number and Previous and Next) and Work on this on the image's corner;
+	 * a roomy one has Work on this and every button in a bar above, and the caption with Previous and Next under it.
 	 */
 	.stage-bar {
 		display: flex;
@@ -623,12 +623,21 @@
 		align-items: center;
 		gap: var(--s-1);
 	}
-	/* Wide screens: the buttons at the bar's end. Phones: the buttons first, then the position and arrows at the end. */
+	/* Roomy: the buttons at the bar's end. Compact: the buttons first, then the position and arrows at the end. */
 	.bar-actions {
 		margin-left: auto;
 	}
-	.stage.fill .bar-actions {
+	.stage-bar.compact .bar-actions {
 		margin-left: 0;
+	}
+	/* Delete stands a little apart from the rest, at the end. */
+	.delete {
+		display: flex;
+		margin-left: var(--s-2);
+	}
+	.bar-btn.remove:hover:not(:disabled) {
+		color: var(--danger);
+		border-color: var(--danger);
 	}
 	.nav {
 		margin-left: auto;
@@ -638,7 +647,7 @@
 		gap: var(--s-2);
 	}
 	/*
-	 * Phones: the working image's sign on its top left corner, where Work on this is on other images; a status rather
+	 * Compact: the working image's sign on its top left corner, where Work on this is on other images; a status rather
 	 * than a button. A disc behind it keeps it clear on any image.
 	 */
 	.stage-check {
@@ -655,11 +664,11 @@
 		box-shadow: 0 2px 8px rgb(5 10 20 / 0.25);
 		pointer-events: none;
 	}
-	/* Phones: the number of marked areas is a badge on Mark changes' corner, so the button keeps its size. */
-	.stage.fill .bar-btn {
+	/* The number of marked areas is a badge on Mark changes' corner, so the button keeps its size. */
+	.bar-btn {
 		position: relative;
 	}
-	.stage.fill .bar-count {
+	.bar-count {
 		position: absolute;
 		top: -6px;
 		right: -6px;
@@ -691,26 +700,39 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-	/* Wide screens with room: every button labelled, at the height of Work on this. */
+	.stage .roomy {
+		display: none;
+	}
+	/* Roomy: the bar above the image and the caption under it, the buttons at the height of Work on this. */
 	@container stage (min-width: 36rem) {
-		.stage:not(.fill) .bar-btn,
-		.stage:not(.fill) .stage-bar :global(.work-on) {
+		.stage .roomy {
+			display: flex;
+		}
+		.stage .compact {
+			display: none;
+		}
+		.stage-bar.roomy .bar-btn,
+		.stage-bar.roomy :global(.work-on) {
 			min-width: 0;
 			min-height: 32px;
 		}
-		.stage:not(.fill) .bar-label {
+		.caption-row .step {
+			width: 32px;
+			height: 32px;
+		}
+	}
+	/* Room for every label: they show, so the count and the tooltips that repeat them go. */
+	@container stage (min-width: 44rem) {
+		.stage-bar.roomy .bar-label {
 			position: static;
 			width: auto;
 			height: auto;
 			overflow: visible;
 			clip-path: none;
 		}
-		.stage:not(.fill) .bar-count {
+		.stage-bar.roomy .bar-count,
+		.stage-bar.roomy :global(.labelled .tip) {
 			display: none;
-		}
-		.stage:not(.fill) .step {
-			width: 32px;
-			height: 32px;
 		}
 	}
 	.nav-pos {
