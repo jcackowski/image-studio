@@ -33,6 +33,8 @@ export interface GenerateInput {
 	draft: Draft;
 	ui: UiChoices;
 	refIds: string[];
+	/** How many of `refIds` lead the request in their given order: 2 for marked changes (the image and its guide), else 0. */
+	lead: number;
 	cleanupModel: string | null;
 	/** First model to try. A model outside the chain is tried on its own. */
 	model: string;
@@ -85,6 +87,7 @@ function build(model: CatalogModel, input: PreviewInput, refs: { id: string; url
 		model,
 		draft: input.draft,
 		refs,
+		lead: input.lead,
 		ui: input.ui,
 		defaults: DEFAULTS,
 		keep: input.keepPlan,

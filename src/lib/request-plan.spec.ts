@@ -64,7 +64,7 @@ describe('sendOrder', () => {
 	];
 
 	it('sends everything sorted by role when under the limit, numbering badges in request order', () => {
-		const { sent, dropped } = sendOrder(list, 14);
+		const { sent, dropped } = sendOrder(list, 14, 0);
 		expect(sent.map((s) => [s.id, s.badge])).toEqual([
 			['b2', 1],
 			['out', 2],
@@ -77,7 +77,7 @@ describe('sendOrder', () => {
 	});
 
 	it('cuts from the end of the fixed order first, then sorts what is sent', () => {
-		const { sent, dropped } = sendOrder(list, 4);
+		const { sent, dropped } = sendOrder(list, 4, 0);
 		expect(sent.map((s) => [s.id, s.badge])).toEqual([
 			['out', 1],
 			['r1', 2],
@@ -88,18 +88,39 @@ describe('sendOrder', () => {
 	});
 
 	it('keeps the given order within a role', () => {
-		expect(sendOrder([{ id: 'x', role: 'other' }, { id: 'y', role: 'other' }], 14).sent.map((s) => s.id)).toEqual(['x', 'y']);
+		expect(sendOrder([{ id: 'x', role: 'other' }, { id: 'y', role: 'other' }], 14, 0).sent.map((s) => s.id)).toEqual(['x', 'y']);
+	});
+
+	it('keeps the lead first and in its order, sorting and cutting only the rest', () => {
+		const lead = [
+			{ id: 'img', role: 'edit-target' as RefRole },
+			{ id: 'guide', role: 'other' as RefRole }
+		];
+		const all = [...lead, { id: 's', role: 'style' as RefRole }, { id: 'x', role: 'subject' as RefRole }, { id: 'y', role: 'other' as RefRole }];
+		expect(sendOrder(all, 14, 2).sent.map((s) => [s.id, s.badge])).toEqual([
+			['img', 1],
+			['guide', 2],
+			['x', 3],
+			['s', 4],
+			['y', 5]
+		]);
+		const cut = sendOrder(all, 3, 2);
+		expect(cut.sent.map((s) => s.id)).toEqual(['img', 'guide', 's']);
+		expect(cut.dropped.map((d) => d.id)).toEqual(['x', 'y']);
+		const tight = sendOrder(all, 1, 2);
+		expect(tight.sent.map((s) => s.id)).toEqual(['img']);
+		expect(tight.dropped.map((d) => d.id)).toEqual(['guide', 's', 'x', 'y']);
 	});
 
 	it('drops everything for a model that takes no references', () => {
-		const { sent, dropped } = sendOrder(list, 0);
+		const { sent, dropped } = sendOrder(list, 0, 0);
 		expect(sent).toEqual([]);
 		expect(dropped).toEqual(list);
 	});
 
 	it('works on candidates and keeps their fields', () => {
 		const c = candidates(input({ working: { ref: 'out', seq: 2 }, board: [ref('b1', 'edit-target')] }));
-		const { sent } = sendOrder(c, 14);
+		const { sent } = sendOrder(c, 14, 0);
 		expect(sent).toEqual([
 			{ ...c[0], badge: 1 },
 			{ ...c[1], badge: 2 }

@@ -27,6 +27,7 @@
 	import UnsavedPanel from './UnsavedPanel.svelte';
 	import { libUrl, thumbUrl } from '#lib/client/library-image.ts';
 	import { resultAlt } from '#lib/prompt.ts';
+	import { refLabel } from '#lib/slug.ts';
 	import * as act from './session-actions.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
@@ -81,6 +82,18 @@
 	/** What the next message sends, for the "Image N" badges on the board. */
 	const next = $derived(c ? studio.messagePlan(c) : null);
 	const badges = $derived(Object.fromEntries((next?.sent ?? []).filter((r) => r.source === 'board').map((r) => [r.id, r.badge])));
+	/**
+	 * The references marked changes send after the image and its outlined copy, for the Mark changes dialog, each
+	 * labelled as the prompt names it (messageRequest), so `Image #13` reads `result-13` there too.
+	 */
+	const markedRefs = $derived.by(() => {
+		if (!c?.marking) return [];
+		const previews = new Map(c.boardRefs.map((r) => [r.id, r.preview]));
+		return studio
+			.markedPlan(c)
+			.sent.filter((r) => r.source !== 'working' && r.source !== 'guide')
+			.map((r) => ({ badge: r.badge, label: refLabel(r.label), src: previews.get(r.id) || thumbUrl(r.path, r.id) }));
+	});
 
 	// Seconds elapsed while the session's task runs, for the progress indicators. The clock only ticks while a task has started.
 	const clock = new Clock();
@@ -328,6 +341,7 @@
 				{url}
 				alt={resultAlt(current)}
 				marks={c.marks}
+				refs={markedRefs}
 				focus={markFocus}
 				onsave={(m) => act.setMarks(studio, c, m)}
 				onclose={() => {

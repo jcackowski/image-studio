@@ -69,7 +69,7 @@ function input(seq: number | null, refs: Ref[] = [], over: Partial<NextMessageIn
 }
 const build = (i: NextMessageInput, text: string) => {
 	const req = messageRequest(nextMessage(i), text);
-	return buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan, rules: [] });
+	return buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), lead: req.lead, ui: {}, defaults: {}, keep: req.keepPlan, rules: [] });
 };
 
 describe('the image request', () => {
@@ -103,8 +103,8 @@ describe('the image request', () => {
 		const req = messageRequest(nextMessage(input(null, [], { cleaned })), 'Wide shot');
 		const wide = { ...model, supported_parameters: { ...model.supported_parameters, aspect_ratio: { type: 'enum' as const, values: ['1:1', '16:9'] } } };
 		const refs = req.refIds.map((id) => ({ id, url: id }));
-		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: {}, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('16:9');
-		expect(buildRequest({ model: wide, draft: req.draft, refs, ui: { aspect_ratio: '1:1' }, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('1:1');
+		expect(buildRequest({ model: wide, draft: req.draft, refs, lead: 0, ui: {}, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('16:9');
+		expect(buildRequest({ model: wide, draft: req.draft, refs, lead: 0, ui: { aspect_ratio: '1:1' }, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('1:1');
 	});
 
 	it('gives a byte-identical body for the same input', () => {
@@ -272,18 +272,35 @@ describe('marked changes', () => {
 	];
 	const busy = () => input(3, [board('a'), board('b', '', 'style')], {}, [mara], mara.id);
 
-	it('sends only the working image to edit and the guide, setting references and recipes aside', () => {
+	it('sends the working image and the guide as Image 1 and 2, then the references, setting Keep and recipe lines aside', () => {
 		const plan = markedMessage(busy(), GUIDE);
 		expect(plan.marked).toBe(true);
 		expect(plan.restyle).toBeNull();
 		expect(plan.sent.map((r) => [r.id, r.role, r.badge])).toEqual([
 			[CUR, 'edit-target', 1],
-			[GUIDE.id, 'other', 2]
+			[GUIDE.id, 'other', 2],
+			[sha('m'), 'subject', 3],
+			[sha('b'), 'style', 4],
+			[sha('a'), 'other', 5]
 		]);
+		expect(plan.dropped).toEqual([]);
 		expect(plan.keep).toEqual([]);
 		expect(plan.keepPlan.lines).toEqual([]);
 		expect(plan.recipes).toEqual([]);
 		expect(plan.cleanedBy).toBeNull();
+	});
+
+	it('leaves out references switched off, and the working image when it is also on the board', () => {
+		const i = input(3, [board('a'), board('c', 'image-3'), board('b', '', 'style')]);
+		const plan = markedMessage({ ...i, session: { ...i.session, refsOff: [sha('a')] } }, GUIDE);
+		expect(plan.sent.map((r) => r.id)).toEqual([CUR, GUIDE.id, sha('b')]);
+	});
+
+	it("cuts references past the model's limit, never the image or its guide", () => {
+		const plan = markedMessage({ ...busy(), maxRefs: 3 }, GUIDE);
+		expect(plan.sent.map((r) => r.id)).toEqual([CUR, GUIDE.id, sha('m')]);
+		expect(plan.dropped.map((r) => r.id)).toEqual([sha('a'), sha('b')]);
+		expect(markedSendable(plan)).toBe(true);
 	});
 
 	it('leaves the usual next message as it was', () => {
@@ -297,11 +314,11 @@ describe('marked changes', () => {
 		expect(plan.sent[1]).toMatchObject({ id: GUIDE_PLACEHOLDER, source: 'guide', name: 'marks' });
 	});
 
-	it('builds the request: the marked changes, then the two images described', () => {
+	it('builds the request: the marked changes, then the two images and the references described', () => {
 		const plan = markedMessage(busy(), GUIDE);
 		const req = messageRequest(plan, markedText(plan, marks, ''));
-		const r = buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), ui: {}, defaults: {}, keep: req.keepPlan, rules: ['No watermarks'] });
-		expect(r.usedRefIds).toEqual([CUR, GUIDE.id]);
+		const r = buildRequest({ model, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), lead: req.lead, ui: {}, defaults: {}, keep: req.keepPlan, rules: ['No watermarks'] });
+		expect(r.usedRefIds).toEqual([CUR, GUIDE.id, sha('m'), sha('b'), sha('a')]);
 		const blocks = r.prompt.split('\n\n');
 		expect(blocks[0].split('\n').slice(0, 3)).toEqual([
 			'Make these changes to image 1, each inside its numbered outline in image 2:',
@@ -310,9 +327,22 @@ describe('marked changes', () => {
 		]);
 		expect(r.prompt).not.toContain('keep these exactly');
 		expect(blocks[1]).toBe('Rules for every image in this workspace:\n- No watermarks');
-		expect(blocks[2]).toBe(
-			'Image 1 is the image to edit: result #3, to be changed.\nImage 2 (marks) is a reference: image 1 with numbered coloured outlines marking where each change goes; a guide only.'
-		);
+		expect(blocks[2].split('\n')).toEqual([
+			'Image 1 is the image to edit: result #3, to be changed.',
+			'Image 2 (marks) is a reference: image 1 with numbered coloured outlines marking where each change goes; a guide only.',
+			'Image 3 (mara-face) is the subject: Mara.',
+			'Image 4 is the style reference.',
+			'Image 5 is a reference.'
+		]);
+	});
+
+	it('keeps the image and its guide first when another model takes fewer images', () => {
+		const plan = markedMessage(busy(), GUIDE);
+		const req = messageRequest(plan, markedText(plan, marks, ''));
+		const small: CatalogModel = { ...model, supported_parameters: { input_references: { type: 'range', min: 0, max: 3 } } };
+		const r = buildRequest({ model: small, draft: req.draft, refs: req.refIds.map((id) => ({ id, url: `data:${id}` })), lead: req.lead, ui: {}, defaults: {}, keep: req.keepPlan, rules: [] });
+		expect(r.usedRefIds).toEqual([CUR, GUIDE.id, sha('m')]);
+		expect(r.droppedRefIds).toEqual([sha('a'), sha('b')]);
 	});
 
 	it('records no Keep or recipes, and the guide among the references', () => {
@@ -324,6 +354,7 @@ describe('marked changes', () => {
 
 	it("can't be sent when the model takes fewer than two images", () => {
 		expect(markedSendable(markedMessage(busy(), GUIDE))).toBe(true);
+		expect(markedSendable(markedMessage({ ...busy(), maxRefs: 2 }, GUIDE))).toBe(true);
 		expect(markedSendable(markedMessage({ ...busy(), maxRefs: 1 }, GUIDE))).toBe(false);
 		expect(markedSendable(nextMessage(busy()))).toBe(false);
 	});
