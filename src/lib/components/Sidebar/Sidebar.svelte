@@ -134,9 +134,11 @@
 
 <!-- Phone: a top bar with a Menu button that opens the same sidebar as a flyout. -->
 <div class="topbar">
-	<button class="menu-button" type="button" aria-expanded={menuOpen} aria-controls={`${uid}-flyout`} onclick={openMenu}>
-		<Icon name="menu" /><span class="visually-hidden">Menu</span>
-	</button>
+	<Tip text="Menu">
+		<button class="menu-button" type="button" aria-expanded={menuOpen} aria-controls={`${uid}-flyout`} onclick={openMenu}>
+			<Icon name="menu" /><span class="visually-hidden">Menu</span>
+		</button>
+	</Tip>
 	<a class="brand" href={routes.library}>
 		{@render mark()}
 		<span>AI Image Studio</span>
@@ -157,9 +159,11 @@
 	<nav class="sidebar" aria-label="Main">
 		{@render contents()}
 	</nav>
-	<button class="close-button" type="button" onclick={closeMenu}>
-		<Icon name="close" /><span class="visually-hidden">Close menu</span>
-	</button>
+	<Tip text="Close menu" class="close-tip">
+		<button class="close-button" type="button" onclick={closeMenu}>
+			<Icon name="close" /><span class="visually-hidden">Close menu</span>
+		</button>
+	</Tip>
 </dialog>
 
 <style>
@@ -315,7 +319,8 @@
 		.flyout .brand {
 			margin-right: calc(var(--target-main) + var(--s-2));
 		}
-		.close-button {
+		/* The tooltip's wrapper holds the Close button in the flyout's corner. */
+		.flyout :global(.close-tip) {
 			position: absolute;
 			top: var(--s-3);
 			right: var(--s-3);

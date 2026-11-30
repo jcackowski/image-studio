@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import type { Toasts } from '#lib/client/toasts.svelte.ts';
 
 	interface Props {
@@ -33,9 +34,11 @@
 					{t.text}
 					{#if t.link}<a class="link" href={t.link.href} onclick={() => toasts.dismiss(t.id)}>{t.link.label}</a>{/if}
 				</p>
-				<button class="close" type="button" onclick={() => toasts.dismiss(t.id)} title="Dismiss">
-					<Icon name="close" size={16} /><span class="visually-hidden">Dismiss</span>
-				</button>
+				<Tip text="Dismiss">
+					<button class="close" type="button" onclick={() => toasts.dismiss(t.id)}>
+						<Icon name="close" size={16} /><span class="visually-hidden">Dismiss</span>
+					</button>
+				</Tip>
 			</div>
 		{/each}
 	</section>

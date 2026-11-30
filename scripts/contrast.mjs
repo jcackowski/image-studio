@@ -55,6 +55,7 @@ const PAIRS = [
 	['text-2', 'accent-soft', 4.5, 'Change list: "from #N" on the highlighted image'],
 	['accent', 'accent-soft', 3, 'Change list: working-image mark on the highlighted image'],
 	['danger', 'accent-soft', 3, 'recipe pill: Remove icon on hover'],
+	['danger', 'accent-soft', 4.5, 'menu: Delete… while highlighted'],
 	...[1, 2, 3, 4, 5].flatMap((n) => [
 		['mark-text', `mark-${n}`, 4.5, `Marked changes: area ${n}'s number on its badge`],
 		[`mark-${n}`, 'surface', 3, `Marked changes: area ${n}'s badge in the dialog's list`],

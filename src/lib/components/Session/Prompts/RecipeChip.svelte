@@ -14,6 +14,7 @@
 
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	/** A recipe in the session as a pill: its name and version, Use vN when a newer version is saved, and Remove. */
 	let { recipe, disabled, onremove, newer, onusenewer }: Props = $props();
@@ -25,9 +26,11 @@
 	{#if newer !== null}
 		<button class="newer" type="button" {disabled} onclick={onusenewer}>Use v{newer}<span class="visually-hidden"> of {recipe.name}, saved since this copy</span></button>
 	{/if}
-	<button class="remove" type="button" {disabled} onclick={onremove}>
-		<Icon name="close" size={14} /><span class="visually-hidden">Remove {recipe.name} from this session</span>
-	</button>
+	<Tip text="Remove from this session">
+		<button class="remove" type="button" {disabled} onclick={onremove}>
+			<Icon name="close" size={14} /><span class="visually-hidden">Remove {recipe.name} from this session</span>
+		</button>
+	</Tip>
 </span>
 
 <style>

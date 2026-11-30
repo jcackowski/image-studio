@@ -3,6 +3,7 @@
 	import { plural } from '#lib/client/format.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import View from '#lib/components/Studio/View.svelte';
@@ -29,7 +30,7 @@
 		/>
 	{/snippet}
 	{#snippet phoneHead()}
-		<button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button>
+		<Tip text="Menu"><button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button></Tip>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger class="bar-title" disabled={studio.libBusy}>
 				<span class="bar-title-text">{studio.currentWorkspace.name}</span><Icon name="down" size={16} /><span class="visually-hidden">, workspace actions</span>

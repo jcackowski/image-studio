@@ -1,6 +1,7 @@
 <script lang="ts" generics="M extends { id: string; name: string }">
 	import { Combobox } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { getPortal } from '#lib/client/portal.ts';
 
 	interface Props {
@@ -66,8 +67,10 @@
 			{placeholder}
 			oninput={(e) => (search = inputText = e.currentTarget.value)}
 		/>
-		<Combobox.Trigger class="picker-trigger" aria-label={listLabel}>
-			<Icon name="right" size={14} />
+		<Combobox.Trigger>
+			{#snippet child({ props })}
+				<Tip text={listLabel} class="picker-tip"><button {...props} class="picker-trigger" aria-label={listLabel}><Icon name="right" size={14} /></button></Tip>
+			{/snippet}
 		</Combobox.Trigger>
 	</div>
 	<Combobox.Portal to={portal?.el ?? 'body'}>
@@ -125,11 +128,14 @@
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
-	.control :global(.picker-trigger) {
+	/* The tooltip's wrapper takes the button's place at the input's end. */
+	.control :global(.picker-tip) {
 		position: absolute;
 		top: 50%;
 		right: 4px;
 		translate: 0 -50%;
+	}
+	.control :global(.picker-trigger) {
 		display: grid;
 		place-items: center;
 		width: 32px;

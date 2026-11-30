@@ -3,6 +3,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import { Toasts as Notices } from '#lib/client/toasts.svelte.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
@@ -247,12 +248,12 @@
 							</div>
 						{/if}
 						<span class="tool-group history-tools">
-							<button class="btn small tool" type="button" title={undoStep ? `Undo ${stepLabel(undoStep)}` : 'Undo'} disabled={!undoStep} onclick={() => stepHistory(undo, undoStep)}><Icon name="undo" size={16} /><span class="visually-hidden">{undoStep ? `Undo ${stepLabel(undoStep)}` : 'Undo'}</span></button>
-							<button class="btn small tool" type="button" title={redoStep ? `Redo ${stepLabel(redoStep)}` : 'Redo'} disabled={!redoStep} onclick={() => stepHistory(redo, redoStep)}><Icon name="redo" size={16} /><span class="visually-hidden">{redoStep ? `Redo ${stepLabel(redoStep)}` : 'Redo'}</span></button>
+							<Tip text={undoStep ? `Undo ${stepLabel(undoStep)}` : 'Undo'}><button class="btn small tool" type="button" disabled={!undoStep} onclick={() => stepHistory(undo, undoStep)}><Icon name="undo" size={16} /><span class="visually-hidden">{undoStep ? `Undo ${stepLabel(undoStep)}` : 'Undo'}</span></button></Tip>
+							<Tip text={redoStep ? `Redo ${stepLabel(redoStep)}` : 'Redo'}><button class="btn small tool" type="button" disabled={!redoStep} onclick={() => stepHistory(redo, redoStep)}><Icon name="redo" size={16} /><span class="visually-hidden">{redoStep ? `Redo ${stepLabel(redoStep)}` : 'Redo'}</span></button></Tip>
 						</span>
 						<span class="tool-group zoom-tools">
-							<button class="btn small tool" type="button" title="Zoom out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button>
-							<button class="btn small tool" type="button" title="Zoom in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button>
+							<Tip text="Zoom out"><button class="btn small tool" type="button" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button></Tip>
+							<Tip text="Zoom in"><button class="btn small tool" type="button" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button></Tip>
 						</span>
 					</div>
 				</div>
