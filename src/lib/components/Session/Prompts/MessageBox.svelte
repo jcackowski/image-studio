@@ -116,16 +116,18 @@
 	/** The Clean up and Plan image explanation is showing. */
 	let aboutShown = $state(false);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
-	/** What the collapsed bar reads: your unsent text, the marked changes, or what the text box asks. */
+	/** The box asks for marks or holds marked changes: nothing to type, so the collapsed bar is a status line, not a text box. */
+	const barStatus = $derived(current !== null && (marks !== null || gated));
+	/**
+	 * What the collapsed bar reads: the marked changes or what to mark (marked changes never send the text), else your
+	 * unsent text or what the text box asks.
+	 */
 	const barText = $derived(
-		c.text.trim() ||
-			(c.marks.length && current
-				? `${plural(c.marks.length, 'marked change')} on #${current.seq}`
-				: current
-					? gated
-						? `Mark what to change on #${current.seq}`
-						: `Say what to change in the whole of #${current.seq}`
-					: 'Describe the image you want')
+		current && marks
+			? `${plural(marks.length, 'marked change')} on #${current.seq}`
+			: current && gated
+				? `Mark what to change on #${current.seq}`
+				: c.text.trim() || (current ? `Say what to change in the whole of #${current.seq}` : 'Describe the image you want')
 	);
 	/**
 	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
@@ -227,12 +229,18 @@
 		<div class="scrim" aria-hidden="true" onclick={() => setOpen(false)}></div>
 	{/if}
 	{#if hidden}
-		<!-- Collapsed, the whole bar opens the box; it looks like the text box it opens. Stop sits beside it while Clean up runs. -->
+		<!--
+			Collapsed, the whole bar opens the box. Where you type, it looks like the text box it opens, with Stop beside it
+			while Clean up runs; where the box asks for marks or holds marked changes, it reads as a status line.
+		-->
 		<div class="bar-row">
-			<button class="bar" type="button" aria-expanded="false" aria-controls="{uid}-body" onclick={expand}>
+			<button class={['bar', barStatus && 'status']} type="button" aria-expanded="false" aria-controls="{uid}-body" onclick={expand}>
 				<span class="bar-thumb">{#if next.working}{@const t = thumbOf(next.working.item)}{#if t}<img src={t} alt="" />{/if}{:else}<Icon name="plus" size={14} />{/if}</span>
-				<span class="bar-field">{barText}</span>
-				<Icon name="up" size={16} />
+				<span class="bar-field">
+					{#if barStatus}<Icon name="edit" size={16} />{/if}
+					<span class="bar-text">{barText}</span>
+				</span>
+				<span class="bar-toggle"><Icon name="up" size={16} /></span>
 				<span class="visually-hidden">, show message box</span>
 			</button>
 			{#if c.busy === 'cleanup'}{@render cleanupButton(false)}{/if}
@@ -514,18 +522,61 @@
 		object-fit: cover;
 	}
 	.bar-field {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
 		flex: 1;
 		min-width: 0;
 		padding: var(--s-2) var(--s-3);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		background: var(--surface);
 		border: 1px solid var(--control);
 		border-radius: var(--r-control);
 	}
-	.bar:hover .bar-field {
+	.bar-text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	/* Drawn like the open box's Hide button (IconButton), so the toggle looks the same both ways; the whole bar is the button. */
+	.bar-toggle {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		color: var(--text-2);
+		background: var(--surface);
+		border: 1px solid var(--grid);
+		border-radius: var(--r-control);
+	}
+	.bar:hover .bar-toggle {
+		color: var(--text);
+		border-color: var(--control);
+	}
+	.bar:not(.status):hover .bar-field {
 		border-color: var(--accent);
+	}
+	/* Nothing to type: a status line rather than a text box, up to two lines. */
+	.bar.status {
+		cursor: pointer;
+	}
+	.status .bar-field {
+		padding-inline: 0;
+		color: var(--text);
+		background: none;
+		border: 0;
+	}
+	.status .bar-text {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		white-space: normal;
+	}
+	.bar.status:hover .bar-text {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 	/* The page above a docked box while it is open: dimmed, and a tap on it collapses the box. It sits under the
 	   dock's own contents (the dock raises itself over the session bar while this is there). */
