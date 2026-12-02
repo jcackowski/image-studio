@@ -40,3 +40,4 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 - `docs/GUIDE.md`: setting up, everyday use, and where files go.
 - `docs/OVERVIEW.md`: the app's purpose and main ideas.
 - `docs/STACK.md`: the technology stack, code layout, and how to change the models.
+- `docs/history/`: past experiments, what they showed, and the decisions that came from them.
