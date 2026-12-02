@@ -15,6 +15,7 @@ import type {
 	RecipeUse,
 	UiChoices,
 	UnsavedResult,
+	UsageEntry,
 	Workspace
 } from '#lib/types.ts';
 import type { KeepPlan } from '#lib/request-plan.ts';
@@ -54,8 +55,14 @@ export interface GenerateInput {
 	marked?: { areas: Point[][]; notes: string[]; note: string; paste: PasteMarked };
 }
 
-/** Takes only the marked areas from the model's image, or says it can't because the image doesn't line up. */
-export type PasteMarked = (image: Uint8Array) => Promise<{ bytes: Uint8Array; kept: 'areas' | 'whole' }>;
+/**
+ * The model's image with only the marked areas taken into the image worked on ('areas'), or, when it doesn't line
+ * up, those areas pasted from it after fitting it over the image worked on ('misaligned'), for you to choose.
+ */
+export type Pasted = { kind: 'areas'; bytes: Uint8Array } | { kind: 'misaligned'; pasted: Uint8Array };
+
+/** Takes only the marked areas from the model's image (client/paste-back.ts). */
+export type PasteMarked = (image: Uint8Array) => Promise<Pasted>;
 
 /** What an estimate needs: a request as it would be sent, without where its result would go. */
 export type PreviewInput = Omit<GenerateInput, 'session' | 'keep' | 'recipes' | 'marked'>;
@@ -150,15 +157,74 @@ async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
 
 /**
  * For marked changes, the model's images with only the marked areas taken into the image worked on, and the model's
- * own images to keep beside them. When any of them doesn't line up, they are all kept as the model made them.
+ * own images to keep beside them; or, when any of them doesn't line up, both ways of using them, to choose between.
  */
-async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']): Promise<{ images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse | null }> {
-	if (!marked) return { images, raw: [], use: null };
-	// The image is paid for by now, so a paste that fails for any reason keeps the model's image rather than losing it.
-	const pasted = await Promise.all(images.map((img) => marked.paste(img.bytes).catch(() => ({ bytes: img.bytes, kept: 'whole' as const }))));
+type PastedBack =
+	| { kind: 'saved'; images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse | null }
+	| { kind: 'choose'; pasted: ImageBytes[]; whole: ImageBytes[]; sent: Omit<MarkedUse, 'kept'> };
+
+async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']): Promise<PastedBack> {
+	if (!marked) return { kind: 'saved', images, raw: [], use: null };
 	const sent = { areas: marked.areas, notes: marked.notes, note: marked.note };
-	if (pasted.some((p) => p.kept === 'whole')) return { images, raw: [], use: { ...sent, kept: 'whole' } };
-	return { images: pasted.map((p) => ({ bytes: p.bytes, mediaType: 'image/png' })), raw: images, use: { ...sent, kept: 'areas' } };
+	let pasted: Pasted[];
+	try {
+		pasted = await Promise.all(images.map((img) => marked.paste(img.bytes)));
+	} catch {
+		// The image is paid for by now, so a paste that fails for any reason keeps the model's image rather than losing it.
+		return { kind: 'saved', images, raw: [], use: { ...sent, kept: 'whole' } };
+	}
+	const png = (p: Pasted): ImageBytes => ({ bytes: p.kind === 'areas' ? p.bytes : p.pasted, mediaType: 'image/png' });
+	if (pasted.some((p) => p.kind === 'misaligned')) return { kind: 'choose', pasted: pasted.map(png), whole: images, sent };
+	return { kind: 'saved', images: pasted.map(png), raw: images, use: { ...sent, kept: 'areas' } };
+}
+
+/** The usage line for a paid image: linked to its result, or to none when it wasn't saved. */
+function spent(meta: UnsavedResult['meta'], resultId: string | null, at: string): UsageEntry {
+	return {
+		format: FORMATS.usage,
+		at,
+		kind: 'image',
+		model: meta.model,
+		costUsd: meta.costUsd,
+		tokens: meta.tokens,
+		workspace: meta.workspace,
+		session: meta.session,
+		resultId,
+		parentId: meta.parentId,
+		title: meta.title
+	};
+}
+
+type Saved = Extract<GenerateResult, { kind: 'done' | 'unsaved' }>;
+
+/**
+ * Saves a paid image and logs what it cost. If it can't be written to the folder, the spend is still logged and
+ * the image is handed back to keep in the page.
+ */
+async function saveResult(held: UnsavedResult, attempts: Attempt[]): Promise<Saved> {
+	let sidecar;
+	try {
+		sidecar = await saveOutputs(held.images, held.meta, held.raw);
+	} catch (e) {
+		await recordUsage(spent(held.meta, null, new Date().toISOString()));
+		const cost = held.meta.costUsd;
+		const billed = cost === null ? 'and billed' : `and billed $${cost.toFixed(4)}`;
+		const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
+		attempts.push({ model: held.meta.model, error: message });
+		return { kind: 'unsaved', message, unsaved: held, attempts };
+	}
+	await recordUsage(spent(held.meta, sidecar.uid, sidecar.createdAt));
+	return { kind: 'done', sidecar, attempts };
+}
+
+/** Saves the way of using a marked change's image that you chose (see generate's 'choose' result). */
+export function saveChosen(held: UnsavedResult): Promise<Saved> {
+	return saveResult(held, []);
+}
+
+/** Discards a marked change's image without saving it; what it cost is still logged. */
+export async function discardChosen(meta: UnsavedResult['meta']): Promise<void> {
+	await recordUsage(spent(meta, null, new Date().toISOString()));
 }
 
 async function fallbackOptions(input: GenerateInput, exclude: string[], rules: string[]): Promise<FallbackOption[]> {
@@ -209,7 +275,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				timeoutMs: 300_000
 			});
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
-			const { images, raw, use } = await pasteBack(await Promise.all(res.data.map(decodeImage)), input.marked);
+			const back = await pasteBack(await Promise.all(res.data.map(decodeImage)), input.marked);
 			const meta: UnsavedResult['meta'] = {
 				format: FORMATS.record,
 				parentId,
@@ -222,7 +288,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				refIds: r.usedRefIds,
 				keep: input.keep ?? [],
 				recipes: input.recipes ?? [],
-				marked: use,
+				marked: back.kind === 'saved' ? back.use : null,
 				imported: null,
 				cleanupModel: input.cleanupModel,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
@@ -233,43 +299,16 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				trashedWithWorkspace: false,
 				trashedWithSession: false
 			};
-			let sidecar;
-			try {
-				sidecar = await saveOutputs(images, meta, raw);
-			} catch (e) {
-				// The image was made and paid for, so the spend is logged even though there is no result to link it to.
-				await recordUsage({
-					format: FORMATS.usage,
-					at: new Date().toISOString(),
-					kind: 'image',
-					model: id,
-					costUsd: meta.costUsd,
-					tokens: meta.tokens,
-					workspace,
-					session: input.session,
-					resultId: null,
-					parentId,
-					title: meta.title
-				});
-				const billed = meta.costUsd === null ? 'and billed' : `and billed $${meta.costUsd.toFixed(4)}`;
-				const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
-				attempts.push({ model: id, error: message });
-				return { kind: 'unsaved', message, unsaved: { images, raw, meta }, attempts };
+			if (back.kind === 'choose') {
+				// Nothing is saved or logged yet: that waits for your choice (saveChosen or discardChosen).
+				return {
+					kind: 'choose',
+					pasted: { images: back.pasted, raw: back.whole, meta: { ...meta, marked: { ...back.sent, kept: 'areas' } } },
+					whole: { images: back.whole, raw: [], meta: { ...meta, marked: { ...back.sent, kept: 'whole' } } },
+					attempts
+				};
 			}
-			await recordUsage({
-				format: FORMATS.usage,
-				at: sidecar.createdAt,
-				kind: 'image',
-				model: id,
-				costUsd: sidecar.costUsd,
-				tokens: sidecar.tokens,
-				workspace,
-				session: sidecar.session,
-				resultId: sidecar.uid,
-				parentId: sidecar.parentId,
-				title: sidecar.title
-			});
-			return { kind: 'done', sidecar, attempts };
+			return await saveResult({ images: back.images, raw: back.raw, meta }, attempts);
 		} catch (e) {
 			const err = e instanceof OpenRouterError ? e : new OpenRouterError(0, 'terminal', (e as Error).message);
 			attempts.push({ model: id, error: `${err.message} ${err.detail}`.trim() });

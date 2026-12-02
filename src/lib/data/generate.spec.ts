@@ -63,7 +63,7 @@ vi.mock('./sessions', () => ({
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
 
-const { generate, preview } = await import('#lib/data/generate.ts');
+const { discardChosen, generate, preview, saveChosen } = await import('#lib/data/generate.ts');
 const { OpenRouterError } = await import('#lib/data/openrouter.ts');
 
 const ok = { data: [{ b64_json: 'AAAA', media_type: 'image/png' }], usage: { cost: 0.04, total_tokens: 1290 } };
@@ -105,7 +105,7 @@ describe('generate: marked changes', () => {
 
 	it("saves the pasted image as the result and the model's own image beside it", async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ bytes: PASTED, kept: 'areas' as const }));
+		const paste = vi.fn(async () => ({ kind: 'areas' as const, bytes: PASTED }));
 		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		expect(res.kind).toBe('done');
 		expect(paste).toHaveBeenCalledWith(MODEL_IMAGE);
@@ -115,14 +115,45 @@ describe('generate: marked changes', () => {
 		expect(meta.marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'areas' });
 	});
 
-	it("keeps the model's whole image when it doesn't line up", async () => {
+	it("holds both ways of using an image that doesn't line up, saving and logging nothing", async () => {
 		failFor([], transient);
-		const paste = vi.fn(async (bytes: Uint8Array) => ({ bytes, kept: 'whole' as const }));
-		await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
+		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED }));
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
+		expect(saveOutputs).not.toHaveBeenCalled();
+		expect(recordUsage).not.toHaveBeenCalled();
+		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
+		const sent = { areas, notes: ['Make it red'], note: 'keep the style' };
+		expect(res.pasted.images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
+		expect(res.pasted.raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(res.pasted.meta.marked).toEqual({ ...sent, kept: 'areas' });
+		expect(res.whole.images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(res.whole.raw).toEqual([]);
+		expect(res.whole.meta.marked).toEqual({ ...sent, kept: 'whole' });
+		expect(res.pasted.meta.costUsd).toBe(0.04);
+	});
+
+	it('saves the chosen way and logs its cost against the result', async () => {
+		failFor([], transient);
+		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED }));
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
+		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
+		const saved = await saveChosen(res.whole);
+		expect(saved.kind).toBe('done');
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
 		expect(images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
 		expect(raw).toEqual([]);
-		expect(meta.marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'whole' });
+		expect(meta.marked?.kept).toBe('whole');
+		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: UID, model: GENERATION_CHAIN[0] }));
+	});
+
+	it('logs the cost of a discarded image with no result', async () => {
+		failFor([], transient);
+		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED }));
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
+		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
+		await discardChosen(res.pasted.meta);
+		expect(saveOutputs).not.toHaveBeenCalled();
+		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: null, session: 's_000000000000' }));
 	});
 
 	it("keeps the paid-for image as the model made it when pasting fails", async () => {

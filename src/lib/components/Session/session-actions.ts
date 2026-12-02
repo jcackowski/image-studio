@@ -22,7 +22,7 @@ import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type
 import { marksSummary, readyToSend, savedOutline, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import { nearestAspect } from '#lib/aspect.ts';
-import type { ChatMessageEntry, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { ChatMessageEntry, OutputSidecar, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
 
@@ -387,6 +387,11 @@ export async function tryAgain(s: S, c: Composer, item: SessionItem) {
  */
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
+	if (c.choice) {
+		// The last image is still waiting for your choice; nothing else is sent until it's made.
+		c.choice = { ...c.choice, open: true };
+		return;
+	}
 	const retry = c.pending;
 	const marked: PendingMessage['marked'] = retry ? retry.marked : c.marks.length ? { marks: c.marks, note: '', guide: null } : null;
 	if (marked && !readyToSend(marked.marks)) return;
@@ -442,19 +447,21 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		c.pending = null;
 		if (res.kind === 'done') {
 			const r = res.sidecar;
-			const entry = messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null });
-			// The new image is the one worked on next, so marks drawn on the old one go, and a whole-image change was for one message.
-			if (marked) c.marks = [];
-			c.wholeImage = false;
-			await s.reloadItems(c);
-			await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
-			if (c.workspace === s.workspace) await s.reloadCards();
-			const cost = r.costUsd === null ? 'Cost not reported' : `Cost ${costLabel(r.costUsd)}`;
 			const skipped = res.attempts.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
-			// Marked changes normally take only the marked areas; say so when the model's image couldn't be lined up for that.
-			const whole = r.marked?.kept === 'whole' ? " Its image didn't line up with the one you marked, so all of it was used." : '';
-			c.status = `Saved image #${c.items.length} from ${shortModel(r.model)}. ${cost}.${skipped}${whole}`;
-			await refreshPreview(s, c);
+			// Only when pasting the areas failed outright; an image that doesn't line up comes back as 'choose'.
+			const whole = r.marked?.kept === 'whole' ? " Its marked areas couldn't be pasted, so all of its image was used." : '';
+			await savedImage(s, c, r, messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), `${skipped}${whole}`);
+		} else if (res.kind === 'choose') {
+			const from = s.workingItem(c)?.seq ?? c.items.length;
+			c.choice = {
+				pasted: res.pasted,
+				whole: res.whole,
+				urls: { pasted: imageUrl(res.pasted.images[0].bytes), whole: imageUrl(res.whole.images[0].bytes) },
+				from,
+				message: { id, at: pending.at, text, plan },
+				open: true
+			};
+			c.status = `The image from ${shortModel(modelId)} didn't line up with #${from}. Choose how to use it.`;
 		} else if (res.kind === 'unsaved') {
 			const meta = res.unsaved.meta;
 			await s.change(c, (x) => change.addMessage(x, messageEntry(id, pending.at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message }), stamp));
@@ -473,6 +480,90 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	} finally {
 		c.busy = '';
 		c.startedAt = null;
+	}
+}
+
+/**
+ * After an image is saved: its message goes in the chat, and it becomes the image worked on, so marks drawn on the
+ * old one go and a whole-image change (for one message) ends.
+ */
+async function savedImage(s: S, c: Composer, r: OutputSidecar, entry: ChatMessageEntry, note: string) {
+	c.marks = [];
+	c.wholeImage = false;
+	await s.reloadItems(c);
+	await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
+	if (c.workspace === s.workspace) await s.reloadCards();
+	const cost = r.costUsd === null ? 'Cost not reported' : `Cost ${costLabel(r.costUsd)}`;
+	c.status = `Saved image #${c.items.length} from ${shortModel(r.model)}. ${cost}.${note}`;
+	await refreshPreview(s, c);
+}
+
+/** An object URL for an image's bytes, of the type they are. */
+function imageUrl(bytes: Uint8Array): string {
+	return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(bytes) ?? 'png'] }));
+}
+
+/** Lets go of a held choice and its previews. */
+function dropChoice(c: Composer) {
+	if (!c.choice) return;
+	URL.revokeObjectURL(c.choice.urls.pasted);
+	URL.revokeObjectURL(c.choice.urls.whole);
+	c.choice = null;
+}
+
+/** Shows or hides the choice's dialog; hidden, the session shows the Not saved yet panel. */
+export function showChoice(c: Composer, open: boolean) {
+	if (c.choice) c.choice = { ...c.choice, open };
+}
+
+/**
+ * Saves the way of using a marked change's image that you chose: its areas pasted after fitting, or its whole
+ * image. The choice stays if saving fails before anything is written.
+ */
+export async function useChoice(s: S, c: Composer, which: 'pasted' | 'whole') {
+	const choice = c.choice;
+	if (!choice) return;
+	c.busy = 'generate';
+	c.error = '';
+	c.status = 'Saving the image…';
+	try {
+		const res = await api.saveChosen(choice[which]);
+		dropChoice(c);
+		const { id, at, text, plan } = choice.message;
+		if (res.kind === 'done') {
+			const r = res.sidecar;
+			const how = which === 'pasted' ? ' Its marked areas were fitted and pasted.' : " The model's whole image was used.";
+			await savedImage(s, c, r, messageEntry(id, at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), how);
+		} else {
+			const meta = res.unsaved.meta;
+			await s.change(c, (x) => change.addMessage(x, messageEntry(id, at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message }), stamp));
+			showUnsaved(s, c, res.unsaved, res.message, id);
+		}
+	} catch (e) {
+		c.fail((e as Error).message);
+	} finally {
+		c.busy = '';
+	}
+}
+
+/** Discards a marked change's image that didn't line up; its cost is logged, and the marks stay to change and send again. */
+export async function discardChoice(s: S, c: Composer) {
+	const choice = c.choice;
+	if (!choice) return;
+	c.busy = 'generate';
+	c.error = '';
+	try {
+		const meta = choice.pasted.meta;
+		await api.discardChosen(meta);
+		dropChoice(c);
+		const { id, at, text, plan } = choice.message;
+		const error = `Discarded: the image didn't line up with #${choice.from}.`;
+		await s.change(c, (x) => change.addMessage(x, messageEntry(id, at, text, plan, meta, { result: null, costUsd: meta.costUsd, error }), stamp));
+		c.status = `Discarded the image. Your marks are still on #${choice.from}: change them, or the image model, and Send again.`;
+	} catch (e) {
+		c.fail((e as Error).message);
+	} finally {
+		c.busy = '';
 	}
 }
 

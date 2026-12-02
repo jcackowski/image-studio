@@ -17,6 +17,7 @@
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import Prompts from './Prompts/index.ts';
+	import ChooseResultDialog, { ChoicePanel } from './ChooseResultDialog/index.ts';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
 	import { spendOf } from '#lib/client/session-spend.svelte.ts';
@@ -180,6 +181,9 @@
 			{/if}
 		{/snippet}
 
+		{#if c.choice && !c.choice.open}
+			<ChoicePanel choice={c.choice} busy={studio.isBusy} onchoose={() => act.showChoice(c, true)} ondiscard={() => act.discardChoice(studio, c)} />
+		{/if}
 		{#if c.unsaved}
 			<UnsavedPanel unsaved={c.unsaved} busy={studio.isBusy} onretry={() => act.retrySave(studio, c)} ondiscard={() => studio.discardUnsaved(c)} />
 		{/if}
@@ -335,6 +339,9 @@
 		/>
 	{/if}
 
+	{#if c.choice?.open}
+		<ChooseResultDialog choice={c.choice} busy={studio.isBusy} onuse={(which) => act.useChoice(studio, c, which)} ondiscard={() => act.discardChoice(studio, c)} onclose={() => act.showChoice(c, false)} />
+	{/if}
 	{#if c.fallback}
 		<FallbackDialog options={c.fallback.options} failures={c.fallback.failures} onpick={(modelId) => act.pickFallback(studio, c, modelId)} onclose={() => act.closeFallback(c)} />
 	{/if}

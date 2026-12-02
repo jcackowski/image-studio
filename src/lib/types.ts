@@ -307,7 +307,12 @@ export type GenerateResult =
 	| { kind: 'done'; sidecar: OutputSidecar; attempts: Attempt[] }
 	| { kind: 'error'; message: string; attempts: Attempt[] }
 	| { kind: 'fallback'; options: FallbackOption[]; attempts: Attempt[] }
-	| { kind: 'unsaved'; message: string; unsaved: UnsavedResult; attempts: Attempt[] };
+	| { kind: 'unsaved'; message: string; unsaved: UnsavedResult; attempts: Attempt[] }
+	/**
+	 * A marked change whose image from the model didn't line up with the image worked on: paid for, not saved, held
+	 * both ways (the areas pasted after fitting it over the image worked on, or its whole image) until you choose.
+	 */
+	| { kind: 'choose'; pasted: UnsavedResult; whole: UnsavedResult; attempts: Attempt[] };
 
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {
@@ -333,7 +338,8 @@ export interface MarkedUse {
 	note: string;
 	/**
 	 * 'areas': only the marked areas were taken from the model's image and blended into the image worked on.
-	 * 'whole': the model's whole image was kept, because it didn't line up with the image worked on.
+	 * 'whole': the model's whole image was kept: it didn't line up with the image worked on and you chose it, or
+	 * the areas couldn't be pasted at all.
 	 */
 	kept: 'areas' | 'whole';
 }
