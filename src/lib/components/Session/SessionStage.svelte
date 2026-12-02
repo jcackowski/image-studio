@@ -14,6 +14,7 @@
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
 	import WorkOnButton from './WorkOnButton.svelte';
+	import DownloadDialog from './DownloadDialog/index.ts';
 
 	/**
 	 * A session's shown image, large; then its outputs as numbered frames, newest first, grouped by shot
@@ -24,7 +25,7 @@
 	 * queries, so it looks the same at the same width on any screen): a roomy stage has Work on this and the buttons
 	 * (Mark changes, Open in new tab, Download, Zoom out and in, Delete) in a bar above the image, labelled once there
 	 * is room, and the caption with Previous and Next under it; a compact one has one bar under the image with a menu
-	 * (Open in new tab, Download, Zoom in and out, Delete), Mark changes, the number, its position and Previous and Next,
+	 * (Open in new tab, Download…, Zoom in and out, Delete), Mark changes, the number, its position and Previous and Next,
 	 * and Work on this on the image's top left corner (a blue check on the working image). Delete asks first
 	 * (`ondelete`). Previous and Next, the left and right arrow keys while focus is on the stage, and a sideways swipe
 	 * on the image at fit (touch or pen) step through the outputs' order without changing the working image, looping
@@ -202,13 +203,8 @@
 		openImage(item.files[0], item.sha256[0]).catch(() => {});
 	}
 
-	/** Saves the image, from the compact bar's menu (where a download link can't be the item itself). */
-	function download(url: string, name: string) {
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = name;
-		a.click();
-	}
+	/** The image whose Download dialog is open. */
+	let downloading = $state<SessionItem | null>(null);
 </script>
 
 {#if part !== 'outputs'}
@@ -223,7 +219,6 @@
 		{@const damaged = isDamaged(shown.files[0])}
 		<!-- The images either side start loading now, so stepping to them shows them straight away. -->
 		{#each [neighbour(-1), neighbour(1)] as near, i (i)}{#if near}{void libUrl(near.files[0], near.sha256[0])}{/if}{/each}
-		{@const fileName = shown.files[0].split('/').pop() ?? 'image.png'}
 		<!-- Both arrangements are here; the stage's own width picks one (see the container queries below). -->
 		<div class="stage-bar roomy">
 			{@render workOn(damaged)}
@@ -232,7 +227,7 @@
 				{#if !damaged}
 					<Tip text="Open in new tab" class="labelled"><button class="btn small bar-btn" type="button" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="bar-label">Open in new tab</span></button></Tip>
 					{#if url}
-						<Tip text="Download" class="labelled"><a class="btn small bar-btn" href={url} download={fileName}><Icon name="download" size={16} /><span class="bar-label">Download</span></a></Tip>
+						<Tip text="Download" class="labelled"><button class="btn small bar-btn" type="button" onclick={() => (downloading = shown)}><Icon name="download" size={16} /><span class="bar-label">Download</span></button></Tip>
 						<span class="zoom-tools">
 							<Tip text="Zoom out"><button class="btn small bar-btn" type="button" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button></Tip>
 							<Tip text="Zoom in"><button class="btn small bar-btn" type="button" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button></Tip>
@@ -287,7 +282,7 @@
 							{#if !damaged}
 								<DropdownMenu.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></DropdownMenu.Item>
 								{#if url}
-									<DropdownMenu.Item class="menu-item" onSelect={() => download(url, fileName)}><Icon name="download" size={16} /><span class="menu-name">Download</span></DropdownMenu.Item>
+									<DropdownMenu.Item class="menu-item" onSelect={() => (downloading = shown)}><Icon name="download" size={16} /><span class="menu-name">Download…</span></DropdownMenu.Item>
 									<DropdownMenu.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></DropdownMenu.Item>
 									<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="menu-name">Zoom out</span></DropdownMenu.Item>
 								{/if}
@@ -347,6 +342,10 @@
 	{/if}
 </section>
 
+{/if}
+
+{#if downloading}
+	<DownloadDialog path={downloading.files[0]} sha256={downloading.sha256[0]} seq={downloading.seq} onclose={() => (downloading = null)} />
 {/if}
 
 {#if part === 'all' && items.length}

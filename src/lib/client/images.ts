@@ -40,6 +40,29 @@ export async function makeThumb(source: Blob): Promise<Blob> {
 	);
 }
 
+/**
+ * The image re-encoded as `type` (image/png, image/jpeg or image/webp) at `quality` (0 to 1, ignored for PNG), at
+ * its own size. JPEG has no transparency, so it is flattened onto white.
+ */
+export async function convertImage(source: Blob, type: string, quality: number): Promise<Blob> {
+	const bitmap = await createImageBitmap(source);
+	const canvas = document.createElement('canvas');
+	canvas.width = bitmap.width;
+	canvas.height = bitmap.height;
+	const ctx = canvas.getContext('2d');
+	if (!ctx) throw new Error('This browser cannot draw images.');
+	if (type === 'image/jpeg') {
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, canvas.width, canvas.height);
+	}
+	ctx.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+	// A browser that can't encode the type gives a PNG instead; that must not be saved under another name.
+	if (!blob || blob.type !== type) throw new Error('This browser could not convert the image.');
+	return blob;
+}
+
 export function isImageFile(file: File): boolean {
 	return /^image\/(png|jpeg|webp|gif)$/.test(file.type);
 }
