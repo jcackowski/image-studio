@@ -63,6 +63,9 @@ export type Offset = readonly [number, number];
 export interface Placer {
 	/** How many marked areas there are. */
 	readonly count: number;
+	/** The image worked on's size, in pixels. */
+	readonly width: number;
+	readonly height: number;
 	/** The part of the image shown for area `i`: the area and a little round it, in image pixels. */
 	viewBox(i: number): Box;
 	/** That part with area `i` pasted from the model's image moved by `offset`. */
@@ -105,6 +108,8 @@ export async function openPlacer(base: Blob, edit: Uint8Array, areas: readonly (
 
 	return {
 		count: areas.length,
+		width,
+		height,
 		viewBox: (i) => views[i],
 		view(i, offset) {
 			const box = work[i];

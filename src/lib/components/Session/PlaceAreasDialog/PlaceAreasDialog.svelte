@@ -44,6 +44,10 @@
 	const offset = $derived(placing.offsets[area] ?? ([0, 0] as const));
 	const box = $derived(placing.placer.viewBox(area));
 	const zoom = $derived(shownWidth / box.w);
+	/** The area's outline as drawn, in image pixels, for the view's overlay. */
+	const outline = $derived(
+		meta.marked?.areas[area]?.map(([x, y]) => `${x * placing.placer.width},${y * placing.placer.height}`).join(' ')
+	);
 
 	/** Where the area is, in words, for the line under the view and screen readers. */
 	const moved = $derived.by(() => {
@@ -86,7 +90,7 @@
 
 <svelte:window {onkeydown} />
 
-<Modal --modal-width="48rem" describedby="{uid}-d" initialFocus={() => saveButton} {onclose}>
+<Modal --modal-width="56rem" describedby="{uid}-d" initialFocus={() => saveButton} {onclose}>
 	{#snippet children({ headingId, close })}
 		<div class="place">
 			<h2 id={headingId}>Line up the change on #{n}</h2>
@@ -96,57 +100,62 @@
 			</p>
 
 			<div class="work">
-			<div class="view">
-				{#if count > 1}
-					<div class="areas">
-						<button class="btn" type="button" disabled={busy} onclick={() => onarea((area + count - 1) % count)}>Previous</button>
-						<span class="which" aria-live="polite">
-							<span class="badge" aria-hidden="true" style:background="var(--mark-{area + 1})">{area + 1}</span>
-							Area {area + 1} of {count}<span class="visually-hidden">, {MARK_COLOURS[area]}</span>
-						</span>
-						<button class="btn" type="button" disabled={busy} onclick={() => onarea((area + 1) % count)}>Next</button>
-					</div>
-				{/if}
-				<div
-					class="frame"
-					style:--w={box.w}
-					style:--h={box.h}
-					style:--most="{box.w * MAX_ZOOM}px"
-					role="img"
-					aria-label={original ? `Area ${area + 1} of #${n} as it was` : `Area ${area + 1} pasted from the model's image`}
-				>
-					<canvas class={{ sharp: zoom >= SHARP_ZOOM }} bind:clientWidth={shownWidth} {@attach draw}></canvas>
-				</div>
-				<p class="hint" aria-live="polite">{original ? `#${n} as it was.` : moved}</p>
-			</div>
-
-			<div class="controls">
-				<div class="pad" role="group" aria-label="Move the area">
-					<button class="btn up" type="button" disabled={busy} onclick={() => onnudge([0, -1])}><Icon name="up" size={16} /><span class="visually-hidden">Move up 1 pixel</span></button>
-					<button class="btn left" type="button" disabled={busy} onclick={() => onnudge([-1, 0])}><Icon name="left" size={16} /><span class="visually-hidden">Move left 1 pixel</span></button>
-					<button class="btn right" type="button" disabled={busy} onclick={() => onnudge([1, 0])}><Icon name="right" size={16} /><span class="visually-hidden">Move right 1 pixel</span></button>
-					<button class="btn down" type="button" disabled={busy} onclick={() => onnudge([0, 1])}><Icon name="down" size={16} /><span class="visually-hidden">Move down 1 pixel</span></button>
-				</div>
-				<div class="checks">
-					<button
-						class="btn"
-						type="button"
-						aria-pressed={original}
-						onpointerdown={(e) => {
-							e.currentTarget.setPointerCapture(e.pointerId);
-							original = true;
-						}}
-						onpointerup={() => (original = false)}
-						onpointercancel={() => (original = false)}
-						onkeydown={(e) => holdKey(e, true)}
-						onkeyup={(e) => holdKey(e, false)}
-						onblur={() => (original = false)}>Hold to show original</button
+				<div class="view">
+					<div
+						class="frame"
+						style:--w={box.w}
+						style:--h={box.h}
+						style:--most="{box.w * MAX_ZOOM}px"
+						role="img"
+						aria-label={original ? `Area ${area + 1} of #${n} as it was` : `Area ${area + 1} pasted from the model's image, outlined`}
 					>
-					<button class="btn" type="button" disabled={busy || (offset[0] === 0 && offset[1] === 0)} onclick={() => onnudge('reset')}>Back to fitted</button>
+						<canvas class={{ sharp: zoom >= SHARP_ZOOM }} bind:clientWidth={shownWidth} {@attach draw}></canvas>
+						{#if !original && outline}
+							<svg viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="none" aria-hidden="true">
+								<polygon class="halo" points={outline} />
+								<polygon points={outline} style:stroke="var(--mark-{area + 1})" />
+							</svg>
+						{/if}
+					</div>
+					<p class="hint" aria-live="polite">{original ? `#${n} as it was.` : moved}</p>
+				</div>
+
+				<div class="controls">
+					{#if count > 1}
+						<div class="areas" role="group" aria-label="Marked areas">
+							{#each { length: count }, i (i)}
+								<button class="area" type="button" aria-pressed={i === area} style:background="var(--mark-{i + 1})" onclick={() => onarea(i)}>
+									{i + 1}<span class="visually-hidden">: area {i + 1}, {MARK_COLOURS[i]}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+					<div class="pad" role="group" aria-label="Move the area">
+						<button class="btn up" type="button" disabled={busy} onclick={() => onnudge([0, -1])}><Icon name="up" size={16} /><span class="visually-hidden">Move up 1 pixel</span></button>
+						<button class="btn left" type="button" disabled={busy} onclick={() => onnudge([-1, 0])}><Icon name="left" size={16} /><span class="visually-hidden">Move left 1 pixel</span></button>
+						<button class="btn right" type="button" disabled={busy} onclick={() => onnudge([1, 0])}><Icon name="right" size={16} /><span class="visually-hidden">Move right 1 pixel</span></button>
+						<button class="btn down" type="button" disabled={busy} onclick={() => onnudge([0, 1])}><Icon name="down" size={16} /><span class="visually-hidden">Move down 1 pixel</span></button>
+					</div>
+					<div class="checks">
+						<button
+							class="btn"
+							type="button"
+							aria-pressed={original}
+							onpointerdown={(e) => {
+								e.currentTarget.setPointerCapture(e.pointerId);
+								original = true;
+							}}
+							onpointerup={() => (original = false)}
+							onpointercancel={() => (original = false)}
+							onkeydown={(e) => holdKey(e, true)}
+							onkeyup={(e) => holdKey(e, false)}
+							onblur={() => (original = false)}>Hold to show original</button
+						>
+						<button class="btn" type="button" disabled={busy || (offset[0] === 0 && offset[1] === 0)} onclick={() => onnudge('reset')}>Back to fitted</button>
+					</div>
+					<p class="hint keys">Arrow keys move the area (with Shift, 10 pixels){count > 1 ? '; [ and ] switch areas' : ''}.</p>
 				</div>
 			</div>
-			</div>
-			<p class="hint keys">Arrow keys move the area (with Shift, 10 pixels){count > 1 ? '; [ and ] switch areas' : ''}.</p>
 
 			<div class="actions">
 				<button class="btn primary" type="button" bind:this={saveButton} disabled={busy} onclick={onsave}>Paste the areas</button>
@@ -161,8 +170,8 @@
 	.place {
 		display: grid;
 		gap: var(--s-4);
-		/* How tall the close-up may be. */
-		--view-h: 55vh;
+		/* How tall the close-up may be: what the window has left after the heading, text and buttons. */
+		--view-h: max(15rem, calc(100dvh - 21rem));
 	}
 	h2 {
 		font-size: var(--step-2);
@@ -184,32 +193,56 @@
 		justify-items: center;
 		min-width: 0;
 	}
+	/* A numbered button per area, in its mark's colour; the one shown is ringed. */
 	.areas {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
+		flex-wrap: wrap;
+		justify-content: center;
 		gap: var(--s-2);
-		width: 100%;
 	}
-	.which {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--s-2);
-		font: 600 var(--step--1) / 1.2 var(--font-ui);
-	}
-	.badge {
-		display: inline-grid;
+	.area {
+		display: grid;
 		place-items: center;
-		width: 20px;
-		height: 20px;
-		font: 700 var(--step--2) / 1 var(--font-ui);
+		width: var(--target-main);
+		height: var(--target-main);
+		padding: 0;
+		font: 700 var(--step--1) / 1 var(--font-ui);
 		color: var(--mark-text);
+		border: 0;
 		border-radius: 999px;
+		cursor: pointer;
+	}
+	.area[aria-pressed='true'] {
+		outline: 2px solid var(--text);
+		outline-offset: 2px;
+	}
+	.area:focus-visible {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
 	}
 	/* As large as fits the width and --view-h, keeping the area's shape, up to MAX_ZOOM times its size. */
 	.frame {
+		position: relative;
 		width: min(100%, var(--most), calc(var(--view-h) * var(--w) / var(--h)));
 		aspect-ratio: var(--w) / var(--h);
+	}
+	/* The outline, drawn over the close-up at two screen pixels whatever the zoom, on a light halo so it shows on any picture. */
+	svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+	polygon {
+		fill: none;
+		stroke-width: 2px;
+		stroke-linejoin: round;
+		vector-effect: non-scaling-stroke;
+	}
+	.halo {
+		stroke: var(--mark-text);
+		stroke-width: 4px;
 	}
 	canvas {
 		display: block;
@@ -230,6 +263,14 @@
 		flex-direction: column;
 		align-items: center;
 		gap: var(--s-4);
+		max-width: 12rem;
+	}
+	.controls .keys {
+		text-align: center;
+	}
+	/* The area buttons, the checks and the hint share the column's width, so their edges line up. */
+	.controls > :not(.pad) {
+		width: 100%;
 	}
 	/* Four arrows in a cross. */
 	.pad {
@@ -287,6 +328,7 @@
 			display: grid;
 			justify-items: center;
 			gap: var(--s-2);
+			max-width: none;
 		}
 		.pad {
 			grid-template-columns: repeat(4, var(--target-main));
