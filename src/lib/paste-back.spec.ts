@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, blur, colourMatch, composite, dilate, FEATHER, fit, followed, REACH, RING, sameShapeOtherSize, type Pixels, type Placement } from '#lib/paste-back.ts';
+import { aligned, blur, colourMatch, composite, differences, dilate, FEATHER, fit, followed, REACH, RING, sameShapeOtherSize, type Pixels, type Placement } from '#lib/paste-back.ts';
 
 describe('sameShapeOtherSize', () => {
 	it("is true for a model's smaller image of the same shape, within 1%", () => {
@@ -262,5 +262,29 @@ describe('fit', () => {
 		expect(p.y).toBeCloseTo(0, 5);
 		expect(p.w).toBeCloseTo(BW, 5);
 		expect(p.h).toBeCloseTo(BH, 5);
+	});
+});
+
+describe('differences', () => {
+	const RED = [211, 47, 47];
+	const WHITE = [255, 255, 255];
+	const isTint = (p: Pixels, x: number, y: number) => {
+		const i = (y * p.width + x) * 4;
+		return p.data[i] > p.data[i + 1] + 60 && p.data[i] > p.data[i + 2] + 60;
+	};
+
+	it('tints only the part that changed, and outlines the marked areas', () => {
+		const base = picture();
+		const edit = { ...base, data: new Uint8ClampedArray(base.data) };
+		// A changed square away from the marked area.
+		for (let y = 80; y < 100; y++) for (let x = 20; x < 40; x++) edit.data.set([255, 255, 0, 255], (y * W + x) * 4);
+		const mask = new Uint8Array(W * H);
+		for (let y = 20; y < 40; y++) for (let x = 100; x < 120; x++) mask[y * W + x] = 255;
+		const d = differences(base, edit, mask, RED, WHITE);
+		expect(isTint(d, 30, 90)).toBe(true);
+		expect(isTint(d, 70, 60)).toBe(false);
+		expect(isTint(d, 110, 30)).toBe(false);
+		const ring = ((20 - 1) * W + 110) * 4;
+		expect([...d.data.subarray(ring, ring + 3)]).toEqual(WHITE);
 	});
 });

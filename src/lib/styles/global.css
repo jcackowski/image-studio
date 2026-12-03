@@ -374,6 +374,44 @@ select:disabled {
 	color: var(--text-2);
 }
 
+/*
+ * A segmented control (bits-ui RadioGroup with class "segments", items "segment"): options of equal width sharing one
+ * outline; the chosen one is filled with the accent, as a selection.
+ */
+.segments {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	padding: 2px;
+	border: 1px solid var(--control);
+	border-radius: var(--r-control);
+}
+.segment {
+	min-height: var(--target-min);
+	padding: var(--s-1) var(--s-3);
+	font: 500 var(--step--1) / 1.2 var(--font-ui);
+	color: var(--text);
+	background: none;
+	border: 0;
+	border-radius: calc(var(--r-control) - 2px);
+	cursor: pointer;
+}
+.segment:hover:not([data-disabled]) {
+	background: var(--surface-2);
+}
+.segment[data-state='checked'] {
+	color: var(--accent-text);
+	background: var(--accent);
+}
+.segment:focus-visible {
+	outline: var(--focus-ring);
+	outline-offset: 2px;
+}
+.segment[data-disabled] {
+	color: var(--text-2);
+	cursor: not-allowed;
+}
+
 /* Panels: content blocks separated by 1px grid lines */
 .panel {
 	display: grid;

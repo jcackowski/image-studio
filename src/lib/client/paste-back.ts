@@ -1,6 +1,6 @@
 import { MIME, sniffImage } from '#lib/data/library.ts';
 import type { Point } from '#lib/marks.ts';
-import { aligned, composite, fit, GROW, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
+import { aligned, composite, differences, fit, GROW, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
 import type { Pasted } from '#lib/data/generate.ts';
 
 /** A 2D canvas of this size, for reading or writing pixels. */
@@ -50,6 +50,12 @@ async function encodePng(img: Pixels): Promise<Uint8Array> {
 	return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** A colour token's value as [r, g, b] (tokens.css gives these as #rrggbb), or `fallback` if it isn't one. */
+function tokenRgb(name: string, fallback: number[]): number[] {
+	const hex = /^#([0-9a-f]{6})$/i.exec(getComputedStyle(document.documentElement).getPropertyValue(name).trim())?.[1];
+	return hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) : fallback;
+}
+
 /** The model's image drawn over the image worked on (so anything it doesn't cover stays as it was) at `p`. */
 async function placedOver(base: Blob, edit: Blob, p: { x: number; y: number; w: number; h: number }): Promise<Pixels> {
 	const [under, over] = await Promise.all([
@@ -71,7 +77,8 @@ async function placedOver(base: Blob, edit: Blob, p: { x: number; y: number; w: 
  * rest stays exactly as it was. When the model's image is the same shape at another size, the image worked on is
  * scaled to its size first, so the result is at the model's size. When the model's image doesn't line up with it,
  * the model's image is fitted over the image worked on (see fit) and the areas pasted from that, at the image
- * worked on's size, for you to choose between it and the model's whole image.
+ * worked on's size, for you to choose between it and the model's whole image; the fitted image and where it differs
+ * (see differences) come back too, to compare them.
  */
 export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[]): Promise<Pasted> {
 	const editBlob = new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] });
@@ -82,5 +89,10 @@ export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly 
 	if (aligned(before, after, mask)) return { kind: 'areas', bytes: await encodePng(composite(before, after, mask)) };
 	const own = before === original ? mask : areaMask(areas, original.width, original.height);
 	const fitted = await placedOver(base, editBlob, fit(original, after, own));
-	return { kind: 'misaligned', pasted: await encodePng(composite(original, fitted, own)) };
+	const [pasted, whole, changed] = await Promise.all([
+		encodePng(composite(original, fitted, own)),
+		encodePng(fitted),
+		encodePng(differences(original, fitted, own, tokenRgb('--mark-1', [211, 47, 47]), tokenRgb('--mark-text', [255, 255, 255])))
+	]);
+	return { kind: 'misaligned', pasted, fitted: whole, differences: changed };
 }

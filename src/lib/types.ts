@@ -312,7 +312,13 @@ export type GenerateResult =
 	 * A marked change whose image from the model didn't line up with the image worked on: paid for, not saved, held
 	 * both ways (the areas pasted after fitting it over the image worked on, or its whole image) until you choose.
 	 */
-	| { kind: 'choose'; pasted: UnsavedResult; whole: UnsavedResult; attempts: Attempt[] };
+	| { kind: 'choose'; pasted: UnsavedResult; whole: UnsavedResult; views: ChooseViews; attempts: Attempt[] };
+
+/** For comparing a held marked change (first image only, never saved): the model's image lined up with the image worked on, and where it differs. */
+export interface ChooseViews {
+	fitted: ImageBytes;
+	differences: ImageBytes;
+}
 
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {

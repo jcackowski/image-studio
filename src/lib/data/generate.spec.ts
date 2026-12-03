@@ -102,6 +102,8 @@ describe('generate: marked changes', () => {
 	/** What the model returned in `ok`: base64 "AAAA". */
 	const MODEL_IMAGE = new Uint8Array([0, 0, 0]);
 	const PASTED = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+	const FITTED = new Uint8Array([1]);
+	const DIFFS = new Uint8Array([2]);
 
 	it("saves the pasted image as the result and the model's own image beside it", async () => {
 		failFor([], transient);
@@ -117,7 +119,7 @@ describe('generate: marked changes', () => {
 
 	it("holds both ways of using an image that doesn't line up, saving and logging nothing", async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED }));
+		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, fitted: FITTED, differences: DIFFS }));
 		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		expect(saveOutputs).not.toHaveBeenCalled();
 		expect(recordUsage).not.toHaveBeenCalled();
@@ -130,11 +132,12 @@ describe('generate: marked changes', () => {
 		expect(res.whole.raw).toEqual([]);
 		expect(res.whole.meta.marked).toEqual({ ...sent, kept: 'whole' });
 		expect(res.pasted.meta.costUsd).toBe(0.04);
+		expect(res.views).toEqual({ fitted: { bytes: FITTED, mediaType: 'image/png' }, differences: { bytes: DIFFS, mediaType: 'image/png' } });
 	});
 
 	it('saves the chosen way and logs its cost against the result', async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED }));
+		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, fitted: FITTED, differences: DIFFS }));
 		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
 		const saved = await saveChosen(res.whole);
@@ -148,7 +151,7 @@ describe('generate: marked changes', () => {
 
 	it('logs the cost of a discarded image with no result', async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED }));
+		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, fitted: FITTED, differences: DIFFS }));
 		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
 		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
 		await discardChosen(res.pasted.meta);

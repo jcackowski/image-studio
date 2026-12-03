@@ -452,14 +452,17 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			const whole = r.marked?.kept === 'whole' ? " Its marked areas couldn't be pasted, so all of its image was used." : '';
 			await savedImage(s, c, r, messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), `${skipped}${whole}`);
 		} else if (res.kind === 'choose') {
-			const from = s.workingItem(c)?.seq ?? c.items.length;
+			// The image the areas were marked on; if it has gone meanwhile, the choice is still offered without it.
+			const marked = c.items.find((x) => x.uid === res.pasted.meta.parentId);
+			const from = marked?.seq ?? s.workingItem(c)?.seq ?? c.items.length;
 			// Done before the dialog opens, so its buttons are enabled and Paste the areas can take the focus.
 			c.busy = '';
 			c.startedAt = null;
 			c.choice = {
 				pasted: res.pasted,
 				whole: res.whole,
-				urls: { pasted: imageUrl(res.pasted.images[0].bytes), whole: imageUrl(res.whole.images[0].bytes) },
+				before: marked ? { path: marked.files[0], sha256: marked.sha256[0] } : null,
+				urls: { pasted: imageUrl(res.pasted.images[0].bytes), whole: imageUrl(res.views.fitted.bytes), differences: imageUrl(res.views.differences.bytes) },
 				from,
 				message: { id, at: pending.at, text, plan },
 				open: true
@@ -511,6 +514,7 @@ function dropChoice(c: Composer) {
 	if (!c.choice) return;
 	URL.revokeObjectURL(c.choice.urls.pasted);
 	URL.revokeObjectURL(c.choice.urls.whole);
+	URL.revokeObjectURL(c.choice.urls.differences);
 	c.choice = null;
 }
 

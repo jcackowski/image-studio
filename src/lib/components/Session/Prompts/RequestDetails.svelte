@@ -292,39 +292,6 @@
 	.change-h {
 		font: 600 var(--step--1) / 1.2 var(--font-ui);
 	}
-	/* Two options sharing one outline; the chosen one is filled with the accent, as a selection. */
-	.change :global(.segments) {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		padding: 2px;
-		border: 1px solid var(--control);
-		border-radius: var(--r-control);
-	}
-	.change :global(.segment) {
-		min-height: var(--target-min);
-		padding: var(--s-1) var(--s-3);
-		font: 500 var(--step--1) / 1.2 var(--font-ui);
-		color: var(--text);
-		background: none;
-		border: 0;
-		border-radius: calc(var(--r-control) - 2px);
-		cursor: pointer;
-	}
-	.change :global(.segment:hover:not([data-disabled])) {
-		background: var(--surface-2);
-	}
-	.change :global(.segment[data-state='checked']) {
-		color: var(--accent-text);
-		background: var(--accent);
-	}
-	.change :global(.segment:focus-visible) {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.change :global(.segment[data-disabled]) {
-		color: var(--text-2);
-		cursor: not-allowed;
-	}
 	.change .hint {
 		font-size: var(--step--1);
 		color: var(--text-2);

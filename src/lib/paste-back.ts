@@ -392,6 +392,42 @@ export function fit(base: Pixels, edit: Pixels, mask: Uint8Array): Placement {
 	return placed(W, H, best.sx, best.sy, best.dx, best.dy);
 }
 
+/** How much darker the image worked on is shown under the differences, so the tint stands out. */
+const DIM = 0.45;
+/** How strongly a changed pixel takes the tint colour. */
+const TINT = 0.75;
+/** How wide the marked areas' outlines are drawn, in pixels. */
+const OUTLINE = 2;
+
+/**
+ * Where the model's image (`edit`, at the same size, already fitted) differs from the image worked on: the image
+ * worked on in grey and dimmed, with the pixels that changed by more than STRONG grey levels (after matching the
+ * model's colours on everything unmarked, and softening single-pixel noise) in `tint`, and each marked area's
+ * outline in `outline`. Colours are [r, g, b].
+ */
+export function differences(base: Pixels, edit: Pixels, mask: Uint8Array, tint: readonly number[], outline: readonly number[]): Pixels {
+	const { width: w, height: h } = base;
+	const inside = Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0));
+	const match = colourMatch(base, edit, invert(inside));
+	const diff = new Float32Array(w * h);
+	for (let i = 0; i < w * h; i++) {
+		let most = 0;
+		for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(base.data[i * 4 + c] - (edit.data[i * 4 + c] * match[c].gain + match[c].offset)));
+		diff[i] = most;
+	}
+	const changed = blur(diff, w, h, EDGE_SOFT);
+	const edge = dilate(inside, w, h, OUTLINE);
+	const out = new Uint8ClampedArray(base.data.length);
+	for (let i = 0; i < w * h; i++) {
+		const j = i * 4;
+		const g = (base.data[j] * 0.299 + base.data[j + 1] * 0.587 + base.data[j + 2] * 0.114) * DIM;
+		const ring = edge[i] && !inside[i];
+		for (let c = 0; c < 3; c++) out[j + c] = ring ? outline[c] : changed[i] > STRONG ? g * (1 - TINT) + tint[c] * TINT : g;
+		out[j + 3] = 255;
+	}
+	return { width: w, height: h, data: out };
+}
+
 /**
  * Per colour channel, the gain and offset that give the model's pixels in `ring` the same mean and spread as the
  * image worked on there, so a model that drifted darker or flatter doesn't leave a visible patch.

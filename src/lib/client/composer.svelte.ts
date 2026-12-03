@@ -52,8 +52,13 @@ export interface PendingMessage {
 export interface Choice {
 	pasted: UnsavedResult;
 	whole: UnsavedResult;
-	/** Object URLs of each way's first image, for the previews. */
-	urls: { pasted: string; whole: string };
+	/** The image the areas were marked on (its file and checksum), shown as it was; null if it has gone. */
+	before: { path: string; sha256: string } | null;
+	/**
+	 * Object URLs for comparing, of the first image: the areas pasted, the model's image lined up with the image
+	 * marked (`whole`), and where it differs from it.
+	 */
+	urls: { pasted: string; whole: string; differences: string };
 	/** The number of the image the areas were marked on. */
 	from: number;
 	/** The message as it goes in the chat once you choose. */

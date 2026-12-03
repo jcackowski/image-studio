@@ -15,6 +15,7 @@ import type {
 	RecipeUse,
 	UiChoices,
 	UnsavedResult,
+	ChooseViews,
 	UsageEntry,
 	Workspace
 } from '#lib/types.ts';
@@ -59,7 +60,10 @@ export interface GenerateInput {
  * The model's image with only the marked areas taken into the image worked on ('areas'), or, when it doesn't line
  * up, those areas pasted from it after fitting it over the image worked on ('misaligned'), for you to choose.
  */
-export type Pasted = { kind: 'areas'; bytes: Uint8Array } | { kind: 'misaligned'; pasted: Uint8Array };
+export type Pasted =
+	| { kind: 'areas'; bytes: Uint8Array }
+	/** `fitted` and `differences` are only for comparing: the model's image lined up with the image worked on, and where it differs. */
+	| { kind: 'misaligned'; pasted: Uint8Array; fitted: Uint8Array; differences: Uint8Array };
 
 /** Takes only the marked areas from the model's image (client/paste-back.ts). */
 export type PasteMarked = (image: Uint8Array) => Promise<Pasted>;
@@ -161,7 +165,7 @@ async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
  */
 type PastedBack =
 	| { kind: 'saved'; images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse | null }
-	| { kind: 'choose'; pasted: ImageBytes[]; whole: ImageBytes[]; sent: Omit<MarkedUse, 'kept'> };
+	| { kind: 'choose'; pasted: ImageBytes[]; whole: ImageBytes[]; views: ChooseViews; sent: Omit<MarkedUse, 'kept'> };
 
 async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']): Promise<PastedBack> {
 	if (!marked) return { kind: 'saved', images, raw: [], use: null };
@@ -174,7 +178,11 @@ async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']):
 		return { kind: 'saved', images, raw: [], use: { ...sent, kept: 'whole' } };
 	}
 	const png = (p: Pasted): ImageBytes => ({ bytes: p.kind === 'areas' ? p.bytes : p.pasted, mediaType: 'image/png' });
-	if (pasted.some((p) => p.kind === 'misaligned')) return { kind: 'choose', pasted: pasted.map(png), whole: images, sent };
+	const off = pasted.find((p) => p.kind === 'misaligned');
+	if (off) {
+		const views = { fitted: { bytes: off.fitted, mediaType: 'image/png' }, differences: { bytes: off.differences, mediaType: 'image/png' } };
+		return { kind: 'choose', pasted: pasted.map(png), whole: images, views, sent };
+	}
 	return { kind: 'saved', images: pasted.map(png), raw: images, use: { ...sent, kept: 'areas' } };
 }
 
@@ -305,6 +313,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 					kind: 'choose',
 					pasted: { images: back.pasted, raw: back.whole, meta: { ...meta, marked: { ...back.sent, kept: 'areas' } } },
 					whole: { images: back.whole, raw: [], meta: { ...meta, marked: { ...back.sent, kept: 'whole' } } },
+					views: back.views,
 					attempts
 				};
 			}
