@@ -12,7 +12,7 @@ import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
 import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
 import { rewriteRecipeLine as runRewriteRecipeLine } from '#lib/data/recipe-lines.ts';
 import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
-import { discardChosen, generate as runGenerate, preview as runPreview, saveChosen, type GenerateInput, type PreviewInput } from '#lib/data/generate.ts';
+import { discardHeld, generate as runGenerate, preview as runPreview, savePlaced, type GenerateInput, type PreviewInput } from '#lib/data/generate.ts';
 import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, sessionSpend as readSessionSpend, type KeyInfo } from '#lib/data/usage.ts';
 import { OpenRouterError } from '#lib/data/openrouter.ts';
@@ -150,11 +150,11 @@ export async function saveUnsaved(unsaved: UnsavedResult): Promise<OutputSidecar
 	return lib.saveOutputs(unsaved.images, unsaved.meta, unsaved.raw);
 }
 
-/** Saves the way of using a marked change's image you chose after it didn't line up, and logs its cost. */
-export { saveChosen };
+/** Saves a marked change's image once its areas are lined up by hand, and logs its cost. */
+export { savePlaced };
 
-/** Discards a marked change's image that didn't line up; its cost is still logged. */
-export { discardChosen };
+/** Discards a held marked change's image (not lined up, or not pasted); its cost is still logged. */
+export { discardHeld };
 
 export interface CleanupRequest {
 	idea: string;

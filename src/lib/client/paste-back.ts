@@ -1,6 +1,6 @@
 import { MIME, sniffImage } from '#lib/data/library.ts';
 import type { Point } from '#lib/marks.ts';
-import { aligned, composite, differences, fit, GROW, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
+import { aligned, areaBox, composite, COMPOSITE_MARGIN, crop, cropMask, fit, GROW, putPart, sameShapeOtherSize, type Box, type Pixels, type Placement } from '#lib/paste-back.ts';
 import type { Pasted } from '#lib/data/generate.ts';
 
 /** A 2D canvas of this size, for reading or writing pixels. */
@@ -50,26 +50,80 @@ async function encodePng(img: Pixels): Promise<Uint8Array> {
 	return new Uint8Array(await blob.arrayBuffer());
 }
 
-/** A colour token's value as [r, g, b] (tokens.css gives these as #rrggbb), or `fallback` if it isn't one. */
-function tokenRgb(name: string, fallback: number[]): number[] {
-	const hex = /^#([0-9a-f]{6})$/i.exec(getComputedStyle(document.documentElement).getPropertyValue(name).trim())?.[1];
-	return hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) : fallback;
+/** How much of the image round a marked area its view shows, in image pixels. */
+const VIEW_MARGIN = 24;
+
+/** An offset in whole image pixels: [right, down]. */
+export type Offset = readonly [number, number];
+
+/**
+ * A marked change's image that didn't line up, ready to place each marked area by hand: where the model's image is
+ * fitted (see fit) plus an offset per area. What it shows is what pasting saves.
+ */
+export interface Placer {
+	/** How many marked areas there are. */
+	readonly count: number;
+	/** The part of the image shown for area `i`: the area and a little round it, in image pixels. */
+	viewBox(i: number): Box;
+	/** That part with area `i` pasted from the model's image moved by `offset`. */
+	view(i: number, offset: Offset): ImageData;
+	/** That part of the image worked on, as it was. */
+	original(i: number): ImageData;
+	/** The whole image with each area pasted at its own offset, as a PNG. */
+	paste(offsets: readonly Offset[]): Promise<Uint8Array>;
+	/** Lets go of the decoded model image. */
+	close(): void;
 }
 
-/** The model's image drawn over the image worked on (so anything it doesn't cover stays as it was) at `p`. */
-async function placedOver(base: Blob, edit: Blob, p: { x: number; y: number; w: number; h: number }): Promise<Pixels> {
-	const [under, over] = await Promise.all([
-		createImageBitmap(base, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
-		createImageBitmap(edit, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
-	]);
-	const { width, height } = under;
-	const { ctx } = canvas2d(width, height);
-	ctx.imageSmoothingQuality = 'high';
-	ctx.drawImage(under, 0, 0);
-	ctx.drawImage(over, p.x, p.y, p.w, p.h);
-	under.close();
-	over.close();
-	return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+/** Opens a placer for the model's image `edit` over the image worked on `base`, fitted at `placement`. */
+export async function openPlacer(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[], placement: Placement): Promise<Placer> {
+	const original = await pixelsOf(base);
+	const { width, height } = original;
+	const model = await createImageBitmap(new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] }), {
+		colorSpaceConversion: 'none',
+		premultiplyAlpha: 'none'
+	});
+	const masks = areas.map((a) => areaMask([a], width, height));
+	const work = masks.map((m) => areaBox(m, width, height, COMPOSITE_MARGIN));
+	const views = masks.map((m) => areaBox(m, width, height, VIEW_MARGIN) ?? { x: 0, y: 0, w: width, h: height });
+
+	/** Area `i`'s working box of `under` with the area pasted from the model's image moved by `offset`. */
+	function part(i: number, offset: Offset, under: Pixels): Pixels | null {
+		const box = work[i];
+		if (!box) return null;
+		const { ctx } = canvas2d(box.w, box.h);
+		const below = crop(under, box);
+		ctx.putImageData(new ImageData(new Uint8ClampedArray(below.data), box.w, box.h), 0, 0);
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(model, placement.x + offset[0] - box.x, placement.y + offset[1] - box.y, placement.w, placement.h);
+		const over = { width: box.w, height: box.h, data: ctx.getImageData(0, 0, box.w, box.h).data };
+		return composite(crop(under, box), over, cropMask(masks[i], width, box));
+	}
+
+	const asImage = (p: Pixels, box: Box) => new ImageData(new Uint8ClampedArray(p.data), box.w, box.h);
+	const originalView = (i: number) => asImage(crop(original, views[i]), views[i]);
+
+	return {
+		count: areas.length,
+		viewBox: (i) => views[i],
+		view(i, offset) {
+			const box = work[i];
+			const p = part(i, offset, original);
+			if (!box || !p) return originalView(i);
+			const v = views[i];
+			return asImage(crop(p, { x: v.x - box.x, y: v.y - box.y, w: v.w, h: v.h }), v);
+		},
+		original: originalView,
+		async paste(offsets) {
+			const out = { width, height, data: new Uint8ClampedArray(original.data) };
+			masks.forEach((_, i) => {
+				const p = part(i, offsets[i] ?? [0, 0], out);
+				if (p) putPart(out, p, work[i]!);
+			});
+			return encodePng(out);
+		},
+		close: () => model.close()
+	};
 }
 
 /**
@@ -77,8 +131,7 @@ async function placedOver(base: Blob, edit: Blob, p: { x: number; y: number; w: 
  * rest stays exactly as it was. When the model's image is the same shape at another size, the image worked on is
  * scaled to its size first, so the result is at the model's size. When the model's image doesn't line up with it,
  * the model's image is fitted over the image worked on (see fit) and the areas pasted from that, at the image
- * worked on's size, for you to choose between it and the model's whole image; the fitted image and where it differs
- * (see differences) come back too, to compare them.
+ * worked on's size, with where it was fitted, for each area to be lined up by hand (see openPlacer).
  */
 export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[]): Promise<Pasted> {
 	const editBlob = new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] });
@@ -88,11 +141,11 @@ export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly 
 	const mask = areaMask(areas, before.width, before.height);
 	if (aligned(before, after, mask)) return { kind: 'areas', bytes: await encodePng(composite(before, after, mask)) };
 	const own = before === original ? mask : areaMask(areas, original.width, original.height);
-	const fitted = await placedOver(base, editBlob, fit(original, after, own));
-	const [pasted, whole, changed] = await Promise.all([
-		encodePng(composite(original, fitted, own)),
-		encodePng(fitted),
-		encodePng(differences(original, fitted, own, tokenRgb('--mark-1', [211, 47, 47]), tokenRgb('--mark-text', [255, 255, 255])))
-	]);
-	return { kind: 'misaligned', pasted, fitted: whole, differences: changed };
+	const placement = fit(original, after, own);
+	const placer = await openPlacer(base, edit, areas, placement);
+	try {
+		return { kind: 'misaligned', pasted: await placer.paste([]), placement };
+	} finally {
+		placer.close();
+	}
 }

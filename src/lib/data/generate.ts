@@ -1,6 +1,7 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
 import { FORMATS } from '#lib/types.ts';
 import type { Point } from '#lib/marks.ts';
+import type { Placement } from '#lib/paste-back.ts';
 import type {
 	Attempt,
 	CatalogModel,
@@ -15,7 +16,6 @@ import type {
 	RecipeUse,
 	UiChoices,
 	UnsavedResult,
-	ChooseViews,
 	UsageEntry,
 	Workspace
 } from '#lib/types.ts';
@@ -58,12 +58,9 @@ export interface GenerateInput {
 
 /**
  * The model's image with only the marked areas taken into the image worked on ('areas'), or, when it doesn't line
- * up, those areas pasted from it after fitting it over the image worked on ('misaligned'), for you to choose.
+ * up, those areas pasted from it where it was fitted over the image worked on ('misaligned'), to line up by hand.
  */
-export type Pasted =
-	| { kind: 'areas'; bytes: Uint8Array }
-	/** `fitted` and `differences` are only for comparing: the model's image lined up with the image worked on, and where it differs. */
-	| { kind: 'misaligned'; pasted: Uint8Array; fitted: Uint8Array; differences: Uint8Array };
+export type Pasted = { kind: 'areas'; bytes: Uint8Array } | { kind: 'misaligned'; pasted: Uint8Array; placement: Placement };
 
 /** Takes only the marked areas from the model's image (client/paste-back.ts). */
 export type PasteMarked = (image: Uint8Array) => Promise<Pasted>;
@@ -161,29 +158,27 @@ async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
 
 /**
  * For marked changes, the model's images with only the marked areas taken into the image worked on, and the model's
- * own images to keep beside them; or, when any of them doesn't line up, both ways of using them, to choose between.
+ * own images to keep beside them ('saved' or, when the first doesn't line up, 'place', to line up by hand); or the
+ * model's images alone when pasting failed ('notPasted'), which are never saved in place of the image worked on.
  */
 type PastedBack =
 	| { kind: 'saved'; images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse | null }
-	| { kind: 'choose'; pasted: ImageBytes[]; whole: ImageBytes[]; views: ChooseViews; sent: Omit<MarkedUse, 'kept'> };
+	| { kind: 'place'; images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse; placement: Placement }
+	| { kind: 'notPasted'; images: ImageBytes[]; use: MarkedUse; reason: string };
 
 async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']): Promise<PastedBack> {
 	if (!marked) return { kind: 'saved', images, raw: [], use: null };
-	const sent = { areas: marked.areas, notes: marked.notes, note: marked.note };
+	const use: MarkedUse = { areas: marked.areas, notes: marked.notes, note: marked.note, kept: 'areas' };
 	let pasted: Pasted[];
 	try {
 		pasted = await Promise.all(images.map((img) => marked.paste(img.bytes)));
-	} catch {
-		// The image is paid for by now, so a paste that fails for any reason keeps the model's image rather than losing it.
-		return { kind: 'saved', images, raw: [], use: { ...sent, kept: 'whole' } };
+	} catch (e) {
+		return { kind: 'notPasted', images, use, reason: (e as Error).message };
 	}
 	const png = (p: Pasted): ImageBytes => ({ bytes: p.kind === 'areas' ? p.bytes : p.pasted, mediaType: 'image/png' });
-	const off = pasted.find((p) => p.kind === 'misaligned');
-	if (off) {
-		const views = { fitted: { bytes: off.fitted, mediaType: 'image/png' }, differences: { bytes: off.differences, mediaType: 'image/png' } };
-		return { kind: 'choose', pasted: pasted.map(png), whole: images, views, sent };
-	}
-	return { kind: 'saved', images: pasted.map(png), raw: images, use: { ...sent, kept: 'areas' } };
+	const first = pasted[0];
+	if (first?.kind === 'misaligned') return { kind: 'place', images: pasted.map(png), raw: images, use, placement: first.placement };
+	return { kind: 'saved', images: pasted.map(png), raw: images, use };
 }
 
 /** The usage line for a paid image: linked to its result, or to none when it wasn't saved. */
@@ -225,13 +220,13 @@ async function saveResult(held: UnsavedResult, attempts: Attempt[]): Promise<Sav
 	return { kind: 'done', sidecar, attempts };
 }
 
-/** Saves the way of using a marked change's image that you chose (see generate's 'choose' result). */
-export function saveChosen(held: UnsavedResult): Promise<Saved> {
+/** Saves a marked change's image once its areas are lined up (see generate's 'place' result), and logs its cost. */
+export function savePlaced(held: UnsavedResult): Promise<Saved> {
 	return saveResult(held, []);
 }
 
-/** Discards a marked change's image without saving it; what it cost is still logged. */
-export async function discardChosen(meta: UnsavedResult['meta']): Promise<void> {
+/** Discards a held marked change's image ('place' or 'notPasted') without saving it; what it cost is still logged. */
+export async function discardHeld(meta: UnsavedResult['meta']): Promise<void> {
 	await recordUsage(spent(meta, null, new Date().toISOString()));
 }
 
@@ -296,7 +291,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				refIds: r.usedRefIds,
 				keep: input.keep ?? [],
 				recipes: input.recipes ?? [],
-				marked: back.kind === 'saved' ? back.use : null,
+				marked: back.use,
 				imported: null,
 				cleanupModel: input.cleanupModel,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
@@ -307,15 +302,11 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				trashedWithWorkspace: false,
 				trashedWithSession: false
 			};
-			if (back.kind === 'choose') {
-				// Nothing is saved or logged yet: that waits for your choice (saveChosen or discardChosen).
-				return {
-					kind: 'choose',
-					pasted: { images: back.pasted, raw: back.whole, meta: { ...meta, marked: { ...back.sent, kept: 'areas' } } },
-					whole: { images: back.whole, raw: [], meta: { ...meta, marked: { ...back.sent, kept: 'whole' } } },
-					views: back.views,
-					attempts
-				};
+			// Held: nothing is saved or logged yet; that waits for savePlaced or discardHeld.
+			if (back.kind === 'place') return { kind: 'place', held: { images: back.images, raw: back.raw, meta }, placement: back.placement, attempts };
+			if (back.kind === 'notPasted') {
+				const message = `The marked areas couldn't be pasted into the image worked on, so nothing was saved: ${back.reason}`;
+				return { kind: 'notPasted', message, held: { images: back.images, raw: [], meta }, attempts };
 			}
 			return await saveResult({ images: back.images, raw: back.raw, meta }, attempts);
 		} catch (e) {

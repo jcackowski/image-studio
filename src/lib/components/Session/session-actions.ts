@@ -9,7 +9,7 @@ import { MIME, sniffImage } from '#lib/data/library.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { makePreview, isImageFile } from '#lib/client/images.ts';
 import { renderGuide } from '#lib/client/marks-guide.ts';
-import { pasteMarked } from '#lib/client/paste-back.ts';
+import { openPlacer, pasteMarked, type Offset } from '#lib/client/paste-back.ts';
 import type { GenerateInput } from '#lib/data/generate.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
@@ -353,12 +353,12 @@ async function guideFor(s: S, c: Composer, marked: NonNullable<PendingMessage['m
  * For marked changes: the areas, and how to take only them from the model's image into the image worked on, so the
  * rest of the picture isn't redrawn (see client/paste-back.ts).
  */
-async function pasteFor(s: S, c: Composer, marks: readonly Mark[], note: string): Promise<NonNullable<GenerateInput['marked']>> {
+async function pasteFor(s: S, c: Composer, marks: readonly Mark[], note: string): Promise<{ marked: NonNullable<GenerateInput['marked']>; base: Blob }> {
 	const item = s.workingItem(c);
 	if (!item) throw new Error('There is no image to mark changes on.');
 	const base = await api.readImage(item.files[0], item.sha256[0]);
 	const areas = marks.map((m) => savedOutline(m.points));
-	return { areas, notes: marks.map((m) => m.note), note, paste: (image) => pasteMarked(base, image, areas) };
+	return { marked: { areas, notes: marks.map((m) => m.note), note, paste: (image) => pasteMarked(base, image, areas) }, base };
 }
 
 /** The image a marked result was made from, when it is still in the session and the result's notes were kept. */
@@ -387,9 +387,10 @@ export async function tryAgain(s: S, c: Composer, item: SessionItem) {
  */
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
-	if (c.choice) {
-		// The last image is still waiting for your choice; nothing else is sent until it's made.
-		c.choice = { ...c.choice, open: true };
+	if (c.placing) {
+		// The last image is still held; nothing else is sent until it is saved or discarded.
+		if (c.placing.placer) showPlacing(c, true);
+		else c.status = `${c.placing.failed} Download the model's image or discard it before sending again.`;
 		return;
 	}
 	const retry = c.pending;
@@ -421,6 +422,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			if (info.id !== plan.working.ref) throw new Error(`Image #${plan.working.item.seq} doesn't match its checksum.`);
 		}
 		const req = messageRequest(plan, marked ? markedText(plan, marked.marks, marked.note) : text, c.session.title || undefined);
+		const paste = marked ? await pasteFor(s, c, marked.marks, marked.note) : null;
 		c.status = `Generating with ${name}. This can take a minute…`;
 		const res = await api.generate({
 			idea: text,
@@ -431,7 +433,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			keepPlan: req.keepPlan,
 			keep: req.keep,
 			recipes: req.recipes,
-			marked: marked ? await pasteFor(s, c, marked.marks, marked.note) : undefined,
+			marked: paste?.marked,
 			cleanupModel: plan.cleanedBy,
 			model: modelId,
 			parentId: req.parentId,
@@ -448,26 +450,23 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		if (res.kind === 'done') {
 			const r = res.sidecar;
 			const skipped = res.attempts.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
-			// Only when pasting the areas failed outright; an image that doesn't line up comes back as 'choose'.
-			const whole = r.marked?.kept === 'whole' ? " Its marked areas couldn't be pasted, so all of its image was used." : '';
-			await savedImage(s, c, r, messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), `${skipped}${whole}`);
-		} else if (res.kind === 'choose') {
-			// The image the areas were marked on; if it has gone meanwhile, the choice is still offered without it.
-			const marked = c.items.find((x) => x.uid === res.pasted.meta.parentId);
-			const from = marked?.seq ?? s.workingItem(c)?.seq ?? c.items.length;
-			// Done before the dialog opens, so its buttons are enabled and Paste the areas can take the focus.
-			c.busy = '';
-			c.startedAt = null;
-			c.choice = {
-				pasted: res.pasted,
-				whole: res.whole,
-				before: marked ? { path: marked.files[0], sha256: marked.sha256[0] } : null,
-				urls: { pasted: imageUrl(res.pasted.images[0].bytes), whole: imageUrl(res.views.fitted.bytes), differences: imageUrl(res.views.differences.bytes) },
-				from,
-				message: { id, at: pending.at, text, plan },
-				open: true
-			};
-			c.status = `The image from ${shortModel(modelId)} didn't line up with #${from}. Choose how to use it.`;
+			await savedImage(s, c, r, messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), skipped);
+		} else if (res.kind === 'place' || res.kind === 'notPasted') {
+			const from = c.items.find((x) => x.uid === res.held.meta.parentId)?.seq ?? s.workingItem(c)?.seq ?? c.items.length;
+			const message = { id, at: pending.at, text, plan };
+			const url = imageUrl(res.held.images[0].bytes);
+			if (res.kind === 'place' && paste) {
+				const placer = await openPlacer(paste.base, res.held.raw[0].bytes, paste.marked.areas, res.placement);
+				// Done before the dialog opens, so its buttons are enabled and Paste the areas can take the focus.
+				c.busy = '';
+				c.startedAt = null;
+				c.placing = { held: res.held, placer, failed: null, offsets: paste.marked.areas.map(() => [0, 0]), area: 0, url, from, message, open: true };
+				c.status = `The image from ${shortModel(modelId)} didn't line up with #${from}. Line up its marked areas to save it.`;
+			} else {
+				const failed = res.kind === 'notPasted' ? res.message : "The marked areas couldn't be lined up.";
+				c.placing = { held: res.held, placer: null, failed, offsets: [], area: 0, url, from, message, open: false };
+				c.status = `${failed} Download the model's image or discard it.`;
+			}
 		} else if (res.kind === 'unsaved') {
 			const meta = res.unsaved.meta;
 			await s.change(c, (x) => change.addMessage(x, messageEntry(id, pending.at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message }), stamp));
@@ -509,37 +508,51 @@ function imageUrl(bytes: Uint8Array): string {
 	return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(bytes) ?? 'png'] }));
 }
 
-/** Lets go of a held choice and its previews. */
-function dropChoice(c: Composer) {
-	if (!c.choice) return;
-	URL.revokeObjectURL(c.choice.urls.pasted);
-	URL.revokeObjectURL(c.choice.urls.whole);
-	URL.revokeObjectURL(c.choice.urls.differences);
-	c.choice = null;
+/** Lets go of a held image, its placer and its preview. */
+function dropPlacing(c: Composer) {
+	if (!c.placing) return;
+	URL.revokeObjectURL(c.placing.url);
+	c.placing.placer?.close();
+	c.placing = null;
 }
 
-/** Shows or hides the choice's dialog; hidden, the session shows the Not saved yet panel. */
-export function showChoice(c: Composer, open: boolean) {
-	if (c.choice) c.choice = { ...c.choice, open };
+/** Shows or hides the line-up dialog; hidden, the session shows the Not saved yet panel. */
+export function showPlacing(c: Composer, open: boolean) {
+	if (c.placing?.placer) c.placing = { ...c.placing, open };
 }
 
-/**
- * Saves the way of using a marked change's image that you chose: its areas pasted after fitting, or its whole
- * image. The choice stays if saving fails before anything is written.
- */
-export async function useChoice(s: S, c: Composer, which: 'pasted' | 'whole') {
-	const choice = c.choice;
-	if (!choice) return;
+/** Moves the area being lined up by [right, down] image pixels, or back to where it was fitted with `reset`. */
+export function nudge(c: Composer, by: Offset | 'reset') {
+	const p = c.placing;
+	if (!p?.placer) return;
+	const offsets = p.offsets.slice();
+	const [x, y] = offsets[p.area];
+	offsets[p.area] = by === 'reset' ? [0, 0] : [x + by[0], y + by[1]];
+	c.placing = { ...p, offsets };
+}
+
+/** Shows another marked area to line up. */
+export function showArea(c: Composer, area: number) {
+	const p = c.placing;
+	if (p?.placer && area >= 0 && area < p.placer.count) c.placing = { ...p, area };
+}
+
+/** Pastes each marked area at its offset and saves the image. It stays held if saving fails before anything is written. */
+export async function savePlacing(s: S, c: Composer) {
+	const p = c.placing;
+	if (!p?.placer) return;
 	c.busy = 'generate';
 	c.error = '';
 	c.status = 'Saving the image…';
 	try {
-		const res = await api.saveChosen(choice[which]);
-		dropChoice(c);
-		const { id, at, text, plan } = choice.message;
+		const moved = p.offsets.some(([x, y]) => x || y);
+		const images = moved ? [{ bytes: await p.placer.paste(p.offsets), mediaType: 'image/png' }, ...p.held.images.slice(1)] : p.held.images;
+		const res = await api.savePlaced({ ...p.held, images });
+		dropPlacing(c);
+		const { id, at, text, plan } = p.message;
 		if (res.kind === 'done') {
 			const r = res.sidecar;
-			const how = which === 'pasted' ? ' Its marked areas were fitted and pasted.' : " The model's whole image was used.";
+			const how = moved ? ' Its marked areas were lined up by hand and pasted.' : ' Its marked areas were fitted and pasted.';
 			await savedImage(s, c, r, messageEntry(id, at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), how);
 		} else {
 			const meta = res.unsaved.meta;
@@ -553,20 +566,20 @@ export async function useChoice(s: S, c: Composer, which: 'pasted' | 'whole') {
 	}
 }
 
-/** Discards a marked change's image that didn't line up; its cost is logged, and the marks stay to change and send again. */
-export async function discardChoice(s: S, c: Composer) {
-	const choice = c.choice;
-	if (!choice) return;
+/** Discards a held marked change's image; its cost is logged, and the marks stay to change and send again. */
+export async function discardPlacing(s: S, c: Composer) {
+	const p = c.placing;
+	if (!p) return;
 	c.busy = 'generate';
 	c.error = '';
 	try {
-		const meta = choice.pasted.meta;
-		await api.discardChosen(meta);
-		dropChoice(c);
-		const { id, at, text, plan } = choice.message;
-		const error = `Discarded: the image didn't line up with #${choice.from}.`;
+		const meta = p.held.meta;
+		await api.discardHeld(meta);
+		dropPlacing(c);
+		const { id, at, text, plan } = p.message;
+		const error = p.failed ? `Discarded: ${p.failed}` : `Discarded: the image didn't line up with #${p.from}.`;
 		await s.change(c, (x) => change.addMessage(x, messageEntry(id, at, text, plan, meta, { result: null, costUsd: meta.costUsd, error }), stamp));
-		c.status = `Discarded the image. Your marks are still on #${choice.from}: change them, or the image model, and Send again.`;
+		c.status = `Discarded the image. Your marks are still on #${p.from}: change them, or the image model, and Send again.`;
 	} catch (e) {
 		c.fail((e as Error).message);
 	} finally {

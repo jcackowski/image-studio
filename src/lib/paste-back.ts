@@ -392,42 +392,6 @@ export function fit(base: Pixels, edit: Pixels, mask: Uint8Array): Placement {
 	return placed(W, H, best.sx, best.sy, best.dx, best.dy);
 }
 
-/** How much darker the image worked on is shown under the differences, so the tint stands out. */
-const DIM = 0.45;
-/** How strongly a changed pixel takes the tint colour. */
-const TINT = 0.75;
-/** How wide the marked areas' outlines are drawn, in pixels. */
-const OUTLINE = 2;
-
-/**
- * Where the model's image (`edit`, at the same size, already fitted) differs from the image worked on: the image
- * worked on in grey and dimmed, with the pixels that changed by more than STRONG grey levels (after matching the
- * model's colours on everything unmarked, and softening single-pixel noise) in `tint`, and each marked area's
- * outline in `outline`. Colours are [r, g, b].
- */
-export function differences(base: Pixels, edit: Pixels, mask: Uint8Array, tint: readonly number[], outline: readonly number[]): Pixels {
-	const { width: w, height: h } = base;
-	const inside = Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0));
-	const match = colourMatch(base, edit, invert(inside));
-	const diff = new Float32Array(w * h);
-	for (let i = 0; i < w * h; i++) {
-		let most = 0;
-		for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(base.data[i * 4 + c] - (edit.data[i * 4 + c] * match[c].gain + match[c].offset)));
-		diff[i] = most;
-	}
-	const changed = blur(diff, w, h, EDGE_SOFT);
-	const edge = dilate(inside, w, h, OUTLINE);
-	const out = new Uint8ClampedArray(base.data.length);
-	for (let i = 0; i < w * h; i++) {
-		const j = i * 4;
-		const g = (base.data[j] * 0.299 + base.data[j + 1] * 0.587 + base.data[j + 2] * 0.114) * DIM;
-		const ring = edge[i] && !inside[i];
-		for (let c = 0; c < 3; c++) out[j + c] = ring ? outline[c] : changed[i] > STRONG ? g * (1 - TINT) + tint[c] * TINT : g;
-		out[j + 3] = 255;
-	}
-	return { width: w, height: h, data: out };
-}
-
 /**
  * Per colour channel, the gain and offset that give the model's pixels in `ring` the same mean and spread as the
  * image worked on there, so a model that drifted darker or flatter doesn't leave a visible patch.
@@ -501,15 +465,22 @@ export function followed(base: Pixels, edit: Pixels, inside: Uint8Array, match: 
 export function composite(base: Pixels, edit: Pixels, mask: Uint8Array): Pixels {
 	// Nothing can change further from the areas than the reach of following plus the soft edges, so the work is done
 	// on a box round them that includes that margin; the result is the same as working on the whole image.
-	const box = around(mask, base.width, base.height, REACH + EDGE_GROW + 4 * FEATHER + RING);
-	const out = new Uint8ClampedArray(base.data);
-	if (!box) return { ...base, data: out };
-	const part = blend(crop(base, box), crop(edit, box), cropMask(mask, base.width, box));
-	for (let y = 0; y < box.h; y++) out.set(part.data.subarray(y * box.w * 4, (y + 1) * box.w * 4), ((box.y + y) * base.width + box.x) * 4);
-	return { ...base, data: out };
+	const box = areaBox(mask, base.width, base.height, COMPOSITE_MARGIN);
+	const out = { ...base, data: new Uint8ClampedArray(base.data) };
+	if (!box) return out;
+	putPart(out, blend(crop(base, box), crop(edit, box), cropMask(mask, base.width, box)), box);
+	return out;
 }
 
-interface Box {
+/** How far past the marked areas composite can change anything; a box this much larger than them holds all of it. */
+export const COMPOSITE_MARGIN = REACH + EDGE_GROW + 4 * FEATHER + RING;
+
+/** Writes `part` into `img` at `box` (the same size as it). */
+export function putPart(img: Pixels, part: Pixels, box: Box): void {
+	for (let y = 0; y < box.h; y++) img.data.set(part.data.subarray(y * box.w * 4, (y + 1) * box.w * 4), ((box.y + y) * img.width + box.x) * 4);
+}
+
+export interface Box {
 	x: number;
 	y: number;
 	w: number;
@@ -517,7 +488,7 @@ interface Box {
 }
 
 /** The smallest box holding every set pixel of `mask`, grown by `margin` and kept inside the image; null when none is set. */
-function around(mask: Uint8Array, w: number, h: number, margin: number): Box | null {
+export function areaBox(mask: Uint8Array, w: number, h: number, margin: number): Box | null {
 	let x0 = w;
 	let y0 = h;
 	let x1 = -1;
@@ -537,7 +508,8 @@ function around(mask: Uint8Array, w: number, h: number, margin: number): Box | n
 	return { x, y, w: Math.min(w, x1 + margin + 1) - x, h: Math.min(h, y1 + margin + 1) - y };
 }
 
-function crop(img: Pixels, box: Box): Pixels {
+/** The part of `img` inside `box`. */
+export function crop(img: Pixels, box: Box): Pixels {
 	const data = new Uint8ClampedArray(box.w * box.h * 4);
 	for (let y = 0; y < box.h; y++) {
 		const from = ((box.y + y) * img.width + box.x) * 4;
@@ -546,7 +518,8 @@ function crop(img: Pixels, box: Box): Pixels {
 	return { width: box.w, height: box.h, data };
 }
 
-function cropMask(mask: Uint8Array, width: number, box: Box): Uint8Array {
+/** The part of `mask` (of an image `width` wide) inside `box`. */
+export function cropMask(mask: Uint8Array, width: number, box: Box): Uint8Array {
 	const out = new Uint8Array(box.w * box.h);
 	for (let y = 0; y < box.h; y++) {
 		const from = (box.y + y) * width + box.x;

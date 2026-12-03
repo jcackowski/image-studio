@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, blur, colourMatch, composite, differences, dilate, FEATHER, fit, followed, REACH, RING, sameShapeOtherSize, type Pixels, type Placement } from '#lib/paste-back.ts';
+import { aligned, areaBox, blur, colourMatch, composite, COMPOSITE_MARGIN, crop, cropMask, dilate, FEATHER, fit, followed, putPart, REACH, RING, sameShapeOtherSize, type Pixels, type Placement } from '#lib/paste-back.ts';
 
 describe('sameShapeOtherSize', () => {
 	it("is true for a model's smaller image of the same shape, within 1%", () => {
@@ -265,26 +265,24 @@ describe('fit', () => {
 	});
 });
 
-describe('differences', () => {
-	const RED = [211, 47, 47];
-	const WHITE = [255, 255, 255];
-	const isTint = (p: Pixels, x: number, y: number) => {
-		const i = (y * p.width + x) * 4;
-		return p.data[i] > p.data[i + 1] + 60 && p.data[i] > p.data[i + 2] + 60;
-	};
 
-	it('tints only the part that changed, and outlines the marked areas', () => {
-		const base = picture();
-		const edit = { ...base, data: new Uint8ClampedArray(base.data) };
-		// A changed square away from the marked area.
-		for (let y = 80; y < 100; y++) for (let x = 20; x < 40; x++) edit.data.set([255, 255, 0, 255], (y * W + x) * 4);
-		const mask = new Uint8Array(W * H);
-		for (let y = 20; y < 40; y++) for (let x = 100; x < 120; x++) mask[y * W + x] = 255;
-		const d = differences(base, edit, mask, RED, WHITE);
-		expect(isTint(d, 30, 90)).toBe(true);
-		expect(isTint(d, 70, 60)).toBe(false);
-		expect(isTint(d, 110, 30)).toBe(false);
-		const ring = ((20 - 1) * W + 110) * 4;
-		expect([...d.data.subarray(ring, ring + 3)]).toEqual(WHITE);
+describe('areaBox and composite on a part', () => {
+	it('bounds the set pixels, grown and kept inside the image', () => {
+		expect(areaBox(rect(40, 30, 60, 50), W, H, 10)).toEqual({ x: 30, y: 20, w: 40, h: 40 });
+		expect(areaBox(rect(0, 0, 5, 5), W, H, 10)).toEqual({ x: 0, y: 0, w: 15, h: 15 });
+		expect(areaBox(new Uint8Array(W * H), W, H, 10)).toBeNull();
+	});
+
+	it('gives the same pixels on a part COMPOSITE_MARGIN round the area as on the whole image', () => {
+		const w = 400;
+		const h = 360;
+		const base = picture(w, h);
+		const edit = drifted(picture(w, h, 1));
+		const mask = rect(180, 160, 220, 200, w, h);
+		const whole = composite(base, edit, mask);
+		const box = areaBox(mask, w, h, COMPOSITE_MARGIN)!;
+		const out = { ...base, data: new Uint8ClampedArray(base.data) };
+		putPart(out, composite(crop(base, box), crop(edit, box), cropMask(mask, w, box)), box);
+		expect(out.data).toEqual(whole.data);
 	});
 });

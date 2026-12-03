@@ -11,7 +11,7 @@
 //   contains "[flaky]" gets a 503 from Nano Banana 2.1 only, so the model offer appears; "Edit Test Model" (which
 //   takes 4 images) then answers, to test a retry with another model. Setting `window.__nextImage` (base64 PNG) on the
 //   page answers the next image request with that picture instead of the 1x1 PNG, once. A 1x1 image never lines up
-//   with the image marked, so every marked send in mocked mode offers the choice to paste the areas or use it whole.
+//   with the image marked, so every marked send in mocked mode opens the dialog to line up the marked areas.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed

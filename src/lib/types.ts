@@ -1,3 +1,4 @@
+import type { Placement } from '#lib/paste-back.ts';
 import type { Point } from '#lib/marks.ts';
 
 export const REF_ROLES = ['edit-target', 'subject', 'style', 'composition', 'other'] as const;
@@ -310,15 +311,15 @@ export type GenerateResult =
 	| { kind: 'unsaved'; message: string; unsaved: UnsavedResult; attempts: Attempt[] }
 	/**
 	 * A marked change whose image from the model didn't line up with the image worked on: paid for, not saved, held
-	 * both ways (the areas pasted after fitting it over the image worked on, or its whole image) until you choose.
+	 * with its areas pasted where the model's image was fitted (`placement`, for its first image), until each area is
+	 * lined up by hand and saved (savePlaced) or it is discarded (discardHeld). `held.raw` is the model's own image.
 	 */
-	| { kind: 'choose'; pasted: UnsavedResult; whole: UnsavedResult; views: ChooseViews; attempts: Attempt[] };
-
-/** For comparing a held marked change (first image only, never saved): the model's image lined up with the image worked on, and where it differs. */
-export interface ChooseViews {
-	fitted: ImageBytes;
-	differences: ImageBytes;
-}
+	| { kind: 'place'; held: UnsavedResult; placement: Placement; attempts: Attempt[] }
+	/**
+	 * A marked change whose areas couldn't be pasted at all: paid for, not saved, held with the model's own image
+	 * (`held.images`) to download or discard (discardHeld), so the image worked on is never replaced.
+	 */
+	| { kind: 'notPasted'; message: string; held: UnsavedResult; attempts: Attempt[] };
 
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {
@@ -344,8 +345,8 @@ export interface MarkedUse {
 	note: string;
 	/**
 	 * 'areas': only the marked areas were taken from the model's image and blended into the image worked on.
-	 * 'whole': the model's whole image was kept: it didn't line up with the image worked on and you chose it, or
-	 * the areas couldn't be pasted at all.
+	 * 'whole': the model's whole image was kept (results made before the image worked on was always kept; new
+	 * results are always 'areas').
 	 */
 	kept: 'areas' | 'whole';
 }

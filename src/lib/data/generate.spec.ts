@@ -63,7 +63,7 @@ vi.mock('./sessions', () => ({
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
 
-const { discardChosen, generate, preview, saveChosen } = await import('#lib/data/generate.ts');
+const { discardHeld, generate, preview, savePlaced } = await import('#lib/data/generate.ts');
 const { OpenRouterError } = await import('#lib/data/openrouter.ts');
 
 const ok = { data: [{ b64_json: 'AAAA', media_type: 'image/png' }], usage: { cost: 0.04, total_tokens: 1290 } };
@@ -102,72 +102,69 @@ describe('generate: marked changes', () => {
 	/** What the model returned in `ok`: base64 "AAAA". */
 	const MODEL_IMAGE = new Uint8Array([0, 0, 0]);
 	const PASTED = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-	const FITTED = new Uint8Array([1]);
-	const DIFFS = new Uint8Array([2]);
+	const PLACEMENT = { x: -12, y: -8, w: 1403, h: 787 };
+	const sent = { areas, notes: ['Make it red'], note: 'keep the style' };
+	const misaligned = () => vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, placement: PLACEMENT }));
 
 	it("saves the pasted image as the result and the model's own image beside it", async () => {
 		failFor([], transient);
 		const paste = vi.fn(async () => ({ kind: 'areas' as const, bytes: PASTED }));
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste } });
 		expect(res.kind).toBe('done');
 		expect(paste).toHaveBeenCalledWith(MODEL_IMAGE);
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
 		expect(images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
 		expect(raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(meta.marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'areas' });
+		expect(meta.marked).toEqual({ ...sent, kept: 'areas' });
 	});
 
-	it("holds both ways of using an image that doesn't line up, saving and logging nothing", async () => {
+	it("holds an image that doesn't line up with where it was fitted, saving and logging nothing", async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, fitted: FITTED, differences: DIFFS }));
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste: misaligned() } });
 		expect(saveOutputs).not.toHaveBeenCalled();
 		expect(recordUsage).not.toHaveBeenCalled();
-		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
-		const sent = { areas, notes: ['Make it red'], note: 'keep the style' };
-		expect(res.pasted.images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
-		expect(res.pasted.raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(res.pasted.meta.marked).toEqual({ ...sent, kept: 'areas' });
-		expect(res.whole.images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(res.whole.raw).toEqual([]);
-		expect(res.whole.meta.marked).toEqual({ ...sent, kept: 'whole' });
-		expect(res.pasted.meta.costUsd).toBe(0.04);
-		expect(res.views).toEqual({ fitted: { bytes: FITTED, mediaType: 'image/png' }, differences: { bytes: DIFFS, mediaType: 'image/png' } });
+		if (res.kind !== 'place') throw new Error(`expected place, got ${res.kind}`);
+		expect(res.placement).toEqual(PLACEMENT);
+		expect(res.held.images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
+		expect(res.held.raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(res.held.meta.marked).toEqual({ ...sent, kept: 'areas' });
+		expect(res.held.meta.costUsd).toBe(0.04);
 	});
 
-	it('saves the chosen way and logs its cost against the result', async () => {
+	it('saves the lined-up image and logs its cost against the result', async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, fitted: FITTED, differences: DIFFS }));
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
-		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
-		const saved = await saveChosen(res.whole);
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste: misaligned() } });
+		if (res.kind !== 'place') throw new Error(`expected place, got ${res.kind}`);
+		const NUDGED = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
+		const saved = await savePlaced({ ...res.held, images: [{ bytes: NUDGED, mediaType: 'image/png' }] });
 		expect(saved.kind).toBe('done');
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
-		expect(images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(raw).toEqual([]);
-		expect(meta.marked?.kept).toBe('whole');
+		expect(images).toEqual([{ bytes: NUDGED, mediaType: 'image/png' }]);
+		expect(raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(meta.marked?.kept).toBe('areas');
 		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: UID, model: GENERATION_CHAIN[0] }));
 	});
 
 	it('logs the cost of a discarded image with no result', async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, fitted: FITTED, differences: DIFFS }));
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
-		if (res.kind !== 'choose') throw new Error(`expected choose, got ${res.kind}`);
-		await discardChosen(res.pasted.meta);
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste: misaligned() } });
+		if (res.kind !== 'place') throw new Error(`expected place, got ${res.kind}`);
+		await discardHeld(res.held.meta);
 		expect(saveOutputs).not.toHaveBeenCalled();
 		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: null, session: 's_000000000000' }));
 	});
 
-	it("keeps the paid-for image as the model made it when pasting fails", async () => {
+	it("holds the model's image without saving it when pasting fails, so the image worked on is never replaced", async () => {
 		failFor([], transient);
 		const paste = vi.fn(async () => {
 			throw new Error('Could not decode.');
 		});
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { areas, notes: ['Make it red'], note: 'keep the style', paste } });
-		expect(res.kind).toBe('done');
-		expect(saveOutputs.mock.calls[0][0]).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(saveOutputs.mock.calls[0][1].marked).toEqual({ areas, notes: ['Make it red'], note: 'keep the style', kept: 'whole' });
+		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste } });
+		expect(saveOutputs).not.toHaveBeenCalled();
+		expect(recordUsage).not.toHaveBeenCalled();
+		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
+		expect(res.message).toContain('Could not decode.');
+		expect(res.held.images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
 	});
 
 	it('records no marked areas for any other message', async () => {
