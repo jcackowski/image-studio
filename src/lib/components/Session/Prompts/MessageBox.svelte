@@ -287,6 +287,7 @@
 				block={touchBlock}
 				refs={next.sent.filter((r) => r.source !== 'working' && r.source !== 'guide').length}
 				generating={c.busy === 'generate' ? elapsed : null}
+				held={c.choice !== null}
 			/>
 		{/if}
 
@@ -391,7 +392,7 @@
 							</DropdownMenu.Root>
 						</span>
 					{/if}
-					<button class="btn primary send" type="button" disabled={!canSend} onclick={() => send(studio, c)}>
+					<button class={['btn send', { primary: !c.choice }]} type="button" disabled={!canSend} onclick={() => send(studio, c)}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
 				</span>

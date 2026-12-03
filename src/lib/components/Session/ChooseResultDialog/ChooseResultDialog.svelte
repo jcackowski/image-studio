@@ -19,11 +19,13 @@
 	let { choice, busy, onuse, ondiscard, onclose }: Props = $props();
 
 	const uid = $props.id();
+	/** Focused on open, so Enter pastes the areas. */
+	let pasteButton = $state<HTMLButtonElement>();
 	const meta = $derived(choice.pasted.meta);
 	const paid = $derived(meta.costUsd === null ? 'It is already paid for.' : `It is already paid for (${costLabel(meta.costUsd)}).`);
 </script>
 
-<Modal --modal-width="60rem" describedby="{uid}-d" {onclose}>
+<Modal --modal-width="60rem" describedby="{uid}-d" initialFocus={() => pasteButton} {onclose}>
 	{#snippet children({ headingId, close })}
 		<div class="choose">
 			<h2 id={headingId}>The image didn't line up with #{choice.from}</h2>
@@ -53,7 +55,7 @@
 			</div>
 
 			<div class="actions">
-				<button class="btn primary" type="button" disabled={busy} onclick={() => onuse('pasted')}>Paste the areas</button>
+				<button class="btn primary" type="button" bind:this={pasteButton} disabled={busy} onclick={() => onuse('pasted')}>Paste the areas</button>
 				<button class="btn" type="button" disabled={busy} onclick={() => onuse('whole')}>Use the whole image</button>
 				<button class="btn" type="button" disabled={busy} onclick={ondiscard}>Discard</button>
 				<button class="btn" type="button" onclick={close}>Decide later</button>
@@ -110,5 +112,23 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--s-2);
+	}
+	/* Phones: shorter previews and the buttons two by two, so they are on screen with the previews. */
+	@media (width < 40rem) {
+		.choose {
+			gap: var(--s-3);
+		}
+		img {
+			max-height: 18vh;
+		}
+		.actions {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		/* Half the width is too narrow for "Use the whole image" on one line at 320 px: let labels wrap. */
+		.actions .btn {
+			white-space: normal;
+			padding: var(--s-1) var(--s-2);
+		}
 	}
 </style>

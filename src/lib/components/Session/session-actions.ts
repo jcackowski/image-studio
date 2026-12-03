@@ -453,6 +453,9 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			await savedImage(s, c, r, messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), `${skipped}${whole}`);
 		} else if (res.kind === 'choose') {
 			const from = s.workingItem(c)?.seq ?? c.items.length;
+			// Done before the dialog opens, so its buttons are enabled and Paste the areas can take the focus.
+			c.busy = '';
+			c.startedAt = null;
 			c.choice = {
 				pasted: res.pasted,
 				whole: res.whole,
