@@ -31,16 +31,21 @@ describe('checkRecord', () => {
 		expect(() => checkRecord({ ...record, imported: { name: 3 } }, PATH)).toThrow(/"name"/);
 	});
 
-	it('checks the marked areas against the files: one raw image per file when pasted, none when the whole image was kept', () => {
+	it('checks the marked areas and their crops: one raw image per crop when pasted, none when the whole image was kept', () => {
 		const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]];
-		const pasted = { areas, notes: ['Make it red'], note: '', kept: 'areas', raw: ['outputs/2026-11/fox-20261123-120000-model.jpg'], rawSha256: ['b'.repeat(64)] };
+		const crop = { areas: [0], box: { x: 0, y: 0, w: 0.6, h: 0.6 }, model: 'google/gemini-nano-banana-2.1', settings: { aspect_ratio: '1:1' }, costUsd: 0.04 };
+		const pasted = { areas, notes: ['Make it red'], note: '', kept: 'areas', crops: [crop], raw: ['outputs/2026-11/fox-20261123-120000-model.jpg'], rawSha256: ['b'.repeat(64)] };
 		expect(checkRecord({ ...record, marked: pasted }, PATH).marked).toEqual(pasted);
-		const whole = { areas, notes: [], note: '', kept: 'whole', raw: [], rawSha256: [] };
+		const whole = { areas, notes: [], note: '', kept: 'whole', crops: [{ ...crop, box: { x: 0, y: 0, w: 1, h: 1 } }], raw: [], rawSha256: [] };
 		expect(checkRecord({ ...record, marked: whole }, PATH).marked).toEqual(whole);
 		expect(() => checkRecord({ ...record, marked: { ...pasted, notes: ['a', 'b'] } }, PATH)).toThrow(/one note per area/);
 		expect(() => checkRecord({ ...record, marked: without(pasted, 'note') }, PATH)).toThrow(/"note"/);
 		expect(() => checkRecord(without(record, 'marked'), PATH)).toThrow(/not an object/);
-		expect(() => checkRecord({ ...record, marked: { ...pasted, raw: [], rawSha256: [] } }, PATH)).toThrow(/one image per file/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, raw: [], rawSha256: [] } }, PATH)).toThrow(/one image per crop/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, crops: [] } }, PATH)).toThrow(/"marked.crops" is empty/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, crops: [{ ...crop, areas: [1] }] } }, PATH)).toThrow(/carry one or more/);
+		expect(() => checkRecord({ ...record, marked: { ...pasted, crops: [{ ...crop, box: { ...crop.box, w: 1.2 } }] } }, PATH)).toThrow(/"w" must be a number from 0 to 1/);
+		expect(() => checkRecord({ ...record, marked: without(pasted, 'crops') }, PATH)).toThrow(/"crops"/);
 		expect(() => checkRecord({ ...record, marked: { ...pasted, kept: 'whole' } }, PATH)).toThrow(/no images/);
 		expect(() => checkRecord({ ...record, marked: { ...pasted, kept: 'some' } }, PATH)).toThrow(/"marked.kept"/);
 		expect(() => checkRecord({ ...record, marked: { ...pasted, rawSha256: ['x'] } }, PATH)).toThrow(/one checksum/);

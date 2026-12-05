@@ -9,11 +9,12 @@ import { MIME, sniffImage } from '#lib/data/library.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { makePreview, isImageFile } from '#lib/client/images.ts';
 import { renderGuide } from '#lib/client/marks-guide.ts';
-import { openPlacer, pasteMarked, type Offset } from '#lib/client/paste-back.ts';
+import { cutCrops, pasteCrops } from '#lib/client/paste-back.ts';
 import type { GenerateInput } from '#lib/data/generate.ts';
+import { boxShare, cropsFor, type Crop } from '#lib/marked-crops.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
-import type { Composer, PendingMessage } from '#lib/client/composer.svelte.ts';
+import type { Composer, Held, PendingMessage } from '#lib/client/composer.svelte.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { CLEANUP_CHAIN } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
@@ -22,7 +23,7 @@ import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type
 import { marksSummary, readyToSend, savedOutline, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import { nearestAspect } from '#lib/aspect.ts';
-import type { ChatMessageEntry, OutputSidecar, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { ChatMessageEntry, Missed, ModelInfo, OutputSidecar, ParamSpec, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
 
@@ -66,6 +67,7 @@ export async function refreshPreview(s: S, c: Composer) {
 	const req = messageRequest(plan, text);
 	let preview: Composer['preview'] = null;
 	try {
+		const crops = c.marks.length ? await cropsOn(s, c, c.marks, target) : null;
 		preview = await api.preview({
 			idea: '',
 			draft: req.draft,
@@ -76,7 +78,7 @@ export async function refreshPreview(s: S, c: Composer) {
 			cleanupModel: null,
 			model: target,
 			workspace: c.workspace
-		});
+		}, crops);
 	} catch {
 		// No estimate; sending still works.
 	}
@@ -349,16 +351,73 @@ async function guideFor(s: S, c: Composer, marked: NonNullable<PendingMessage['m
 	return guide;
 }
 
-/**
- * For marked changes: the areas, and how to take only them from the model's image into the image worked on, so the
- * rest of the picture isn't redrawn (see client/paste-back.ts).
- */
-async function pasteFor(s: S, c: Composer, marks: readonly Mark[], note: string): Promise<{ marked: NonNullable<GenerateInput['marked']>; base: Blob }> {
+/** An enum parameter's values as text, or null when the model doesn't take it. */
+function enumValues(spec: ParamSpec | undefined): string[] | null {
+	return spec?.type === 'enum' ? spec.values.map(String) : null;
+}
+
+/** The working image's size in pixels, by checksum: read once, for the estimate as marks change. */
+const imageSizes = new Map<string, { width: number; height: number }>();
+
+async function sizeOf(sha256: string, image: Blob): Promise<{ width: number; height: number }> {
+	let size = imageSizes.get(sha256);
+	if (!size) {
+		const bitmap = await createImageBitmap(image);
+		size = { width: bitmap.width, height: bitmap.height };
+		bitmap.close();
+		imageSizes.set(sha256, size);
+	}
+	return size;
+}
+
+/** The working image, its size, the marked areas' outlines and the crops they would be sent as to `modelId`. */
+async function cropPlan(s: S, c: Composer, marks: readonly Mark[], modelId: string) {
 	const item = s.workingItem(c);
 	if (!item) throw new Error('There is no image to mark changes on.');
 	const base = await api.readImage(item.files[0], item.sha256[0]);
+	const { width, height } = await sizeOf(item.sha256[0], base);
+	const model: ModelInfo | undefined = s.models.find((m) => m.id === modelId);
 	const areas = marks.map((m) => savedOutline(m.points));
-	return { marked: { areas, notes: marks.map((m) => m.note), note, paste: (image) => pasteMarked(base, image, areas) }, base };
+	const crops = cropsFor(areas, width, height, {
+		ratios: enumValues(model?.supported_parameters.aspect_ratio),
+		resolutions: enumValues(model?.supported_parameters.resolution)
+	});
+	return { base, width, height, areas, crops };
+}
+
+/** The crops marked changes on the working image would send to `modelId` (see marked-crops.ts). */
+async function cropsOn(s: S, c: Composer, marks: readonly Mark[], modelId: string): Promise<Crop[]> {
+	return (await cropPlan(s, c, marks, modelId)).crops;
+}
+
+/** A Blob as a data URL, as an image request carries it. */
+function dataUrl(blob: Blob): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result as string);
+		reader.onerror = () => reject(new Error('Could not read the cut image.'));
+		reader.readAsDataURL(blob);
+	});
+}
+
+/**
+ * For marked changes: a crop of the image worked on round each marked area (or group of close areas), each sent with
+ * its own guide and prompt, and how to paste the answers into the image worked on, so the rest of the picture isn't
+ * redrawn (see client/paste-back.ts).
+ */
+async function marksFor(s: S, c: Composer, plan: NextMessage, marks: readonly Mark[], note: string, modelId: string): Promise<NonNullable<GenerateInput['marked']>> {
+	const { base, width, height, areas, crops } = await cropPlan(s, c, marks, modelId);
+	const cut = await cutCrops(base, marks, crops);
+	const sends = await Promise.all(
+		crops.map(async (crop, i) => ({
+			...crop,
+			share: boxShare(crop.box, width, height),
+			prompt: markedText(plan, crop.areas.map((a) => marks[a]), note),
+			image: await dataUrl(cut[i].image),
+			guide: await dataUrl(cut[i].guide)
+		}))
+	);
+	return { areas, notes: marks.map((m) => m.note), note, crops: sends, paste: (answers) => pasteCrops(base, areas, crops, answers) };
 }
 
 /** The image a marked result was made from, when it is still in the session and the result's notes were kept. */
@@ -387,10 +446,10 @@ export async function tryAgain(s: S, c: Composer, item: SessionItem) {
  */
 export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!modelId) return;
-	if (c.placing) {
-		// The last image is still held; nothing else is sent until it is saved or discarded.
-		if (c.placing.placer) showPlacing(c, true);
-		else c.status = `${c.placing.failed} Download the model's image or discard it before sending again.`;
+	if (c.held) {
+		// Paid answers are still held; nothing else is sent until they are downloaded or discarded.
+		const one = c.held.answers.length === 1;
+		c.status = `${c.held.reason} Download the model's ${one ? 'image' : 'images'} or discard ${one ? 'it' : 'them'} before sending again.`;
 		return;
 	}
 	const retry = c.pending;
@@ -422,8 +481,9 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			if (info.id !== plan.working.ref) throw new Error(`Image #${plan.working.item.seq} doesn't match its checksum.`);
 		}
 		const req = messageRequest(plan, marked ? markedText(plan, marked.marks, marked.note) : text, c.session.title || undefined);
-		const paste = marked ? await pasteFor(s, c, marked.marks, marked.note) : null;
-		c.status = `Generating with ${name}. This can take a minute…`;
+		const marks = marked ? await marksFor(s, c, plan, marked.marks, marked.note, modelId) : null;
+		const count = marks?.crops.length ?? 0;
+		c.status = count > 1 ? `Sending ${count} marked areas to ${name} at once. This can take a minute…` : `Generating with ${name}. This can take a minute…`;
 		const res = await api.generate({
 			idea: text,
 			draft: req.draft,
@@ -433,7 +493,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			keepPlan: req.keepPlan,
 			keep: req.keep,
 			recipes: req.recipes,
-			marked: paste?.marked,
+			marked: marks ?? undefined,
 			cleanupModel: plan.cleanedBy,
 			model: modelId,
 			parentId: req.parentId,
@@ -449,28 +509,17 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		c.pending = null;
 		if (res.kind === 'done') {
 			const r = res.sidecar;
-			const skipped = res.attempts.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
+			const skipped = res.attempts.length && !res.missed.areas.length ? ` ${plural(res.attempts.length, 'model')} failed first and were skipped.` : '';
 			await savedImage(s, c, r, messageEntry(id, pending.at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), skipped);
-		} else if (res.kind === 'place' || res.kind === 'notPasted') {
-			const from = c.items.find((x) => x.uid === res.held.meta.parentId)?.seq ?? s.workingItem(c)?.seq ?? c.items.length;
-			const message = { id, at: pending.at, text, plan };
-			const url = imageUrl(res.held.images[0].bytes);
-			if (res.kind === 'place' && paste) {
-				const placer = await openPlacer(paste.base, res.held.raw[0].bytes, paste.marked.areas, res.placement);
-				// Done before the dialog opens, so its buttons are enabled and Paste the areas can take the focus.
-				c.busy = '';
-				c.startedAt = null;
-				c.placing = { held: res.held, placer, failed: null, offsets: paste.marked.areas.map(() => [0, 0]), area: 0, url, from, message, open: true };
-				c.status = `The image from ${shortModel(modelId)} didn't line up with #${from}. Line up its marked areas to save it.`;
-			} else {
-				const failed = res.kind === 'notPasted' ? res.message : "The marked areas couldn't be lined up.";
-				c.placing = { held: res.held, placer: null, failed, offsets: [], area: 0, url, from, message, open: false };
-				c.status = `${failed} Download the model's image or discard it.`;
-			}
+			if (marked) await keepMissed(s, c, marked.marks, res.missed, null);
+		} else if (res.kind === 'notPasted') {
+			const from = s.workingItem(c)?.seq ?? c.items.length;
+			await keepMissed(s, c, marked?.marks ?? [], res.missed, { id, at: pending.at, text, plan }, from);
 		} else if (res.kind === 'unsaved') {
 			const meta = res.unsaved.meta;
 			await s.change(c, (x) => change.addMessage(x, messageEntry(id, pending.at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message }), stamp));
 			showUnsaved(s, c, res.unsaved, res.message, id);
+			if (marked) await keepMissed(s, c, marked.marks, res.missed, null);
 		} else {
 			const message = `${res.message}${failures.length ? ` (${failures.join(' | ')})` : ''}`;
 			const planned = { refIds: plan.sent.map((x) => x.id), model: modelId, settings: {} };
@@ -508,78 +557,61 @@ function imageUrl(bytes: Uint8Array): string {
 	return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(bytes) ?? 'png'] }));
 }
 
-/** Lets go of a held image, its placer and its preview. */
-function dropPlacing(c: Composer) {
-	if (!c.placing) return;
-	URL.revokeObjectURL(c.placing.url);
-	c.placing.placer?.close();
-	c.placing = null;
-}
-
-/** Shows or hides the line-up dialog; hidden, the session shows the Not saved yet panel. */
-export function showPlacing(c: Composer, open: boolean) {
-	if (c.placing?.placer) c.placing = { ...c.placing, open };
-}
-
-/** Moves the area being lined up by [right, down] image pixels, or back to where it was fitted with `reset`. */
-export function nudge(c: Composer, by: Offset | 'reset') {
-	const p = c.placing;
-	if (!p?.placer) return;
-	const offsets = p.offsets.slice();
-	const [x, y] = offsets[p.area];
-	offsets[p.area] = by === 'reset' ? [0, 0] : [x + by[0], y + by[1]];
-	c.placing = { ...p, offsets };
-}
-
-/** Shows another marked area to line up. */
-export function showArea(c: Composer, area: number) {
-	const p = c.placing;
-	if (p?.placer && area >= 0 && area < p.placer.count) c.placing = { ...p, area };
-}
-
-/** Pastes each marked area at its offset and saves the image. It stays held if saving fails before anything is written. */
-export async function savePlacing(s: S, c: Composer) {
-	const p = c.placing;
-	if (!p?.placer) return;
-	c.busy = 'generate';
-	c.error = '';
-	c.status = 'Saving the image…';
-	try {
-		const moved = p.offsets.some(([x, y]) => x || y);
-		const images = moved ? [{ bytes: await p.placer.paste(p.offsets), mediaType: 'image/png' }, ...p.held.images.slice(1)] : p.held.images;
-		const res = await api.savePlaced({ ...p.held, images });
-		dropPlacing(c);
-		const { id, at, text, plan } = p.message;
-		if (res.kind === 'done') {
-			const r = res.sidecar;
-			const how = moved ? ' Its marked areas were lined up by hand and pasted.' : ' Its marked areas were fitted and pasted.';
-			await savedImage(s, c, r, messageEntry(id, at, text, plan, r, { result: r.uid, costUsd: r.costUsd, error: null }), how);
-		} else {
-			const meta = res.unsaved.meta;
-			await s.change(c, (x) => change.addMessage(x, messageEntry(id, at, text, plan, meta, { result: null, costUsd: meta.costUsd, error: res.message }), stamp));
-			showUnsaved(s, c, res.unsaved, res.message, id);
-		}
-	} catch (e) {
-		c.fail((e as Error).message);
-	} finally {
-		c.busy = '';
+/**
+ * After a marked change: the marks of the areas it didn't change stay (on the image it saved, which has the same
+ * size, or on the one they were drawn on when nothing was saved), with why in the status, and paid answers that
+ * didn't line up are held to download or discard. `message` goes in the chat once they are discarded, when nothing
+ * from the send was saved.
+ */
+async function keepMissed(s: S, c: Composer, marks: readonly Mark[], missed: Missed, message: Held['message'], from = c.items.length) {
+	if (!missed.areas.length) return;
+	const left = missed.areas.flatMap((m) => m.areas).sort((a, b) => a - b);
+	const lead = message ? 'Nothing was saved.' : `${c.status} Not every marked area changed.`;
+	await setMarks(s, c, left.map((i) => marks[i]));
+	const why = missed.areas
+		.map((m) => `${m.areas.length > 1 ? 'Areas' : 'Area'} ${m.areas.map((a) => a + 1).join(' and ')}: ${m.reason.replace(/[.\s]+$/, '')}.`)
+		.join(' ');
+	// The marks left are numbered from 1 again, so say what they are now when that changed them.
+	const renumbered = left.some((a, i) => a !== i);
+	const now = renumbered ? `, now ${left.length > 1 ? 'numbered' : 'number'} ${left.map((_, i) => i + 1).join(' and ')}` : '';
+	const kept = `${left.length > 1 ? 'Their marks are' : 'Its mark is'} still on #${from} to send again${now}.`;
+	c.status = `${lead} ${why} ${kept}`;
+	if (missed.held.length) {
+		c.held = {
+			answers: missed.held.map((held) => ({ held, url: imageUrl(held.images[0].bytes) })),
+			from,
+			reason: heldReason(missed, message !== null),
+			message
+		};
 	}
 }
 
-/** Discards a held marked change's image; its cost is logged, and the marks stay to change and send again. */
-export async function discardPlacing(s: S, c: Composer) {
-	const p = c.placing;
-	if (!p) return;
+/** Why answers are held: which areas their images were for, as numbered when sent. */
+function heldReason(missed: Missed, nothingSaved: boolean): string {
+	const areas = missed.areas.filter((m) => m.reason.includes('line up')).flatMap((m) => m.areas.map((a) => a + 1));
+	const one = missed.held.length === 1;
+	const which = `${areas.length > 1 ? 'areas' : 'area'} ${areas.join(' and ')}`;
+	const what = one ? `The model's image for ${which} didn't line up with it` : `The model's images for ${which} didn't line up with them`;
+	return `${what}, so ${nothingSaved ? 'nothing was saved' : `${one ? "it wasn't" : "they weren't"} pasted`}.`;
+}
+
+/** Discards the held answers; their cost is logged, and their areas' marks stay to change and send again. */
+export async function discardHeldAnswers(s: S, c: Composer) {
+	const h = c.held;
+	if (!h) return;
 	c.busy = 'generate';
 	c.error = '';
 	try {
-		const meta = p.held.meta;
-		await api.discardHeld(meta);
-		dropPlacing(c);
-		const { id, at, text, plan } = p.message;
-		const error = p.failed ? `Discarded: ${p.failed}` : `Discarded: the image didn't line up with #${p.from}.`;
-		await s.change(c, (x) => change.addMessage(x, messageEntry(id, at, text, plan, meta, { result: null, costUsd: meta.costUsd, error }), stamp));
-		c.status = `Discarded the image. Your marks are still on #${p.from}: change them, or the image model, and Send again.`;
+		for (const a of h.answers) await api.discardHeld(a.held.meta);
+		for (const a of h.answers) URL.revokeObjectURL(a.url);
+		c.held = null;
+		if (h.message) {
+			const { id, at, text, plan } = h.message;
+			const cost = h.answers.reduce<number | null>((t, a) => (t === null || a.held.meta.costUsd === null ? null : t + a.held.meta.costUsd), 0);
+			const meta = h.answers[0].held.meta;
+			await s.change(c, (x) => change.addMessage(x, messageEntry(id, at, text, plan, meta, { result: null, costUsd: cost, error: `Discarded: ${h.reason.charAt(0).toLowerCase()}${h.reason.slice(1)}` }), stamp));
+		}
+		c.status = `Discarded the model's ${h.answers.length === 1 ? 'image' : 'images'}. The marks are still on #${h.from}: change them, or the image model, and Send again.`;
 	} catch (e) {
 		c.fail((e as Error).message);
 	} finally {

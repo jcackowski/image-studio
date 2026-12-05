@@ -23,7 +23,7 @@
 		refs: number;
 		/** Seconds the generation has taken, while it runs; null otherwise. */
 		generating: number | null;
-		/** The last image is held to line up or discard: Send only reopens it, so it isn't the primary action. */
+		/** Paid answers are held to download or discard: Send only says so, so it isn't the primary action. */
 		held: boolean;
 	}
 

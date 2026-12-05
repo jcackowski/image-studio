@@ -57,6 +57,20 @@ function notesFromSummary(r: FileData): { notes: string[]; note: string } {
 	return notes.length === areas ? { notes, note } : { notes: [], note: '' };
 }
 
+/** A format 4 marked record's requests: the whole image, once per model image kept beside it (at least once). */
+function wholeCrops(r: FileData): FileData[] {
+	const m = r.marked as FileData;
+	const count = Array.isArray(m.areas) ? m.areas.length : 0;
+	const raw = m.kept === 'areas' && Array.isArray(m.raw) ? m.raw.length : 0;
+	return Array.from({ length: Math.max(1, raw) }, (_, i) => ({
+		areas: Array.from({ length: count }, (_, a) => a),
+		box: { x: 0, y: 0, w: 1, h: 1 },
+		model: r.model,
+		settings: r.settings,
+		costUsd: i === 0 ? r.costUsd : null
+	}));
+}
+
 /** For each kind, by the format a file is in, the step that turns it into the next format. */
 export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 	workspace: {
@@ -94,7 +108,11 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		// Format 2 had them only in `idea`, as marksSummary lines; a record whose lines don't match gets none.
 		2: (r) => ({ ...r, marked: r.marked && typeof r.marked === 'object' ? { ...(r.marked as FileData), ...notesFromSummary(r) } : r.marked }),
 		// Format 4 can hold an image added from a file instead of made by a model; every earlier result was made.
-		3: (r) => ({ ...r, imported: null })
+		3: (r) => ({ ...r, imported: null }),
+		// Format 5 records each request of a marked change: its areas, crop, model, settings and cost. Earlier marked
+		// changes sent the whole image once, so each gets one crop of the whole image with all its areas and the
+		// record's own model, settings and cost (one per model image kept beside it, the cost on the first).
+		4: (r) => ({ ...r, marked: r.marked && typeof r.marked === 'object' ? { ...(r.marked as FileData), crops: wholeCrops(r) } : r.marked })
 	},
 	usage: {
 		// Format 2 names the session each call was made for. An image line takes its result's session while the result's

@@ -1,7 +1,8 @@
+import { renderGuide } from '#lib/client/marks-guide.ts';
 import { MIME, sniffImage } from '#lib/data/library.ts';
-import type { Point } from '#lib/marks.ts';
-import { aligned, areaBox, composite, COMPOSITE_MARGIN, crop, cropMask, fit, GROW, putPart, sameShapeOtherSize, type Box, type Pixels, type Placement } from '#lib/paste-back.ts';
-import type { Pasted } from '#lib/data/generate.ts';
+import type { Crop } from '#lib/marked-crops.ts';
+import type { Mark, Point } from '#lib/marks.ts';
+import { aligned, composite, crop, cropMask, GROW, putPart, sameShape, type Box, type Pixels } from '#lib/paste-back.ts';
 
 /** A 2D canvas of this size, for reading or writing pixels. */
 function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -50,107 +51,66 @@ async function encodePng(img: Pixels): Promise<Uint8Array> {
 	return new Uint8Array(await blob.arrayBuffer());
 }
 
-/** How much of the image round a marked area its view shows, in image pixels. */
-const VIEW_MARGIN = 24;
-
-/** An offset in whole image pixels: [right, down]. */
-export type Offset = readonly [number, number];
-
-/**
- * A marked change's image that didn't line up, ready to place each marked area by hand: where the model's image is
- * fitted (see fit) plus an offset per area. What it shows is what pasting saves.
- */
-export interface Placer {
-	/** How many marked areas there are. */
-	readonly count: number;
-	/** The image worked on's size, in pixels. */
-	readonly width: number;
-	readonly height: number;
-	/** The part of the image shown for area `i`: the area and a little round it, in image pixels. */
-	viewBox(i: number): Box;
-	/** That part with area `i` pasted from the model's image moved by `offset`. */
-	view(i: number, offset: Offset): ImageData;
-	/** That part of the image worked on, as it was. */
-	original(i: number): ImageData;
-	/** The whole image with each area pasted at its own offset, as a PNG. */
-	paste(offsets: readonly Offset[]): Promise<Uint8Array>;
-	/** Lets go of the decoded model image. */
-	close(): void;
+/** An image's bytes as a Blob of its own type. */
+function blobOf(bytes: Uint8Array): Blob {
+	return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(bytes) ?? 'png'] });
 }
 
-/** Opens a placer for the model's image `edit` over the image worked on `base`, fitted at `placement`. */
-export async function openPlacer(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[], placement: Placement): Promise<Placer> {
+/** The part of `image` inside `box`, as a PNG. */
+async function cutPng(image: Blob, box: Box): Promise<Blob> {
+	const bitmap = await createImageBitmap(image, box.x, box.y, box.w, box.h, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+	const { canvas, ctx } = canvas2d(box.w, box.h);
+	ctx.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not cut the marked area out.'))), 'image/png'));
+}
+
+/**
+ * What each crop is sent as: the image worked on cut to its box, and its guide (the image with only that crop's
+ * areas outlined and numbered from 1) cut the same way.
+ */
+export async function cutCrops(base: Blob, marks: readonly Mark[], crops: readonly Crop[]): Promise<{ image: Blob; guide: Blob }[]> {
+	return Promise.all(
+		crops.map(async (c) => {
+			const guide = await renderGuide(base, c.areas.map((i) => marks[i]));
+			return { image: await cutPng(base, c.box), guide: await cutPng(guide, c.box) };
+		})
+	);
+}
+
+/** The model's answers pasted back: the image as a PNG (null when none was pasted), and which crops were pasted or didn't fit. */
+export interface PastedCrops {
+	bytes: Uint8Array | null;
+	pasted: number[];
+	misfit: number[];
+}
+
+/**
+ * The image worked on (`base`) with each crop's areas taken from the model's answer for it (null when its request
+ * failed): the answer is scaled to the crop and blended in on that crop's areas only, so the rest stays exactly as it
+ * was. An answer of another shape, or one that doesn't line up with its crop once scaled, isn't pasted.
+ */
+export async function pasteCrops(base: Blob, areas: readonly (readonly Point[])[], crops: readonly Crop[], answers: readonly (Uint8Array | null)[]): Promise<PastedCrops> {
 	const original = await pixelsOf(base);
 	const { width, height } = original;
-	const model = await createImageBitmap(new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] }), {
-		colorSpaceConversion: 'none',
-		premultiplyAlpha: 'none'
-	});
-	const masks = areas.map((a) => areaMask([a], width, height));
-	const work = masks.map((m) => areaBox(m, width, height, COMPOSITE_MARGIN));
-	const views = masks.map((m) => areaBox(m, width, height, VIEW_MARGIN) ?? { x: 0, y: 0, w: width, h: height });
-
-	/** Area `i`'s working box of `under` with the area pasted from the model's image moved by `offset`. */
-	function part(i: number, offset: Offset, under: Pixels): Pixels | null {
-		const box = work[i];
-		if (!box) return null;
-		const { ctx } = canvas2d(box.w, box.h);
-		const below = crop(under, box);
-		ctx.putImageData(new ImageData(new Uint8ClampedArray(below.data), box.w, box.h), 0, 0);
-		ctx.imageSmoothingQuality = 'high';
-		ctx.drawImage(model, placement.x + offset[0] - box.x, placement.y + offset[1] - box.y, placement.w, placement.h);
-		const over = { width: box.w, height: box.h, data: ctx.getImageData(0, 0, box.w, box.h).data };
-		return composite(crop(under, box), over, cropMask(masks[i], width, box));
+	const out = { width, height, data: new Uint8ClampedArray(original.data) };
+	const pasted: number[] = [];
+	const misfit: number[] = [];
+	for (const [i, c] of crops.entries()) {
+		const answer = answers[i];
+		if (!answer) continue;
+		const blob = blobOf(answer);
+		const size = await createImageBitmap(blob);
+		const shaped = sameShape(size, { width: c.box.w, height: c.box.h });
+		size.close();
+		const after = shaped ? await pixelsOf(blob, { width: c.box.w, height: c.box.h }) : null;
+		const mask = cropMask(areaMask(c.areas.map((a) => areas[a]), width, height), width, c.box);
+		if (!after || !aligned(crop(original, c.box), after, mask)) {
+			misfit.push(i);
+			continue;
+		}
+		putPart(out, composite(crop(out, c.box), after, mask), c.box);
+		pasted.push(i);
 	}
-
-	const asImage = (p: Pixels, box: Box) => new ImageData(new Uint8ClampedArray(p.data), box.w, box.h);
-	const originalView = (i: number) => asImage(crop(original, views[i]), views[i]);
-
-	return {
-		count: areas.length,
-		width,
-		height,
-		viewBox: (i) => views[i],
-		view(i, offset) {
-			const box = work[i];
-			const p = part(i, offset, original);
-			if (!box || !p) return originalView(i);
-			const v = views[i];
-			return asImage(crop(p, { x: v.x - box.x, y: v.y - box.y, w: v.w, h: v.h }), v);
-		},
-		original: originalView,
-		async paste(offsets) {
-			const out = { width, height, data: new Uint8ClampedArray(original.data) };
-			masks.forEach((_, i) => {
-				const p = part(i, offsets[i] ?? [0, 0], out);
-				if (p) putPart(out, p, work[i]!);
-			});
-			return encodePng(out);
-		},
-		close: () => model.close()
-	};
-}
-
-/**
- * The image worked on (`base`) with only the marked areas taken from the model's image (`edit`), as a PNG so the
- * rest stays exactly as it was. When the model's image is the same shape at another size, the image worked on is
- * scaled to its size first, so the result is at the model's size. When the model's image doesn't line up with it,
- * the model's image is fitted over the image worked on (see fit) and the areas pasted from that, at the image
- * worked on's size, with where it was fitted, for each area to be lined up by hand (see openPlacer).
- */
-export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[]): Promise<Pasted> {
-	const editBlob = new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] });
-	const after = await pixelsOf(editBlob);
-	const original = await pixelsOf(base);
-	const before = sameShapeOtherSize(original, after) ? await pixelsOf(base, after) : original;
-	const mask = areaMask(areas, before.width, before.height);
-	if (aligned(before, after, mask)) return { kind: 'areas', bytes: await encodePng(composite(before, after, mask)) };
-	const own = before === original ? mask : areaMask(areas, original.width, original.height);
-	const placement = fit(original, after, own);
-	const placer = await openPlacer(base, edit, areas, placement);
-	try {
-		return { kind: 'misaligned', pasted: await placer.paste([]), placement };
-	} finally {
-		placer.close();
-	}
+	return { bytes: pasted.length ? await encodePng(out) : null, pasted, misfit };
 }

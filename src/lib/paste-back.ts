@@ -223,23 +223,22 @@ function bestUnshifted(diffs: number[][]): boolean {
 	return Number.isFinite(here) && diffs.every((row) => row.every((d) => d >= here));
 }
 
-/** How far apart two images' shapes (width over height) may be and still count as the same shape. */
-export const SHAPE_TOLERANCE = 0.01;
-
 /**
- * True when two sizes differ but have the same shape, within SHAPE_TOLERANCE: a model given a large image (such as
- * a photo you started from) returns it at its own size, and the image worked on is scaled to that size to match it.
+ * How far apart two images' shapes (width over height) may be and still count as the same shape. A model draws each
+ * ratio at its own pixel sizes (Nano Banana 2.1's 21:9 at 1K is 1584 by 672, 1% wider than 21:9) and maps the whole
+ * image it was given onto them, so its answer still lines up once scaled; aligned is the real check.
  */
-export function sameShapeOtherSize(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
-	if (a.width === b.width && a.height === b.height) return false;
+export const SHAPE_TOLERANCE = 0.03;
+
+/** True when two sizes have the same shape, within SHAPE_TOLERANCE: a model's answer scaled to its crop lines up with it. */
+export function sameShape(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
 	return Math.abs((a.width / a.height) / (b.width / b.height) - 1) <= SHAPE_TOLERANCE;
 }
 
 /**
  * True when the model's image lines up with the image worked on: the same size, close where nothing was marked,
  * and a better match where it is than shifted by up to a few pixels (checked at full size, and at a quarter of the
- * size for larger shifts). A model that crops, pads, moves or redraws the picture fails this, and its whole image
- * is used instead.
+ * size for larger shifts). A model that crops, pads, moves or redraws the picture fails this.
  */
 export function aligned(base: Pixels, edit: Pixels, mask: Uint8Array): boolean {
 	const { width: w, height: h } = base;
@@ -255,141 +254,6 @@ export function aligned(base: Pixels, edit: Pixels, mask: Uint8Array): boolean {
 	const quarterMarked = new Uint8Array(qa.w * qa.h);
 	for (let y = 0; y < qa.h * 4; y++) for (let x = 0; x < qa.w * 4; x++) if (marked[y * w + x]) quarterMarked[(y >> 2) * qa.w + (x >> 2)] = 1;
 	return bestUnshifted(shiftedDiffs(qa.v, qb.v, qa.w, qa.h, quarterMarked, SHIFT_QUARTER, 1));
-}
-
-/** Where the model's image is drawn over the image worked on, in its pixels: its top left corner and size. */
-export interface Placement {
-	x: number;
-	y: number;
-	w: number;
-	h: number;
-}
-
-/**
- * How far the fit looks: the model's image from FIT_SCALE[0] to FIT_SCALE[1] times the size of the image worked on,
- * moved by up to FIT_SHIFT of its width or height. Measured on a model that answers at its own size (GPT image 2.6
- * at 16:9: 1.6% larger than the original's shape, and its picture 2% larger again and 12 px across).
- */
-export const FIT_SCALE = [0.85, 1.2] as const;
-export const FIT_SHIFT = 0.1;
-/** Below this share of the unmarked pixels covered by the model's image, a placement isn't counted. */
-const FIT_COVER = 0.8;
-
-/** Greyscale at one level of the fit, with the pixels to compare (unmarked, and away from the marks). */
-interface Level {
-	scale: number;
-	b: { w: number; h: number; v: Float32Array };
-	e: { w: number; h: number; v: Float32Array };
-	keep: Uint8Array;
-	/** Scratch space for one comparison. */
-	diffs: Float32Array;
-}
-
-/** `v` (w × h) sampled at (x, y) with bilinear interpolation, or NaN outside it. */
-function sample(v: Float32Array, w: number, h: number, x: number, y: number): number {
-	if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return NaN;
-	const x0 = Math.min(Math.floor(x), w - 2);
-	const y0 = Math.min(Math.floor(y), h - 2);
-	const fx = x - x0;
-	const fy = y - y0;
-	const i = y0 * w + x0;
-	return (v[i] * (1 - fx) + v[i + 1] * fx) * (1 - fy) + (v[i + w] * (1 - fx) + v[i + w + 1] * fx) * fy;
-}
-
-/**
- * The average difference outside the marks between the image worked on and the model's image drawn at `p` (in
- * full-size pixels), after evening out the overall brightness; Infinity when too little of it is covered. Compares
- * every `step`-th pixel each way.
- */
-function placementDiff(l: Level, p: Placement, step: number): number {
-	const { b, e, keep, scale, diffs } = l;
-	// From a pixel centre at this level to the model's image's pixels at this level.
-	const kx = (e.w * scale) / p.w;
-	const ky = (e.h * scale) / p.h;
-	let n = 0;
-	let sum = 0;
-	let total = 0;
-	for (let y = 0; y < b.h; y += step) {
-		const ey = (((y + 0.5) * scale - p.y) * ky) / scale - 0.5;
-		for (let x = 0; x < b.w; x += step) {
-			const i = y * b.w + x;
-			if (!keep[i]) continue;
-			total++;
-			const ex = (((x + 0.5) * scale - p.x) * kx) / scale - 0.5;
-			const v = sample(e.v, e.w, e.h, ex, ey);
-			if (Number.isNaN(v)) continue;
-			const d = b.v[i] - v;
-			diffs[n++] = d;
-			sum += d;
-		}
-	}
-	if (!total || n < FIT_COVER * total) return Infinity;
-	const lift = sum / n;
-	let abs = 0;
-	for (let k = 0; k < n; k++) abs += Math.abs(diffs[k] - lift);
-	return abs / n;
-}
-
-function level(base: Pixels, edit: Pixels, marked: Uint8Array, scale: number): Level {
-	const b = grey(base, scale);
-	const e = grey(edit, scale);
-	const m = new Uint8Array(b.w * b.h);
-	for (let y = 0; y < b.h * scale; y++) for (let x = 0; x < b.w * scale; x++) if (marked[y * base.width + x]) m[Math.floor(y / scale) * b.w + Math.floor(x / scale)] = 1;
-	// Kept clear of the marks, which the model was asked to change, and of the edge, where a placement runs out.
-	const near = dilate(m, b.w, b.h, 2);
-	const keep = new Uint8Array(b.w * b.h);
-	const edge = 2;
-	for (let y = edge; y < b.h - edge; y++) for (let x = edge; x < b.w - edge; x++) keep[y * b.w + x] = near[y * b.w + x] ? 0 : 1;
-	return { scale, b, e, keep, diffs: new Float32Array(b.w * b.h) };
-}
-
-/** The placement for scales `sx`, `sy` (of the image worked on's size) and an offset from centred of `dx`, `dy`. */
-function placed(W: number, H: number, sx: number, sy: number, dx: number, dy: number): Placement {
-	const w = W * sx;
-	const h = H * sy;
-	return { x: (W - w) / 2 + dx, y: (H - h) / 2 + dy, w, h };
-}
-
-/**
- * Where to draw the model's image over the image worked on so that, outside the marked areas, they match best: for
- * a model that drew the same picture a little larger, smaller or moved. Searched coarse to fine: at 1/8 of the size
- * with one scale both ways, at 1/4 with the two scales apart, then at full size.
- */
-export function fit(base: Pixels, edit: Pixels, mask: Uint8Array): Placement {
-	const W = base.width;
-	const H = base.height;
-	const marked = Uint8Array.from(mask, (v) => (v > 0 ? 1 : 0));
-	let best = { sx: 1, sy: 1, dx: 0, dy: 0, d: Infinity };
-	const tryAt = (l: Level, step: number, sx: number, sy: number, dx: number, dy: number) => {
-		const d = placementDiff(l, placed(W, H, sx, sy, dx, dy), step);
-		if (d < best.d) best = { sx, sy, dx, dy, d };
-	};
-
-	const l8 = level(base, edit, marked, 8);
-	const reachX = FIT_SHIFT * W;
-	const reachY = FIT_SHIFT * H;
-	for (let s = FIT_SCALE[0]; s <= FIT_SCALE[1] + 1e-9; s += 0.025) {
-		for (let dy = -reachY; dy <= reachY; dy += 16) for (let dx = -reachX; dx <= reachX; dx += 16) tryAt(l8, 2, s, s, dx, dy);
-	}
-
-	const l4 = level(base, edit, marked, 4);
-	let c = best;
-	best = { ...c, d: Infinity };
-	for (let sy = c.sy - 0.025; sy <= c.sy + 0.025 + 1e-9; sy += 0.01) {
-		for (let sx = c.sx - 0.025; sx <= c.sx + 0.025 + 1e-9; sx += 0.01) {
-			for (let dy = c.dy - 16; dy <= c.dy + 16; dy += 4) for (let dx = c.dx - 16; dx <= c.dx + 16; dx += 4) tryAt(l4, 3, sx, sy, dx, dy);
-		}
-	}
-
-	const l1 = level(base, edit, marked, 1);
-	c = best;
-	best = { ...c, d: Infinity };
-	for (let sy = c.sy - 0.004; sy <= c.sy + 0.004 + 1e-9; sy += 0.002) {
-		for (let sx = c.sx - 0.004; sx <= c.sx + 0.004 + 1e-9; sx += 0.002) {
-			for (let dy = c.dy - 2; dy <= c.dy + 2; dy++) for (let dx = c.dx - 2; dx <= c.dx + 2; dx++) tryAt(l1, 6, sx, sy, dx, dy);
-		}
-	}
-	return placed(W, H, best.sx, best.sy, best.dx, best.dy);
 }
 
 /**

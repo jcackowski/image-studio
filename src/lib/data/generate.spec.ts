@@ -63,7 +63,7 @@ vi.mock('./sessions', () => ({
 const recordUsage = vi.fn(async (_entry: unknown) => {});
 vi.mock('./usage', () => ({ recordUsage: (entry: unknown) => recordUsage(entry) }));
 
-const { discardHeld, generate, preview, savePlaced } = await import('#lib/data/generate.ts');
+const { discardHeld, generate, preview } = await import('#lib/data/generate.ts');
 const { OpenRouterError } = await import('#lib/data/openrouter.ts');
 
 const ok = { data: [{ b64_json: 'AAAA', media_type: 'image/png' }], usage: { cost: 0.04, total_tokens: 1290 } };
@@ -98,73 +98,123 @@ beforeEach(() => {
 });
 
 describe('generate: marked changes', () => {
-	const areas = [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]] as [number, number][]];
+	const areas = [
+		[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]],
+		[[0.8, 0.8], [0.9, 0.8], [0.9, 0.9]]
+	] as [number, number][][];
 	/** What the model returned in `ok`: base64 "AAAA". */
 	const MODEL_IMAGE = new Uint8Array([0, 0, 0]);
 	const PASTED = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-	const PLACEMENT = { x: -12, y: -8, w: 1403, h: 787 };
-	const sent = { areas, notes: ['Make it red'], note: 'keep the style' };
-	const misaligned = () => vi.fn(async () => ({ kind: 'misaligned' as const, pasted: PASTED, placement: PLACEMENT }));
+	const crop = (i: number) => ({
+		areas: [i],
+		box: { x: i * 900, y: i * 500, w: 300, h: 300 },
+		share: { x: i * 0.6, y: i * 0.6, w: 0.2, h: 0.3 },
+		aspect: '1:1',
+		resolution: '1K',
+		prompt: `Change area ${i + 1}.`,
+		image: `data:image/png;base64,CROP${i}`,
+		guide: `data:image/png;base64,GUIDE${i}`
+	});
+	const crops = [crop(0), crop(1)];
+	const sent = { areas, notes: ['Make it red', 'Make it blue'], note: '' };
+	/** A marked send of both areas, with the image worked on and its whole guide as its first two references. */
+	const marked = (paste: ReturnType<typeof vi.fn>) => ({
+		...input(GENERATION_CHAIN[0]),
+		refIds: ['w', 'g'],
+		lead: 2,
+		marked: { ...sent, crops, paste: paste as never }
+	});
+	const pastes = (pasted: number[], misfit: number[] = []) => vi.fn(async () => ({ bytes: pasted.length ? PASTED : null, pasted, misfit }));
+	/** The request sent for each crop's prompt. */
+	const bodyFor = (prompt: string) =>
+		request.mock.calls.map((c) => (c[1] as { body: { prompt: string; input_references?: { image_url: { url: string } }[] } }).body).find((b) => b.prompt.startsWith(prompt))!;
 
-	it("saves the pasted image as the result and the model's own image beside it", async () => {
+	it('sends every crop with its own crop and guide, and saves one result with each crop and one usage line per request', async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => ({ kind: 'areas' as const, bytes: PASTED }));
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste } });
+		const paste = pastes([0, 1]);
+		const res = await generate(marked(paste));
 		expect(res.kind).toBe('done');
-		expect(paste).toHaveBeenCalledWith(MODEL_IMAGE);
+		expect(request).toHaveBeenCalledTimes(2);
+		expect(bodyFor('Change area 2.').input_references?.map((r) => r.image_url.url)).toEqual(['data:image/png;base64,CROP1', 'data:image/png;base64,GUIDE1']);
+		expect(paste).toHaveBeenCalledWith([MODEL_IMAGE, MODEL_IMAGE]);
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
 		expect(images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
-		expect(raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(meta.marked).toEqual({ ...sent, kept: 'areas' });
+		expect(raw).toEqual([
+			{ bytes: MODEL_IMAGE, mediaType: 'image/png' },
+			{ bytes: MODEL_IMAGE, mediaType: 'image/png' }
+		]);
+		expect(meta.marked).toEqual({
+			...sent,
+			kept: 'areas',
+			crops: [0, 1].map((i) => ({ areas: [i], box: crops[i].share, model: GENERATION_CHAIN[0], settings: {}, costUsd: 0.04 }))
+		});
+		expect(meta.costUsd).toBeCloseTo(0.08);
+		expect(meta.prompt).toMatch(/^Change area 1\.[\s\S]*\n\nChange area 2\./);
+		expect(recordUsage).toHaveBeenCalledTimes(2);
+		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: UID }));
+		if (res.kind === 'done') expect(res.missed).toEqual({ areas: [], held: [] });
 	});
 
-	it("holds an image that doesn't line up with where it was fitted, saving and logging nothing", async () => {
+	it("keeps the image worked on's settings on the result, since only its areas changed", async () => {
 		failFor([], transient);
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste: misaligned() } });
+		const parent = 'r_00000000000000aa';
+		results.set(parent, { uid: parent, workspace: 'default', shot: 'sh_000000000001', settings: { aspect_ratio: '16:9', resolution: '1K' } } as unknown as OutputSidecar);
+		await generate({ ...marked(pastes([0, 1])), parentId: parent });
+		expect(saveOutputs.mock.calls[0][1].settings).toEqual({ aspect_ratio: '16:9', resolution: '1K' });
+	});
+
+	it('saves the areas that worked and returns the ones whose requests failed, logging only what was paid', async () => {
+		request.mockImplementation(async (_path: string, opts: { body: { prompt: string } }) => {
+			if (opts.body.prompt.startsWith('Change area 2.')) throw new OpenRouterError(400, 'terminal', 'Blocked by moderation.');
+			return ok;
+		});
+		const paste = pastes([0]);
+		const res = await generate(marked(paste));
+		expect(paste).toHaveBeenCalledWith([MODEL_IMAGE, null]);
+		if (res.kind !== 'done') throw new Error(`expected done, got ${res.kind}`);
+		expect(res.missed.areas).toEqual([{ areas: [1], reason: 'Blocked by moderation.' }]);
+		expect(saveOutputs.mock.calls[0][1].marked?.crops.map((c) => c.areas)).toEqual([[0]]);
+		expect(recordUsage).toHaveBeenCalledTimes(1);
+	});
+
+	it("holds an answer that doesn't line up with its crop, logging its cost only when it is discarded", async () => {
+		failFor([], transient);
+		const res = await generate(marked(pastes([0], [1])));
+		if (res.kind !== 'done') throw new Error(`expected done, got ${res.kind}`);
+		expect(res.missed.areas).toEqual([{ areas: [1], reason: "the model's image didn't line up with it" }]);
+		expect(res.missed.held).toHaveLength(1);
+		expect(res.missed.held[0].images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(recordUsage).toHaveBeenCalledTimes(1);
+		await discardHeld(res.missed.held[0].meta);
+		expect(recordUsage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: null, session: 's_000000000000' }));
+	});
+
+	it('saves and logs nothing when no answer lines up, holding them all', async () => {
+		failFor([], transient);
+		const res = await generate(marked(pastes([], [0, 1])));
 		expect(saveOutputs).not.toHaveBeenCalled();
 		expect(recordUsage).not.toHaveBeenCalled();
-		if (res.kind !== 'place') throw new Error(`expected place, got ${res.kind}`);
-		expect(res.placement).toEqual(PLACEMENT);
-		expect(res.held.images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
-		expect(res.held.raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(res.held.meta.marked).toEqual({ ...sent, kept: 'areas' });
-		expect(res.held.meta.costUsd).toBe(0.04);
+		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
+		expect(res.missed.held).toHaveLength(2);
 	});
 
-	it('saves the lined-up image and logs its cost against the result', async () => {
-		failFor([], transient);
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste: misaligned() } });
-		if (res.kind !== 'place') throw new Error(`expected place, got ${res.kind}`);
-		const NUDGED = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
-		const saved = await savePlaced({ ...res.held, images: [{ bytes: NUDGED, mediaType: 'image/png' }] });
-		expect(saved.kind).toBe('done');
-		const [images, meta, raw] = saveOutputs.mock.calls[0];
-		expect(images).toEqual([{ bytes: NUDGED, mediaType: 'image/png' }]);
-		expect(raw).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
-		expect(meta.marked?.kept).toBe('areas');
-		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: UID, model: GENERATION_CHAIN[0] }));
-	});
-
-	it('logs the cost of a discarded image with no result', async () => {
-		failFor([], transient);
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste: misaligned() } });
-		if (res.kind !== 'place') throw new Error(`expected place, got ${res.kind}`);
-		await discardHeld(res.held.meta);
-		expect(saveOutputs).not.toHaveBeenCalled();
-		expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', costUsd: 0.04, resultId: null, session: 's_000000000000' }));
-	});
-
-	it("holds the model's image without saving it when pasting fails, so the image worked on is never replaced", async () => {
+	it('holds every answer, so the image worked on is never replaced, when pasting fails', async () => {
 		failFor([], transient);
 		const paste = vi.fn(async () => {
 			throw new Error('Could not decode.');
 		});
-		const res = await generate({ ...input(GENERATION_CHAIN[0]), marked: { ...sent, paste } });
+		const res = await generate(marked(paste));
 		expect(saveOutputs).not.toHaveBeenCalled();
-		expect(recordUsage).not.toHaveBeenCalled();
 		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
-		expect(res.message).toContain('Could not decode.');
-		expect(res.held.images).toEqual([{ bytes: MODEL_IMAGE, mediaType: 'image/png' }]);
+		expect(res.missed.held).toHaveLength(2);
+		expect(res.attempts.at(-1)?.error).toContain('Could not decode.');
+	});
+
+	it('offers other models when every crop ran out of models', async () => {
+		failFor(GENERATION_CHAIN, transient);
+		const res = await generate(marked(pastes([])));
+		expect(res.kind).toBe('fallback');
+		expect(saveOutputs).not.toHaveBeenCalled();
 	});
 
 	it('records no marked areas for any other message', async () => {
@@ -172,6 +222,11 @@ describe('generate: marked changes', () => {
 		await generate(input(GENERATION_CHAIN[0]));
 		expect(saveOutputs.mock.calls[0][1].marked).toBeNull();
 		expect(saveOutputs.mock.calls[0][2]).toEqual([]);
+	});
+
+	it('estimates one image per crop', async () => {
+		const shown = await preview(input(GENERATION_CHAIN[0]), [{ resolution: '1K' }, { resolution: '1K' }, { resolution: null }]);
+		expect(shown.estimate).toEqual({ usd: expect.closeTo(0.12), basis: 'listed per-image price', images: 3 });
 	});
 });
 

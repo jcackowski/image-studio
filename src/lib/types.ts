@@ -1,4 +1,4 @@
-import type { Placement } from '#lib/paste-back.ts';
+import type { Box } from '#lib/paste-back.ts';
 import type { Point } from '#lib/marks.ts';
 
 export const REF_ROLES = ['edit-target', 'subject', 'style', 'composition', 'other'] as const;
@@ -19,7 +19,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 4, usage: 2 } as const;
+export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 5, usage: 2 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -292,8 +292,8 @@ export interface Preview {
 	usedRefIds: string[];
 	droppedRefIds: string[];
 	price: PriceSummary;
-	/** Best guess at what Send will cost, or null when there is no basis yet. */
-	estimate: { usd: number; basis: string } | null;
+	/** Best guess at what Send will cost, for all its images (one per marked area's crop), or null when there is no basis yet. */
+	estimate: { usd: number; basis: string; images: number } | null;
 }
 
 export interface FallbackOption {
@@ -304,27 +304,27 @@ export interface FallbackOption {
 	droppedRefIds: string[];
 }
 
+/**
+ * The marked areas a send didn't change: each failed or unusable crop's areas (by index) and why, and the paid answers
+ * that didn't line up with their crops, held unsaved to download or discard (discardHeld). Empty for other sends.
+ */
+export interface Missed {
+	areas: { areas: number[]; reason: string }[];
+	held: UnsavedResult[];
+}
+
 export type GenerateResult =
-	| { kind: 'done'; sidecar: OutputSidecar; attempts: Attempt[] }
+	| { kind: 'done'; sidecar: OutputSidecar; missed: Missed; attempts: Attempt[] }
 	| { kind: 'error'; message: string; attempts: Attempt[] }
 	| { kind: 'fallback'; options: FallbackOption[]; attempts: Attempt[] }
-	| { kind: 'unsaved'; message: string; unsaved: UnsavedResult; attempts: Attempt[] }
-	/**
-	 * A marked change whose image from the model didn't line up with the image worked on: paid for, not saved, held
-	 * with its areas pasted where the model's image was fitted (`placement`, for its first image), until each area is
-	 * lined up by hand and saved (savePlaced) or it is discarded (discardHeld). `held.raw` is the model's own image.
-	 */
-	| { kind: 'place'; held: UnsavedResult; placement: Placement; attempts: Attempt[] }
-	/**
-	 * A marked change whose areas couldn't be pasted at all: paid for, not saved, held with the model's own image
-	 * (`held.images`) to download or discard (discardHeld), so the image worked on is never replaced.
-	 */
-	| { kind: 'notPasted'; message: string; held: UnsavedResult; attempts: Attempt[] };
+	| { kind: 'unsaved'; message: string; unsaved: UnsavedResult; missed: Missed; attempts: Attempt[] }
+	/** A marked change none of whose areas could be pasted, though some answers were paid for (`missed.held`). */
+	| { kind: 'notPasted'; message: string; missed: Missed; attempts: Attempt[] };
 
 /** A generated, paid-for image that could not be written to the folder; kept in the page to save again or download. */
 export interface UnsavedResult {
 	images: ImageBytes[];
-	/** The image model's own images, one per image, when only the marked areas were taken from them; otherwise empty. */
+	/** The image model's own answers, one per pasted crop, when only the marked areas were taken from them; otherwise empty. */
 	raw: ImageBytes[];
 	meta: Omit<OutputSidecar, 'id' | 'uid' | 'files' | 'sha256' | 'createdAt' | 'workspace' | 'marked'> & { workspace: string; marked: MarkedUse | null };
 }
@@ -335,7 +335,16 @@ export interface ImageBytes {
 	mediaType?: string;
 }
 
-/** How a result made with marked changes used the image model's image. */
+/** One request of a marked change: the areas it carried (by index), the crop sent (0 to 1 of the image), and what it used and cost. */
+export interface MarkedCrop {
+	areas: number[];
+	box: Box;
+	model: string;
+	settings: Record<string, string>;
+	costUsd: number | null;
+}
+
+/** How a result made with marked changes used the image model's answers. */
 export interface MarkedUse {
 	/** Each marked area's outline, 0 to 1 across and down, as sent. */
 	areas: Point[][];
@@ -344,11 +353,13 @@ export interface MarkedUse {
 	/** The note for all the areas, or empty. */
 	note: string;
 	/**
-	 * 'areas': only the marked areas were taken from the model's image and blended into the image worked on.
+	 * 'areas': only the marked areas were taken from the model's answers and blended into the image worked on.
 	 * 'whole': the model's whole image was kept (results made before the image worked on was always kept; new
 	 * results are always 'areas').
 	 */
 	kept: 'areas' | 'whole';
+	/** The requests whose answers were used, in order: one crop per marked area (or per group of close areas). */
+	crops: MarkedCrop[];
 }
 
 export type CleanupResult =
@@ -442,7 +453,7 @@ export interface OutputSidecar {
 	sha256: string[];
 	/** For marked changes: the areas sent and how the model's image was used. Null for any other result. */
 	marked: (MarkedUse & {
-		/** The model's own images, unchanged: one per file in `files` when kept is 'areas', none when it is 'whole'. */
+		/** The model's own answers, unchanged: one per crop when kept is 'areas', none when it is 'whole'. */
 		raw: string[];
 		/** SHA-256 of each raw image, in the same order. */
 		rawSha256: string[];

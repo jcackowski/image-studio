@@ -8,6 +8,7 @@ import type {
 	FileKind,
 	KeepEntry,
 	KeepItem,
+	MarkedCrop,
 	OutputSidecar,
 	PlanAnswer,
 	PlanQuestion,
@@ -138,8 +139,27 @@ function area(value: unknown): Point[] {
 	});
 }
 
-/** A record's `marked`, checked against its files: one raw image per file when the areas were pasted, none otherwise. */
-function marked(value: unknown, files: number): OutputSidecar['marked'] {
+/** A share of the image, from 0 to 1. */
+function share(o: Fields, key: string): number {
+	const v = o[key];
+	if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) throw new Error(`"${key}" must be a number from 0 to 1`);
+	return v;
+}
+
+/** One request of a marked change: which of the `count` areas it carried, its crop, and what it used and cost. */
+function markedCrop(value: unknown, count: number): MarkedCrop {
+	const o = fields(value, 'a "marked.crops" entry');
+	const areas = list(o, 'areas');
+	if (areas.length === 0 || areas.some((a) => typeof a !== 'number' || !Number.isInteger(a) || a < 0 || a >= count)) {
+		throw new Error('a "marked.crops" entry must carry one or more of the marked areas');
+	}
+	const b = fields(o.box, 'a "marked.crops" box');
+	const box = { x: share(b, 'x'), y: share(b, 'y'), w: share(b, 'w'), h: share(b, 'h') };
+	return { areas: areas as number[], box, model: text(o, 'model'), settings: textMap(o, 'settings'), costUsd: numberOrNull(o, 'costUsd') };
+}
+
+/** A record's `marked`: one raw image per crop when the areas were pasted, none otherwise. */
+function marked(value: unknown): OutputSidecar['marked'] {
 	if (value === null) return null;
 	const o = fields(value, '"marked"');
 	const areas = list(o, 'areas').map(area);
@@ -149,11 +169,13 @@ function marked(value: unknown, files: number): OutputSidecar['marked'] {
 	const notes = texts(o, 'notes');
 	if (notes.length !== 0 && notes.length !== areas.length) throw new Error('"marked.notes" must hold one note per area, or none');
 	const note = text(o, 'note');
+	const crops = list(o, 'crops').map((c) => markedCrop(c, areas.length));
+	if (crops.length === 0) throw new Error('"marked.crops" is empty');
 	const raw = texts(o, 'raw');
 	const rawSha256 = texts(o, 'rawSha256');
-	if (raw.length !== (kept === 'areas' ? files : 0)) throw new Error(`"marked.raw" must hold ${kept === 'areas' ? 'one image per file' : 'no images'}`);
+	if (raw.length !== (kept === 'areas' ? crops.length : 0)) throw new Error(`"marked.raw" must hold ${kept === 'areas' ? 'one image per crop' : 'no images'}`);
 	if (rawSha256.length !== raw.length || rawSha256.some((s) => !SHA.test(s))) throw new Error('"marked.rawSha256" must hold one checksum per raw image');
-	return { areas, notes, note, kept, raw, rawSha256 };
+	return { areas, notes, note, kept, crops, raw, rawSha256 };
 }
 
 /** A record's `imported`: null, or the name of the file it was added from. */
@@ -190,7 +212,7 @@ export function checkRecord(value: unknown, path: string): OutputSidecar {
 		createdAt: time(o, 'createdAt'),
 		files,
 		sha256,
-		marked: marked(o.marked, files.length),
+		marked: marked(o.marked),
 		imported: imported(o.imported),
 		workspace: matching(o, 'workspace', WORKSPACE),
 		session: matching(o, 'session', SESSION),

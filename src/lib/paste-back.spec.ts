@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, areaBox, blur, colourMatch, composite, COMPOSITE_MARGIN, crop, cropMask, dilate, FEATHER, fit, followed, putPart, REACH, RING, sameShapeOtherSize, type Pixels, type Placement } from '#lib/paste-back.ts';
+import { aligned, areaBox, blur, colourMatch, composite, COMPOSITE_MARGIN, crop, cropMask, dilate, FEATHER, followed, putPart, REACH, RING, sameShape, type Pixels } from '#lib/paste-back.ts';
 
-describe('sameShapeOtherSize', () => {
-	it("is true for a model's smaller image of the same shape, within 1%", () => {
-		expect(sameShapeOtherSize({ width: 4032, height: 3024 }, { width: 1200, height: 896 })).toBe(true);
-		expect(sameShapeOtherSize({ width: 2752, height: 1536 }, { width: 1376, height: 768 })).toBe(true);
+describe('sameShape', () => {
+	it("is true for the same shape at any size, within 3%", () => {
+		expect(sameShape({ width: 461, height: 461 }, { width: 1024, height: 1024 })).toBe(true);
+		expect(sameShape({ width: 1287, height: 552 }, { width: 1584, height: 672 })).toBe(true);
+		expect(sameShape({ width: 1200, height: 896 }, { width: 1200, height: 896 })).toBe(true);
 	});
 
-	it('is false for the same size, or another shape', () => {
-		expect(sameShapeOtherSize({ width: 1200, height: 896 }, { width: 1200, height: 896 })).toBe(false);
-		expect(sameShapeOtherSize({ width: 4032, height: 3024 }, { width: 1376, height: 768 })).toBe(false);
-		expect(sameShapeOtherSize({ width: 1000, height: 1000 }, { width: 1030, height: 1000 })).toBe(false);
+	it('is false for another shape', () => {
+		expect(sameShape({ width: 4032, height: 3024 }, { width: 1376, height: 768 })).toBe(false);
+		expect(sameShape({ width: 1000, height: 1000 }, { width: 1040, height: 1000 })).toBe(false);
 	});
 });
 
@@ -216,55 +216,6 @@ describe('composite, following the model past the outline', () => {
 		for (const y of [10, 110]) for (let x = 0; x < W; x++) expect(out.data[(y * W + x) * 4]).toBe(base.data[(y * W + x) * 4]);
 	});
 });
-
-describe('fit', () => {
-	/** A smooth scene with detail at several sizes, seen at full-size position (x, y). */
-	const scene = (x: number, y: number) => [
-		128 + 60 * Math.sin(x / 23) * Math.cos(y / 17) + 30 * Math.sin((x + 2 * y) / 7),
-		128 + 70 * Math.cos(x / 31 + y / 13) + 20 * Math.sin(x / 5),
-		128 + 50 * Math.sin((x - y) / 19) + 25 * Math.cos(y / 6)
-	];
-
-	/** The scene as a w × h image showing it with its top left at (p.x, p.y) and p.w × p.h of it, in base pixels. */
-	function render(w: number, h: number, p: Placement = { x: 0, y: 0, w, h }): Pixels {
-		const data = new Uint8ClampedArray(w * h * 4);
-		for (let v = 0; v < h; v++) {
-			for (let u = 0; u < w; u++) {
-				// The base pixel this pixel of the model's image lands on, drawn at p.
-				const [r, g, b] = scene(p.x + ((u + 0.5) * p.w) / w - 0.5, p.y + ((v + 0.5) * p.h) / h - 0.5);
-				const i = (v * w + u) * 4;
-				data.set([r, g, b, 255], i);
-			}
-		}
-		return { width: w, height: h, data };
-	}
-
-	const BW = 400;
-	const BH = 240;
-	/** A marked square in the middle, where the model's image is free to differ. */
-	const mask = new Uint8Array(BW * BH);
-	for (let y = 100; y < 140; y++) for (let x = 180; x < 220; x++) mask[y * BW + x] = 255;
-
-	it('finds a model image drawn 2% larger and moved, at its own size', () => {
-		// A model answering at 440 × 250 (its own 16:9-ish size) with the picture 2% larger and 12 px across.
-		const truth: Placement = { x: -16, y: -6, w: BW * 1.02, h: BH * 1.025 };
-		const edit = render(440, 250, truth);
-		const p = fit(render(BW, BH), edit, mask);
-		expect(Math.abs(p.x - truth.x)).toBeLessThanOrEqual(1);
-		expect(Math.abs(p.y - truth.y)).toBeLessThanOrEqual(1);
-		expect(Math.abs(p.w / truth.w - 1)).toBeLessThanOrEqual(0.005);
-		expect(Math.abs(p.h / truth.h - 1)).toBeLessThanOrEqual(0.005);
-	});
-
-	it('leaves an image that already lines up where it is', () => {
-		const p = fit(render(BW, BH), render(BW, BH), mask);
-		expect(p.x).toBeCloseTo(0, 5);
-		expect(p.y).toBeCloseTo(0, 5);
-		expect(p.w).toBeCloseTo(BW, 5);
-		expect(p.h).toBeCloseTo(BH, 5);
-	});
-});
-
 
 describe('areaBox and composite on a part', () => {
 	it('bounds the set pixels, grown and kept inside the image', () => {

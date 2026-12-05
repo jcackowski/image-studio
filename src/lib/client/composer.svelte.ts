@@ -1,7 +1,6 @@
 import type { CleanupNotes, NextMessage } from '#lib/session-request.ts';
 import type { Mark } from '#lib/marks.ts';
 import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
-import type { Offset, Placer } from '#lib/client/paste-back.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
 
@@ -47,32 +46,18 @@ export interface PendingMessage {
 }
 
 /**
- * A marked change whose image from the model didn't line up: the areas pasted after fitting it, and its whole
- * image, held in the page until you save one or discard both, with what its message needs once you do.
+ * A marked change's paid answers that didn't line up with their crops, held unsaved to download or discard, so the
+ * image worked on is never replaced by them. Their areas' marks stay to send again.
  */
-/**
- * A marked change's paid image held unsaved: its areas pasted where the model's image was fitted, to line each one
- * up by hand (`placer`), or, when they couldn't be pasted at all (`failed`), the model's own image to download or
- * discard. The image worked on is never replaced by the model's whole image.
- */
-export interface Placing {
-	held: UnsavedResult;
-	/** Shows and pastes each area at an offset; null when the areas couldn't be pasted. */
-	placer: Placer | null;
-	/** Why the areas couldn't be pasted, or null. */
-	failed: string | null;
-	/** Each area's offset from where it was fitted, in image pixels. */
-	offsets: Offset[];
-	/** The area being lined up. */
-	area: number;
-	/** An object URL of the held image: the areas pasted as fitted, or the model's own image when failed. */
-	url: string;
+export interface Held {
+	/** Each answer and its object URL. */
+	answers: { held: UnsavedResult; url: string }[];
 	/** The number of the image the areas were marked on. */
 	from: number;
-	/** The message as it goes in the chat once it is saved or discarded. */
-	message: { id: string; at: string; text: string; plan: NextMessage };
-	/** The dialog is showing; closed, the session shows a Not saved yet panel instead. */
-	open: boolean;
+	/** Why nothing was saved from them. */
+	reason: string;
+	/** The message as it goes in the chat once they are discarded, when nothing else from it was saved; else null. */
+	message: { id: string; at: string; text: string; plan: NextMessage } | null;
 }
 
 /** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
@@ -134,11 +119,8 @@ export class Composer {
 	fallback = $state<{ options: FallbackOption[]; failures: string[] } | null>(null);
 	/** A paid image that couldn't be saved; $state.raw so the image bytes aren't wrapped. */
 	unsaved = $state.raw<{ result: UnsavedResult; message: string; messageId: string; images: { url: string; name: string }[] } | null>(null);
-	/**
-	 * A marked change's paid image held unsaved, to line up by hand or discard (see Placing); $state.raw so
-	 * the image bytes and the placer aren't wrapped, so it changes by being replaced.
-	 */
-	placing = $state.raw<Placing | null>(null);
+	/** A marked change's paid answers held unsaved (see Held); $state.raw so the image bytes aren't wrapped. */
+	held = $state.raw<Held | null>(null);
 
 	/** `session` is a new session not yet written (see blankSession). */
 	constructor(

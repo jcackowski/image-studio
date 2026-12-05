@@ -1,7 +1,8 @@
 import { DEFAULTS, GENERATION_CHAIN } from '#lib/config.ts';
 import { FORMATS } from '#lib/types.ts';
 import type { Point } from '#lib/marks.ts';
-import type { Placement } from '#lib/paste-back.ts';
+import type { Crop } from '#lib/marked-crops.ts';
+import type { Box } from '#lib/paste-back.ts';
 import type {
 	Attempt,
 	CatalogModel,
@@ -11,6 +12,7 @@ import type {
 	ImageBytes,
 	KeepEntry,
 	MarkedUse,
+	Missed,
 	OutputSidecar,
 	Preview,
 	RecipeUse,
@@ -52,18 +54,30 @@ export interface GenerateInput {
 	keep?: KeepEntry[];
 	/** Recipes that were on, stored on the result as sent. */
 	recipes?: RecipeUse[];
-	/** For marked changes: the areas, and how to take only them from an image the model returns (client/paste-back.ts). */
-	marked?: { areas: Point[][]; notes: string[]; note: string; paste: PasteMarked };
+	/** For marked changes: the areas, each crop to send, and how to paste the answers back (client/paste-back.ts). */
+	marked?: { areas: Point[][]; notes: string[]; note: string; crops: CropSend[]; paste: PasteCrops };
 }
 
 /**
- * The model's image with only the marked areas taken into the image worked on ('areas'), or, when it doesn't line
- * up, those areas pasted from it where it was fitted over the image worked on ('misaligned'), to line up by hand.
+ * One request of a marked change: its crop of the image worked on (`box` in pixels, `share` as 0 to 1), the shape and
+ * resolution it is asked for at, its prompt, and the crop and its guide as data URLs, sent as images 1 and 2.
  */
-export type Pasted = { kind: 'areas'; bytes: Uint8Array } | { kind: 'misaligned'; pasted: Uint8Array; placement: Placement };
+export interface CropSend extends Crop {
+	share: Box;
+	prompt: string;
+	image: string;
+	guide: string;
+}
 
-/** Takes only the marked areas from the model's image (client/paste-back.ts). */
-export type PasteMarked = (image: Uint8Array) => Promise<Pasted>;
+/** The answers pasted back: the image as a PNG (null when none was pasted), and which crops were pasted or didn't fit. */
+export interface PastedCrops {
+	bytes: Uint8Array | null;
+	pasted: number[];
+	misfit: number[];
+}
+
+/** Pastes each crop's answer (null when its request failed) into the image worked on (client/paste-back.ts). */
+export type PasteCrops = (answers: (Uint8Array | null)[]) => Promise<PastedCrops>;
 
 /** What an estimate needs: a request as it would be sent, without where its result would go. */
 export type PreviewInput = Omit<GenerateInput, 'session' | 'keep' | 'recipes' | 'marked'>;
@@ -112,13 +126,25 @@ async function placement(input: PreviewInput): Promise<{ workspace: Workspace; p
 	return { workspace: await requireWorkspace(parent?.workspace ?? input.workspace), parent };
 }
 
-export async function preview(input: PreviewInput): Promise<Preview> {
+/** What a send would cost at `resolution`: the listed price per image, or the average of past images. */
+async function estimateAt(model: string, resolution: string | undefined): Promise<{ usd: number; basis: string } | null> {
+	const price = (await getPrices([model], resolution))[model];
+	return price.kind === 'per-image' ? { usd: price.usd, basis: 'listed per-image price' } : await pastAverage(model, resolution);
+}
+
+/**
+ * The request as Send would build it and what it would cost. For marked changes `crops` are the resolutions of the
+ * crops it would send, one image each.
+ */
+export async function preview(input: PreviewInput, crops: { resolution: string | null }[] | null = null): Promise<Preview> {
 	const model = await findModel(input.model);
 	const { workspace } = await placement(input);
 	// Placeholder URLs: the preview only needs the ordering, not the image bytes.
 	const refs = input.refIds.map((id) => ({ id, url: '' }));
 	const r = build(model, input, refs, workspace.rules);
 	const price = (await getPrices([model.id], r.settings.resolution))[model.id];
+	const parts = await Promise.all((crops ?? [{ resolution: null }]).map((c) => estimateAt(model.id, c.resolution ?? r.settings.resolution)));
+	const known = parts.every((p) => p !== null);
 	return {
 		model: model.id,
 		modelName: model.name,
@@ -128,15 +154,15 @@ export async function preview(input: PreviewInput): Promise<Preview> {
 		usedRefIds: r.usedRefIds,
 		droppedRefIds: r.droppedRefIds,
 		price,
-		estimate: price.kind === 'per-image' ? { usd: price.usd, basis: 'listed per-image price' } : await pastAverage(model.id, r.settings.resolution)
+		estimate: known ? { usd: parts.reduce((a, p) => a + p!.usd, 0), basis: parts[0]!.basis, images: parts.length } : null
 	};
 }
 
 /** Per-token models: the average actual cost of past images from the same model and resolution. */
-async function pastAverage(model: string, resolution?: string): Promise<Preview['estimate']> {
+async function pastAverage(model: string, resolution?: string): Promise<{ usd: number; basis: string } | null> {
 	const costs = (await listAllResults())
 		.filter((s) => s.model === model && s.settings.resolution === resolution && typeof s.costUsd === 'number')
-		.map((s) => s.costUsd! / Math.max(1, s.files.length));
+		.map((s) => s.costUsd! / Math.max(1, s.marked?.crops.length ?? s.files.length));
 	if (costs.length === 0) return null;
 	const avg = costs.reduce((a, b) => a + b, 0) / costs.length;
 	return { usd: avg, basis: `average of ${costs.length} past image${costs.length === 1 ? '' : 's'}` };
@@ -156,40 +182,22 @@ async function decodeImage(img: NonNullable<ImagesResponse['data']>[number]) {
 	throw new Error('OpenRouter returned an image with no data.');
 }
 
-/**
- * For marked changes, the model's images with only the marked areas taken into the image worked on, and the model's
- * own images to keep beside them ('saved' or, when the first doesn't line up, 'place', to line up by hand); or the
- * model's images alone when pasting failed ('notPasted'), which are never saved in place of the image worked on.
- */
-type PastedBack =
-	| { kind: 'saved'; images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse | null }
-	| { kind: 'place'; images: ImageBytes[]; raw: ImageBytes[]; use: MarkedUse; placement: Placement }
-	| { kind: 'notPasted'; images: ImageBytes[]; use: MarkedUse; reason: string };
-
-async function pasteBack(images: ImageBytes[], marked: GenerateInput['marked']): Promise<PastedBack> {
-	if (!marked) return { kind: 'saved', images, raw: [], use: null };
-	const use: MarkedUse = { areas: marked.areas, notes: marked.notes, note: marked.note, kept: 'areas' };
-	let pasted: Pasted[];
-	try {
-		pasted = await Promise.all(images.map((img) => marked.paste(img.bytes)));
-	} catch (e) {
-		return { kind: 'notPasted', images, use, reason: (e as Error).message };
-	}
-	const png = (p: Pasted): ImageBytes => ({ bytes: p.kind === 'areas' ? p.bytes : p.pasted, mediaType: 'image/png' });
-	const first = pasted[0];
-	if (first?.kind === 'misaligned') return { kind: 'place', images: pasted.map(png), raw: images, use, placement: first.placement };
-	return { kind: 'saved', images: pasted.map(png), raw: images, use };
+/** A paid call's model, cost and tokens, as its usage line records them. */
+interface Charge {
+	model: string;
+	costUsd: number | null;
+	tokens: number | null;
 }
 
 /** The usage line for a paid image: linked to its result, or to none when it wasn't saved. */
-function spent(meta: UnsavedResult['meta'], resultId: string | null, at: string): UsageEntry {
+function spent(meta: UnsavedResult['meta'], charge: Charge, resultId: string | null, at: string): UsageEntry {
 	return {
 		format: FORMATS.usage,
 		at,
 		kind: 'image',
-		model: meta.model,
-		costUsd: meta.costUsd,
-		tokens: meta.tokens,
+		model: charge.model,
+		costUsd: charge.costUsd,
+		tokens: charge.tokens,
 		workspace: meta.workspace,
 		session: meta.session,
 		resultId,
@@ -198,36 +206,36 @@ function spent(meta: UnsavedResult['meta'], resultId: string | null, at: string)
 	};
 }
 
+/** Nothing missed: every send that isn't a marked change, and a marked change whose areas were all pasted. */
+const NONE_MISSED: Missed = { areas: [], held: [] };
+
 type Saved = Extract<GenerateResult, { kind: 'done' | 'unsaved' }>;
 
 /**
- * Saves a paid image and logs what it cost. If it can't be written to the folder, the spend is still logged and
- * the image is handed back to keep in the page.
+ * Saves a paid image and logs what it cost, one usage line per paid request (`charges`; the result's own model and
+ * cost when there was one request). If it can't be written to the folder, the spend is still logged and the image
+ * is handed back to keep in the page.
  */
-async function saveResult(held: UnsavedResult, attempts: Attempt[]): Promise<Saved> {
+async function saveResult(held: UnsavedResult, attempts: Attempt[], missed: Missed, charges: Charge[] = [held.meta]): Promise<Saved> {
 	let sidecar;
 	try {
 		sidecar = await saveOutputs(held.images, held.meta, held.raw);
 	} catch (e) {
-		await recordUsage(spent(held.meta, null, new Date().toISOString()));
+		const at = new Date().toISOString();
+		for (const c of charges) await recordUsage(spent(held.meta, c, null, at));
 		const cost = held.meta.costUsd;
 		const billed = cost === null ? 'and billed' : `and billed $${cost.toFixed(4)}`;
 		const message = `The image was made ${billed}, but it could not be saved to the library folder: ${(e as Error).message}`;
 		attempts.push({ model: held.meta.model, error: message });
-		return { kind: 'unsaved', message, unsaved: held, attempts };
+		return { kind: 'unsaved', message, unsaved: held, missed, attempts };
 	}
-	await recordUsage(spent(held.meta, sidecar.uid, sidecar.createdAt));
-	return { kind: 'done', sidecar, attempts };
+	for (const c of charges) await recordUsage(spent(held.meta, c, sidecar.uid, sidecar.createdAt));
+	return { kind: 'done', sidecar, missed, attempts };
 }
 
-/** Saves a marked change's image once its areas are lined up (see generate's 'place' result), and logs its cost. */
-export function savePlaced(held: UnsavedResult): Promise<Saved> {
-	return saveResult(held, []);
-}
-
-/** Discards a held marked change's image ('place' or 'notPasted') without saving it; what it cost is still logged. */
+/** Discards a marked change's held answer (see Missed) without saving it; what it cost is still logged. */
 export async function discardHeld(meta: UnsavedResult['meta']): Promise<void> {
-	await recordUsage(spent(meta, null, new Date().toISOString()));
+	await recordUsage(spent(meta, meta, null, new Date().toISOString()));
 }
 
 async function fallbackOptions(input: GenerateInput, exclude: string[], rules: string[]): Promise<FallbackOption[]> {
@@ -249,20 +257,16 @@ async function fallbackOptions(input: GenerateInput, exclude: string[], rules: s
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function generate(input: GenerateInput): Promise<GenerateResult> {
-	const attempts: Attempt[] = [];
-	// Checked before anything is paid for, so an unknown workspace or session costs nothing.
-	const { workspace: ws, parent } = await placement(input);
-	const workspace = ws.id;
-	// A refined result joins its parent's shot; otherwise it starts a new one.
-	const shot = parent ? parent.shot : newShot();
-	const parentId = parent ? parent.uid : null;
-	await getSession(workspace, input.session);
-	const refs = await loadRefs(input.refIds);
-	const tried: string[] = [];
+/** One request sent down the model chain: the images and what made them, or why every model failed. */
+type Tried =
+	| { ok: true; images: ImageBytes[]; built: BuildResult; charge: Charge }
+	/** `terminal` is the error that stopped the chain (no point trying another model), or null when it ran out. */
+	| { ok: false; terminal: string | null };
 
+/** Sends the request to each model in the chain from `input.model` until one returns an image. */
+async function runChain(input: PreviewInput, refs: { id: string; url: string }[], rules: string[], attempts: Attempt[], tried: string[]): Promise<Tried> {
 	for (const id of chainFrom(input.model)) {
-		tried.push(id);
+		if (!tried.includes(id)) tried.push(id);
 		let model: CatalogModel;
 		try {
 			model = await findModel(id);
@@ -270,7 +274,7 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 			attempts.push({ model: id, error: (e as Error).message });
 			continue;
 		}
-		const r = build(model, input, refs, ws.rules);
+		const r = build(model, input, refs, rules);
 		try {
 			const res = await openrouter<ImagesResponse>('/images', {
 				key: apiKey(),
@@ -278,47 +282,162 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 				timeoutMs: 300_000
 			});
 			if (!res.data?.length) throw new OpenRouterError(200, 'transient', 'No images were returned.');
-			const back = await pasteBack(await Promise.all(res.data.map(decodeImage)), input.marked);
-			const meta: UnsavedResult['meta'] = {
-				format: FORMATS.record,
-				parentId,
-				shot,
-				title: input.draft.title || fallbackTitle(input.idea || r.prompt),
-				idea: input.idea,
-				prompt: r.prompt,
+			const images = await Promise.all(res.data.map(decodeImage));
+			const charge = {
 				model: id,
-				settings: r.settings,
-				refIds: r.usedRefIds,
-				keep: input.keep ?? [],
-				recipes: input.recipes ?? [],
-				marked: back.use,
-				imported: null,
-				cleanupModel: input.cleanupModel,
 				costUsd: typeof res.usage?.cost === 'number' ? res.usage.cost : null,
-				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null,
-				workspace,
-				session: input.session,
-				trashedAt: null,
-				trashedWithWorkspace: false,
-				trashedWithSession: false
+				tokens: typeof res.usage?.total_tokens === 'number' ? res.usage.total_tokens : null
 			};
-			// Held: nothing is saved or logged yet; that waits for savePlaced or discardHeld.
-			if (back.kind === 'place') return { kind: 'place', held: { images: back.images, raw: back.raw, meta }, placement: back.placement, attempts };
-			if (back.kind === 'notPasted') {
-				const message = `The marked areas couldn't be pasted into the image worked on, so nothing was saved: ${back.reason}`;
-				return { kind: 'notPasted', message, held: { images: back.images, raw: [], meta }, attempts };
-			}
-			return await saveResult({ images: back.images, raw: back.raw, meta }, attempts);
+			return { ok: true, images, built: r, charge };
 		} catch (e) {
 			const err = e instanceof OpenRouterError ? e : new OpenRouterError(0, 'terminal', (e as Error).message);
 			attempts.push({ model: id, error: `${err.message} ${err.detail}`.trim() });
-			if (err.kind === 'terminal') return { kind: 'error', message: err.message, attempts };
+			if (err.kind === 'terminal') return { ok: false, terminal: err.message };
 		}
 	}
+	return { ok: false, terminal: null };
+}
 
+/** The total of several costs, or null when any is unknown. */
+function total(values: (number | null)[]): number | null {
+	return values.every((v) => v !== null) ? values.reduce<number>((a, v) => a + v!, 0) : null;
+}
+
+/** Where a new result goes and what it is called, shared by every request of a send. */
+interface Target {
+	input: GenerateInput;
+	workspace: string;
+	shot: string;
+	parentId: string | null;
+	/** The settings of the image worked on, which a marked change keeps (each crop's own are in its MarkedCrop). */
+	parentSettings: Record<string, string> | null;
+}
+
+/** A result's record before it is saved, for a request built as `built` and charged `charge`. */
+function metaFor(t: Target, built: BuildResult, charge: Charge, marked: MarkedUse | null, prompt = built.prompt): UnsavedResult['meta'] {
+	const { input } = t;
+	return {
+		format: FORMATS.record,
+		parentId: t.parentId,
+		shot: t.shot,
+		title: input.draft.title || fallbackTitle(input.idea || prompt),
+		idea: input.idea,
+		prompt,
+		model: charge.model,
+		settings: built.settings,
+		refIds: built.usedRefIds,
+		keep: input.keep ?? [],
+		recipes: input.recipes ?? [],
+		marked,
+		imported: null,
+		cleanupModel: input.cleanupModel,
+		costUsd: charge.costUsd,
+		tokens: charge.tokens,
+		workspace: t.workspace,
+		session: input.session,
+		trashedAt: null,
+		trashedWithWorkspace: false,
+		trashedWithSession: false
+	};
+}
+
+/** When nothing could be made: the error that stopped it, or other models to try when the usual chain ran out. */
+async function nothingMade(input: GenerateInput, terminal: string | null, attempts: Attempt[], tried: string[], rules: string[]): Promise<GenerateResult> {
+	if (terminal) return { kind: 'error', message: terminal, attempts };
 	// Only offer other models when the configured chain itself ran out.
-	if (!GENERATION_CHAIN.includes(input.model)) {
-		return { kind: 'error', message: 'That model failed too.', attempts };
+	if (!GENERATION_CHAIN.includes(input.model)) return { kind: 'error', message: 'That model failed too.', attempts };
+	return { kind: 'fallback', options: await fallbackOptions(input, tried, rules), attempts };
+}
+
+export async function generate(input: GenerateInput): Promise<GenerateResult> {
+	const attempts: Attempt[] = [];
+	// Checked before anything is paid for, so an unknown workspace or session costs nothing.
+	const { workspace: ws, parent } = await placement(input);
+	// A refined result joins its parent's shot; otherwise it starts a new one.
+	const target: Target = { input, workspace: ws.id, shot: parent ? parent.shot : newShot(), parentId: parent ? parent.uid : null, parentSettings: parent?.settings ?? null };
+	await getSession(ws.id, input.session);
+	const refs = await loadRefs(input.refIds);
+	const tried: string[] = [];
+
+	if (input.marked) return generateMarked(target, input.marked, refs, ws.rules, attempts, tried);
+
+	const t = await runChain(input, refs, ws.rules, attempts, tried);
+	if (!t.ok) return nothingMade(input, t.terminal, attempts, tried, ws.rules);
+	return saveResult({ images: t.images, raw: [], meta: metaFor(target, t.built, t.charge, null) }, attempts, NONE_MISSED);
+}
+
+/**
+ * Marked changes: every crop sent at once, each with its crop and guide as images 1 and 2 (in place of the image
+ * worked on and its whole guide) and the references after them, at the crop's shape and resolution, each down the
+ * model chain on its own. The answers that line up are pasted into the image worked on and saved as one result, with
+ * one usage line per request; the areas that failed or didn't line up are returned in `missed`, with the paid answers
+ * that didn't line up held unsaved. Failed requests aren't billed by OpenRouter, so they log nothing.
+ */
+async function generateMarked(
+	target: Target,
+	marked: NonNullable<GenerateInput['marked']>,
+	refs: { id: string; url: string }[],
+	rules: string[],
+	attempts: Attempt[],
+	tried: string[]
+): Promise<GenerateResult> {
+	const { input } = target;
+	const tries = await Promise.all(
+		marked.crops.map((c) => {
+			const cropInput: PreviewInput = {
+				...input,
+				draft: { ...input.draft, prompt: c.prompt, suggested: {} },
+				ui: { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) }
+			};
+			const cropRefs = refs.map((r, i) => (i === 0 ? { id: r.id, url: c.image } : i === 1 ? { id: r.id, url: c.guide } : r));
+			return runChain(cropInput, cropRefs, rules, attempts, tried);
+		})
+	);
+	const answers = tries.map((t) => (t.ok ? t.images[0].bytes : null));
+	let pasted: PastedCrops;
+	try {
+		pasted = await marked.paste(answers);
+	} catch (e) {
+		const reason = `the answers couldn't be pasted: ${(e as Error).message}`;
+		pasted = { bytes: null, pasted: [], misfit: tries.flatMap((t, i) => (t.ok ? [i] : [])) };
+		attempts.push({ model: input.model, error: reason });
 	}
-	return { kind: 'fallback', options: await fallbackOptions(input, tried, ws.rules), attempts };
+
+	const missed: Missed = { areas: [], held: [] };
+	marked.crops.forEach((c, i) => {
+		const t = tries[i];
+		if (!t.ok) missed.areas.push({ areas: c.areas, reason: t.terminal ?? 'every model tried failed' });
+		else if (pasted.misfit.includes(i)) {
+			missed.areas.push({ areas: c.areas, reason: "the model's image didn't line up with it" });
+			missed.held.push({ images: [t.images[0]], raw: [], meta: metaFor(target, t.built, t.charge, null, c.prompt) });
+		}
+	});
+
+	const used = pasted.pasted.flatMap((i) => {
+		const t = tries[i];
+		return t.ok ? [{ crop: marked.crops[i], t }] : [];
+	});
+	if (!pasted.bytes || used.length === 0) {
+		if (missed.held.length) {
+			const message = "None of the marked areas could be pasted, so nothing was saved: the model's images didn't line up with them.";
+			return { kind: 'notPasted', message, missed, attempts };
+		}
+		const terminal = tries.find((t): t is Extract<Tried, { ok: false }> => !t.ok && t.terminal !== null)?.terminal ?? null;
+		return nothingMade(input, terminal, attempts, tried, rules);
+	}
+
+	const first = used[0].t;
+	const charges = used.map((u) => u.t.charge);
+	const use: MarkedUse = {
+		areas: marked.areas,
+		notes: marked.notes,
+		note: marked.note,
+		kept: 'areas',
+		crops: used.map(({ crop, t }) => ({ areas: crop.areas, box: crop.share, model: t.charge.model, settings: t.built.settings, costUsd: t.charge.costUsd }))
+	};
+	const charge: Charge = { model: first.charge.model, costUsd: total(charges.map((c) => c.costUsd)), tokens: total(charges.map((c) => c.tokens)) };
+	const prompt = used.map((u) => u.t.built.prompt).join('\n\n');
+	// The result is the image worked on with the areas pasted in, so it keeps that image's shape and size settings.
+	const meta = { ...metaFor(target, first.built, charge, use, prompt), settings: target.parentSettings ?? first.built.settings };
+	return saveResult({ images: [{ bytes: pasted.bytes, mediaType: 'image/png' }], raw: used.map((u) => u.t.images[0]), meta }, attempts, missed, charges);
 }
