@@ -53,32 +53,41 @@ async function changeOrThrow(c: Composer, fn: (s: Session) => Session) {
 /** The latest estimate request per session, so an older reply that arrives late is ignored. */
 const previewRuns = new WeakMap<Composer, number>();
 
-/** Works out the estimate and adjustments for the next message, as Send would build it. */
+/**
+ * The estimate and adjustments the next message would get with `model`, as Send would build it; null when they
+ * can't be worked out. A new image's shape is fitted to the model, as choosing it would.
+ */
+export async function previewFor(s: S, c: Composer, model: string): Promise<Composer['preview']> {
+	const plan = s.messagePlan(c, model);
+	const text = c.marks.length ? markedText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
+	const req = messageRequest(plan, text);
+	const shape = s.workingItem(c) ? s.askedShape(c) : s.fitFor(s.askedShape(c), model);
+	try {
+		const crops = c.marks.length ? await cropsOn(s, c, c.marks, model) : null;
+		return await api.preview({
+			idea: '',
+			draft: req.draft,
+			ui: uiChoices(shape),
+			refIds: req.refIds,
+			lead: req.lead,
+			keepPlan: req.keepPlan,
+			cleanupModel: null,
+			model,
+			workspace: c.workspace
+		}, crops);
+	} catch {
+		// No estimate; sending still works.
+		return null;
+	}
+}
+
+/** Works out the estimate and adjustments for the next message with the session's model. */
 export async function refreshPreview(s: S, c: Composer) {
 	const target = c.session.target;
 	if (!target) return;
 	const run = (previewRuns.get(c) ?? 0) + 1;
 	previewRuns.set(c, run);
-	const plan = s.messagePlan(c);
-	const text = c.marks.length ? markedText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
-	const req = messageRequest(plan, text);
-	let preview: Composer['preview'] = null;
-	try {
-		const crops = c.marks.length ? await cropsOn(s, c, c.marks, target) : null;
-		preview = await api.preview({
-			idea: '',
-			draft: req.draft,
-			ui: uiChoices(s.askedShape(c)),
-			refIds: req.refIds,
-			lead: req.lead,
-			keepPlan: req.keepPlan,
-			cleanupModel: null,
-			model: target,
-			workspace: c.workspace
-		}, crops);
-	} catch {
-		// No estimate; sending still works.
-	}
+	const preview = await previewFor(s, c, target);
 	if (previewRuns.get(c) === run) c.preview = preview;
 }
 

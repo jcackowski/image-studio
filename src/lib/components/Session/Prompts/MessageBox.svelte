@@ -418,7 +418,7 @@
 			</div>
 		{/if}
 
-		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} />
+		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} onwholechosen={() => document.getElementById(`${uid}-message`)?.focus()} />
 	</div>
 </div>
 
