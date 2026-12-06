@@ -100,43 +100,72 @@ beforeEach(() => {
 describe('generate: marked changes', () => {
 	const areas = [
 		[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]],
-		[[0.8, 0.8], [0.9, 0.8], [0.9, 0.9]]
+		[[0.8, 0.8], [0.9, 0.8], [0.9, 0.9]],
+		[[0.85, 0.1], [0.9, 0.1], [0.9, 0.15]]
 	] as [number, number][][];
 	/** What the model returned in `ok`: base64 "AAAA". */
 	const MODEL_IMAGE = new Uint8Array([0, 0, 0]);
 	const PASTED = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 	const crop = (i: number) => ({
 		areas: [i],
-		box: { x: i * 900, y: i * 500, w: 300, h: 300 },
-		share: { x: i * 0.6, y: i * 0.6, w: 0.2, h: 0.3 },
+		box: { x: i * 400, y: i * 200, w: 300, h: 300 },
+		share: { x: i * 0.3, y: i * 0.25, w: 0.2, h: 0.3 },
 		aspect: '1:1',
 		resolution: '1K',
-		prompt: `Change area ${i + 1}.`,
-		image: `data:image/png;base64,CROP${i}`,
-		guide: `data:image/png;base64,GUIDE${i}`
+		prompt: `Change area ${i + 1}.`
 	});
-	const crops = [crop(0), crop(1)];
-	const sent = { areas, notes: ['Make it red', 'Make it blue'], note: '' };
-	/** A marked send of both areas, with the image worked on and its whole guide as its first two references. */
-	const marked = (paste: ReturnType<typeof vi.fn>) => ({
+	const sent = { areas: areas.slice(0, 2), notes: ['Make it red', 'Make it blue'], note: '' };
+
+	/**
+	 * A paster that logs each cut and paste in order. `fits` says whether a crop's answer lines up; one that throws
+	 * makes the paste fail.
+	 */
+	function fakePaster(fits: (i: number) => boolean = () => true) {
+		const log: string[] = [];
+		let pastes = 0;
+		const paster = {
+			cut: vi.fn(async (i: number) => {
+				log.push(`cut ${i}`);
+				return { image: `data:image/png;base64,CROP${i}`, guide: `data:image/png;base64,GUIDE${i}` };
+			}),
+			paste: vi.fn(async (i: number) => {
+				log.push(`paste ${i}`);
+				const ok = fits(i);
+				if (ok) pastes++;
+				return ok;
+			}),
+			result: vi.fn(async () => (pastes ? PASTED : null))
+		};
+		return { paster, log };
+	}
+
+	/** A marked send of `count` areas in `chains`, with the image worked on and its whole guide as its first two references. */
+	const marked = (paster: ReturnType<typeof fakePaster>['paster'], chains: number[][] = [[0], [1]], count = 2) => ({
 		...input(GENERATION_CHAIN[0]),
 		refIds: ['w', 'g'],
 		lead: 2,
-		marked: { ...sent, crops, paste: paste as never }
+		marked: {
+			...sent,
+			areas: areas.slice(0, count),
+			notes: ['Make it red', 'Make it blue', 'Make it green'].slice(0, count),
+			crops: Array.from({ length: count }, (_, i) => crop(i)),
+			chains,
+			paster
+		}
 	});
-	const pastes = (pasted: number[], misfit: number[] = []) => vi.fn(async () => ({ bytes: pasted.length ? PASTED : null, pasted, misfit }));
 	/** The request sent for each crop's prompt. */
 	const bodyFor = (prompt: string) =>
 		request.mock.calls.map((c) => (c[1] as { body: { prompt: string; input_references?: { image_url: { url: string } }[] } }).body).find((b) => b.prompt.startsWith(prompt))!;
 
 	it('sends every crop with its own crop and guide, and saves one result with each crop and one usage line per request', async () => {
 		failFor([], transient);
-		const paste = pastes([0, 1]);
-		const res = await generate(marked(paste));
+		const { paster } = fakePaster();
+		const res = await generate(marked(paster));
 		expect(res.kind).toBe('done');
 		expect(request).toHaveBeenCalledTimes(2);
 		expect(bodyFor('Change area 2.').input_references?.map((r) => r.image_url.url)).toEqual(['data:image/png;base64,CROP1', 'data:image/png;base64,GUIDE1']);
-		expect(paste).toHaveBeenCalledWith([MODEL_IMAGE, MODEL_IMAGE]);
+		expect(paster.paste).toHaveBeenCalledWith(0, MODEL_IMAGE);
+		expect(paster.paste).toHaveBeenCalledWith(1, MODEL_IMAGE);
 		const [images, meta, raw] = saveOutputs.mock.calls[0];
 		expect(images).toEqual([{ bytes: PASTED, mediaType: 'image/png' }]);
 		expect(raw).toEqual([
@@ -146,7 +175,7 @@ describe('generate: marked changes', () => {
 		expect(meta.marked).toEqual({
 			...sent,
 			kept: 'areas',
-			crops: [0, 1].map((i) => ({ areas: [i], box: crops[i].share, model: GENERATION_CHAIN[0], settings: {}, costUsd: 0.04 }))
+			crops: [0, 1].map((i) => ({ areas: [i], box: crop(i).share, model: GENERATION_CHAIN[0], settings: {}, costUsd: 0.04 }))
 		});
 		expect(meta.costUsd).toBeCloseTo(0.08);
 		expect(meta.prompt).toMatch(/^Change area 1\.[\s\S]*\n\nChange area 2\./);
@@ -155,11 +184,30 @@ describe('generate: marked changes', () => {
 		if (res.kind === 'done') expect(res.missed).toEqual({ areas: [], held: [] });
 	});
 
+	it("cuts a chain's next crop only after the one before it is pasted, while other chains start at once", async () => {
+		failFor([], transient);
+		const { paster, log } = fakePaster();
+		await generate(marked(paster, [[0, 1], [2]], 3));
+		expect(log.indexOf('cut 1')).toBeGreaterThan(log.indexOf('paste 0'));
+		expect(log.indexOf('cut 2')).toBeLessThan(log.indexOf('paste 0'));
+		expect(saveOutputs.mock.calls[0][1].marked?.crops.map((c) => c.areas)).toEqual([[0], [1], [2]]);
+	});
+
+	it("goes on down a chain from the image as it is when a crop's answer doesn't line up", async () => {
+		failFor([], transient);
+		const { paster, log } = fakePaster((i) => i !== 0);
+		const res = await generate(marked(paster, [[0, 1]]));
+		expect(log).toEqual(['cut 0', 'paste 0', 'cut 1', 'paste 1']);
+		if (res.kind !== 'done') throw new Error(`expected done, got ${res.kind}`);
+		expect(res.missed.areas).toEqual([{ areas: [0], reason: "the model's image didn't line up with it" }]);
+		expect(saveOutputs.mock.calls[0][1].marked?.crops.map((c) => c.areas)).toEqual([[1]]);
+	});
+
 	it("keeps the image worked on's settings on the result, since only its areas changed", async () => {
 		failFor([], transient);
 		const parent = 'r_00000000000000aa';
 		results.set(parent, { uid: parent, workspace: 'default', shot: 'sh_000000000001', settings: { aspect_ratio: '16:9', resolution: '1K' } } as unknown as OutputSidecar);
-		await generate({ ...marked(pastes([0, 1])), parentId: parent });
+		await generate({ ...marked(fakePaster().paster), parentId: parent });
 		expect(saveOutputs.mock.calls[0][1].settings).toEqual({ aspect_ratio: '16:9', resolution: '1K' });
 	});
 
@@ -168,9 +216,9 @@ describe('generate: marked changes', () => {
 			if (opts.body.prompt.startsWith('Change area 2.')) throw new OpenRouterError(400, 'terminal', 'Blocked by moderation.');
 			return ok;
 		});
-		const paste = pastes([0]);
-		const res = await generate(marked(paste));
-		expect(paste).toHaveBeenCalledWith([MODEL_IMAGE, null]);
+		const { paster } = fakePaster();
+		const res = await generate(marked(paster));
+		expect(paster.paste).toHaveBeenCalledTimes(1);
 		if (res.kind !== 'done') throw new Error(`expected done, got ${res.kind}`);
 		expect(res.missed.areas).toEqual([{ areas: [1], reason: 'Blocked by moderation.' }]);
 		expect(saveOutputs.mock.calls[0][1].marked?.crops.map((c) => c.areas)).toEqual([[0]]);
@@ -179,7 +227,7 @@ describe('generate: marked changes', () => {
 
 	it("holds an answer that doesn't line up with its crop, logging its cost only when it is discarded", async () => {
 		failFor([], transient);
-		const res = await generate(marked(pastes([0], [1])));
+		const res = await generate(marked(fakePaster((i) => i === 0).paster));
 		if (res.kind !== 'done') throw new Error(`expected done, got ${res.kind}`);
 		expect(res.missed.areas).toEqual([{ areas: [1], reason: "the model's image didn't line up with it" }]);
 		expect(res.missed.held).toHaveLength(1);
@@ -191,7 +239,7 @@ describe('generate: marked changes', () => {
 
 	it('saves and logs nothing when no answer lines up, holding them all', async () => {
 		failFor([], transient);
-		const res = await generate(marked(pastes([], [0, 1])));
+		const res = await generate(marked(fakePaster(() => false).paster));
 		expect(saveOutputs).not.toHaveBeenCalled();
 		expect(recordUsage).not.toHaveBeenCalled();
 		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
@@ -200,10 +248,11 @@ describe('generate: marked changes', () => {
 
 	it('holds every answer, so the image worked on is never replaced, when pasting fails', async () => {
 		failFor([], transient);
-		const paste = vi.fn(async () => {
-			throw new Error('Could not decode.');
+		const { paster } = fakePaster((i) => {
+			if (i === 1) throw new Error('Could not decode.');
+			return true;
 		});
-		const res = await generate(marked(paste));
+		const res = await generate(marked(paster, [[0, 1]]));
 		expect(saveOutputs).not.toHaveBeenCalled();
 		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
 		expect(res.missed.held).toHaveLength(2);
@@ -212,7 +261,7 @@ describe('generate: marked changes', () => {
 
 	it('offers other models when every crop ran out of models', async () => {
 		failFor(GENERATION_CHAIN, transient);
-		const res = await generate(marked(pastes([])));
+		const res = await generate(marked(fakePaster().paster));
 		expect(res.kind).toBe('fallback');
 		expect(saveOutputs).not.toHaveBeenCalled();
 	});

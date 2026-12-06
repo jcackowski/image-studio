@@ -9,7 +9,7 @@ import { MIME, sniffImage } from '#lib/data/library.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { makePreview, isImageFile } from '#lib/client/images.ts';
 import { renderGuide } from '#lib/client/marks-guide.ts';
-import { cutCrops, pasteCrops } from '#lib/client/paste-back.ts';
+import { markedPaster } from '#lib/client/paste-back.ts';
 import type { GenerateInput } from '#lib/data/generate.ts';
 import { boxShare, cropsFor, type Crop } from '#lib/marked-crops.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
@@ -378,16 +378,24 @@ async function cropPlan(s: S, c: Composer, marks: readonly Mark[], modelId: stri
 	const { width, height } = await sizeOf(item.sha256[0], base);
 	const model: ModelInfo | undefined = s.models.find((m) => m.id === modelId);
 	const areas = marks.map((m) => savedOutline(m.points));
-	const crops = cropsFor(areas, width, height, {
+	const { crops, chains } = cropsFor(areas, width, height, {
 		ratios: enumValues(model?.supported_parameters.aspect_ratio),
 		resolutions: enumValues(model?.supported_parameters.resolution)
 	});
-	return { base, width, height, areas, crops };
+	return { base, width, height, areas, crops, chains };
 }
 
 /** The crops marked changes on the working image would send to `modelId` (see marked-crops.ts). */
 async function cropsOn(s: S, c: Composer, marks: readonly Mark[], modelId: string): Promise<Crop[]> {
 	return (await cropPlan(s, c, marks, modelId)).crops;
+}
+
+/** What the status says while `count` marked requests go to `name` in `chains` chains (one after another within each). */
+function sendingStatus(count: number, chains: number, name: string): string {
+	if (count < 2) return `Generating with ${name}. This can take a minute…`;
+	if (chains === count) return `Sending ${count} marked areas to ${name} at once. This can take a minute…`;
+	if (chains === 1) return `Sending ${count} marked areas to ${name} one after another, since they're close. This can take a few minutes…`;
+	return `Sending ${count} marked areas to ${name}; areas close together go one after another. This can take a few minutes…`;
 }
 
 /** A Blob as a data URL, as an image request carries it. */
@@ -401,23 +409,28 @@ function dataUrl(blob: Blob): Promise<string> {
 }
 
 /**
- * For marked changes: a crop of the image worked on round each marked area (or group of close areas), each sent with
- * its own guide and prompt, and how to paste the answers into the image worked on, so the rest of the picture isn't
- * redrawn (see client/paste-back.ts).
+ * For marked changes: a crop of the image worked on round each marked area (or areas close enough to share one), each
+ * sent with its own guide and prompt, in chains (see marked-crops.ts), and how to cut each crop when its turn comes
+ * and paste the answers into the image worked on, so the rest of the picture isn't redrawn (see client/paste-back.ts).
  */
 async function marksFor(s: S, c: Composer, plan: NextMessage, marks: readonly Mark[], note: string, modelId: string): Promise<NonNullable<GenerateInput['marked']>> {
-	const { base, width, height, areas, crops } = await cropPlan(s, c, marks, modelId);
-	const cut = await cutCrops(base, marks, crops);
-	const sends = await Promise.all(
-		crops.map(async (crop, i) => ({
-			...crop,
-			share: boxShare(crop.box, width, height),
-			prompt: markedText(plan, crop.areas.map((a) => marks[a]), note),
-			image: await dataUrl(cut[i].image),
-			guide: await dataUrl(cut[i].guide)
-		}))
-	);
-	return { areas, notes: marks.map((m) => m.note), note, crops: sends, paste: (answers) => pasteCrops(base, areas, crops, answers) };
+	const { base, width, height, areas, crops, chains } = await cropPlan(s, c, marks, modelId);
+	const paster = await markedPaster(base, marks, areas, crops);
+	return {
+		areas,
+		notes: marks.map((m) => m.note),
+		note,
+		crops: crops.map((crop) => ({ ...crop, share: boxShare(crop.box, width, height), prompt: markedText(plan, crop.areas.map((a) => marks[a]), note) })),
+		chains,
+		paster: {
+			async cut(i) {
+				const cut = await paster.cut(i);
+				return { image: await dataUrl(cut.image), guide: await dataUrl(cut.guide) };
+			},
+			paste: (i, answer) => paster.paste(i, answer),
+			result: () => paster.result()
+		}
+	};
 }
 
 /** The image a marked result was made from, when it is still in the session and the result's notes were kept. */
@@ -482,8 +495,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		}
 		const req = messageRequest(plan, marked ? markedText(plan, marked.marks, marked.note) : text, c.session.title || undefined);
 		const marks = marked ? await marksFor(s, c, plan, marked.marks, marked.note, modelId) : null;
-		const count = marks?.crops.length ?? 0;
-		c.status = count > 1 ? `Sending ${count} marked areas to ${name} at once. This can take a minute…` : `Generating with ${name}. This can take a minute…`;
+		c.status = sendingStatus(marks?.crops.length ?? 0, marks?.chains.length ?? 0, name);
 		const res = await api.generate({
 			idea: text,
 			draft: req.draft,

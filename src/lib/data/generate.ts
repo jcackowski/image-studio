@@ -54,30 +54,29 @@ export interface GenerateInput {
 	keep?: KeepEntry[];
 	/** Recipes that were on, stored on the result as sent. */
 	recipes?: RecipeUse[];
-	/** For marked changes: the areas, each crop to send, and how to paste the answers back (client/paste-back.ts). */
-	marked?: { areas: Point[][]; notes: string[]; note: string; crops: CropSend[]; paste: PasteCrops };
+	/**
+	 * For marked changes: the areas, each crop to send, the chains they go in (chains at the same time, a chain's crops
+	 * one after another; see marked-crops.ts), and how to cut the crops and paste the answers (client/paste-back.ts).
+	 */
+	marked?: { areas: Point[][]; notes: string[]; note: string; crops: CropSend[]; chains: number[][]; paster: CropPaster };
 }
 
-/**
- * One request of a marked change: its crop of the image worked on (`box` in pixels, `share` as 0 to 1), the shape and
- * resolution it is asked for at, its prompt, and the crop and its guide as data URLs, sent as images 1 and 2.
- */
+/** One request of a marked change: its crop (`box` in pixels, `share` as 0 to 1), shape, resolution and prompt. */
 export interface CropSend extends Crop {
 	share: Box;
 	prompt: string;
-	image: string;
-	guide: string;
 }
 
-/** The answers pasted back: the image as a PNG (null when none was pasted), and which crops were pasted or didn't fit. */
-export interface PastedCrops {
-	bytes: Uint8Array | null;
-	pasted: number[];
-	misfit: number[];
+/**
+ * Cuts each crop from the image worked on as it is when its request goes (with earlier answers in its chain pasted),
+ * as data URLs of the crop and its guide, sent as images 1 and 2; pastes an answer back (false when it doesn't line
+ * up); and gives the image with every pasted answer (null when none was).
+ */
+export interface CropPaster {
+	cut(i: number): Promise<{ image: string; guide: string }>;
+	paste(i: number, answer: Uint8Array): Promise<boolean>;
+	result(): Promise<Uint8Array | null>;
 }
-
-/** Pastes each crop's answer (null when its request failed) into the image worked on (client/paste-back.ts). */
-export type PasteCrops = (answers: (Uint8Array | null)[]) => Promise<PastedCrops>;
 
 /** What an estimate needs: a request as it would be sent, without where its result would go. */
 export type PreviewInput = Omit<GenerateInput, 'session' | 'keep' | 'recipes' | 'marked'>;
@@ -382,42 +381,60 @@ async function generateMarked(
 	tried: string[]
 ): Promise<GenerateResult> {
 	const { input } = target;
-	const tries = await Promise.all(
-		marked.crops.map((c) => {
-			const cropInput: PreviewInput = {
-				...input,
-				draft: { ...input.draft, prompt: c.prompt, suggested: {} },
-				ui: { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) }
-			};
-			const cropRefs = refs.map((r, i) => (i === 0 ? { id: r.id, url: c.image } : i === 1 ? { id: r.id, url: c.guide } : r));
-			return runChain(cropInput, cropRefs, rules, attempts, tried);
+	const { crops, paster } = marked;
+	const tries: Tried[] = [];
+	/** Crops whose answers were pasted, and whose answers didn't line up; a paste that throws makes the rest misfits. */
+	const pasted: number[] = [];
+	const misfit: number[] = [];
+	let broken: string | null = null;
+	const send = async (i: number) => {
+		const c = crops[i];
+		const cut = await paster.cut(i);
+		const cropInput: PreviewInput = {
+			...input,
+			draft: { ...input.draft, prompt: c.prompt, suggested: {} },
+			ui: { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) }
+		};
+		const cropRefs = refs.map((r, k) => (k === 0 ? { id: r.id, url: cut.image } : k === 1 ? { id: r.id, url: cut.guide } : r));
+		const t = await runChain(cropInput, cropRefs, rules, attempts, tried);
+		tries[i] = t;
+		if (!t.ok) return;
+		if (broken === null) {
+			try {
+				if (await paster.paste(i, t.images[0].bytes)) {
+					pasted.push(i);
+					return;
+				}
+			} catch (e) {
+				broken = `the answers couldn't be pasted: ${(e as Error).message}`;
+				attempts.push({ model: input.model, error: broken });
+			}
+		}
+		misfit.push(i);
+	};
+	await Promise.all(
+		marked.chains.map(async (chain) => {
+			for (const i of chain) await send(i);
 		})
 	);
-	const answers = tries.map((t) => (t.ok ? t.images[0].bytes : null));
-	let pasted: PastedCrops;
-	try {
-		pasted = await marked.paste(answers);
-	} catch (e) {
-		const reason = `the answers couldn't be pasted: ${(e as Error).message}`;
-		pasted = { bytes: null, pasted: [], misfit: tries.flatMap((t, i) => (t.ok ? [i] : [])) };
-		attempts.push({ model: input.model, error: reason });
-	}
+	const bytes = broken === null ? await paster.result() : null;
+	if (broken !== null) pasted.splice(0).forEach((i) => misfit.push(i));
 
 	const missed: Missed = { areas: [], held: [] };
-	marked.crops.forEach((c, i) => {
+	crops.forEach((c, i) => {
 		const t = tries[i];
 		if (!t.ok) missed.areas.push({ areas: c.areas, reason: t.terminal ?? 'every model tried failed' });
-		else if (pasted.misfit.includes(i)) {
+		else if (misfit.includes(i)) {
 			missed.areas.push({ areas: c.areas, reason: "the model's image didn't line up with it" });
 			missed.held.push({ images: [t.images[0]], raw: [], meta: metaFor(target, t.built, t.charge, null, c.prompt) });
 		}
 	});
 
-	const used = pasted.pasted.flatMap((i) => {
+	const used = [...pasted].sort((a, b) => a - b).flatMap((i) => {
 		const t = tries[i];
-		return t.ok ? [{ crop: marked.crops[i], t }] : [];
+		return t.ok ? [{ crop: crops[i], t }] : [];
 	});
-	if (!pasted.bytes || used.length === 0) {
+	if (!bytes || used.length === 0) {
 		if (missed.held.length) {
 			const message = "None of the marked areas could be pasted, so nothing was saved: the model's images didn't line up with them.";
 			return { kind: 'notPasted', message, missed, attempts };
@@ -439,5 +456,5 @@ async function generateMarked(
 	const prompt = used.map((u) => u.t.built.prompt).join('\n\n');
 	// The result is the image worked on with the areas pasted in, so it keeps that image's shape and size settings.
 	const meta = { ...metaFor(target, first.built, charge, use, prompt), settings: target.parentSettings ?? first.built.settings };
-	return saveResult({ images: [{ bytes: pasted.bytes, mediaType: 'image/png' }], raw: used.map((u) => u.t.images[0]), meta }, attempts, missed, charges);
+	return saveResult({ images: [{ bytes, mediaType: 'image/png' }], raw: used.map((u) => u.t.images[0]), meta }, attempts, missed, charges);
 }

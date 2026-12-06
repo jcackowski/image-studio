@@ -4,12 +4,17 @@
  * geometry in image pixels; client/paste-back.ts cuts the crops and pastes the answers.
  */
 import type { Point } from '#lib/marks.ts';
-import type { Box } from '#lib/paste-back.ts';
+import { COMPOSITE_MARGIN, type Box } from '#lib/paste-back.ts';
 
 /** How large a crop is round its area: this many times the area's larger side. */
 export const CROP_SCALE = 3;
 /** The smallest crop side, in image pixels, so a tiny area still has surroundings to match (and can be checked). */
 export const MIN_CROP = 256;
+/**
+ * The largest crop side as a share of the image's shorter side, unless the area needs more to hold its own paste. A
+ * crop that grows to the whole image is redrawn whole, and models shift a whole picture by a few pixels.
+ */
+export const CAP_SHARE = 0.6;
 
 /** What a model takes: its aspect ratios ("16:9") and resolutions ("1K"), or null when it takes none. */
 export interface CropModel {
@@ -106,36 +111,55 @@ function resolutionFor(pixels: number, resolutions: readonly string[] | null): s
 }
 
 /**
- * The crops for marked areas on an image `width` by `height`: each area's surroundings, CROP_SCALE times its larger
- * side (at least MIN_CROP) and kept inside the image; areas whose crops overlap share one, so two answers never
- * repaint each other's surroundings. Each is shaped to a ratio the model takes and asked for at the smallest
- * resolution that covers it.
+ * The crops marked areas are sent as, and the order they go in. `chains` lists crop indexes: chains go at the same
+ * time, and the crops in one chain one after another, each cut from the image with the ones before it pasted in, since
+ * their crops overlap. No two chains' crops overlap.
  */
-export function cropsFor(areas: readonly (readonly Point[])[], width: number, height: number, model: CropModel): Crop[] {
-	let groups = areas.map((points, i) => {
-		const b = bounds(points, width, height);
-		const side = Math.max(CROP_SCALE * Math.max(b.w, b.h), MIN_CROP);
-		return { areas: [i], must: b, box: centred(b.x + b.w / 2, b.y + b.h / 2, side, side, width, height) };
+export interface CropPlan {
+	crops: Crop[];
+	chains: number[][];
+}
+
+const grown = (b: Box, by: number): Box => ({ x: b.x - by, y: b.y - by, w: b.w + 2 * by, h: b.h + 2 * by });
+
+/** Groups of indexes whose items are linked, directly or through others, each group and the groups in index order. */
+function linkedGroups(count: number, linked: (i: number, j: number) => boolean): number[][] {
+	const group = Array.from({ length: count }, (_, i) => i);
+	const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
+	for (let i = 0; i < count; i++) for (let j = i + 1; j < count; j++) if (linked(i, j)) group[root(j)] = root(i);
+	const groups = new Map<number, number[]>();
+	for (let i = 0; i < count; i++) groups.set(root(i), [...(groups.get(root(i)) ?? []), i]);
+	return [...groups.values()].sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * The crops for marked areas on an image `width` by `height`. Each area gets its surroundings, CROP_SCALE times its
+ * larger side (at least MIN_CROP), but at most CAP_SHARE of the image's shorter side unless its own paste needs more,
+ * kept inside the image. Areas share a crop only when their pastes could touch (within COMPOSITE_MARGIN of each
+ * other); areas whose crops merely overlap get one each, in one chain. Each crop is shaped to a ratio the model takes
+ * and asked for at the smallest resolution that covers it.
+ */
+export function cropsFor(areas: readonly (readonly Point[])[], width: number, height: number, model: CropModel): CropPlan {
+	const cap = CAP_SHARE * Math.min(width, height);
+	const each = areas.map((points) => {
+		const must = bounds(points, width, height);
+		const s = Math.max(must.w, must.h);
+		const side = Math.max(MIN_CROP, Math.min(CROP_SCALE * s, Math.max(s + 2 * COMPOSITE_MARGIN, cap)));
+		return { must, box: centred(must.x + must.w / 2, must.y + must.h / 2, side, side, width, height) };
 	});
-	for (let merged = true; merged; ) {
-		merged = false;
-		outer: for (let i = 0; i < groups.length; i++) {
-			for (let j = i + 1; j < groups.length; j++) {
-				if (!overlaps(groups[i].box, groups[j].box)) continue;
-				const box = union(groups[i].box, groups[j].box);
-				const joined = { areas: [...groups[i].areas, ...groups[j].areas].sort((a, b) => a - b), must: union(groups[i].must, groups[j].must), box };
-				groups = [...groups.slice(0, i), joined, ...groups.slice(i + 1, j), ...groups.slice(j + 1)];
-				merged = true;
-				break outer;
-			}
-		}
-	}
-	return groups
-		.map((g) => {
-			const { box, aspect } = shaped(g.box, g.must, width, height, model.ratios);
-			return { areas: g.areas, box, aspect, resolution: resolutionFor(box.w * box.h, model.resolutions) };
-		})
-		.sort((a, b) => a.areas[0] - b.areas[0]);
+	const shared = linkedGroups(each.length, (i, j) => overlaps(grown(each[i].must, COMPOSITE_MARGIN), grown(each[j].must, COMPOSITE_MARGIN)));
+	const crops = shared.map((g): Crop => {
+		const must = g.map((i) => each[i].must).reduce(union);
+		const { box, aspect } = shaped(
+			g.map((i) => each[i].box).reduce(union),
+			must,
+			width,
+			height,
+			model.ratios
+		);
+		return { areas: g, box, aspect, resolution: resolutionFor(box.w * box.h, model.resolutions) };
+	});
+	return { crops, chains: linkedGroups(crops.length, (i, j) => overlaps(crops[i].box, crops[j].box)) };
 }
 
 /** A box as shares of the image (0 to 1), as records keep it so it reads against any size. */

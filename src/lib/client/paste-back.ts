@@ -65,52 +65,56 @@ async function cutPng(image: Blob, box: Box): Promise<Blob> {
 	return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not cut the marked area out.'))), 'image/png'));
 }
 
-/**
- * What each crop is sent as: the image worked on cut to its box, and its guide (the image with only that crop's
- * areas outlined and numbered from 1) cut the same way.
- */
-export async function cutCrops(base: Blob, marks: readonly Mark[], crops: readonly Crop[]): Promise<{ image: Blob; guide: Blob }[]> {
-	return Promise.all(
-		crops.map(async (c) => {
-			const guide = await renderGuide(base, c.areas.map((i) => marks[i]));
-			return { image: await cutPng(base, c.box), guide: await cutPng(guide, c.box) };
-		})
-	);
-}
-
-/** The model's answers pasted back: the image as a PNG (null when none was pasted), and which crops were pasted or didn't fit. */
-export interface PastedCrops {
-	bytes: Uint8Array | null;
-	pasted: number[];
-	misfit: number[];
+/** A crop of the image as sent: the image cut to its box, and its guide (only that crop's areas, numbered from 1) cut the same way. */
+export interface CutCrop {
+	image: Blob;
+	guide: Blob;
 }
 
 /**
- * The image worked on (`base`) with each crop's areas taken from the model's answer for it (null when its request
- * failed): the answer is scaled to the crop and blended in on that crop's areas only, so the rest stays exactly as it
- * was. An answer of another shape, or one that doesn't line up with its crop once scaled, isn't pasted.
+ * Cuts crops from the image worked on and pastes the model's answers back, one crop at a time, into one copy of it:
+ * a crop is cut from the copy as it is then, with the answers pasted before it in. Each answer is scaled to its crop
+ * and blended in on that crop's areas only, so the rest stays exactly as it was; one of another shape, or one that
+ * doesn't line up with the copy's crop once scaled, isn't pasted. Crops sent at the same time must not overlap.
  */
-export async function pasteCrops(base: Blob, areas: readonly (readonly Point[])[], crops: readonly Crop[], answers: readonly (Uint8Array | null)[]): Promise<PastedCrops> {
+export interface MarkedPaster {
+	cut(i: number): Promise<CutCrop>;
+	/** Pastes crop `i`'s answer; false when it didn't fit, so nothing changed. */
+	paste(i: number, answer: Uint8Array): Promise<boolean>;
+	/** The copy as a PNG, or null when nothing was pasted. */
+	result(): Promise<Uint8Array | null>;
+}
+
+export async function markedPaster(base: Blob, marks: readonly Mark[], areas: readonly (readonly Point[])[], crops: readonly Crop[]): Promise<MarkedPaster> {
 	const original = await pixelsOf(base);
 	const { width, height } = original;
 	const out = { width, height, data: new Uint8ClampedArray(original.data) };
-	const pasted: number[] = [];
-	const misfit: number[] = [];
-	for (const [i, c] of crops.entries()) {
-		const answer = answers[i];
-		if (!answer) continue;
-		const blob = blobOf(answer);
-		const size = await createImageBitmap(blob);
-		const shaped = sameShape(size, { width: c.box.w, height: c.box.h });
-		size.close();
-		const after = shaped ? await pixelsOf(blob, { width: c.box.w, height: c.box.h }) : null;
-		const mask = cropMask(areaMask(c.areas.map((a) => areas[a]), width, height), width, c.box);
-		if (!after || !aligned(crop(original, c.box), after, mask)) {
-			misfit.push(i);
-			continue;
+	let pastes = 0;
+	const current = async () => (pastes ? blobOf(await encodePng(out)) : base);
+	return {
+		async cut(i) {
+			const c = crops[i];
+			const image = await current();
+			const guide = await renderGuide(image, c.areas.map((a) => marks[a]));
+			return { image: await cutPng(image, c.box), guide: await cutPng(guide, c.box) };
+		},
+		async paste(i, answer) {
+			const c = crops[i];
+			const blob = blobOf(answer);
+			const size = await createImageBitmap(blob);
+			const shaped = sameShape(size, { width: c.box.w, height: c.box.h });
+			size.close();
+			if (!shaped) return false;
+			const after = await pixelsOf(blob, { width: c.box.w, height: c.box.h });
+			const mask = cropMask(areaMask(c.areas.map((a) => areas[a]), width, height), width, c.box);
+			const before = crop(out, c.box);
+			if (!aligned(before, after, mask)) return false;
+			putPart(out, composite(before, after, mask), c.box);
+			pastes++;
+			return true;
+		},
+		async result() {
+			return pastes ? encodePng(out) : null;
 		}
-		putPart(out, composite(crop(out, c.box), after, mask), c.box);
-		pasted.push(i);
-	}
-	return { bytes: pasted.length ? await encodePng(out) : null, pasted, misfit };
+	};
 }
