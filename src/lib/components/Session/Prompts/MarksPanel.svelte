@@ -71,6 +71,7 @@
 		display: grid;
 		gap: var(--s-2);
 		min-width: 0;
+		container: marks / inline-size;
 	}
 	.title {
 		margin: 0;
@@ -94,6 +95,13 @@
 	@media (max-width: 22rem) {
 		.send {
 			min-width: 0;
+		}
+	}
+	/* Too narrow for "Generating 12s" beside Clear and Edit marks: Send shows only the spinner and seconds, so the
+	   three stay on one row. The status line announces the generation, so nothing is lost to screen readers. */
+	@container marks (width < 24rem) {
+		.send :global(.progress .text) {
+			display: none;
 		}
 	}
 	.hint {
