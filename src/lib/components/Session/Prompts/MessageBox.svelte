@@ -37,6 +37,7 @@
 	import RequestDetails from './RequestDetails.svelte';
 	import MarksPanel from './MarksPanel.svelte';
 	import WorkingOn from './WorkingOn.svelte';
+	import NewImageShapeDialog from './NewImageShapeDialog.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
 
 	/**
@@ -110,6 +111,18 @@
 	async function sendNow() {
 		await send(studio, c);
 		if (docked && c.held) setOpen(false);
+	}
+
+	/** The Shape of the new image dialog is open, asked before a new image is sent. */
+	let askingShape = $state(false);
+
+	/**
+	 * Send: a new image (no image to work on, nothing waiting to be tried again) first asks its shape, unless it was
+	 * chosen in Advanced or the model offers no aspect or resolution to choose.
+	 */
+	function sendOrAsk() {
+		if (!next.working && !c.pending && !studio.shapeSettled(c)) askingShape = true;
+		else sendNow();
 	}
 
 	/** Opens Mark changes; a docked box closes first so the image is clear. */
@@ -223,7 +236,7 @@
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			if (canSend) sendNow();
+			if (canSend) sendOrAsk();
 		}
 	}
 </script>
@@ -398,19 +411,22 @@
 							</DropdownMenu.Root>
 						</span>
 					{/if}
-					<button class={['btn send', { primary: !c.held }]} type="button" disabled={!canSend} onclick={sendNow}>
+					<button class={['btn send', { primary: !c.held }]} type="button" disabled={!canSend} onclick={sendOrAsk}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
 				</span>
 			</div>
 		{/if}
 
-		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} />
+		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} onwholechosen={() => document.getElementById(`${uid}-message`)?.focus()} />
 	</div>
 </div>
 
 {#if applying}
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
+{/if}
+{#if askingShape}
+	<NewImageShapeDialog {c} onsend={sendNow} onclose={() => (askingShape = false)} />
 {/if}
 
 <!--

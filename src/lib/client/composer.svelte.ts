@@ -1,6 +1,6 @@
 import type { CleanupNotes, NextMessage } from '#lib/session-request.ts';
 import type { Mark } from '#lib/marks.ts';
-import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
 
@@ -106,6 +106,25 @@ export class Composer {
 	 * cleared once an image is made and when another image is worked on, as marks are.
 	 */
 	wholeImage = $state(false);
+	/**
+	 * The aspect and resolution a whole-image change or restyle asks for; each empty keeps the working image's. Like
+	 * a whole-image change, it lasts one message.
+	 */
+	reshape = $state<Shape>({ aspect: '', resolution: '' });
+
+	/**
+	 * Which of the new image's aspect and resolution you chose in Advanced for this shot; once every field the model
+	 * offers is chosen, Send doesn't ask (shapeSettled). Plan image, Clean up and recipe defaults only fill them in.
+	 */
+	shapeChosen = $state({ aspect: false, resolution: false });
+
+	/** Ends what belongs to the image worked on or the shot: marked areas, a whole-image change, a reshape, a chosen shape. */
+	endChange() {
+		this.marks = [];
+		this.wholeImage = false;
+		this.reshape = { aspect: '', resolution: '' };
+		this.shapeChosen = { aspect: false, resolution: false };
+	}
 
 	busy = $state<Busy>('');
 	/** When the current generation started, for the elapsed-time display. */

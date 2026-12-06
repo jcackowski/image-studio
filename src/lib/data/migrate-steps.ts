@@ -91,6 +91,12 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 			...s,
 			recipes: Array.isArray(s.recipes) ? s.recipes.map((r) => (r && typeof r === 'object' ? withoutKey(r as FileData, 'keepFromImage') : r)) : s.recipes,
 			restyle: null
+		}),
+		// Format 4 keeps the aspect and resolution for new images only; an image made from another keeps its own. An
+		// empty one was sent as the app's default, so it becomes that: 1:1 and 1K.
+		3: ({ aspect, resolution, ...s }) => ({
+			...s,
+			newImage: { aspect: typeof aspect === 'string' && aspect ? aspect : '1:1', resolution: typeof resolution === 'string' && resolution ? resolution : '1K' }
 		})
 	},
 	recipe: {

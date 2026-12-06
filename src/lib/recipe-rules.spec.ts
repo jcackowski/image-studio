@@ -54,7 +54,7 @@ describe('recipeAspects', () => {
 
 const IMAGE = 'r_0123456789abcdef';
 const session = (init: SessionInit = {}): Session =>
-	blankSession('default', 's_0123456789ab', '2026-11-25T12:00:00.000Z', { target: 'google/gemini-nano-banana-2.1', aspect: '16:9', resolution: '2K', ...init });
+	blankSession('default', 's_0123456789ab', '2026-11-25T12:00:00.000Z', { target: 'google/gemini-nano-banana-2.1', newImage: { aspect: '16:9', resolution: '2K' }, ...init });
 const sessionRecipe = (id: string, always: KeepItem[], references: Ref[] = []): SessionRecipe => ({
 	id,
 	version: 1,

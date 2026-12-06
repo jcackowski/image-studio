@@ -19,7 +19,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 3, recipe: 2, record: 5, usage: 2 } as const;
+export const FORMATS = { workspace: 3, session: 4, recipe: 2, record: 5, usage: 2 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -472,6 +472,12 @@ export interface OutputSidecar {
 	trashedWithSession: boolean;
 }
 
+/** An image's aspect ratio ("16:9") and resolution ("1K"); each empty where the model takes no such parameter. */
+export interface Shape {
+	aspect: string;
+	resolution: string;
+}
+
 /** One image being worked on. Stored in workspaces/<workspace id>/sessions/<id>.json. */
 export interface Session {
 	format: typeof FORMATS.session;
@@ -500,8 +506,11 @@ export interface Session {
 	restyle: string | null;
 	/** Image model. */
 	target: string;
-	aspect: string;
-	resolution: string;
+	/**
+	 * The aspect and resolution of the next new image (the first, or the first of a new shot). An image made from
+	 * another keeps that image's, unless a whole-image change asks for others for that one message (Composer.reshape).
+	 */
+	newImage: Shape;
 	/** Model tried first for prompt cleanup, or null for the free chain. */
 	cleanupModel: string | null;
 	/** Model tried first for Plan image, or null for the free chain. */

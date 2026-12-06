@@ -324,6 +324,7 @@
 			role="group"
 			aria-label="Start the image"
 			bind:this={dropZone}
+			data-drop-zone
 			ondragenter={dragOver}
 			ondragover={dragOver}
 			ondragleave={(e) => {

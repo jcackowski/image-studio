@@ -1,6 +1,8 @@
+import { nearestAspect, ratioOf } from '#lib/aspect.ts';
+import { DEFAULTS } from '#lib/config.ts';
 import { refLabel } from '#lib/slug.ts';
 import { FORMATS, REF_ROLES } from '#lib/types.ts';
-import type { ChatEntry, ChatMarker, ChatMessageEntry, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Working } from '#lib/types.ts';
+import type { ChatEntry, ChatMarker, ChatMessageEntry, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Shape, Working } from '#lib/types.ts';
 
 /*
  * Every change the app makes to a session, as pure functions: each takes a session and returns the next one,
@@ -43,7 +45,7 @@ function valid(s: Session): Session {
 
 /** What a new session can start with; everything else gets a default. */
 export type SessionInit = Partial<
-	Pick<Session, 'title' | 'named' | 'working' | 'references' | 'refsOff' | 'recipes' | 'target' | 'aspect' | 'resolution' | 'cleanupModel' | 'planModel' | 'plan' | 'chat'>
+	Pick<Session, 'title' | 'named' | 'working' | 'references' | 'refsOff' | 'recipes' | 'target' | 'newImage' | 'cleanupModel' | 'planModel' | 'plan' | 'chat'>
 >;
 
 /** A new session. It starts as a new shot, so its first message makes a new image. */
@@ -63,8 +65,7 @@ export function blankSession(workspace: string, id: string, now: string, init: S
 		recipes: init.recipes ?? [],
 		restyle: null,
 		target: init.target ?? '',
-		aspect: init.aspect ?? '',
-		resolution: init.resolution ?? '',
+		newImage: init.newImage ?? DEFAULT_SHAPE,
 		cleanupModel: init.cleanupModel ?? null,
 		planModel: init.planModel ?? null,
 		plan: init.plan ?? null,
@@ -124,24 +125,41 @@ export function toggleRef(s: Session, id: string): Session {
 
 // ---------- Settings ----------
 
+/** The aspect ratios and resolutions a model offers. */
+export interface Offers {
+	aspect: readonly string[];
+	resolution: readonly string[];
+}
+
+/** What a new image is made at when nothing else chose: the app's defaults. */
+export const DEFAULT_SHAPE: Shape = { aspect: DEFAULTS.aspect_ratio, resolution: DEFAULTS.resolution };
+
 /**
- * Changes the image model. With `offers`, an aspect or resolution it doesn't offer goes back to automatic (empty);
- * without, both stay as they are.
+ * `want` as a model takes it: each value it offers is kept; an aspect it doesn't is replaced by the one it offers
+ * nearest in shape, a resolution by `fallback`'s or else its first; empty where it offers none.
  */
-export function setTarget(s: Session, target: string, offers?: { aspect: readonly string[]; resolution: readonly string[] }): Session {
-	if (!offers) return { ...s, target };
-	const keep = (v: string, values: readonly string[]) => (values.includes(v) ? v : '');
-	return { ...s, target, aspect: keep(s.aspect, offers.aspect), resolution: keep(s.resolution, offers.resolution) };
+export function fitShape(want: Shape, offers: Offers, fallback: Shape = DEFAULT_SHAPE): Shape {
+	const fit = (value: string, values: readonly string[], nearest: () => string | null) =>
+		values.length === 0 ? '' : values.includes(value) ? value : (nearest() ?? values[0]);
+	return {
+		aspect: fit(want.aspect, offers.aspect, () => nearestAspect(ratioOf(want.aspect) ?? ratioOf(fallback.aspect) ?? 1, 1, offers.aspect)),
+		resolution: fit(want.resolution, offers.resolution, () => (offers.resolution.includes(fallback.resolution) ? fallback.resolution : null))
+	};
 }
 
-/** Empty means automatic. */
+/** Changes the image model. With `offers`, the shape for new images is fitted to what it takes (fitShape); without, it stays as it is. */
+export function setTarget(s: Session, target: string, offers?: Offers): Session {
+	return offers ? { ...s, target, newImage: fitShape(s.newImage, offers) } : { ...s, target };
+}
+
+/** The aspect ratio of the next new image. */
 export function setAspect(s: Session, aspect: string): Session {
-	return { ...s, aspect };
+	return { ...s, newImage: { ...s.newImage, aspect } };
 }
 
-/** Empty means automatic. */
+/** The resolution of the next new image. */
 export function setResolution(s: Session, resolution: string): Session {
-	return { ...s, resolution };
+	return { ...s, newImage: { ...s.newImage, resolution } };
 }
 
 /** The model Clean up tries first; null for the free chain. */

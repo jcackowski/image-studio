@@ -9,10 +9,25 @@ import { FORMATS, type FileKind } from '#lib/types.ts';
  * One file for each kind and older format, as that version of the app wrote it, with where it lives. Add one with
  * each new step: the tests below convert every sample and run the current check on the result.
  */
+/** A blank session as format 3 stored it: one aspect and resolution for every message, empty for the default. */
+function session3(over: FileData = {}): FileData {
+	const { newImage: _newImage, ...s } = blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true });
+	return { ...s, aspect: '', resolution: '', format: 3, ...over };
+}
+
 /** A blank session as format 2 stored it: with a Keep list, without a restyle. */
 function oldSession(over: FileData = {}): FileData {
-	const { restyle: _restyle, ...s } = blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true });
+	const { restyle: _restyle, ...s } = session3();
 	return { ...s, keep: [], format: 2, ...over };
+}
+
+/** What format 4 makes of an old session's empty aspect and resolution. */
+const DEFAULT_SHAPE = { aspect: '1:1', resolution: '1K' };
+
+/** `s` without the aspect and resolution format 4 replaced. */
+function withoutShape(s: FileData): FileData {
+	const { aspect: _aspect, resolution: _resolution, ...rest } = s;
+	return rest;
 }
 
 const RECIPE_CONTENT = {
@@ -255,6 +270,12 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 			trashedWithWorkspace: false,
 			trashedWithSession: false
 		}
+	},
+	{
+		kind: 'session',
+		format: 3,
+		path: 'workspaces/default/sessions/s_0123456789ab.json',
+		file: session3({ aspect: '2:3', resolution: '2K' })
 	}
 ];
 
@@ -299,18 +320,25 @@ describe('conversion steps', () => {
 		expect(chat[0]).toEqual({ ...(old.chat as FileData[])[0], setup: { ...((old.chat as FileData[])[0].setup as FileData), guide: null } });
 		expect(chat[1]).toEqual((old.chat as FileData[])[1]);
 		const { keep: _keep, ...rest } = old;
-		expect({ ...next, chat: old.chat }).toEqual({ ...rest, format: 3, restyle: null });
+		expect({ ...next, chat: old.chat }).toEqual({ ...withoutShape(rest), format: 4, restyle: null, newImage: DEFAULT_SHAPE });
 	});
 
 	it("drops a session's Keep and its recipes' pins, with no restyle waiting, keeping everything else", () => {
 		const old = OLD[5].file;
 		const { keep: _keep, ...rest } = old;
 		expect(upgrade('session', old)).toEqual({
-			...rest,
-			format: 3,
+			...withoutShape(rest),
+			format: 4,
 			recipes: [{ id: 'rc_0123456789ab', version: 1, name: 'Mara', always: [{ aspect: 'subject', detail: 'red hair' }], notes: '', references: [] }],
-			restyle: null
+			restyle: null,
+			newImage: DEFAULT_SHAPE
 		});
+	});
+
+	it("keeps a session's aspect and resolution for new images, an empty one as the default it was sent as", () => {
+		const old = session3({ aspect: '16:9', resolution: '' });
+		expect(upgrade('session', old)).toEqual({ ...withoutShape(old), format: 4, newImage: { aspect: '16:9', resolution: '1K' } });
+		expect(upgrade('session', session3({ aspect: '', resolution: '2K' }))?.newImage).toEqual({ aspect: '1:1', resolution: '2K' });
 	});
 
 	it("drops a recipe's pins from its content and every earlier version, keeping everything else", () => {
@@ -350,7 +378,7 @@ describe('conversion steps', () => {
 	});
 
 	it('records an earlier marked result as one request of the whole image with all its areas, keeping everything else', () => {
-		const old = OLD[OLD.length - 1].file;
+		const old = OLD.find((o) => o.kind === 'record' && o.format === 4)!.file;
 		expect(upgrade('record', old)).toEqual({
 			...old,
 			format: 5,

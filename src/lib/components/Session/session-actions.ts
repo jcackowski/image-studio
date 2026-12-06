@@ -20,7 +20,7 @@ import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type
 import { marksSummary, readyToSend, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import { nearestAspect } from '#lib/aspect.ts';
-import type { ChatMessageEntry, Missed, OutputSidecar, Recipe, RefInfo, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
+import type { ChatMessageEntry, Missed, OutputSidecar, Recipe, RefInfo, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
 
@@ -53,32 +53,41 @@ async function changeOrThrow(c: Composer, fn: (s: Session) => Session) {
 /** The latest estimate request per session, so an older reply that arrives late is ignored. */
 const previewRuns = new WeakMap<Composer, number>();
 
-/** Works out the estimate and adjustments for the next message, as Send would build it. */
+/**
+ * The estimate and adjustments the next message would get with `model`, as Send would build it; null when they
+ * can't be worked out. A new image's shape is fitted to the model, as choosing it would.
+ */
+export async function previewFor(s: S, c: Composer, model: string): Promise<Composer['preview']> {
+	const plan = s.messagePlan(c, model);
+	const text = c.marks.length ? markedText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
+	const req = messageRequest(plan, text);
+	const shape = s.workingItem(c) ? s.askedShape(c) : s.fitFor(s.askedShape(c), model);
+	try {
+		const crops = c.marks.length ? await cropsOn(s, c, c.marks, model) : null;
+		return await api.preview({
+			idea: '',
+			draft: req.draft,
+			ui: uiChoices(shape),
+			refIds: req.refIds,
+			lead: req.lead,
+			keepPlan: req.keepPlan,
+			cleanupModel: null,
+			model,
+			workspace: c.workspace
+		}, crops);
+	} catch {
+		// No estimate; sending still works.
+		return null;
+	}
+}
+
+/** Works out the estimate and adjustments for the next message with the session's model. */
 export async function refreshPreview(s: S, c: Composer) {
 	const target = c.session.target;
 	if (!target) return;
 	const run = (previewRuns.get(c) ?? 0) + 1;
 	previewRuns.set(c, run);
-	const plan = s.messagePlan(c);
-	const text = c.marks.length ? markedText(plan, c.marks, c.text) : c.text.trim() || 'Your message';
-	const req = messageRequest(plan, text);
-	let preview: Composer['preview'] = null;
-	try {
-		const crops = c.marks.length ? await cropsOn(s, c, c.marks, target) : null;
-		preview = await api.preview({
-			idea: '',
-			draft: req.draft,
-			ui: uiChoices(c.session),
-			refIds: req.refIds,
-			lead: req.lead,
-			keepPlan: req.keepPlan,
-			cleanupModel: null,
-			model: target,
-			workspace: c.workspace
-		}, crops);
-	} catch {
-		// No estimate; sending still works.
-	}
+	const preview = await previewFor(s, c, target);
 	if (previewRuns.get(c) === run) c.preview = preview;
 }
 
@@ -185,8 +194,7 @@ export async function importImage(s: S, c: Composer, files: File[]) {
 		bitmap.close();
 		await s.ensureSession(c);
 		const r = await api.importImage(file, { name: file.name, settings: aspect ? { aspect_ratio: aspect } : {}, workspace: c.workspace, session: c.session.id });
-		c.marks = [];
-		c.wholeImage = false;
+		c.endChange();
 		await s.reloadItems(c);
 		await s.change(c, (x) => change.resultSaved(change.titleFromImage(x, r.title), r.uid));
 		if (c.workspace === s.workspace) await s.reloadCards();
@@ -237,17 +245,22 @@ export async function removeRecipe(s: S, c: Composer, id: string) {
 	if (await changed(s, c, (x) => change.removeRecipe(x, id))) c.status = `Removed ${name} and its references from this session.`;
 }
 
-/** Empty means automatic. */
-export async function changeAspect(s: S, c: Composer, aspect: string) {
-	await changed(s, c, (x) => change.setAspect(x, aspect));
+/** The aspect ratio or resolution of the next new image, remembered in this browser for the next session. */
+export async function changeNewImage(s: S, c: Composer, shape: Partial<Shape>) {
+	const set = (x: Session) => {
+		const aspect = shape.aspect === undefined ? x : change.setAspect(x, shape.aspect);
+		return shape.resolution === undefined ? aspect : change.setResolution(aspect, shape.resolution);
+	};
+	if (await changed(s, c, set)) s.rememberNewImage(c.session.newImage);
 }
 
-/** Empty means automatic. */
-export async function changeResolution(s: S, c: Composer, resolution: string) {
-	await changed(s, c, (x) => change.setResolution(x, resolution));
+/** The aspect ratio or resolution a whole-image change or restyle asks for, for one message; empty keeps the image's. */
+export async function changeReshape(s: S, c: Composer, shape: Partial<Shape>) {
+	c.reshape = { ...c.reshape, ...shape };
+	await refreshPreview(s, c);
 }
 
-/** The image model changed: settings it doesn't offer go back to automatic. */
+/** The image model changed: the shape for new images is fitted to what it offers. */
 export async function changeTarget(s: S, c: Composer, target: string) {
 	await changed(s, c, (x) => change.setTarget(x, target, s.offers(target)));
 }
@@ -268,8 +281,7 @@ function stamp(): change.Stamp {
 /** Makes an image the one the next message works on; Prompts marks the move when it isn't to the latest image. */
 export async function workOn(s: S, c: Composer, item: SessionItem) {
 	// Marked areas, and a whole-image change, belong to the image they were meant for.
-	c.marks = [];
-	c.wholeImage = false;
+	c.endChange();
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'image', result: item.uid }, stamp())))) return;
 	c.status = `Working on #${item.seq}. Your next message changes it.`;
 	await s.reloadCards();
@@ -290,8 +302,7 @@ export async function setMarks(s: S, c: Composer, marks: Mark[]) {
 
 /** Starts a new shot: the next message makes a new image, with no image attached and nothing kept from one. */
 export async function newShot(s: S, c: Composer) {
-	c.marks = [];
-	c.wholeImage = false;
+	c.endChange();
 	if (!(await changed(s, c, (x) => change.steer(x, { kind: 'new-shot' }, stamp())))) return;
 	c.status = "New shot: your next message makes a new image. The session's recipes still apply.";
 	await s.reloadCards();
@@ -399,7 +410,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		const res = await api.generate({
 			idea: text,
 			draft: req.draft,
-			ui: uiChoices(c.session),
+			ui: uiChoices(marked ? { aspect: '', resolution: '' } : s.askedShape(c)),
 			refIds: req.refIds,
 			lead: req.lead,
 			keepPlan: req.keepPlan,
@@ -454,8 +465,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
  * old one go and a whole-image change (for one message) ends.
  */
 async function savedImage(s: S, c: Composer, r: OutputSidecar, entry: ChatMessageEntry, note: string) {
-	c.marks = [];
-	c.wholeImage = false;
+	c.endChange();
 	await s.reloadItems(c);
 	await s.change(c, (x) => change.resultSaved(change.titleFromImage(change.addMessage(x, entry, stamp), r.title), r.uid));
 	if (c.workspace === s.workspace) await s.reloadCards();
@@ -573,6 +583,19 @@ export async function retrySave(s: S, c: Composer) {
 // ---------- Clean up ----------
 
 /**
+ * Puts a cleanup's suggested aspect and resolution into your choice: the shape of a new image, or the reshape of a
+ * whole-image change (`working`). Returns what the status adds, empty when nothing changed.
+ */
+async function useSuggestedShape(s: S, c: Composer, suggested: { aspect_ratio?: string; resolution?: string }, working: boolean): Promise<string> {
+	const now = working ? c.reshape : c.session.newImage;
+	const next = { aspect: suggested.aspect_ratio || now.aspect, resolution: suggested.resolution || now.resolution };
+	if (next.aspect === now.aspect && next.resolution === now.resolution) return '';
+	if (working) c.reshape = next;
+	else if (!(await s.change(c, (x) => change.setResolution(change.setAspect(x, next.aspect), next.resolution)))) return '';
+	return ` It set the shape to ${[next.aspect, next.resolution].filter(Boolean).join(', ')}.`;
+}
+
+/**
  * Rewrites the message in the text box with the cleanup model; nothing is sent to the image model. It is sent
  * the same images, in the same order, as the image request (cleanupInput). With a working image, that image is
  * image 1 and the reply is an instruction for what to change in it.
@@ -640,10 +663,11 @@ export async function cleanUp(s: S, c: Composer) {
 			await s.change(c, (x) => change.suggestTitle(x, d.title!));
 			if (c.saved && c.workspace === s.workspace) await s.reloadCards();
 		}
+		const shaped = await useSuggestedShape(s, c, d.suggested, plan.working !== null);
 		const who = res.model !== chosen ? `${chosen} didn't answer, so ${res.model} cleaned it up. ` : '';
 		const done = res.cached ? 'Cleaned up (same message as before, so the saved result was reused).' : 'Cleaned up. Edit it or Send.';
 		const asks = d.questions.length ? ` The model asks: ${d.questions.join(' ')}` : '';
-		c.status = `${who}${done}${asks}`;
+		c.status = `${who}${done}${shaped}${asks}`;
 		await refreshPreview(s, c);
 	} catch (e) {
 		if (stopper.signal.aborted) c.status = stopped;
@@ -692,8 +716,7 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
 	const w = c.session.working;
 	if (w.kind === 'image' && w.result === item.uid) {
 		const latest = c.items.at(-1);
-		c.marks = [];
-		c.wholeImage = false;
+		c.endChange();
 		await s.change(c, (x) => change.steer(x, latest ? { kind: 'image', result: latest.uid } : { kind: 'new-shot' }, stamp()));
 	}
 	await Promise.all([s.reloadCards(), s.trash.load()]);
@@ -708,7 +731,8 @@ export async function trashImage(s: S, c: Composer, item: SessionItem) {
  */
 export async function startFromRecipe(s: S, recipe: Recipe) {
 	const c = s.makeComposer(s.workspace);
-	const created = await api.createSession(s.workspace, change.sessionFromRecipe(c.session, recipe));
+	const set = change.sessionFromRecipe(c.session, recipe);
+	const created = await api.createSession(s.workspace, { ...set, newImage: s.fitFor(set.newImage, set.target) });
 	c.load(created, []);
 	c.text = recipe.starter;
 	s.composers.set(created.id, c);

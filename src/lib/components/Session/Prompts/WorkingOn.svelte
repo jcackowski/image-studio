@@ -45,8 +45,8 @@
 
 	/**
 	 * The message box's heading row: what the next message works on (its thumbnail, number and how it is changed:
-	 * edited, marked edits or restyled; or a new image), which opens the Change list of the session's images; New shot; then the Hide
-	 * button. While the box is hidden, its collapsed bar (MessageBox) takes this row's place.
+	 * edited, marked edits or restyled; or a new image), which opens the Change list of the session's images; New shot; then
+	 * the Hide button. While the box is hidden, its collapsed bar (MessageBox) takes this row's place.
 	 */
 	let { working, groups, current, disabled, onwork, onnewshot, toggle }: Props = $props();
 

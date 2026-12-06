@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildRequest, SUBJECT_FIRST } from '#lib/data/build-request.ts';
 import {
 	cleanupInput,
+	askedShape,
+	shapeSettled,
 	fromCleanup,
 	GUIDE_PLACEHOLDER,
 	messageRequest,
@@ -98,12 +100,12 @@ describe('the image request', () => {
 		expect(r.prompt).toBe('Warmer light\n\nImage 1 is the image to edit: result #2, to be changed.\nImage 2 is a reference.');
 	});
 
-	it("uses a cleanup's suggested aspect ratio unless you chose one", () => {
+	it("sends a new image at your chosen aspect ratio, not a cleanup's suggestion (which went into the choice)", () => {
 		const cleaned: CleanupNotes = { model: 'm', suggested: { aspect_ratio: '16:9' }, forCurrent: null };
 		const req = messageRequest(nextMessage(input(null, [], { cleaned })), 'Wide shot');
 		const wide = { ...model, supported_parameters: { ...model.supported_parameters, aspect_ratio: { type: 'enum' as const, values: ['1:1', '16:9'] } } };
 		const refs = req.refIds.map((id) => ({ id, url: id }));
-		expect(buildRequest({ model: wide, draft: req.draft, refs, lead: 0, ui: {}, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('16:9');
+		expect(req.draft.suggested).toEqual({});
 		expect(buildRequest({ model: wide, draft: req.draft, refs, lead: 0, ui: { aspect_ratio: '1:1' }, defaults: {}, rules: [] }).settings.aspect_ratio).toBe('1:1');
 	});
 
@@ -255,8 +257,36 @@ describe('message helpers', () => {
 		expect(fromCleanup(null, null)).toEqual({ suggested: {} });
 	});
 
-	it("uses a cleanup's suggestions for the image it was written for", () => {
-		expect(fromCleanup(current, cleaned)).toEqual({ suggested: { aspect_ratio: '1:1', resolution: '2K' }, cleanedBy: 'm' });
+	it("names the cleanup written for the image, keeping the image's settings (its suggestions went into your choice)", () => {
+		expect(fromCleanup(current, cleaned)).toEqual({ suggested: { aspect_ratio: '1:1', resolution: '1K' }, cleanedBy: 'm' });
+	});
+
+	it('settles a new image\'s shape once every field the model offers was chosen', () => {
+		const both = { aspect: ['1:1'], resolution: ['1K'] };
+		expect(shapeSettled({ aspect: true, resolution: true }, both)).toBe(true);
+		expect(shapeSettled({ aspect: true, resolution: false }, both)).toBe(false);
+		expect(shapeSettled({ aspect: false, resolution: false }, both)).toBe(false);
+		expect(shapeSettled({ aspect: true, resolution: false }, { aspect: ['1:1'], resolution: [] })).toBe(true);
+		expect(shapeSettled({ aspect: false, resolution: false }, { aspect: [], resolution: [] })).toBe(true);
+	});
+
+	describe('askedShape', () => {
+		const newImage = { aspect: '16:9', resolution: '2K' };
+		const keep = { aspect: '', resolution: '' };
+		const reshape = { aspect: '4:3', resolution: '' };
+
+		it("asks for the session's shape for a new image", () => {
+			expect(askedShape({ working: false, marked: false, newImage, reshape: keep })).toEqual(newImage);
+		});
+
+		it('asks for nothing for a marked change, whatever was chosen', () => {
+			expect(askedShape({ working: true, marked: true, newImage, reshape })).toEqual(keep);
+		});
+
+		it("keeps the working image's shape for a whole-image change unless reshaped", () => {
+			expect(askedShape({ working: true, marked: false, newImage, reshape: keep })).toEqual(keep);
+			expect(askedShape({ working: true, marked: false, newImage, reshape })).toEqual(reshape);
+		});
 	});
 
 	it('ignores a cleanup written for another image', () => {

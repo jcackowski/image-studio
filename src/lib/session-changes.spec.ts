@@ -47,8 +47,7 @@ describe('blankSession', () => {
 			recipes: [],
 			restyle: null,
 			target: '',
-			aspect: '',
-			resolution: '',
+			newImage: { aspect: '1:1', resolution: '1K' },
 			cleanupModel: null,
 			planModel: null,
 			plan: null,
@@ -101,10 +100,19 @@ describe('the references board', () => {
 });
 
 describe('settings', () => {
-	it('changes the image model, putting settings it does not offer back to automatic', () => {
+	it('changes the image model, fitting the shape for new images to what it offers', () => {
 		const s = change.setResolution(change.setAspect(blank(), '16:9'), '2K');
-		expect(change.setTarget(s, 'other/model', { aspect: ['16:9'], resolution: ['1K'] })).toMatchObject({ target: 'other/model', aspect: '16:9', resolution: '' });
-		expect(change.setTarget(s, 'other/model')).toMatchObject({ target: 'other/model', aspect: '16:9', resolution: '2K' });
+		expect(change.setTarget(s, 'other/model', { aspect: ['16:9'], resolution: ['1K'] })).toMatchObject({ target: 'other/model', newImage: { aspect: '16:9', resolution: '1K' } });
+		expect(change.setTarget(s, 'other/model', { aspect: [], resolution: [] }).newImage).toEqual({ aspect: '', resolution: '' });
+		expect(change.setTarget(s, 'other/model')).toMatchObject({ target: 'other/model', newImage: { aspect: '16:9', resolution: '2K' } });
+	});
+
+	it('fits a shape: keeps what is offered, takes the nearest aspect, the fallback or first resolution, empty for none', () => {
+		const offers = { aspect: ['1:1', '3:2', '21:9'], resolution: ['512', '1K', '4K'] };
+		expect(change.fitShape({ aspect: '3:2', resolution: '4K' }, offers)).toEqual({ aspect: '3:2', resolution: '4K' });
+		expect(change.fitShape({ aspect: '16:9', resolution: '2K' }, offers)).toEqual({ aspect: '3:2', resolution: '1K' });
+		expect(change.fitShape({ aspect: '', resolution: '2K' }, { aspect: ['3:2', '21:9'], resolution: ['512', '4K'] })).toEqual({ aspect: '3:2', resolution: '512' });
+		expect(change.fitShape({ aspect: '16:9', resolution: '1K' }, { aspect: [], resolution: [] })).toEqual({ aspect: '', resolution: '' });
 	});
 
 	it('sets the Clean up and Plan models, empty meaning the free chain', () => {
@@ -193,7 +201,7 @@ describe('recipes', () => {
 
 	it('sets up a new session from a recipe: its default settings and its name', () => {
 		const s = change.sessionFromRecipe(change.setResolution(blank(), '2K'), maraRecipe);
-		expect(s).toMatchObject({ title: 'Mara', named: false, target: 'google/gemini-nano-banana-2.1', aspect: '2:3', resolution: '2K' });
+		expect(s).toMatchObject({ title: 'Mara', named: false, target: 'google/gemini-nano-banana-2.1', newImage: { aspect: '2:3', resolution: '2K' } });
 		expect(s.recipes.map((r) => r.id)).toEqual([MARA]);
 		const named = change.sessionFromRecipe(change.setTitle(blank(), 'Mine', true), maraRecipe);
 		expect(named).toMatchObject({ title: 'Mine', named: true });

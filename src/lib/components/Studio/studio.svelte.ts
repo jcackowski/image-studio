@@ -9,15 +9,26 @@ import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
-import { blankSession, setCleanupModel, setTarget } from '#lib/session-changes.ts';
-import { nextMessage, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
+import { blankSession, DEFAULT_SHAPE, fitShape, setCleanupModel, setTarget } from '#lib/session-changes.ts';
+import { askedShape, nextMessage, shapeSettled, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMATS } from '#lib/types.ts';
-import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
+import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, Shape, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
 
 const WORKSPACE_KEY = 'workspace';
+/** The aspect and resolution last chosen for new images in this browser. */
+const NEW_ASPECT_KEY = 'new-image:aspect';
+const NEW_RESOLUTION_KEY = 'new-image:resolution';
+
+/**
+ * Whether the next message is marked changes: areas are marked, or the box asks for them (an image to work on, with
+ * no whole-image change or restyle chosen; messagePlan also needs the image).
+ */
+export function isMarking(c: Composer): boolean {
+	return c.marks.length > 0 || (!c.wholeImage && c.session.restyle === null);
+}
 /** Stands in for Default until the workspace files have been read. */
 const DEFAULT_WORKSPACE: Workspace = { format: FORMATS.workspace, id: 'default', name: 'Default', createdAt: '', trashedAt: null, cleanupModel: null, description: '', rules: [] };
 
@@ -165,6 +176,32 @@ export class StudioState {
 		return { aspect: this.enumValues('aspect_ratio', modelId), resolution: this.enumValues('resolution', modelId) };
 	}
 
+	/** `shape` fitted to what a model offers (fitShape); as it is when the model isn't in the catalog. */
+	fitFor(shape: Shape, modelId: string): Shape {
+		return this.models.some((m) => m.id === modelId) ? fitShape(shape, this.offers(modelId)) : shape;
+	}
+
+	/** The shape a new session starts with: the last one chosen in this browser, else the app's defaults. */
+	lastNewImage(): Shape {
+		return { aspect: readPref(NEW_ASPECT_KEY) ?? DEFAULT_SHAPE.aspect, resolution: readPref(NEW_RESOLUTION_KEY) ?? DEFAULT_SHAPE.resolution };
+	}
+
+	/** Remembers the shape chosen for new images, for the next session in this browser. */
+	rememberNewImage(shape: Shape) {
+		if (shape.aspect) writePref(NEW_ASPECT_KEY, shape.aspect);
+		if (shape.resolution) writePref(NEW_RESOLUTION_KEY, shape.resolution);
+	}
+
+	/** The aspect and resolution the next message asks for (askedShape), as messagePlan decides what it is. */
+	askedShape(c: Composer): Shape {
+		return askedShape({ working: this.workingItem(c) !== null, marked: isMarking(c), newImage: c.session.newImage, reshape: c.reshape });
+	}
+
+	/** Whether the new image's shape was chosen in Advanced, so Send needn't ask it (shapeSettled). */
+	shapeSettled(c: Composer): boolean {
+		return shapeSettled(c.shapeChosen, this.offers(c.session.target));
+	}
+
 	/** The most reference images a model takes; 0 when it takes none or isn't in the catalog. */
 	maxRefs(modelId: string): number {
 		const spec = this.models.find((m) => m.id === modelId)?.supported_parameters.input_references;
@@ -175,8 +212,10 @@ export class StudioState {
 
 	/** A composer for a new session in a workspace, not yet written: the first image model, and the workspace's Clean up model. */
 	makeComposer(ws: string): Composer {
+		const target = this.chain[0] ?? '';
 		const draft = blankSession(ws, '', new Date().toISOString(), {
-			target: this.chain[0] ?? '',
+			target,
+			newImage: this.fitFor(this.lastNewImage(), target),
 			cleanupModel: this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? null
 		});
 		const c = new Composer(ws, draft);
@@ -323,8 +362,7 @@ export class StudioState {
 	 * placeholder): the image, its guide and the references switched on. Otherwise nextMessage's.
 	 */
 	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
-		const marking = c.marks.length > 0 || (!c.wholeImage && c.session.restyle === null);
-		return marking ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
+		return isMarking(c) ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 
 	/** The next message as marked changes (markedMessage); `guide` is the saved guide, null until Send draws it. */
