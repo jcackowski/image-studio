@@ -10,7 +10,7 @@ import { routes } from '#lib/client/routes.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, DEFAULT_SHAPE, fitShape, setCleanupModel, setTarget } from '#lib/session-changes.ts';
-import { askedShape, nextMessage, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
+import { askedShape, nextMessage, shapeSettled, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMATS } from '#lib/types.ts';
 import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, Shape, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
@@ -195,6 +195,11 @@ export class StudioState {
 	/** The aspect and resolution the next message asks for (askedShape), as messagePlan decides what it is. */
 	askedShape(c: Composer): Shape {
 		return askedShape({ working: this.workingItem(c) !== null, marked: isMarking(c), newImage: c.session.newImage, reshape: c.reshape });
+	}
+
+	/** Whether the new image's shape was chosen in Advanced, so Send needn't ask it (shapeSettled). */
+	shapeSettled(c: Composer): boolean {
+		return shapeSettled(c.shapeChosen, this.offers(c.session.target));
 	}
 
 	/** The most reference images a model takes; 0 when it takes none or isn't in the catalog. */

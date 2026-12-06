@@ -37,7 +37,7 @@
 			}}
 		>
 			<h2 id={headingId}>Shape of the new image</h2>
-			<ShapeFields value={c.session.newImage} aspects={offers.aspect} resolutions={offers.resolution} disabled={studio.isBusy} keep={null} onchange={(shape) => changeNewImage(studio, c, shape)} />
+			<ShapeFields value={c.session.newImage} aspects={offers.aspect} resolutions={offers.resolution} disabled={studio.isBusy} empty={null} onchange={(shape) => changeNewImage(studio, c, shape)} />
 			<p class="hint" id="{uid}-hint">Later changes in this shot keep this shape. Your choice is remembered for the next session.</p>
 			{#if estimate}<p class="hint">Estimated cost <span class="mono">~{formatUsd(estimate.usd)}</span></p>{/if}
 			<div class="row">

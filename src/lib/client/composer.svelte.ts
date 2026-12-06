@@ -112,11 +112,18 @@ export class Composer {
 	 */
 	reshape = $state<Shape>({ aspect: '', resolution: '' });
 
-	/** Ends what belongs to the image worked on: its marked areas, a whole-image change and a reshape. */
+	/**
+	 * Which of the new image's aspect and resolution you chose in Advanced for this shot; once every field the model
+	 * offers is chosen, Send doesn't ask (shapeSettled). Plan image, Clean up and recipe defaults only fill them in.
+	 */
+	shapeChosen = $state({ aspect: false, resolution: false });
+
+	/** Ends what belongs to the image worked on or the shot: marked areas, a whole-image change, a reshape, a chosen shape. */
 	endChange() {
 		this.marks = [];
 		this.wholeImage = false;
 		this.reshape = { aspect: '', resolution: '' };
+		this.shapeChosen = { aspect: false, resolution: false };
 	}
 
 	busy = $state<Busy>('');

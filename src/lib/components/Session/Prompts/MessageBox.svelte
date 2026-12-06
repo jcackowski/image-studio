@@ -117,12 +117,11 @@
 	let askingShape = $state(false);
 
 	/**
-	 * Send: a new image (no image to work on, nothing waiting to be tried again) first asks its shape, unless the
-	 * model offers no aspect or resolution to choose.
+	 * Send: a new image (no image to work on, nothing waiting to be tried again) first asks its shape, unless it was
+	 * chosen in Advanced or the model offers no aspect or resolution to choose.
 	 */
 	function sendOrAsk() {
-		const offers = studio.offers(c.session.target);
-		if (!next.working && !c.pending && (offers.aspect.length || offers.resolution.length)) askingShape = true;
+		if (!next.working && !c.pending && !studio.shapeSettled(c)) askingShape = true;
 		else sendNow();
 	}
 

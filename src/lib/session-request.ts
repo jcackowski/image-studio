@@ -45,6 +45,14 @@ export function askedShape(next: { working: boolean; marked: boolean; newImage: 
 	return next.marked ? { aspect: '', resolution: '' } : next.reshape;
 }
 
+/**
+ * Whether a new image's shape is settled before Send: you chose every field the model offers (aspect, resolution)
+ * yourself. A model that offers neither has nothing to choose.
+ */
+export function shapeSettled(chosen: { aspect: boolean; resolution: boolean }, offers: { aspect: readonly string[]; resolution: readonly string[] }): boolean {
+	return (offers.aspect.length === 0 || chosen.aspect) && (offers.resolution.length === 0 || chosen.resolution);
+}
+
 /** An aspect ratio and resolution as request choices; empty ones are left out. */
 export function uiChoices(c: Shape): UiChoices {
 	return { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) };

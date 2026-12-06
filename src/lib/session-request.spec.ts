@@ -3,6 +3,7 @@ import { buildRequest, SUBJECT_FIRST } from '#lib/data/build-request.ts';
 import {
 	cleanupInput,
 	askedShape,
+	shapeSettled,
 	fromCleanup,
 	GUIDE_PLACEHOLDER,
 	messageRequest,
@@ -258,6 +259,15 @@ describe('message helpers', () => {
 
 	it("names the cleanup written for the image, keeping the image's settings (its suggestions went into your choice)", () => {
 		expect(fromCleanup(current, cleaned)).toEqual({ suggested: { aspect_ratio: '1:1', resolution: '1K' }, cleanedBy: 'm' });
+	});
+
+	it('settles a new image\'s shape once every field the model offers was chosen', () => {
+		const both = { aspect: ['1:1'], resolution: ['1K'] };
+		expect(shapeSettled({ aspect: true, resolution: true }, both)).toBe(true);
+		expect(shapeSettled({ aspect: true, resolution: false }, both)).toBe(false);
+		expect(shapeSettled({ aspect: false, resolution: false }, both)).toBe(false);
+		expect(shapeSettled({ aspect: true, resolution: false }, { aspect: ['1:1'], resolution: [] })).toBe(true);
+		expect(shapeSettled({ aspect: false, resolution: false }, { aspect: [], resolution: [] })).toBe(true);
 	});
 
 	describe('askedShape', () => {

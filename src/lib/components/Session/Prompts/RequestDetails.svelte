@@ -3,21 +3,22 @@
 	import { formatUsd, plural, priceLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
 	import { REDRAW_WARN, redraws } from '#lib/redraws.ts';
-	import type { CleanupModelInfo, Preview } from '#lib/types.ts';
+	import type { CleanupModelInfo, Preview, Shape } from '#lib/types.ts';
 	import { RadioGroup } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import Popup, { closePopup, openPopup } from '#lib/components/Popup.svelte';
 	import { getStudio, isMarking } from '#lib/components/Studio/studio.svelte.ts';
-	import { changeReshape, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
+	import { changeNewImage, changeReshape, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import ShapeFields from './ShapeFields.svelte';
 
 	/**
 	 * Advanced settings for the request: one row with the model, size and estimate, which opens a panel of its own
 	 * (above the row; a sheet on phones) with, while there is an image to work on, how the next message changes it
-	 * (marked areas, or the whole image for one message); the image and cleanup models; for a whole-image change, any
-	 * aspect and resolution it asks for instead of the image's own (a new image's are asked at Send; marked changes
-	 * take their crops' own, so it says so); and what it will cost and send.
+	 * (marked areas, or the whole image for one message); the image and cleanup models; the aspect and resolution (a
+	 * new image's, starting at Choose… so Send asks them unless both are chosen here; for a whole-image change, any
+	 * it asks for instead of the image's own; marked changes take their crops' own, so it says so); and what it will
+	 * cost and send.
 	 */
 	interface Props {
 		c: Composer;
@@ -63,11 +64,22 @@
 		const model = studio.models.find((m) => m.id === session.target)?.name ?? (session.target ? shortModel(session.target) : '');
 		return [model, shapeLabel].filter(Boolean).join(', ');
 	});
+	/** A new image's shape was chosen here, so Send won't ask it. */
+	const settled = $derived(studio.shapeSettled(c));
+
+	/** A field of a new image's shape chosen here: kept as the session's, and marked chosen; "Choose…" only unmarks it. */
+	function chooseNewImage(shape: Partial<Shape>) {
+		const field = shape.aspect !== undefined ? 'aspect' : 'resolution';
+		const value = shape[field] ?? '';
+		c.shapeChosen = { ...c.shapeChosen, [field]: value !== '' };
+		if (value) changeNewImage(studio, c, { [field]: value });
+	}
+
 	/** The next message is marked changes, which ask for no shape of their own. */
 	const marking = $derived(isMarking(c));
 	/** The shape the next image comes out at: a new image's, or the working image's with any reshape. */
 	const shapeLabel = $derived.by(() => {
-		if (!working) return [session.newImage.aspect, session.newImage.resolution].filter(Boolean).join(', ');
+		if (!working) return settled ? [session.newImage.aspect, session.newImage.resolution].filter(Boolean).join(', ') : 'shape asked at Send';
 		const kept = { aspect: working.settings.aspect_ratio ?? '', resolution: working.settings.resolution ?? '' };
 		const out = marking ? kept : { aspect: c.reshape.aspect || kept.aspect, resolution: c.reshape.resolution || kept.resolution };
 		return [out.aspect, out.resolution].filter(Boolean).join(', ');
@@ -151,7 +163,15 @@
 		/>
 	</div>
 	{#if !working}
-		<p class="hint">You choose the new image's aspect and resolution when you send.</p>
+		<ShapeFields
+			value={{ aspect: c.shapeChosen.aspect ? session.newImage.aspect : '', resolution: c.shapeChosen.resolution ? session.newImage.resolution : '' }}
+			aspects={aspectValues}
+			resolutions={resolutionValues}
+			disabled={busy}
+			empty={{ aspect: 'Choose…', resolution: 'Choose…' }}
+			onchange={chooseNewImage}
+		/>
+		{#if !settled}<p class="hint">Choose both here to skip the question at Send.</p>{/if}
 	{:else if marking}
 		<p class="hint">Each marked area is sent at its crop's own shape; the result stays {settingsLabel(working.settings)} like #{working.seq}.</p>
 	{:else}
@@ -160,7 +180,7 @@
 			aspects={aspectValues}
 			resolutions={resolutionValues}
 			disabled={busy}
-			keep={{ aspect: `Keep ${working.settings.aspect_ratio ?? 'default'}`, resolution: `Keep ${working.settings.resolution ?? 'default'}` }}
+			empty={{ aspect: `Keep ${working.settings.aspect_ratio ?? 'default'}`, resolution: `Keep ${working.settings.resolution ?? 'default'}` }}
 			onchange={(shape) => changeReshape(studio, c, shape)}
 		/>
 	{/if}
