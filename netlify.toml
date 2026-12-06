@@ -3,6 +3,14 @@
 command = "npm test && npm run build"
 publish = "build"
 
+# A built file that doesn't exist is a real 404, never the page: these paths are cached for a year, and the
+# service worker precaches them, so a page served under a missing file's name would stick. Rules only apply where
+# no file exists, and the first match wins, so this comes before the catch-all.
+[[redirects]]
+from = "/_app/immutable/*"
+to = "/404.html"
+status = 404
+
 # The app is one page; its views live in the URL hash. Any other path gets the app rather than a 404.
 # Existing files (scripts, icons, the manifest) are served as themselves.
 [[redirects]]
