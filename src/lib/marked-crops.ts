@@ -85,15 +85,24 @@ function shaped(box: Box, must: Box, width: number, height: number, ratios: read
 	return { box: { x: 0, y: 0, w: width, h: height }, aspect: whole.r };
 }
 
-/** The smallest resolution the model offers ("1K" = 1024 px) at least as large as `side`, else its largest. */
-function resolutionFor(side: number, resolutions: readonly string[] | null): string | null {
+/**
+ * How far a model's image at a resolution runs past its nominal pixel count: Nano Banana's 1K comes back 1376×768
+ * at 16:9 and 1584×672 at 21:9, up to 1.064 megapixels against 1024×1024.
+ */
+const RESOLUTION_SLACK = 1.1;
+
+/**
+ * The smallest resolution the model offers that holds `pixels`, else its largest. "1K" is about 1024×1024 pixels at
+ * any shape (so a 16:9 1K image is 1376 wide), "2K" four times that.
+ */
+function resolutionFor(pixels: number, resolutions: readonly string[] | null): string | null {
 	const sizes = (resolutions ?? []).flatMap((r) => {
 		const m = /^(\d+)K$/i.exec(r);
-		return m ? [{ r, px: Number(m[1]) * 1024 }] : [];
+		return m ? [{ r, pixels: (Number(m[1]) * 1024) ** 2 * RESOLUTION_SLACK }] : [];
 	});
 	if (!sizes.length) return null;
-	sizes.sort((a, b) => a.px - b.px);
-	return (sizes.find((s) => s.px >= side) ?? sizes[sizes.length - 1]).r;
+	sizes.sort((a, b) => a.pixels - b.pixels);
+	return (sizes.find((s) => s.pixels >= pixels) ?? sizes[sizes.length - 1]).r;
 }
 
 /**
@@ -124,7 +133,7 @@ export function cropsFor(areas: readonly (readonly Point[])[], width: number, he
 	return groups
 		.map((g) => {
 			const { box, aspect } = shaped(g.box, g.must, width, height, model.ratios);
-			return { areas: g.areas, box, aspect, resolution: resolutionFor(Math.max(box.w, box.h), model.resolutions) };
+			return { areas: g.areas, box, aspect, resolution: resolutionFor(box.w * box.h, model.resolutions) };
 		})
 		.sort((a, b) => a.areas[0] - b.areas[0]);
 }

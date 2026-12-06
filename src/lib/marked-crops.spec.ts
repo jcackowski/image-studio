@@ -65,6 +65,13 @@ describe('cropsFor', () => {
 		expect(c.resolution).toBe('2K');
 	});
 
+	it("asks a crop of the whole 1K image for 1K, since a model's 1K is about a megapixel at any shape", () => {
+		const [c] = cropsFor([rect(300, 100, 1000, 600)], W, H, NANO);
+		expect(c.box).toMatchObject({ y: 0, h: H });
+		expect(c.box.w).toBeGreaterThan(W * 0.99);
+		expect(c.resolution).toBe('1K');
+	});
+
 	it('leaves the shape and resolution unset for a model that takes neither', () => {
 		const [c] = cropsFor([rect(600, 300, 700, 380)], W, H, { ratios: null, resolutions: null });
 		expect(c).toMatchObject({ aspect: null, resolution: null, box: { w: 300, h: 300 } });
