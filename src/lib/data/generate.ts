@@ -383,13 +383,28 @@ async function generateMarked(
 	const { input } = target;
 	const { crops, paster } = marked;
 	const tries: Tried[] = [];
-	/** Crops whose answers were pasted, and whose answers didn't line up; a paste that throws makes the rest misfits. */
+	/** Crops whose answers were pasted, and whose answers didn't line up (every paid answer, once pasting breaks). */
 	const pasted: number[] = [];
 	const misfit: number[] = [];
+	/** Why crops weren't sent: their crop couldn't be cut, or pasting broke before their turn. */
+	const unsent = new Map<number, string>();
+	/** Set when cutting or pasting throws; nothing more is sent after it, and nothing is pasted. */
 	let broken: string | null = null;
 	const send = async (i: number) => {
+		if (broken !== null) {
+			unsent.set(i, `it wasn't sent: ${broken}`);
+			return;
+		}
 		const c = crops[i];
-		const cut = await paster.cut(i);
+		let cut: { image: string; guide: string };
+		try {
+			cut = await paster.cut(i);
+		} catch (e) {
+			broken = `its crop couldn't be cut: ${(e as Error).message}`;
+			attempts.push({ model: input.model, error: broken });
+			unsent.set(i, broken);
+			return;
+		}
 		const cropInput: PreviewInput = {
 			...input,
 			draft: { ...input.draft, prompt: c.prompt, suggested: {} },
@@ -417,13 +432,16 @@ async function generateMarked(
 			for (const i of chain) await send(i);
 		})
 	);
+	// Once pasting broke, the image built so far isn't trusted: every paid answer is held instead.
 	const bytes = broken === null ? await paster.result() : null;
-	if (broken !== null) pasted.splice(0).forEach((i) => misfit.push(i));
+	if (broken !== null) misfit.push(...pasted.splice(0));
 
 	const missed: Missed = { areas: [], held: [] };
 	crops.forEach((c, i) => {
 		const t = tries[i];
-		if (!t.ok) missed.areas.push({ areas: c.areas, reason: t.terminal ?? 'every model tried failed' });
+		const notSent = unsent.get(i);
+		if (notSent) missed.areas.push({ areas: c.areas, reason: notSent });
+		else if (!t.ok) missed.areas.push({ areas: c.areas, reason: t.terminal ?? 'every model tried failed' });
 		else if (misfit.includes(i)) {
 			missed.areas.push({ areas: c.areas, reason: "the model's image didn't line up with it" });
 			missed.held.push({ images: [t.images[0]], raw: [], meta: metaFor(target, t.built, t.charge, null, c.prompt) });
@@ -439,7 +457,7 @@ async function generateMarked(
 			const message = "None of the marked areas could be pasted, so nothing was saved: the model's images didn't line up with them.";
 			return { kind: 'notPasted', message, missed, attempts };
 		}
-		const terminal = tries.find((t): t is Extract<Tried, { ok: false }> => !t.ok && t.terminal !== null)?.terminal ?? null;
+		const terminal = tries.find((t): t is Extract<Tried, { ok: false }> => t !== undefined && !t.ok && t.terminal !== null)?.terminal ?? broken;
 		return nothingMade(input, terminal, attempts, tried, rules);
 	}
 

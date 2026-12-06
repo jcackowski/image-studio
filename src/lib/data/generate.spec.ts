@@ -259,6 +259,33 @@ describe('generate: marked changes', () => {
 		expect(res.attempts.at(-1)?.error).toContain('Could not decode.');
 	});
 
+	it("holds the answers already paid for when a later crop can't be cut, and sends nothing more", async () => {
+		failFor([], transient);
+		const { paster } = fakePaster(() => false);
+		paster.cut.mockImplementation(async (i: number) => {
+			if (i === 1) throw new Error('Could not cut the marked area out.');
+			return { image: `data:image/png;base64,CROP${i}`, guide: `data:image/png;base64,GUIDE${i}` };
+		});
+		const res = await generate(marked(paster, [[0, 1]]));
+		expect(request).toHaveBeenCalledTimes(1);
+		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
+		expect(res.missed.held).toHaveLength(1);
+		expect(res.missed.areas).toContainEqual({ areas: [1], reason: "its crop couldn't be cut: Could not cut the marked area out." });
+	});
+
+	it('sends no more crops once pasting fails, holding what was paid for', async () => {
+		failFor([], transient);
+		const { paster } = fakePaster((i) => {
+			if (i === 0) throw new Error('Could not decode.');
+			return true;
+		});
+		const res = await generate(marked(paster, [[0, 1]]));
+		expect(request).toHaveBeenCalledTimes(1);
+		if (res.kind !== 'notPasted') throw new Error(`expected notPasted, got ${res.kind}`);
+		expect(res.missed.held).toHaveLength(1);
+		expect(res.missed.areas).toContainEqual({ areas: [1], reason: "it wasn't sent: the answers couldn't be pasted: Could not decode." });
+	});
+
 	it('offers other models when every crop ran out of models', async () => {
 		failFor(GENERATION_CHAIN, transient);
 		const res = await generate(marked(fakePaster().paster));
