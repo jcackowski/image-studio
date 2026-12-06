@@ -63,8 +63,16 @@
 		return [model, ...(chosen.length ? chosen : ['auto settings'])].filter(Boolean).join(', ');
 	});
 
+	/** The estimate on the row: the total, with how many images it is for when marked changes send several. */
+	const rowCost = $derived.by(() => {
+		const e = c.preview?.estimate;
+		if (!e) return '';
+		return e.images > 1 ? `~${formatUsd(e.usd)} ×${e.images}` : `~${formatUsd(e.usd)}`;
+	});
+
 	/** Dollars per million tokens, as OpenRouter lists them per token. */
 	function estimateHint(p: Preview): string {
+		if (p.estimate && p.estimate.images > 1) return `for ${p.estimate.images} images, one per marked area; ${p.estimate.basis}`;
 		if (p.estimate) return p.estimate.basis;
 		if (p.price.kind === 'per-token') return `${formatUsd(p.price.usdPerToken)} per output token; actual cost shows after it runs`;
 		return 'price not listed';
@@ -82,7 +90,7 @@
 <button class="row" type="button" aria-haspopup="dialog" style:anchor-name={anchor} onclick={() => openPopup(`${uid}-panel`)}>
 	<span class="row-h"><Icon name="gear" size={14} />Advanced</span>
 	<span class="row-settings" title={summary}>{summary}</span>
-	<span class="mono row-cost">{c.preview?.estimate ? `~${formatUsd(c.preview.estimate.usd)}` : ''}</span>
+	<span class="mono row-cost">{rowCost}</span>
 	<span class="row-chevron" aria-hidden="true"><Icon name={open ? 'down' : 'up'} size={14} /></span>
 </button>
 <Popup id="{uid}-panel" label="Advanced" {anchor} ontoggle={(o) => (open = o)}>
@@ -291,39 +299,6 @@
 	}
 	.change-h {
 		font: 600 var(--step--1) / 1.2 var(--font-ui);
-	}
-	/* Two options sharing one outline; the chosen one is filled with the accent, as a selection. */
-	.change :global(.segments) {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		padding: 2px;
-		border: 1px solid var(--control);
-		border-radius: var(--r-control);
-	}
-	.change :global(.segment) {
-		min-height: var(--target-min);
-		padding: var(--s-1) var(--s-3);
-		font: 500 var(--step--1) / 1.2 var(--font-ui);
-		color: var(--text);
-		background: none;
-		border: 0;
-		border-radius: calc(var(--r-control) - 2px);
-		cursor: pointer;
-	}
-	.change :global(.segment:hover:not([data-disabled])) {
-		background: var(--surface-2);
-	}
-	.change :global(.segment[data-state='checked']) {
-		color: var(--accent-text);
-		background: var(--accent);
-	}
-	.change :global(.segment:focus-visible) {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.change :global(.segment[data-disabled]) {
-		color: var(--text-2);
-		cursor: not-allowed;
 	}
 	.change .hint {
 		font-size: var(--step--1);

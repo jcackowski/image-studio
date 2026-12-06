@@ -89,8 +89,9 @@ export function newShot(): string {
 export type ResultMeta = UnsavedResult['meta'];
 
 /**
- * Saves a result's images and then its record. `raw` holds the image model's own images when only the marked areas
- * were taken from them (one per image, saved beside each as <name>-model.<ext>); otherwise it is empty.
+ * Saves a result's images and then its record. `raw` holds the image model's own answers when only the marked areas
+ * were taken from them (one per crop sent, saved beside the result as <name>-model.<ext>, numbered when there are
+ * several); otherwise it is empty.
  */
 export function saveOutputs(images: ImageBytes[], meta: ResultMeta, raw: ImageBytes[] = []): Promise<OutputSidecar> {
 	return queued(async () => {
@@ -101,13 +102,14 @@ export function saveOutputs(images: ImageBytes[], meta: ResultMeta, raw: ImageBy
 		const dir = `outputs/${month}`;
 		const base = await freeBase(dir, outputBaseName(meta.title, meta.model, now));
 		const id = `${dir}/${base}.json`;
-		const name = (img: ImageBytes, i: number, suffix: string) => {
+		/** The file name for the `i`th of `count` images, numbered when there are several. */
+		const name = (img: ImageBytes, i: number, count: number, suffix: string) => {
 			const ext = sniffImage(img.bytes) ?? EXT_FOR_MIME[img.mediaType ?? ''] ?? 'png';
-			return `${dir}/${images.length === 1 ? base : `${base}-${i + 1}`}${suffix}.${ext}`;
+			return `${dir}/${count === 1 ? base : `${base}-${i + 1}`}${suffix}.${ext}`;
 		};
-		const files = images.map((img, i) => name(img, i, ''));
+		const files = images.map((img, i) => name(img, i, images.length, ''));
 		const sha256 = await Promise.all(images.map((img) => sha256Hex(img.bytes)));
-		const rawFiles = raw.map((img, i) => name(img, i, '-model'));
+		const rawFiles = raw.map((img, i) => name(img, i, raw.length, '-model'));
 		const marked = meta.marked && { ...meta.marked, raw: rawFiles, rawSha256: await Promise.all(raw.map((img) => sha256Hex(img.bytes))) };
 		if (raw.length && !marked) throw new Error("The model's own images can only be kept for marked changes.");
 		// Checked before anything is written, so a record that would be damaged leaves no files behind.

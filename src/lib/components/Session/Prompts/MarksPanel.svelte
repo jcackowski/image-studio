@@ -23,9 +23,11 @@
 		refs: number;
 		/** Seconds the generation has taken, while it runs; null otherwise. */
 		generating: number | null;
+		/** Paid answers are held to download or discard: Send only says so, so it isn't the primary action. */
+		held: boolean;
 	}
 
-	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating }: Props = $props();
+	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating, held }: Props = $props();
 
 	const uid = $props.id();
 
@@ -58,7 +60,7 @@
 	<div class="toolbar">
 		<button class="btn" type="button" {disabled} onclick={onclear}>Clear</button>
 		<button class="btn" type="button" {disabled} onclick={onmark}>Edit marks</button>
-		<button class="btn primary send" type="button" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
+		<button class={['btn send', { primary: !held }]} type="button" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
 			{#if generating !== null}<Progress label="Generating" seconds={generating} />{:else}Send{/if}
 		</button>
 	</div>

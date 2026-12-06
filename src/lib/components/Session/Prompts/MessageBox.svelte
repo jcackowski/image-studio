@@ -106,6 +106,12 @@
 		if (c.wholeImage) el.focus();
 	};
 
+	/** Sends; a docked box closes when paid answers are held, so the Not saved yet panel above it can be used. */
+	async function sendNow() {
+		await send(studio, c);
+		if (docked && c.held) setOpen(false);
+	}
+
 	/** Opens Mark changes; a docked box closes first so the image is clear. */
 	function startMarking() {
 		if (docked) setOpen(false);
@@ -217,7 +223,7 @@
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			if (canSend) send(studio, c);
+			if (canSend) sendNow();
 		}
 	}
 </script>
@@ -282,11 +288,12 @@
 				disabled={busy}
 				onmark={() => (c.marking = true)}
 				onclear={() => setMarks(studio, c, [])}
-				onsend={() => send(studio, c)}
+				onsend={sendNow}
 				cansend={canSend}
 				block={touchBlock}
 				refs={next.sent.filter((r) => r.source !== 'working' && r.source !== 'guide').length}
 				generating={c.busy === 'generate' ? elapsed : null}
+				held={c.held !== null}
 			/>
 		{/if}
 
@@ -391,7 +398,7 @@
 							</DropdownMenu.Root>
 						</span>
 					{/if}
-					<button class="btn primary send" type="button" disabled={!canSend} onclick={() => send(studio, c)}>
+					<button class={['btn send', { primary: !c.held }]} type="button" disabled={!canSend} onclick={sendNow}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
 				</span>

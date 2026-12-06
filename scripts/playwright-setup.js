@@ -6,10 +6,13 @@
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
 //   recipe Always lines for whichever aspects are asked for, after 1 s. A message containing "[slow]" makes Clean up
 //   answer after 25 s on free models and 8 s on a paid one, to test stopping it.
-// - Each image request is summed up on the page as `window.__lastImageRequest` (model, prompt, and each image's
-//   type and size), each chat request's model is added to `window.__chatModels`, and one whose prompt contains "[fail]" gets a 400 error, to test a failed send. One whose prompt
+// - Each image request is summed up on the page as `window.__lastImageRequest` (model, prompt, aspect, resolution,
+//   and each image's type and size, and when it started as `at`) and added to `window.__imageRequests`, each chat request's model is added to `window.__chatModels`, and one whose prompt contains "[fail]" gets a 400 error, to test a failed send. One whose prompt
 //   contains "[flaky]" gets a 503 from Nano Banana 2.1 only, so the model offer appears; "Edit Test Model" (which
-//   takes 4 images) then answers, to test a retry with another model.
+//   takes 4 images) then answers, to test a retry with another model. Setting `window.__nextImage` (base64 PNG) on the
+//   page answers the next image request with that picture instead of the 1x1 PNG, once. Marked changes send one
+//   request per area's crop, each answered with the crop itself, so it lines up and saves; "[misfit]" in an area's
+//   note answers it with the 1x1 PNG, which doesn't line up (held as Not saved yet), and "[fail]" fails only that area.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -94,10 +97,19 @@ async (page) => {
 				const url = r.image_url?.url ?? '';
 				return { type: url.slice(5, url.indexOf(';')), kb: Math.round((url.length * 3) / 4 / 1024) };
 			});
-			await page.evaluate((s) => (window.__lastImageRequest = s), { model: body.model, prompt: body.prompt, images }).catch(() => {});
+			const summary = { model: body.model, prompt: body.prompt, aspect: body.aspect_ratio ?? null, resolution: body.resolution ?? null, images, at: Date.now() };
+			await page.evaluate((s) => ((window.__lastImageRequest = s), (window.__imageRequests ??= []).push(s)), summary).catch(() => {});
 			if (String(body.prompt).includes('[flaky]') && body.model === 'google/gemini-nano-banana-2.1') return route.fulfill({ status: 503, body: 'mocked: [flaky]' });
 			if (String(body.prompt).includes('[fail]')) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { message: 'mocked: [fail] in the prompt' } }) });
-			return route.fulfill(json({ data: [{ b64_json: png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
+			// A test can set window.__nextImage (base64 PNG) to answer the next image request with a real picture, once.
+			const next = await page.evaluate(() => { const n = window.__nextImage; window.__nextImage = undefined; return n; }).catch(() => undefined);
+			// A marked area's crop (its prompt starts "Make these changes") is answered with the crop itself, so it lines
+			// up; "[misfit]" in its note answers with the 1x1 PNG instead, which doesn't.
+			const first = body.input_references?.[0]?.image_url?.url ?? '';
+			const echo = String(body.prompt).startsWith('Make these changes') && !String(body.prompt).includes('[misfit]') && first.startsWith('data:image/png;base64,') ? first.slice(22) : null;
+			// Marked crops take a second, so crops sent one after another start a second or more apart (see `at`).
+			if (String(body.prompt).startsWith('Make these changes')) await new Promise((r) => setTimeout(r, 1_000));
+			return route.fulfill(json({ data: [{ b64_json: next || echo || png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
 		}
 		if (p === '/api/v1/models') return route.fulfill(json({ data: chatModels }));
 		if (p === '/api/v1/key') return route.fulfill(json({ data: { usage: 1.23, limit: 10, limit_remaining: 8.77 } }));

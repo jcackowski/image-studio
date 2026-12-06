@@ -216,6 +216,45 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 			trashedWithWorkspace: false,
 			trashedWithSession: false
 		}
+	},
+	{
+		kind: 'record',
+		format: 4,
+		path: 'outputs/2026-12/fox-20261203-090000.json',
+		file: {
+			format: 4,
+			uid: 'r_0123456789abcdec',
+			parentId: 'r_0123456789abcded',
+			shot: 'sh_0123456789ac',
+			title: 'Fox',
+			idea: '1 (red): Make it red.',
+			prompt: 'Make these changes to image 1…',
+			model: 'openai/gpt-image-2.6-sunburst',
+			settings: { aspect_ratio: '16:9' },
+			refIds: [],
+			keep: [],
+			recipes: [],
+			cleanupModel: null,
+			costUsd: 0.147,
+			tokens: null,
+			createdAt: '2026-12-03T09:00:00.000Z',
+			files: ['outputs/2026-12/fox-20261203-090000.png'],
+			sha256: ['a'.repeat(64)],
+			marked: {
+				areas: [[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]],
+				notes: ['Make it red.'],
+				note: '',
+				kept: 'areas',
+				raw: ['outputs/2026-12/fox-20261203-090000-model.png'],
+				rawSha256: ['b'.repeat(64)]
+			},
+			imported: null,
+			workspace: 'default',
+			session: 's_0123456789ab',
+			trashedAt: null,
+			trashedWithWorkspace: false,
+			trashedWithSession: false
+		}
 	}
 ];
 
@@ -287,26 +326,41 @@ describe('conversion steps', () => {
 
 	it('records that an old result has no marked areas, keeping everything else', () => {
 		const old = OLD[3].file;
-		expect(upgrade('record', old)).toEqual({ ...old, format: 4, marked: null, imported: null });
+		expect(upgrade('record', old)).toEqual({ ...old, format: 5, marked: null, imported: null });
 	});
 
 	it('records that an earlier result was made, not imported, keeping everything else', () => {
 		const old = OLD[8].file;
-		expect(upgrade('record', old)).toEqual({ ...old, format: 4, imported: null });
+		expect(upgrade('record', old)).toEqual({ ...old, format: 5, imported: null });
 	});
 
 	it("reads a marked result's notes back from its summary, keeping everything else", () => {
 		const old = OLD[4].file;
 		expect(upgrade('record', old)).toEqual({
 			...old,
-			format: 4,
+			format: 5,
 			imported: null,
 			marked: {
 				...(old.marked as FileData),
 				notes: ['Make this drink can bright red with a white label, same size and position.', 'Add a sign.'],
-				note: 'keep the painterly style.'
+				note: 'keep the painterly style.',
+				crops: [{ areas: [0, 1], box: { x: 0, y: 0, w: 1, h: 1 }, model: old.model, settings: old.settings, costUsd: 0.04 }]
 			}
 		});
+	});
+
+	it('records an earlier marked result as one request of the whole image with all its areas, keeping everything else', () => {
+		const old = OLD[OLD.length - 1].file;
+		expect(upgrade('record', old)).toEqual({
+			...old,
+			format: 5,
+			marked: {
+				...(old.marked as FileData),
+				crops: [{ areas: [0], box: { x: 0, y: 0, w: 1, h: 1 }, model: 'openai/gpt-image-2.6-sunburst', settings: { aspect_ratio: '16:9' }, costUsd: 0.147 }]
+			}
+		});
+		const whole = { ...old, marked: { ...(old.marked as FileData), kept: 'whole', raw: [], rawSha256: [] } };
+		expect(((upgrade('record', whole)!.marked as FileData).crops as unknown[]).length).toBe(1);
 	});
 
 	it("gives a marked result no notes when its summary doesn't account for every area", () => {

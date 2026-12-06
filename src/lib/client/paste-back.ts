@@ -1,6 +1,8 @@
+import { renderGuide } from '#lib/client/marks-guide.ts';
 import { MIME, sniffImage } from '#lib/data/library.ts';
-import type { Point } from '#lib/marks.ts';
-import { aligned, composite, GROW, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
+import type { Crop } from '#lib/marked-crops.ts';
+import type { Mark, Point } from '#lib/marks.ts';
+import { aligned, composite, crop, cropMask, GROW, putPart, sameShape, type Box, type Pixels } from '#lib/paste-back.ts';
 
 /** A 2D canvas of this size, for reading or writing pixels. */
 function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -49,17 +51,70 @@ async function encodePng(img: Pixels): Promise<Uint8Array> {
 	return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** An image's bytes as a Blob of its own type. */
+function blobOf(bytes: Uint8Array): Blob {
+	return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(bytes) ?? 'png'] });
+}
+
+/** The part of `image` inside `box`, as a PNG. */
+async function cutPng(image: Blob, box: Box): Promise<Blob> {
+	const bitmap = await createImageBitmap(image, box.x, box.y, box.w, box.h, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+	const { canvas, ctx } = canvas2d(box.w, box.h);
+	ctx.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not cut the marked area out.'))), 'image/png'));
+}
+
+/** A crop of the image as sent: the image cut to its box, and its guide (only that crop's areas, numbered from 1) cut the same way. */
+export interface CutCrop {
+	image: Blob;
+	guide: Blob;
+}
+
 /**
- * The image worked on (`base`) with only the marked areas taken from the model's image (`edit`), as a PNG so the
- * rest stays exactly as it was. When the model's image is the same shape at another size, the image worked on is
- * scaled to its size first, so the result is at the model's size. When the model's image doesn't line up with it,
- * the model's image as it is, with kept 'whole'.
+ * Cuts crops from the image worked on and pastes the model's answers back, one crop at a time, into one copy of it:
+ * a crop is cut from the copy as it is then, with the answers pasted before it in. Each answer is scaled to its crop
+ * and blended in on that crop's areas only, so the rest stays exactly as it was; one of another shape, or one that
+ * doesn't line up with the copy's crop once scaled, isn't pasted. Crops sent at the same time must not overlap.
  */
-export async function pasteMarked(base: Blob, edit: Uint8Array, areas: readonly (readonly Point[])[]): Promise<{ bytes: Uint8Array; kept: 'areas' | 'whole' }> {
-	const after = await pixelsOf(new Blob([edit as Uint8Array<ArrayBuffer>], { type: MIME[sniffImage(edit) ?? 'png'] }));
-	let before = await pixelsOf(base);
-	if (sameShapeOtherSize(before, after)) before = await pixelsOf(base, after);
-	const mask = areaMask(areas, before.width, before.height);
-	if (!aligned(before, after, mask)) return { bytes: edit, kept: 'whole' };
-	return { bytes: await encodePng(composite(before, after, mask)), kept: 'areas' };
+export interface MarkedPaster {
+	cut(i: number): Promise<CutCrop>;
+	/** Pastes crop `i`'s answer; false when it didn't fit, so nothing changed. */
+	paste(i: number, answer: Uint8Array): Promise<boolean>;
+	/** The copy as a PNG, or null when nothing was pasted. */
+	result(): Promise<Uint8Array | null>;
+}
+
+export async function markedPaster(base: Blob, marks: readonly Mark[], areas: readonly (readonly Point[])[], crops: readonly Crop[]): Promise<MarkedPaster> {
+	const original = await pixelsOf(base);
+	const { width, height } = original;
+	const out = { width, height, data: new Uint8ClampedArray(original.data) };
+	let pastes = 0;
+	const current = async () => (pastes ? blobOf(await encodePng(out)) : base);
+	return {
+		async cut(i) {
+			const c = crops[i];
+			const image = await current();
+			const guide = await renderGuide(image, c.areas.map((a) => marks[a]));
+			return { image: await cutPng(image, c.box), guide: await cutPng(guide, c.box) };
+		},
+		async paste(i, answer) {
+			const c = crops[i];
+			const blob = blobOf(answer);
+			const size = await createImageBitmap(blob);
+			const shaped = sameShape(size, { width: c.box.w, height: c.box.h });
+			size.close();
+			if (!shaped) return false;
+			const after = await pixelsOf(blob, { width: c.box.w, height: c.box.h });
+			const mask = cropMask(areaMask(c.areas.map((a) => areas[a]), width, height), width, c.box);
+			const before = crop(out, c.box);
+			if (!aligned(before, after, mask)) return false;
+			putPart(out, composite(before, after, mask), c.box);
+			pastes++;
+			return true;
+		},
+		async result() {
+			return pastes ? encodePng(out) : null;
+		}
+	};
 }

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, blur, colourMatch, composite, dilate, FEATHER, followed, REACH, RING, sameShapeOtherSize, type Pixels } from '#lib/paste-back.ts';
+import { aligned, areaBox, blur, colourMatch, composite, COMPOSITE_MARGIN, crop, cropMask, dilate, FEATHER, followed, putPart, REACH, RING, sameShape, type Pixels } from '#lib/paste-back.ts';
 
-describe('sameShapeOtherSize', () => {
-	it("is true for a model's smaller image of the same shape, within 1%", () => {
-		expect(sameShapeOtherSize({ width: 4032, height: 3024 }, { width: 1200, height: 896 })).toBe(true);
-		expect(sameShapeOtherSize({ width: 2752, height: 1536 }, { width: 1376, height: 768 })).toBe(true);
+describe('sameShape', () => {
+	it("is true for the same shape at any size, within 3%", () => {
+		expect(sameShape({ width: 461, height: 461 }, { width: 1024, height: 1024 })).toBe(true);
+		expect(sameShape({ width: 1287, height: 552 }, { width: 1584, height: 672 })).toBe(true);
+		expect(sameShape({ width: 1200, height: 896 }, { width: 1200, height: 896 })).toBe(true);
 	});
 
-	it('is false for the same size, or another shape', () => {
-		expect(sameShapeOtherSize({ width: 1200, height: 896 }, { width: 1200, height: 896 })).toBe(false);
-		expect(sameShapeOtherSize({ width: 4032, height: 3024 }, { width: 1376, height: 768 })).toBe(false);
-		expect(sameShapeOtherSize({ width: 1000, height: 1000 }, { width: 1030, height: 1000 })).toBe(false);
+	it('is false for another shape', () => {
+		expect(sameShape({ width: 4032, height: 3024 }, { width: 1376, height: 768 })).toBe(false);
+		expect(sameShape({ width: 1000, height: 1000 }, { width: 1040, height: 1000 })).toBe(false);
 	});
 });
 
@@ -214,5 +214,26 @@ describe('composite, following the model past the outline', () => {
 		expect(out.data[i + 1]).toBeLessThan(25);
 		// Above and below the bar, beyond the soft edge of the area, nothing changed.
 		for (const y of [10, 110]) for (let x = 0; x < W; x++) expect(out.data[(y * W + x) * 4]).toBe(base.data[(y * W + x) * 4]);
+	});
+});
+
+describe('areaBox and composite on a part', () => {
+	it('bounds the set pixels, grown and kept inside the image', () => {
+		expect(areaBox(rect(40, 30, 60, 50), W, H, 10)).toEqual({ x: 30, y: 20, w: 40, h: 40 });
+		expect(areaBox(rect(0, 0, 5, 5), W, H, 10)).toEqual({ x: 0, y: 0, w: 15, h: 15 });
+		expect(areaBox(new Uint8Array(W * H), W, H, 10)).toBeNull();
+	});
+
+	it('gives the same pixels on a part COMPOSITE_MARGIN round the area as on the whole image', () => {
+		const w = 400;
+		const h = 360;
+		const base = picture(w, h);
+		const edit = drifted(picture(w, h, 1));
+		const mask = rect(180, 160, 220, 200, w, h);
+		const whole = composite(base, edit, mask);
+		const box = areaBox(mask, w, h, COMPOSITE_MARGIN)!;
+		const out = { ...base, data: new Uint8ClampedArray(base.data) };
+		putPart(out, composite(crop(base, box), crop(edit, box), cropMask(mask, w, box)), box);
+		expect(out.data).toEqual(whole.data);
 	});
 });

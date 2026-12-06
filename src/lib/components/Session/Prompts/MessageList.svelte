@@ -44,7 +44,10 @@
 	function used(m: ChatMessageEntry): string {
 		const parts = [];
 		const refIds = m.setup.working.kind === 'image' ? m.setup.refIds.slice(1) : m.setup.refIds;
-		const names = refIds.map((id) => (id === m.setup.guide ? 'the marked copy' : (labels.get(id) ?? 'a removed reference')));
+		// Marked changes send the image and the marked copy cut round each area, one request each.
+		const cut = resultOf(m)?.marked?.crops.some((x) => x.box.w < 1 || x.box.h < 1) ?? false;
+		const copy = cut ? 'the marked copy, cut round each area' : 'the marked copy';
+		const names = refIds.map((id) => (id === m.setup.guide ? copy : (labels.get(id) ?? 'a removed reference')));
 		if (names.length) parts.push(`With ${names.join(', ')}`);
 		const kept = m.setup.keep.map((k) => {
 			const aspect = ASPECT_INFO[k.aspect].label.toLowerCase();

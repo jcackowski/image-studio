@@ -1,4 +1,4 @@
-import type { CleanupNotes } from '#lib/session-request.ts';
+import type { CleanupNotes, NextMessage } from '#lib/session-request.ts';
 import type { Mark } from '#lib/marks.ts';
 import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, UnsavedResult } from '#lib/types.ts';
 
@@ -43,6 +43,21 @@ export interface PendingMessage {
 	cleaned: CleanupNotes | null;
 	/** Its marked changes, the note for all of them and the guide once saved, so a retry sends the same; null for a plain message. */
 	marked: { marks: Mark[]; note: string; guide: { id: string; path: string } | null } | null;
+}
+
+/**
+ * A marked change's paid answers that didn't line up with their crops, held unsaved to download or discard, so the
+ * image worked on is never replaced by them. Their areas' marks stay to send again.
+ */
+export interface Held {
+	/** Each answer and its object URL. */
+	answers: { held: UnsavedResult; url: string }[];
+	/** The number of the image the areas were marked on. */
+	from: number;
+	/** Why nothing was saved from them. */
+	reason: string;
+	/** The message as it goes in the chat once they are discarded, when nothing else from it was saved; else null. */
+	message: { id: string; at: string; text: string; plan: NextMessage } | null;
 }
 
 /** What the last Clean up wrote, so it can be undone and its Keep descriptions and suggestions sent. */
@@ -104,6 +119,8 @@ export class Composer {
 	fallback = $state<{ options: FallbackOption[]; failures: string[] } | null>(null);
 	/** A paid image that couldn't be saved; $state.raw so the image bytes aren't wrapped. */
 	unsaved = $state.raw<{ result: UnsavedResult; message: string; messageId: string; images: { url: string; name: string }[] } | null>(null);
+	/** A marked change's paid answers held unsaved (see Held); $state.raw so the image bytes aren't wrapped. */
+	held = $state.raw<Held | null>(null);
 
 	/** `session` is a new session not yet written (see blankSession). */
 	constructor(

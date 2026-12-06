@@ -17,6 +17,7 @@
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import Prompts from './Prompts/index.ts';
+	import HeldPanel from './HeldPanel.svelte';
 	import FallbackDialog from './FallbackDialog.svelte';
 	import MarkDialog from './MarkDialog/index.ts';
 	import { spendOf } from '#lib/client/session-spend.svelte.ts';
@@ -180,6 +181,9 @@
 			{/if}
 		{/snippet}
 
+		{#if c.held}
+			<HeldPanel held={c.held} busy={studio.isBusy} ondiscard={() => act.discardHeldAnswers(studio, c)} />
+		{/if}
 		{#if c.unsaved}
 			<UnsavedPanel unsaved={c.unsaved} busy={studio.isBusy} onretry={() => act.retrySave(studio, c)} ondiscard={() => studio.discardUnsaved(c)} />
 		{/if}

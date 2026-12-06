@@ -4,7 +4,7 @@ import { resultMeta } from '#lib/data/test-library.ts';
 import type { SessionItem } from '#lib/types.ts';
 
 const uid = (seq: number) => `r_${String(seq).padStart(16, '0')}`;
-const marked = (kept: 'areas' | 'whole'): SessionItem['marked'] => ({ areas: [], notes: [], note: '', kept, raw: [], rawSha256: [] });
+const marked = (kept: 'areas' | 'whole'): SessionItem['marked'] => ({ areas: [], notes: [], note: '', kept, crops: [], raw: [], rawSha256: [] });
 
 /** Image `seq`, made from image `parent` (or starting a shot for null). */
 function item(seq: number, parent: number | null, over: Partial<SessionItem> = {}): SessionItem {

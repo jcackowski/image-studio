@@ -223,23 +223,22 @@ function bestUnshifted(diffs: number[][]): boolean {
 	return Number.isFinite(here) && diffs.every((row) => row.every((d) => d >= here));
 }
 
-/** How far apart two images' shapes (width over height) may be and still count as the same shape. */
-export const SHAPE_TOLERANCE = 0.01;
-
 /**
- * True when two sizes differ but have the same shape, within SHAPE_TOLERANCE: a model given a large image (such as
- * a photo you started from) returns it at its own size, and the image worked on is scaled to that size to match it.
+ * How far apart two images' shapes (width over height) may be and still count as the same shape. A model draws each
+ * ratio at its own pixel sizes (Nano Banana 2.1's 21:9 at 1K is 1584 by 672, 1% wider than 21:9) and maps the whole
+ * image it was given onto them, so its answer still lines up once scaled; aligned is the real check.
  */
-export function sameShapeOtherSize(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
-	if (a.width === b.width && a.height === b.height) return false;
+export const SHAPE_TOLERANCE = 0.03;
+
+/** True when two sizes have the same shape, within SHAPE_TOLERANCE: a model's answer scaled to its crop lines up with it. */
+export function sameShape(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
 	return Math.abs((a.width / a.height) / (b.width / b.height) - 1) <= SHAPE_TOLERANCE;
 }
 
 /**
  * True when the model's image lines up with the image worked on: the same size, close where nothing was marked,
  * and a better match where it is than shifted by up to a few pixels (checked at full size, and at a quarter of the
- * size for larger shifts). A model that crops, pads, moves or redraws the picture fails this, and its whole image
- * is used instead.
+ * size for larger shifts). A model that crops, pads, moves or redraws the picture fails this.
  */
 export function aligned(base: Pixels, edit: Pixels, mask: Uint8Array): boolean {
 	const { width: w, height: h } = base;
@@ -330,15 +329,22 @@ export function followed(base: Pixels, edit: Pixels, inside: Uint8Array, match: 
 export function composite(base: Pixels, edit: Pixels, mask: Uint8Array): Pixels {
 	// Nothing can change further from the areas than the reach of following plus the soft edges, so the work is done
 	// on a box round them that includes that margin; the result is the same as working on the whole image.
-	const box = around(mask, base.width, base.height, REACH + EDGE_GROW + 4 * FEATHER + RING);
-	const out = new Uint8ClampedArray(base.data);
-	if (!box) return { ...base, data: out };
-	const part = blend(crop(base, box), crop(edit, box), cropMask(mask, base.width, box));
-	for (let y = 0; y < box.h; y++) out.set(part.data.subarray(y * box.w * 4, (y + 1) * box.w * 4), ((box.y + y) * base.width + box.x) * 4);
-	return { ...base, data: out };
+	const box = areaBox(mask, base.width, base.height, COMPOSITE_MARGIN);
+	const out = { ...base, data: new Uint8ClampedArray(base.data) };
+	if (!box) return out;
+	putPart(out, blend(crop(base, box), crop(edit, box), cropMask(mask, base.width, box)), box);
+	return out;
 }
 
-interface Box {
+/** How far past the marked areas composite can change anything; a box this much larger than them holds all of it. */
+export const COMPOSITE_MARGIN = REACH + EDGE_GROW + 4 * FEATHER + RING;
+
+/** Writes `part` into `img` at `box` (the same size as it). */
+export function putPart(img: Pixels, part: Pixels, box: Box): void {
+	for (let y = 0; y < box.h; y++) img.data.set(part.data.subarray(y * box.w * 4, (y + 1) * box.w * 4), ((box.y + y) * img.width + box.x) * 4);
+}
+
+export interface Box {
 	x: number;
 	y: number;
 	w: number;
@@ -346,7 +352,7 @@ interface Box {
 }
 
 /** The smallest box holding every set pixel of `mask`, grown by `margin` and kept inside the image; null when none is set. */
-function around(mask: Uint8Array, w: number, h: number, margin: number): Box | null {
+export function areaBox(mask: Uint8Array, w: number, h: number, margin: number): Box | null {
 	let x0 = w;
 	let y0 = h;
 	let x1 = -1;
@@ -366,7 +372,8 @@ function around(mask: Uint8Array, w: number, h: number, margin: number): Box | n
 	return { x, y, w: Math.min(w, x1 + margin + 1) - x, h: Math.min(h, y1 + margin + 1) - y };
 }
 
-function crop(img: Pixels, box: Box): Pixels {
+/** The part of `img` inside `box`. */
+export function crop(img: Pixels, box: Box): Pixels {
 	const data = new Uint8ClampedArray(box.w * box.h * 4);
 	for (let y = 0; y < box.h; y++) {
 		const from = ((box.y + y) * img.width + box.x) * 4;
@@ -375,7 +382,8 @@ function crop(img: Pixels, box: Box): Pixels {
 	return { width: box.w, height: box.h, data };
 }
 
-function cropMask(mask: Uint8Array, width: number, box: Box): Uint8Array {
+/** The part of `mask` (of an image `width` wide) inside `box`. */
+export function cropMask(mask: Uint8Array, width: number, box: Box): Uint8Array {
 	const out = new Uint8Array(box.w * box.h);
 	for (let y = 0; y < box.h; y++) {
 		const from = (box.y + y) * width + box.x;

@@ -108,8 +108,8 @@
 	// ---------- Leaving and dropping ----------
 
 	function warnBeforeLeaving(e: BeforeUnloadEvent) {
-		// The browser shows its own "Leave site?" prompt: a running task or an unsaved image would be lost.
-		if ([...studio.composers.values()].some((c) => c.working || c.unsaved)) e.preventDefault();
+		// The browser shows its own "Leave site?" prompt: a running task, an unsaved image or one held to line up would be lost.
+		if ([...studio.composers.values()].some((c) => c.working || c.unsaved || c.held)) e.preventDefault();
 	}
 
 	/** A file dropped outside a drop area would replace the app with it; refuse it instead. Drop areas mark themselves. */
