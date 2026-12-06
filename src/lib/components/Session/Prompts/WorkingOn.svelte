@@ -35,6 +35,10 @@
 		onwork: (uid: string) => void;
 		/** Starts a new shot; the button shows only when this is given. */
 		onnewshot?: () => void;
+		/** The new image's shape, which opens its choice; shown in New shot's place while the row says New image. */
+		shape?: Snippet;
+		/** A CSS anchor name for the row, so a panel opened from it can sit above it, as wide as it. */
+		anchor?: string;
 	}
 </script>
 
@@ -45,17 +49,17 @@
 
 	/**
 	 * The message box's heading row: what the next message works on (its thumbnail, number and how it is changed:
-	 * edited, marked edits or restyled; or a new image), which opens the Change list of the session's images; New shot; then the Hide
-	 * button. While the box is hidden, its collapsed bar (MessageBox) takes this row's place.
+	 * edited, marked edits or restyled; or a new image), which opens the Change list of the session's images; New shot,
+	 * or for a new image its shape; then the Hide button. While the box is hidden, its collapsed bar (MessageBox) takes this row's place.
 	 */
-	let { working, groups, current, disabled, onwork, onnewshot, toggle }: Props = $props();
+	let { working, groups, current, disabled, onwork, onnewshot, shape, anchor, toggle }: Props = $props();
 
 	const hasItems = $derived(groups.some((g) => g.items.length > 0));
 
 	const uid = $props.id();
 </script>
 
-<div class="head" role="group" aria-labelledby="{uid}-what">
+<div class="head" role="group" aria-labelledby="{uid}-what" style:anchor-name={anchor}>
 	<div class="row">
 		{#if hasItems}
 			<DropdownMenu.Root>
@@ -93,6 +97,8 @@
 			<span class="actions">
 				<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New<span class="shot-word"> shot</span></button>
 			</span>
+		{:else if !working && shape}
+			<span class="actions">{@render shape()}</span>
 		{/if}
 		<span class="toggle">{@render toggle()}</span>
 	</div>

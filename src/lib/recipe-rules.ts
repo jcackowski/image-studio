@@ -79,7 +79,7 @@ export function contentFromSession(session: Session, opts: { workingRef: Ref | n
 		notes: '',
 		references,
 		starter: '',
-		defaults: { target: session.target, aspect: session.aspect, resolution: session.resolution }
+		defaults: { target: session.target, aspect: session.newImage.aspect, resolution: session.newImage.resolution }
 	};
 }
 

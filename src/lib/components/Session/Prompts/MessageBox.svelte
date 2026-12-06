@@ -37,6 +37,7 @@
 	import RequestDetails from './RequestDetails.svelte';
 	import MarksPanel from './MarksPanel.svelte';
 	import WorkingOn from './WorkingOn.svelte';
+	import NewImageShape from './NewImageShape.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
 
 	/**
@@ -265,9 +266,13 @@
 				if (item) workOn(studio, c, item);
 			}}
 			onnewshot={next.working ? () => newShot(studio, c) : undefined}
+			anchor="--{uid}-head"
 		>
 			{#snippet toggle()}
 				<IconButton icon="down" label="Hide message box" expanded={true} controls="{uid}-body" onclick={() => setOpen(false)} />
+			{/snippet}
+			{#snippet shape()}
+				<NewImageShape {c} disabled={busy} anchor="--{uid}-head" />
 			{/snippet}
 		</WorkingOn>
 	</div>

@@ -180,8 +180,7 @@ describe('checkSession', () => {
 			refsOff: ['b'.repeat(64)],
 			recipes: [recipe],
 			target: 'google/gemini-nano-banana-2.1',
-			aspect: '16:9',
-			resolution: '1K',
+			newImage: { aspect: '16:9', resolution: '1K' },
 			cleanupModel: 'openai/gpt-6-luna',
 			planModel: null,
 			plan: {
@@ -225,7 +224,7 @@ describe('checkSession', () => {
 		expect(() => check(without(session, 'format'))).toThrow(OTHER_VERSION);
 	});
 
-	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'restyle', 'target', 'aspect', 'resolution', 'cleanupModel', 'planModel', 'plan', 'chat'])(
+	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'restyle', 'target', 'newImage', 'cleanupModel', 'planModel', 'plan', 'chat'])(
 		'refuses a session without %s',
 		(key) => {
 			expect(() => check(without(session, key))).toThrow(new RegExp(`"${key}"`));

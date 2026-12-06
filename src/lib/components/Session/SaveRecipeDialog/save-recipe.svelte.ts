@@ -109,8 +109,8 @@ export class SaveRecipeState {
 		const model = studio.models.find((m) => m.id === session.target)?.name ?? (session.target ? shortModel(session.target) : '');
 		const parts = [
 			model ? `image model ${model}` : 'no image model',
-			session.aspect ? `aspect ${session.aspect}` : "the model's default aspect",
-			session.resolution ? `resolution ${session.resolution}` : "the model's default resolution"
+			session.newImage.aspect ? `aspect ${session.newImage.aspect}` : "the model's default aspect",
+			session.newImage.resolution ? `resolution ${session.newImage.resolution}` : "the model's default resolution"
 		];
 		this.alsoSaved = `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
 	}

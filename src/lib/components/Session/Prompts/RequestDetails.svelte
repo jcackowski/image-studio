@@ -7,15 +7,17 @@
 	import { RadioGroup } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import Popup, { closePopup, openPopup } from '#lib/components/Popup.svelte';
-	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { changeAspect, changeResolution, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
+	import { getStudio, isMarking } from '#lib/components/Studio/studio.svelte.ts';
+	import { changeNewImage, changeReshape, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
+	import ShapeFields from './ShapeFields.svelte';
 
 	/**
 	 * Advanced settings for the request: one row with the model, size and estimate, which opens a panel of its own
 	 * (above the row; a sheet on phones) with, while there is an image to work on, how the next message changes it
-	 * (marked areas, or the whole image for one message); the image and cleanup models, aspect and resolution; and what
-	 * it will cost and send.
+	 * (marked areas, or the whole image for one message); the image and cleanup models; the aspect and resolution (a
+	 * new image's, or for a whole-image change any it asks for instead of the image's own; marked changes take their
+	 * crops' own, so it says so instead); and what it will cost and send.
 	 */
 	interface Props {
 		c: Composer;
@@ -59,8 +61,16 @@
 	/** What the row shows, so the settings can be read without opening them. */
 	const summary = $derived.by(() => {
 		const model = studio.models.find((m) => m.id === session.target)?.name ?? (session.target ? shortModel(session.target) : '');
-		const chosen = [session.aspect, session.resolution].filter(Boolean);
-		return [model, ...(chosen.length ? chosen : ['auto settings'])].filter(Boolean).join(', ');
+		return [model, shapeLabel].filter(Boolean).join(', ');
+	});
+	/** The next message is marked changes, which ask for no shape of their own. */
+	const marking = $derived(isMarking(c));
+	/** The shape the next image comes out at: a new image's, or the working image's with any reshape. */
+	const shapeLabel = $derived.by(() => {
+		if (!working) return [session.newImage.aspect, session.newImage.resolution].filter(Boolean).join(', ');
+		const kept = { aspect: working.settings.aspect_ratio ?? '', resolution: working.settings.resolution ?? '' };
+		const out = marking ? kept : { aspect: c.reshape.aspect || kept.aspect, resolution: c.reshape.resolution || kept.resolution };
+		return [out.aspect, out.resolution].filter(Boolean).join(', ');
 	});
 
 	/** The estimate on the row: the total, with how many images it is for when marked changes send several. */
@@ -140,22 +150,20 @@
 			onchange={(id) => changeTarget(studio, c, id)}
 		/>
 	</div>
-	<div class="pair">
-		<label class="field" for="{uid}-aspect">
-			Aspect
-			<select id="{uid}-aspect" value={session.aspect} disabled={busy || aspectValues.length === 0} onchange={(e) => changeAspect(studio, c, e.currentTarget.value)}>
-				<option value="">{aspectValues.length ? 'Auto' : 'Not offered'}</option>
-				{#each aspectValues as v (v)}<option value={v}>{v}</option>{/each}
-			</select>
-		</label>
-		<label class="field" for="{uid}-resolution">
-			Resolution
-			<select id="{uid}-resolution" value={session.resolution} disabled={busy || resolutionValues.length === 0} onchange={(e) => changeResolution(studio, c, e.currentTarget.value)}>
-				<option value="">{resolutionValues.length ? 'Auto' : 'Not offered'}</option>
-				{#each resolutionValues as v (v)}<option value={v}>{v}</option>{/each}
-			</select>
-		</label>
-	</div>
+	{#if !working}
+		<ShapeFields value={session.newImage} aspects={aspectValues} resolutions={resolutionValues} disabled={busy} keep={null} onchange={(shape) => changeNewImage(studio, c, shape)} />
+	{:else if marking}
+		<p class="hint">Each marked area is sent at its crop's own shape; the result stays {settingsLabel(working.settings)} like #{working.seq}.</p>
+	{:else}
+		<ShapeFields
+			value={c.reshape}
+			aspects={aspectValues}
+			resolutions={resolutionValues}
+			disabled={busy}
+			keep={{ aspect: `Keep ${working.settings.aspect_ratio ?? 'default'}`, resolution: `Keep ${working.settings.resolution ?? 'default'}` }}
+			onchange={(shape) => changeReshape(studio, c, shape)}
+		/>
+	{/if}
 	<div class="field">
 		<label for="{uid}-cleanup-model">Clean up model</label>
 		<ModelPicker
@@ -202,10 +210,6 @@
 		<dl class="fields">
 			<dt>Estimate</dt>
 			<dd><span class="mono">{p.estimate ? formatUsd(p.estimate.usd) : 'No estimate yet'}</span> <span class="hint">{estimateHint(p)}</span></dd>
-			{#if c.cleaned && (c.cleaned.suggested.aspect_ratio || c.cleaned.suggested.resolution)}
-				<dt>Suggested</dt>
-				<dd><span class="mono">{settingsLabel(c.cleaned.suggested)}</span> <span class="hint">by the cleanup; your own choice wins</span></dd>
-			{/if}
 			<dt>Sends</dt>
 			<dd class="mono">{p.settings.aspect_ratio ?? 'default'}, {p.settings.resolution ?? 'default'}, {p.usedRefIds.length} of {maxRefs} images</dd>
 		</dl>
@@ -306,11 +310,6 @@
 	}
 	.change .warn {
 		color: var(--danger);
-	}
-	.pair {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: var(--s-3);
 	}
 	.fields {
 		display: grid;

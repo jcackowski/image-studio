@@ -20,6 +20,7 @@ import type {
 	SessionPlan,
 	SessionRecipe,
 	Setup,
+	Shape,
 	UsageEntry,
 	Working,
 	Workspace
@@ -396,6 +397,10 @@ function chatEntry(value: unknown): ChatEntry {
 	throw new Error('a chat entry has an unknown "kind"');
 }
 
+function shape(o: Fields): Shape {
+	return { aspect: text(o, 'aspect'), resolution: text(o, 'resolution') };
+}
+
 /**
  * A session's workspaces/<workspace>/sessions/<id>.json. `workspace` and `id` are where the file is, which its
  * fields must match. Besides each field, the rules between them are checked (sessionProblem): Keep follows
@@ -423,8 +428,7 @@ export function checkSession(value: unknown, workspace: string, id: string): Ses
 		recipes: list(o, 'recipes').map(sessionRecipe),
 		restyle: o.restyle === null ? null : matching(o, 'restyle', RECIPE),
 		target: text(o, 'target'),
-		aspect: text(o, 'aspect'),
-		resolution: text(o, 'resolution'),
+		newImage: shape(fields(o.newImage, '"newImage"')),
 		cleanupModel: textOrNull(o, 'cleanupModel'),
 		planModel: textOrNull(o, 'planModel'),
 		plan: o.plan === null ? null : plan(o.plan),

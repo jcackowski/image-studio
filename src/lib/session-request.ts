@@ -3,7 +3,7 @@ import { recipeKeep } from '#lib/keep.ts';
 import { candidates, keepPlan, recipeLines, sendOrder, type Candidate, type KeepLine, type KeepPlan, type RecipeLines } from '#lib/request-plan.ts';
 import { refLabel } from '#lib/slug.ts';
 import { guideNote, marksPrompt, type Mark } from '#lib/marks.ts';
-import type { Draft, DraftReference, KeepEntry, RecipeUse, Session, SessionItem, Setup, UiChoices, Working } from '#lib/types.ts';
+import type { Draft, DraftReference, KeepEntry, RecipeUse, Session, SessionItem, Setup, Shape, UiChoices, Working } from '#lib/types.ts';
 
 /*
  * The next message of a session, worked out from the session alone: what it works on, which references it
@@ -20,25 +20,33 @@ export interface CleanupNotes {
 }
 
 /**
- * The suggestions a message is sent with. A message about an image keeps that image's aspect and resolution unless
- * a cleanup written for that same image suggested others; a cleanup for another image is ignored.
+ * The suggestions a message is sent with, and the cleanup that wrote its prompt. A message about an image keeps that
+ * image's aspect and resolution unless you ask for others (askedShape); a cleanup's suggested shape was already put
+ * into your choice when it ran. A cleanup written for another image is ignored.
  */
 export function fromCleanup(
 	current: { key: string; settings: { aspect_ratio?: string; resolution?: string } } | null,
 	cleaned: CleanupNotes | null
 ): { suggested: Draft['suggested']; cleanedBy?: string } {
-	const same: Draft['suggested'] = {};
-	if (current?.settings.aspect_ratio) same.aspect_ratio = current.settings.aspect_ratio;
-	if (current?.settings.resolution) same.resolution = current.settings.resolution;
-	if (!cleaned || cleaned.forCurrent !== (current?.key ?? null)) return { suggested: same };
-	const suggested = { ...same };
-	if (cleaned.suggested.aspect_ratio) suggested.aspect_ratio = cleaned.suggested.aspect_ratio;
-	if (cleaned.suggested.resolution) suggested.resolution = cleaned.suggested.resolution;
+	const suggested: Draft['suggested'] = {};
+	if (current?.settings.aspect_ratio) suggested.aspect_ratio = current.settings.aspect_ratio;
+	if (current?.settings.resolution) suggested.resolution = current.settings.resolution;
+	if (!cleaned || cleaned.forCurrent !== (current?.key ?? null)) return { suggested };
 	return { suggested, cleanedBy: cleaned.model };
 }
 
-/** The aspect ratio and resolution you chose for a message, as request choices; empty ones are left out. */
-export function uiChoices(c: { aspect: string; resolution: string }): UiChoices {
+/**
+ * The aspect ratio and resolution the next message asks for: a new image the session's shape for new images; a
+ * marked change none, since each crop asks for its own; a whole-image change or restyle `reshape`, whose empty
+ * values keep the working image's (see fromCleanup).
+ */
+export function askedShape(next: { working: boolean; marked: boolean; newImage: Shape; reshape: Shape }): Shape {
+	if (!next.working) return next.newImage;
+	return next.marked ? { aspect: '', resolution: '' } : next.reshape;
+}
+
+/** An aspect ratio and resolution as request choices; empty ones are left out. */
+export function uiChoices(c: Shape): UiChoices {
 	return { ...(c.aspect ? { aspect_ratio: c.aspect } : {}), ...(c.resolution ? { resolution: c.resolution } : {}) };
 }
 
