@@ -37,7 +37,7 @@
 	import RequestDetails from './RequestDetails.svelte';
 	import MarksPanel from './MarksPanel.svelte';
 	import WorkingOn from './WorkingOn.svelte';
-	import NewImageShape from './NewImageShape.svelte';
+	import NewImageShapeDialog from './NewImageShapeDialog.svelte';
 	import ApplyRecipeDialog from '#lib/components/Session/ApplyRecipeDialog/index.ts';
 
 	/**
@@ -111,6 +111,19 @@
 	async function sendNow() {
 		await send(studio, c);
 		if (docked && c.held) setOpen(false);
+	}
+
+	/** The Shape of the new image dialog is open, asked before a new image is sent. */
+	let askingShape = $state(false);
+
+	/**
+	 * Send: a new image (no image to work on, nothing waiting to be tried again) first asks its shape, unless the
+	 * model offers no aspect or resolution to choose.
+	 */
+	function sendOrAsk() {
+		const offers = studio.offers(c.session.target);
+		if (!next.working && !c.pending && (offers.aspect.length || offers.resolution.length)) askingShape = true;
+		else sendNow();
 	}
 
 	/** Opens Mark changes; a docked box closes first so the image is clear. */
@@ -224,7 +237,7 @@
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			if (canSend) sendNow();
+			if (canSend) sendOrAsk();
 		}
 	}
 </script>
@@ -266,13 +279,9 @@
 				if (item) workOn(studio, c, item);
 			}}
 			onnewshot={next.working ? () => newShot(studio, c) : undefined}
-			anchor="--{uid}-head"
 		>
 			{#snippet toggle()}
 				<IconButton icon="down" label="Hide message box" expanded={true} controls="{uid}-body" onclick={() => setOpen(false)} />
-			{/snippet}
-			{#snippet shape()}
-				<NewImageShape {c} disabled={busy} anchor="--{uid}-head" />
 			{/snippet}
 		</WorkingOn>
 	</div>
@@ -403,7 +412,7 @@
 							</DropdownMenu.Root>
 						</span>
 					{/if}
-					<button class={['btn send', { primary: !c.held }]} type="button" disabled={!canSend} onclick={sendNow}>
+					<button class={['btn send', { primary: !c.held }]} type="button" disabled={!canSend} onclick={sendOrAsk}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
 				</span>
@@ -416,6 +425,9 @@
 
 {#if applying}
 	<ApplyRecipeDialog {c} onclose={() => (applying = false)} />
+{/if}
+{#if askingShape}
+	<NewImageShapeDialog {c} onsend={sendNow} onclose={() => (askingShape = false)} />
 {/if}
 
 <!--

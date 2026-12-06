@@ -8,16 +8,16 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Popup, { closePopup, openPopup } from '#lib/components/Popup.svelte';
 	import { getStudio, isMarking } from '#lib/components/Studio/studio.svelte.ts';
-	import { changeNewImage, changeReshape, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
+	import { changeReshape, changeTarget, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import ShapeFields from './ShapeFields.svelte';
 
 	/**
 	 * Advanced settings for the request: one row with the model, size and estimate, which opens a panel of its own
 	 * (above the row; a sheet on phones) with, while there is an image to work on, how the next message changes it
-	 * (marked areas, or the whole image for one message); the image and cleanup models; the aspect and resolution (a
-	 * new image's, or for a whole-image change any it asks for instead of the image's own; marked changes take their
-	 * crops' own, so it says so instead); and what it will cost and send.
+	 * (marked areas, or the whole image for one message); the image and cleanup models; for a whole-image change, any
+	 * aspect and resolution it asks for instead of the image's own (a new image's are asked at Send; marked changes
+	 * take their crops' own, so it says so); and what it will cost and send.
 	 */
 	interface Props {
 		c: Composer;
@@ -151,7 +151,7 @@
 		/>
 	</div>
 	{#if !working}
-		<ShapeFields value={session.newImage} aspects={aspectValues} resolutions={resolutionValues} disabled={busy} keep={null} onchange={(shape) => changeNewImage(studio, c, shape)} />
+		<p class="hint">You choose the new image's aspect and resolution when you send.</p>
 	{:else if marking}
 		<p class="hint">Each marked area is sent at its crop's own shape; the result stays {settingsLabel(working.settings)} like #{working.seq}.</p>
 	{:else}
