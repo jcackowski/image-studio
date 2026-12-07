@@ -2,7 +2,7 @@ import { renderGuide } from '#lib/client/marks-guide.ts';
 import { MIME, sniffImage } from '#lib/data/library.ts';
 import type { Crop } from '#lib/marked-crops.ts';
 import type { Mark, Point } from '#lib/marks.ts';
-import { aligned, composite, crop, cropMask, GROW, putPart, sameShape, type Box, type Pixels } from '#lib/paste-back.ts';
+import { aligned, composite, crop, cropMask, fit, GROW, putPart, sameShape, type Box, type Pixels, type Placement } from '#lib/paste-back.ts';
 
 /** A 2D canvas of this size, for reading or writing pixels. */
 function canvas2d(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -21,6 +21,18 @@ async function pixelsOf(image: Blob, size?: { width: number; height: number }): 
 	const { width, height } = bitmap;
 	const { ctx } = canvas2d(width, height);
 	ctx.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+}
+
+/** `before` with `image` drawn over it at `p`, so any edge the image doesn't reach keeps `before`'s pixels. */
+async function placedPixels(before: Pixels, image: Blob, p: Placement): Promise<Pixels> {
+	const { width, height } = before;
+	const { ctx } = canvas2d(width, height);
+	ctx.putImageData(new ImageData(new Uint8ClampedArray(before.data), width, height), 0, 0);
+	const bitmap = await createImageBitmap(image, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+	ctx.imageSmoothingQuality = 'high';
+	ctx.drawImage(bitmap, p.x, p.y, p.w, p.h);
 	bitmap.close();
 	return { width, height, data: ctx.getImageData(0, 0, width, height).data };
 }
@@ -74,8 +86,9 @@ export interface CutCrop {
 /**
  * Cuts crops from the image worked on and pastes the model's answers back, one crop at a time, into one copy of it:
  * a crop is cut from the copy as it is then, with the answers pasted before it in. Each answer is scaled to its crop
- * and blended in on that crop's areas only, so the rest stays exactly as it was; one of another shape, or one that
- * doesn't line up with the copy's crop once scaled, isn't pasted. Crops sent at the same time must not overlap.
+ * (or, when the model drew it a little moved or resized, placed where it matches best; see fit) and blended in on
+ * that crop's areas only, so the rest stays exactly as it was; one of another shape, or one that still doesn't line
+ * up with the copy's crop, isn't pasted. Crops sent at the same time must not overlap.
  */
 export interface MarkedPaster {
 	cut(i: number): Promise<CutCrop>;
@@ -105,10 +118,14 @@ export async function markedPaster(base: Blob, marks: readonly Mark[], areas: re
 			const shaped = sameShape(size, { width: c.box.w, height: c.box.h });
 			size.close();
 			if (!shaped) return false;
-			const after = await pixelsOf(blob, { width: c.box.w, height: c.box.h });
 			const mask = cropMask(areaMask(c.areas.map((a) => areas[a]), width, height), width, c.box);
 			const before = crop(out, c.box);
-			if (!aligned(before, after, mask)) return false;
+			let after = await pixelsOf(blob, { width: c.box.w, height: c.box.h });
+			if (!aligned(before, after, mask)) {
+				// Drawn a little moved or resized: placed where it matches best, then checked again.
+				after = await placedPixels(before, blob, fit(before, await pixelsOf(blob), mask));
+				if (!aligned(before, after, mask)) return false;
+			}
 			putPart(out, composite(before, after, mask), c.box);
 			pastes++;
 			return true;

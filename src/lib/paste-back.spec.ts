@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aligned, areaBox, blur, colourMatch, composite, COMPOSITE_MARGIN, crop, cropMask, dilate, FEATHER, followed, putPart, REACH, RING, sameShape, type Pixels } from '#lib/paste-back.ts';
+import { aligned, areaBox, blur, colourMatch, composite, COMPOSITE_MARGIN, crop, cropMask, dilate, FEATHER, fit, followed, putPart, REACH, RING, sameShape, type Pixels, type Placement } from '#lib/paste-back.ts';
 
 describe('sameShape', () => {
 	it("is true for the same shape at any size, within 3%", () => {
@@ -94,6 +94,73 @@ describe('aligned', () => {
 	it('is false when the sizes differ', () => {
 		expect(aligned(picture(), picture(W - 4, H), mask)).toBe(false);
 		expect(aligned(picture(), picture(1, 1), mask)).toBe(false);
+	});
+});
+
+describe('fit', () => {
+	/** A smooth scene with detail at several sizes, seen at full-size position (x, y). */
+	const scene = (x: number, y: number) => [
+		128 + 60 * Math.sin(x / 23) * Math.cos(y / 17) + 30 * Math.sin((x + 2 * y) / 7),
+		128 + 70 * Math.cos(x / 31 + y / 13) + 20 * Math.sin(x / 5),
+		128 + 50 * Math.sin((x - y) / 19) + 25 * Math.cos(y / 6)
+	];
+
+	/** The scene as a w × h image showing it with its top left at (p.x, p.y) and p.w × p.h of it, in base pixels. */
+	function render(w: number, h: number, p: Placement = { x: 0, y: 0, w, h }): Pixels {
+		const data = new Uint8ClampedArray(w * h * 4);
+		for (let v = 0; v < h; v++) {
+			for (let u = 0; u < w; u++) {
+				// The base pixel this pixel of the model's image lands on, drawn at p.
+				const [r, g, b] = scene(p.x + ((u + 0.5) * p.w) / w - 0.5, p.y + ((v + 0.5) * p.h) / h - 0.5);
+				const i = (v * w + u) * 4;
+				data.set([r, g, b, 255], i);
+			}
+		}
+		return { width: w, height: h, data };
+	}
+
+	const BW = 400;
+	const BH = 240;
+	/** A marked square in the middle, where the model's image is free to differ. */
+	const mask = new Uint8Array(BW * BH);
+	for (let y = 100; y < 140; y++) for (let x = 180; x < 220; x++) mask[y * BW + x] = 255;
+
+	/** What the crop looks like with a model's image that shows `truth` drawn over it at `at` (see client placedPixels). */
+	const drawnAt = (truth: Placement, at: Placement) =>
+		render(BW, BH, { x: truth.x - (at.x * truth.w) / at.w, y: truth.y - (at.y * truth.h) / at.h, w: (BW * truth.w) / at.w, h: (BH * truth.h) / at.h });
+
+	// A model answering at 600 × 362 (its own shape, 0.6% wider) with the picture a little larger or smaller, and moved.
+	it.each([
+		{ x: -3, y: 10, w: BW * 1.015, h: BH * 1.02 },
+		{ x: 6, y: -8, w: BW * 0.985, h: BH * 0.98 },
+		{ x: 0, y: 12, w: BW * 1.004, h: BH }
+	])('finds a model image drawn at %o, at its own size', (truth: Placement) => {
+		const p = fit(render(BW, BH), render(600, 362, truth), mask);
+		expect(Math.abs(p.x - truth.x)).toBeLessThanOrEqual(1);
+		expect(Math.abs(p.y - truth.y)).toBeLessThanOrEqual(1);
+		expect(Math.abs(p.w / truth.w - 1)).toBeLessThanOrEqual(0.005);
+		expect(Math.abs(p.h / truth.h - 1)).toBeLessThanOrEqual(0.005);
+	});
+
+	it('leaves an image that already lines up where it is', () => {
+		const p = fit(render(BW, BH), render(BW, BH), mask);
+		expect(p.x).toBeCloseTo(0, 5);
+		expect(p.y).toBeCloseTo(0, 5);
+		expect(p.w).toBeCloseTo(BW, 5);
+		expect(p.h).toBeCloseTo(BH, 5);
+	});
+
+	it('lines up a picture drawn 12 px higher, which aligned rejects when only scaled', () => {
+		const truth: Placement = { x: 0, y: 12, w: BW, h: BH };
+		expect(aligned(render(BW, BH), render(BW, BH, truth), mask)).toBe(false);
+		const p = fit(render(BW, BH), render(BW, BH, truth), mask);
+		expect(aligned(render(BW, BH), drawnAt(truth, p), mask)).toBe(true);
+	});
+
+	it('leaves a picture moved far past FIT_SHIFT not lining up', () => {
+		const truth: Placement = { x: 0, y: 60, w: BW, h: BH };
+		const p = fit(render(BW, BH), render(BW, BH, truth), mask);
+		expect(aligned(render(BW, BH), drawnAt(truth, p), mask)).toBe(false);
 	});
 });
 

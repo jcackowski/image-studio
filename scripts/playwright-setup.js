@@ -12,7 +12,8 @@
 //   takes 4 images) then answers, to test a retry with another model. Setting `window.__nextImage` (base64 PNG) on the
 //   page answers the next image request with that picture instead of the 1x1 PNG, once. Marked changes send one
 //   request per area's crop, each answered with the crop itself, so it lines up and saves; "[misfit]" in an area's
-//   note answers it with the 1x1 PNG, which doesn't line up (held as Not saved yet), and "[fail]" fails only that area.
+//   note answers it with the 1x1 PNG, which doesn't line up (held as Not saved yet), "[shifted]" answers with the crop
+//   drawn 12 px lower (lined up automatically, then saved), and "[fail]" fails only that area.
 //
 // Usage (dev server on 5198 running):
 //   playwright-cli open --headed
@@ -106,7 +107,22 @@ async (page) => {
 			// A marked area's crop (its prompt starts "Make these changes") is answered with the crop itself, so it lines
 			// up; "[misfit]" in its note answers with the 1x1 PNG instead, which doesn't.
 			const first = body.input_references?.[0]?.image_url?.url ?? '';
-			const echo = String(body.prompt).startsWith('Make these changes') && !String(body.prompt).includes('[misfit]') && first.startsWith('data:image/png;base64,') ? first.slice(22) : null;
+			let echo = String(body.prompt).startsWith('Make these changes') && !String(body.prompt).includes('[misfit]') && first.startsWith('data:image/png;base64,') ? first.slice(22) : null;
+			// "[shifted]" answers with the crop drawn 12 px lower (its top rows kept), as a model that moved its picture.
+			if (echo && String(body.prompt).includes('[shifted]')) {
+				echo = await page
+					.evaluate(async (b64) => {
+						const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+						const canvas = document.createElement('canvas');
+						canvas.width = bitmap.width;
+						canvas.height = bitmap.height;
+						const ctx = canvas.getContext('2d');
+						ctx.drawImage(bitmap, 0, 0);
+						ctx.drawImage(bitmap, 0, 12);
+						return canvas.toDataURL('image/png').slice(22);
+					}, echo)
+					.catch(() => echo);
+			}
 			// Marked crops take a second, so crops sent one after another start a second or more apart (see `at`).
 			if (String(body.prompt).startsWith('Make these changes')) await new Promise((r) => setTimeout(r, 1_000));
 			return route.fulfill(json({ data: [{ b64_json: next || echo || png, media_type: 'image/png' }], usage: { cost: 0.041, total_tokens: 1290 } }));
