@@ -1,6 +1,7 @@
 import { self } from '$app/service-worker';
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
+import { isBuiltFile } from '#lib/built-file.ts';
 
 /**
  * Keeps the app itself (code, styles, fonts, icons and the page shell) in a cache per build, so the
@@ -14,11 +15,7 @@ const url = (path: string) => new URL(path.replace(/^\//, ''), self.registration
 const SHELL = url('');
 const PRECACHE = new Set([...immutable, ...assets].map((f) => url(f.path)).concat(SHELL));
 
-/** A file came back as itself: a page only where a page was asked for, so a host's error page or app page
- * sent under a script's or stylesheet's name is never kept. */
-const usable = (href: string, response: Response) =>
-	response.ok &&
-	(href === SHELL || href.endsWith('.html')) === (response.headers.get('content-type') ?? '').startsWith('text/html');
+const usable = (href: string, response: Response) => isBuiltFile(href, SHELL, response);
 
 async function precache(cache: Cache, href: string) {
 	let response = await fetch(href);
