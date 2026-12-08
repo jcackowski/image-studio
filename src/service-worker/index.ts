@@ -14,10 +14,28 @@ const url = (path: string) => new URL(path.replace(/^\//, ''), self.registration
 const SHELL = url('');
 const PRECACHE = new Set([...immutable, ...assets].map((f) => url(f.path)).concat(SHELL));
 
+/** A file came back as itself: a page only where a page was asked for, so a host's error page or app page
+ * sent under a script's or stylesheet's name is never kept. */
+const usable = (href: string, response: Response) =>
+	response.ok &&
+	(href === SHELL || href.endsWith('.html')) === (response.headers.get('content-type') ?? '').startsWith('text/html');
+
+async function precache(cache: Cache, href: string) {
+	let response = await fetch(href);
+	// The browser's HTTP cache may hold a bad copy from an earlier visit; ask the network once more.
+	if (!usable(href, response)) response = await fetch(href, { cache: 'reload' });
+	if (!usable(href, response)) {
+		throw new Error(`${href} came back as ${response.status} ${response.headers.get('content-type')}`);
+	}
+	await cache.put(href, response);
+}
+
 self.addEventListener('install', (event) => {
 	// No skipWaiting: a new version takes over once every tab of the old one has closed,
 	// so a running page never loses the files it was built with.
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([...PRECACHE])));
+	// A file that can't be fetched as itself fails the install: the current version keeps running and
+	// the browser tries the new one again at its next update check.
+	event.waitUntil(caches.open(CACHE).then((cache) => Promise.all([...PRECACHE].map((href) => precache(cache, href)))));
 });
 
 self.addEventListener('activate', (event) => {
