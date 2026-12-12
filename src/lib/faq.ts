@@ -2,7 +2,7 @@ import { SETTINGS_LABEL } from '#lib/labels.ts';
 
 /**
  * The Help view's questions and answers, grouped by topic. Each answer is a list of paragraphs; `**words**` marks
- * the name of something on screen. Keep them in step with docs/GUIDE.md.
+ * the name of something on screen. Keep them in step with docs/guide.md.
  */
 export interface FaqItem {
 	q: string;

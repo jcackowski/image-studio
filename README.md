@@ -1,10 +1,12 @@
 # AI Image Studio
 
-A local web app for making images with [OpenRouter](https://openrouter.ai). Each image you work on is a session: you describe it in a message, a paid image model (Nano Banana by default) makes it, and each further message says what to change in it.
+A web app for making images with [OpenRouter](https://openrouter.ai). Each image you work on is a session: you describe it in a message, a paid image model (Nano Banana by default) makes it, and each further message says what to change in it.
 
 It runs entirely in your browser. Calls go straight from the browser to OpenRouter with your own key, and everything you make is saved as files on your device: in a folder you pick (Chrome, Edge), or in the browser's own storage (Firefox, Safari), with a zip backup. There is no server and no account.
 
 Live at https://imagestudio.jaycackowski.com.
+
+This is a personal project, shared as is. Issues and pull requests aren't accepted.
 
 ## Requirements
 
@@ -37,7 +39,8 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 
 ## More
 
-- `docs/GUIDE.md`: setting up, everyday use, and where files go.
-- `docs/OVERVIEW.md`: the app's purpose and main ideas.
-- `docs/STACK.md`: the technology stack, code layout, and how to change the models.
+- `docs/guide.md`: setting up, everyday use, and where files go.
+- `docs/overview.md`: the app's purpose and main ideas.
+- `docs/stack.md`: the technology stack, code layout, and how to change the models.
+- `docs/design.md`: the look, the design rules, and how a design review runs here.
 - `docs/history/`: past experiments, what they showed, and the decisions that came from them.
