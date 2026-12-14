@@ -37,9 +37,6 @@ Browser tests use `playwright-cli`. `scripts/playwright-setup.js` mocks every Op
 
 The build is plain static files in `build/`, with the app in `index.html`. It's hosted on Netlify at https://imagestudio.jaycackowski.com, which deploys `main` on every push. `netlify.toml` holds the build command (tests, then build), the Node version comes from `.nvmrc`, and it also sets the security headers that a `<meta>` tag can't.
 
-## More
+## License
 
-- `docs/guide.md`: setting up, everyday use, and where files go.
-- `docs/overview.md`: the app's purpose and main ideas.
-- `docs/stack.md`: the technology stack, code layout, and how to change the models.
-- `docs/design.md`: the look, the design rules, and how a design review runs here.
+[MIT](LICENSE)
