@@ -97,7 +97,7 @@
 		const pending = await takePending();
 		const problem = checkCallback(pending, reply.state);
 		if (problem || !pending) {
-			track('connect_openrouter', { method: 'connect', outcome: 'failed' });
+			track('connect_openrouter', { variant: 'connect', result: 'failed' });
 			connectError = `Couldn't finish connecting to OpenRouter. ${problem} Connect again.`;
 			phase = 'setup';
 			return true;
@@ -108,13 +108,13 @@
 			if (pending.remember) await saveKey(key);
 			else await forgetKey();
 		} catch (err) {
-			track('connect_openrouter', { method: 'connect', outcome: 'failed' });
+			track('connect_openrouter', { variant: 'connect', result: 'failed' });
 			connectError = `Couldn't finish connecting to OpenRouter: ${(err as Error).message} Connect again.`;
 			setupFolder = pending.folder;
 			phase = 'setup';
 			return true;
 		}
-		track('connect_openrouter', { method: 'connect', outcome: 'ok' });
+		track('connect_openrouter', { variant: 'connect', result: 'ok' });
 		savedKey = key;
 		remembered = pending.remember;
 		const folder = pending.folder ?? savedFolder;
@@ -153,7 +153,7 @@
 	}
 
 	function connect(folder: FileSystemDirectoryHandle, key: string, remember: boolean, from: 'setup' | 'saved' | 'settings' = 'settings') {
-		track('open_library', { storage: place!.kind, from });
+		track('open_library', { variant: place!.kind, source: from });
 		connectError = '';
 		setupFolder = null;
 		remembered = remember;

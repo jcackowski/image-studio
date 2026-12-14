@@ -75,7 +75,7 @@
 		keyBusy = true;
 		try {
 			const info = await checkKey(key);
-			track('connect_openrouter', { method: 'own_key', outcome: info ? 'ok' : 'failed' });
+			track('connect_openrouter', { variant: 'own_key', result: info ? 'ok' : 'failed' });
 			if (!info) {
 				keyError = 'OpenRouter did not accept that key. Check it and paste it again.';
 				return;

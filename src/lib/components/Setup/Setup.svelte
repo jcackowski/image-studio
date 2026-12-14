@@ -159,7 +159,7 @@
 			} catch (err) {
 				return fail(`Could not check the key: ${(err as Error).message}`);
 			}
-			if (!activeKey) track('connect_openrouter', { method: 'own_key', outcome: info ? 'ok' : 'failed' });
+			if (!activeKey) track('connect_openrouter', { variant: 'own_key', result: info ? 'ok' : 'failed' });
 			if (!info) return fail(activeKey ? 'OpenRouter no longer accepts this key. Remove it and connect again.' : 'OpenRouter did not accept that key. Check it and paste it again.');
 			await place.remember(chosen);
 			if (remember) await saveKey(key);

@@ -400,7 +400,7 @@ export class StudioState {
 		const problem = this.recipeNameProblem(name);
 		if (problem) throw new Error(problem);
 		const r = await api.createRecipe({ name: name.trim() });
-		track('create_recipe', { from: 'blank' });
+		track('create_recipe', { source: 'blank' });
 		await this.loadRecipes();
 		await goto(routes.recipe(r.id));
 		this.say(`Created ${r.name}. Add its Always lines and references, then save.`);

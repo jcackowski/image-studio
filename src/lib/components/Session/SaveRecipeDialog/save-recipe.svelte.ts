@@ -210,7 +210,7 @@ export class SaveRecipeState {
 				content,
 				from: { workspace: this.c.workspace, session: session.id }
 			});
-			track('create_recipe', { from: 'session' });
+			track('create_recipe', { source: 'session' });
 			await this.studio.loadRecipes();
 			return recipe;
 		} catch (e) {

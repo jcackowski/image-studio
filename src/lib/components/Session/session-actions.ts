@@ -428,7 +428,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 		});
 		const failures = res.attempts.map((a) => `${a.model}: ${a.error}`);
 		const outcome = res.kind === 'done' || res.kind === 'fallback' || res.kind === 'unsaved' ? res.kind : res.kind === 'notPasted' ? 'not_pasted' : 'failed';
-		track('generate_image', { model: modelId, kind, outcome });
+		track('generate_image', { target: modelId, variant: kind, result: outcome });
 		if (res.kind === 'fallback') {
 			c.status = '';
 			c.fallback = { options: res.options, failures };
@@ -456,7 +456,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			c.fail(message);
 		}
 	} catch (e) {
-		track('generate_image', { model: modelId, kind, outcome: 'failed' });
+		track('generate_image', { target: modelId, variant: kind, result: 'failed' });
 		c.pending = null;
 		if (!c.text) c.text = yours;
 		c.fail((e as Error).message);

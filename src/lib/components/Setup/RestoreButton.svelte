@@ -78,7 +78,7 @@
 		try {
 			const into = await restoreLibrary(file, target, { signal: abort.signal, onProgress: (p) => (progress = p) });
 			pending = null;
-			track('restore_library', { storage: target.source });
+			track('restore_library', { variant: target.source });
 			onrestored(into, file);
 		} catch (e) {
 			error =
