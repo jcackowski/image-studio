@@ -43,4 +43,3 @@ The build is plain static files in `build/`, with the app in `index.html`. It's 
 - `docs/overview.md`: the app's purpose and main ideas.
 - `docs/stack.md`: the technology stack, code layout, and how to change the models.
 - `docs/design.md`: the look, the design rules, and how a design review runs here.
-- `docs/history/`: past experiments, what they showed, and the decisions that came from them.
