@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventFor, isControlName, track, trackView } from '#lib/client/analytics.ts';
+import { eventFor, isControlName, pathOf, track, trackView } from '#lib/client/analytics.ts';
 
 describe('analytics', () => {
 	it('builds an event with its view and every other parameter cleared', () => {
@@ -7,7 +7,7 @@ describe('analytics', () => {
 			event: 'ui_click',
 			view: 'session',
 			control: 'send',
-			page_path: undefined,
+			page_path: '/session',
 			model: undefined,
 			kind: undefined,
 			outcome: undefined,
@@ -15,6 +15,12 @@ describe('analytics', () => {
 			storage: undefined,
 			from: undefined
 		});
+	});
+
+	it('reports the Library as / and other views by name', () => {
+		expect(pathOf('library')).toBe('/');
+		expect(pathOf('setup')).toBe('/setup');
+		expect(pathOf('alltrash')).toBe('/alltrash');
 	});
 
 	it('accepts only lower-case control names joined by underscores', () => {

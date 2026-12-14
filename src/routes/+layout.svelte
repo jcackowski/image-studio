@@ -46,11 +46,13 @@
 
 	onMount(startTracking);
 
-	// Page views are sent to an outside service, so this runs as an effect: one per view shown, by its view rather than its
-	// address (no session or recipe ids), and setup counts as its own view.
+	/** The view on screen, for usage stats: setup counts as its own view; null while nothing is shown yet. */
+	const shownView = $derived(phase === 'setup' ? 'setup' : phase === 'ready' ? viewOf(page.route.id) : null);
+
+	// Page views are sent to an outside service, so this runs as an effect: one each time the view changes, by its view
+	// rather than its address (no session or recipe ids). A new session getting its address is the same view.
 	$effect(() => {
-		if (phase === 'setup') trackView('setup');
-		else if (phase === 'ready') trackView(viewOf(page.route.id));
+		if (shownView) trackView(shownView);
 	});
 
 	onMount(async () => {

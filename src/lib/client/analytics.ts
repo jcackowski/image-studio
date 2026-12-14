@@ -11,7 +11,7 @@ import type { View } from '#lib/client/routes.ts';
 export type TrackedView = View | 'setup';
 
 interface Events {
-	page_view: { page_path: string };
+	page_view: Record<string, never>;
 	ui_click: { control: string };
 	generate_image: { model: string; kind: 'new' | 'edit' | 'marked'; outcome: 'done' | 'fallback' | 'not_pasted' | 'unsaved' | 'failed' };
 	connect_openrouter: { method: 'connect' | 'own_key'; outcome: 'ok' | 'failed' };
@@ -28,17 +28,22 @@ export type EventName = keyof Events;
  * Every parameter any event uses. Tag Manager keeps the last value pushed for a key, so each event clears the ones
  * it doesn't set; otherwise a click would be reported with the model of the last image.
  */
-const PARAMS = ['page_path', 'control', 'model', 'kind', 'outcome', 'method', 'storage', 'from'] as const;
+const PARAMS = ['control', 'model', 'kind', 'outcome', 'method', 'storage', 'from'] as const;
 
 /** A `data-track` name: lower-case words joined by underscores. */
 const CONTROL = /^[a-z][a-z0-9_]{0,39}$/;
 
 let current: TrackedView = 'setup';
 
-/** The object pushed for an event: its parameters, the current view, and every other parameter cleared. */
+/** A view's path as reported: `/` for the Library, `/<view>` otherwise. Tag Manager builds the page address from it. */
+export function pathOf(view: TrackedView): string {
+	return view === 'library' ? '/' : `/${view}`;
+}
+
+/** The object pushed for an event: its parameters, the current view and its path, and every other parameter cleared. */
 export function eventFor<E extends EventName>(event: E, params: Events[E], view: TrackedView): Record<string, unknown> {
 	const cleared = Object.fromEntries(PARAMS.map((p) => [p, undefined]));
-	return { event, ...cleared, view, ...params };
+	return { event, ...cleared, view, page_path: pathOf(view), ...params };
 }
 
 export function isControlName(name: string): boolean {
@@ -55,7 +60,7 @@ export function track<E extends EventName>(event: E, params: Events[E]): void {
 /** Reports a page view for a view; later events are reported from it. */
 export function trackView(view: TrackedView): void {
 	current = view;
-	track('page_view', { page_path: view === 'library' ? '/' : `/${view}` });
+	track('page_view', {});
 }
 
 /**
