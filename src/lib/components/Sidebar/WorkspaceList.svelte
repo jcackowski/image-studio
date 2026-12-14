@@ -38,6 +38,7 @@
 				<button
 					class="ws"
 					type="button"
+					data-track="switch_workspace"
 					aria-current={selected ? 'true' : undefined}
 					aria-label={work ? `${w.name}, ${work}` : undefined}
 					disabled={studio.libBusy && !isCurrent}
@@ -54,7 +55,7 @@
 		{/each}
 		<li class="ws-row">
 			<Tip text={studio.libBusy ? busyNote : 'New workspace'} class="rail-tip">
-				<button class="ws new" type="button" disabled={studio.libBusy} onclick={() => (studio.wsDialog = 'create')}>
+				<button class="ws new" type="button" data-track="create_workspace" disabled={studio.libBusy} onclick={() => (studio.wsDialog = 'create')}>
 					<span class="tile plus" aria-hidden="true"><Icon name="plus" size={14} /></span><span class="rail-hidden">New workspace…</span>
 				</button>
 			</Tip>

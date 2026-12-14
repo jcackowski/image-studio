@@ -319,7 +319,7 @@
 			<div class="ask-wrap">
 				<div class="ask-row">
 					<p class="ask">Mark the areas to change on #{current.seq}. For the whole image, see Advanced.</p>
-					<button class="btn primary ask-btn" type="button" disabled={busy} onclick={startMarking}><Icon name="edit" size={16} />Mark changes</button>
+					<button class="btn primary ask-btn" type="button" data-track="mark_changes" disabled={busy} onclick={startMarking}><Icon name="edit" size={16} />Mark changes</button>
 				</div>
 			</div>
 			<FallbackNotice {c} />
@@ -352,12 +352,12 @@
 			{#if c.cleaned}
 				<p class="cleaned">
 					<span>Cleaned up by {shortName(c.cleaned.model)}.</span>
-					<button class="link" type="button" disabled={busy} onclick={() => undoCleanup(studio, c)}>Undo cleanup</button>
+					<button class="link" type="button" data-track="undo_cleanup" disabled={busy} onclick={() => undoCleanup(studio, c)}>Undo cleanup</button>
 				</p>
 			{:else if c.planned}
 				<p class="cleaned">
 					<span>Planned with {shortName(c.planned.model)}.</span>
-					<button class="link" type="button" disabled={busy} onclick={() => undoPlan(studio, c)}>Undo plan</button>
+					<button class="link" type="button" data-track="undo_plan" disabled={busy} onclick={() => undoPlan(studio, c)}>Undo plan</button>
 				</p>
 			{/if}
 			{#if locked}
@@ -388,7 +388,7 @@
 					{#if current}
 						{@render cleanupButton(false)}
 					{:else if locked}
-						<button class="btn" type="button" disabled={!canAct} aria-describedby="{uid}-lock" onclick={() => startPlan(studio, c)}>
+						<button class="btn" type="button" data-track="plan_prompt" disabled={!canAct} aria-describedby="{uid}-lock" onclick={() => startPlan(studio, c)}>
 							{#if c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Plan image{/if}
 						</button>
 					{:else}
@@ -397,7 +397,7 @@
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger disabled={!canAct}>
 									{#snippet child({ props })}
-										<Tip text="Other ways to write the prompt"><button {...props} class="btn split-toggle" aria-label="Other ways to write the prompt"><Icon name="down" size={16} /></button></Tip>
+										<Tip text="Other ways to write the prompt"><button {...props} data-track="prompt_options" class="btn split-toggle" aria-label="Other ways to write the prompt"><Icon name="down" size={16} /></button></Tip>
 									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Portal>
@@ -411,7 +411,7 @@
 							</DropdownMenu.Root>
 						</span>
 					{/if}
-					<button class={['btn send', { primary: !c.held }]} type="button" disabled={!canSend} onclick={sendOrAsk}>
+					<button class={['btn send', { primary: !c.held }]} type="button" data-track="send" disabled={!canSend} onclick={sendOrAsk}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
 				</span>
@@ -438,6 +438,7 @@
 	<button
 		class={['btn', split && 'split-main']}
 		type="button"
+		data-track="clean_up"
 		aria-label={running ? 'Stop clean up' : undefined}
 		disabled={!running && !canAct}
 		onclick={() => (running ? stopCleanup() : cleanUp(studio, c))}
@@ -458,7 +459,7 @@
 			/>
 		{/each}
 		{#if studio.recipes.length && !marks}
-			<button class="btn small apply" type="button" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
+			<button class="btn small apply" type="button" data-track="apply_recipe" disabled={busy} onclick={() => (applying = true)}><Icon name="recipe" size={14} />Apply recipe…</button>
 		{/if}
 	</span>
 	{#if recipeRefs.length}

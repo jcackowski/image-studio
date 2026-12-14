@@ -51,7 +51,7 @@
 	<BackupReady ondone={() => b.dismiss()} />
 {:else}
 	<div class="row">
-		<button class="btn" type="button" disabled={running || b.restoring} onclick={() => b.start()}>Back up library</button>
+		<button class="btn" type="button" data-track="back_up" disabled={running || b.restoring} onclick={() => b.start()}>Back up library</button>
 	</div>
 {/if}
 

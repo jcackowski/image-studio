@@ -33,7 +33,7 @@
 	<p class="hint">Pick an empty folder, or the library folder you already use to keep your past results.</p>
 {/if}
 <div>
-	<button class="btn" type="button" disabled={busy} onclick={onchoose}>{chosen ? 'Choose a different folder' : 'Choose folder'}</button>
+	<button class="btn" type="button" data-track="choose_folder" disabled={busy} onclick={onchoose}>{chosen ? 'Choose a different folder' : 'Choose folder'}</button>
 </div>
 
 <style>

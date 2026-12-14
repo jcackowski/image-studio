@@ -20,6 +20,7 @@ import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type
 import { marksSummary, readyToSend, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import { nearestAspect } from '#lib/aspect.ts';
+import { track } from '#lib/client/analytics.ts';
 import type { ChatMessageEntry, Missed, OutputSidecar, Recipe, RefInfo, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
 
 type S = StudioState;
@@ -396,9 +397,11 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	}
 	const name = s.models.find((m) => m.id === modelId)?.name ?? modelId;
 	const id = `m_${randomHex(6)}`;
+	let kind: 'new' | 'edit' | 'marked' = marked ? 'marked' : 'new';
 	try {
 		await s.ensureSession(c);
 		const plan = marked ? s.markedPlan(c, modelId, await guideFor(s, c, marked)) : s.nextMessage(c, modelId, pending.cleaned);
+		if (!marked && plan.working) kind = 'edit';
 		if (plan.working) {
 			// The working image goes in refs/ like any reference; its id there is the checksum it was planned with.
 			const info = await api.addOutputRef(c.workspace, plan.working.item.files[0]);
@@ -424,6 +427,8 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			session: c.session.id
 		});
 		const failures = res.attempts.map((a) => `${a.model}: ${a.error}`);
+		const outcome = res.kind === 'done' || res.kind === 'fallback' || res.kind === 'unsaved' ? res.kind : res.kind === 'notPasted' ? 'not_pasted' : 'failed';
+		track('generate_image', { model: modelId, kind, outcome });
 		if (res.kind === 'fallback') {
 			c.status = '';
 			c.fallback = { options: res.options, failures };
@@ -451,6 +456,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 			c.fail(message);
 		}
 	} catch (e) {
+		track('generate_image', { model: modelId, kind, outcome: 'failed' });
 		c.pending = null;
 		if (!c.text) c.text = yours;
 		c.fail((e as Error).message);

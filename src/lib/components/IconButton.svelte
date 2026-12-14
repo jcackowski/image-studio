@@ -22,9 +22,11 @@
 		/** `danger` turns red on hover (a removal); `ok` shows its pressed state in green (something switched on). */
 		tone?: 'default' | 'danger' | 'ok';
 		onclick: () => void;
+		/** Its name in usage stats (`data-track`), when its clicks are counted. */
+		track?: string;
 	}
 
-	let { icon, label, detail = '', pressed, expanded, controls, disabled = false, tone = 'default', onclick }: Props = $props();
+	let { icon, label, detail = '', pressed, expanded, controls, disabled = false, tone = 'default', onclick, track }: Props = $props();
 
 	let show = $state(false);
 	let tip = $state<HTMLElement>();
@@ -60,6 +62,7 @@
 	<button
 		class={['icon-btn', { danger: tone === 'danger', ok: tone === 'ok' }]}
 		type="button"
+		data-track={track}
 		aria-pressed={pressed === undefined ? undefined : pressed}
 		aria-expanded={expanded === undefined ? undefined : expanded}
 		aria-controls={controls}

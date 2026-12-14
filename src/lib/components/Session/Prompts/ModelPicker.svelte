@@ -69,7 +69,7 @@
 		/>
 		<Combobox.Trigger>
 			{#snippet child({ props })}
-				<Tip text={listLabel} class="picker-tip"><button {...props} class="picker-trigger" aria-label={listLabel}><Icon name="right" size={14} /></button></Tip>
+				<Tip text={listLabel} class="picker-tip"><button {...props} data-track="model_picker" class="picker-trigger" aria-label={listLabel}><Icon name="right" size={14} /></button></Tip>
 			{/snippet}
 		</Combobox.Trigger>
 	</div>

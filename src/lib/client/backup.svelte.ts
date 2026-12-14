@@ -2,6 +2,7 @@ import { backUpLibrary, discardBackupFiles, imagesSince, onLibraryWrite, type Ba
 import { backupDue } from '#lib/client/backup-reminder.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { timestamp } from '#lib/slug.ts';
+import { track } from '#lib/client/analytics.ts';
 
 /**
  * Backing up the library, shared by Settings and the reminder banner so both show the same run, and what the reminder
@@ -72,6 +73,7 @@ class LibraryBackup {
 		} finally {
 			this.#abort = null;
 		}
+		track('backup_library', {});
 		// A File over the temporary one, with the name it is saved as; the bytes aren't copied.
 		const file = new File([zip], `image-studio-backup-${timestamp(new Date())}.zip`, { type: 'application/zip' });
 		this.file = file;

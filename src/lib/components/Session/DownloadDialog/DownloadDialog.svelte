@@ -205,7 +205,7 @@
 			{/if}
 
 			<div class="actions">
-				<button bind:this={downloadButton} class="btn primary" type="submit" disabled={!!loadError}>{saving ? 'Converting…' : 'Download'}</button>
+				<button bind:this={downloadButton} class="btn primary" type="submit" data-track="download_confirm" disabled={!!loadError}>{saving ? 'Converting…' : 'Download'}</button>
 				<button class="btn" type="button" onclick={close}>Cancel</button>
 			</div>
 		</form>

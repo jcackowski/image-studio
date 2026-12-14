@@ -58,9 +58,9 @@
 	</ol>
 	<p class="hint" id="{uid}-hint">{block || hint}</p>
 	<div class="toolbar">
-		<button class="btn" type="button" {disabled} onclick={onclear}>Clear</button>
-		<button class="btn" type="button" {disabled} onclick={onmark}>Edit marks</button>
-		<button class={['btn send', { primary: !held }]} type="button" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
+		<button class="btn" type="button" data-track="clear_marks" {disabled} onclick={onclear}>Clear</button>
+		<button class="btn" type="button" data-track="edit_marks" {disabled} onclick={onmark}>Edit marks</button>
+		<button class={['btn send', { primary: !held }]} type="button" data-track="send_marked" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
 			{#if generating !== null}<Progress label="Generating" seconds={generating} />{:else}Send{/if}
 		</button>
 	</div>

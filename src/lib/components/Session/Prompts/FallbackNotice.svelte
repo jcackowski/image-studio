@@ -24,11 +24,11 @@
 			Use {studio.paidFallbackName} instead? It's paid, a fraction of a cent a call, and logged in Usage.
 		</p>
 		<div class="row">
-			<button class="btn primary" type="button" onclick={() => decide(c, 'paid', remember)}>Use paid model</button>
+			<button class="btn primary" type="button" data-track="fallback_paid" onclick={() => decide(c, 'paid', remember)}>Use paid model</button>
 			{#if c.slow.failed}
-				<button class="btn" type="button" onclick={() => decide(c, 'cancel')}>Cancel</button>
+				<button class="btn" type="button" data-track="fallback_cancel" onclick={() => decide(c, 'cancel')}>Cancel</button>
 			{:else}
-				<button class="btn" type="button" onclick={() => decide(c, 'wait', remember)}>Keep waiting</button>
+				<button class="btn" type="button" data-track="fallback_wait" onclick={() => decide(c, 'wait', remember)}>Keep waiting</button>
 			{/if}
 			<label class="remember"><input type="checkbox" bind:checked={remember} /> Don't ask again</label>
 		</div>

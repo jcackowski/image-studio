@@ -26,7 +26,7 @@
 		{@const url = cover && near.has(s.id) ? thumbUrl(cover.files[0], cover.sha256[0]) : undefined}
 		{@const title = s.title || 'Untitled session'}
 		<li>
-			<a class="item" href={routes.session(s.id)} {@attach whenNear(s.id)}>
+			<a class="item" href={routes.session(s.id)} data-track="open_session" {@attach whenNear(s.id)}>
 				<span class="thumb" aria-hidden="true">
 					{#if url}<img src={url} alt="" />{:else if cover && isDamaged(cover.files[0])}<span class="damaged">Damaged</span>{/if}
 				</span>

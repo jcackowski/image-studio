@@ -30,7 +30,7 @@
 		/>
 	{/snippet}
 	{#snippet phoneHead()}
-		<Tip text="Menu"><button class="bar-button" type="button" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button></Tip>
+		<Tip text="Menu"><button class="bar-button" type="button" data-track="menu" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button></Tip>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger class="bar-title" disabled={studio.libBusy}>
 				<span class="bar-title-text">{studio.currentWorkspace.name}</span><Icon name="down" size={16} /><span class="visually-hidden">, workspace actions</span>
@@ -51,8 +51,8 @@
 	<section class="panel" aria-label="Sessions">
 		<div class="panel-head">
 			<span class="row">
-				<a class="btn primary" href={routes.newSession}><Icon name="plus" size={16} />New session</a>
-				<button class="btn" type="button" disabled={studio.libBusy} onclick={() => (pickingRecipe = true)}><Icon name="recipe" size={16} />New session from recipe…</button>
+				<a class="btn primary" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
+				<button class="btn" type="button" data-track="new_session_recipe" disabled={studio.libBusy} onclick={() => (pickingRecipe = true)}><Icon name="recipe" size={16} />New session from recipe…</button>
 			</span>
 			{#if studio.cards.length}
 				<LayoutToggle name="library-layout" value={studio.libraryLayout} onchange={(v) => studio.setLayout('library', v)} />

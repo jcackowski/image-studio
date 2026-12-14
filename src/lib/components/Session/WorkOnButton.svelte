@@ -5,6 +5,8 @@
 		current: boolean;
 		disabled: boolean;
 		onclick: () => void;
+		/** Its name in usage stats (`data-track`), when its clicks are counted. */
+		track?: string;
 	}
 </script>
 
@@ -13,10 +15,10 @@
 	 * The text button on Outputs cards, images in Prompts and the stage's bar that makes an image the one the next message works on.
 	 * On the working image it reads Working on, so its name carries the state (no aria-pressed: a toggle's name stays fixed).
 	 */
-	let { seq, current, disabled, onclick }: Props = $props();
+	let { seq, current, disabled, onclick, track = 'work_on' }: Props = $props();
 </script>
 
-<button class={['work-on', { current }]} type="button" {disabled} {onclick}>
+<button class={['work-on', { current }]} type="button" data-track={track} {disabled} {onclick}>
 	{current ? 'Working on' : 'Work on this'}<span class="visually-hidden"> (#{seq})</span>
 </button>
 

@@ -155,9 +155,9 @@
 	<View heading={c.title} crumb="link" fill={phone.current}>
 		{#snippet actions()}
 			{#if c.saved}
-				<HeadButton icon="recipe" label="Save as recipe" text="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
-				<HeadButton icon="edit" label="Rename this session" text="Rename" disabled={studio.isBusy} onclick={() => (renaming = true)} />
-				<HeadButton icon="trash" label="Delete this session" text="Delete" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
+				<HeadButton track="save_recipe" icon="recipe" label="Save as recipe" text="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
+				<HeadButton track="rename_session" icon="edit" label="Rename this session" text="Rename" disabled={studio.isBusy} onclick={() => (renaming = true)} />
+				<HeadButton track="delete_session" icon="trash" label="Delete this session" text="Delete" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
 			{/if}
 		{/snippet}
 
@@ -196,10 +196,10 @@
 						<Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="box" docked />
 					</div>
 					<nav class="tools" aria-label="Session panels">
-						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('outputs'))} disabled={!c.items.length}>
+						<button class="tool" type="button" aria-haspopup="dialog" data-track="sheet_outputs" onclick={() => openPopup(sheet('outputs'))} disabled={!c.items.length}>
 							<Icon name="history" /><span class="tool-label">Outputs <span class="mono count">{c.items.length}</span></span>
 						</button>
-						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('refs'))}>
+						<button class="tool" type="button" aria-haspopup="dialog" data-track="sheet_refs" onclick={() => openPopup(sheet('refs'))}>
 							{#if boardOn.length}
 								<span class="stack" aria-hidden="true">
 									{#each boardOn.slice(0, 3) as r (r.id)}<img src={r.preview || thumbUrl(r.path, r.id)} alt="" />{/each}
@@ -209,7 +209,7 @@
 							{/if}
 							<span class={['tool-label', { on: boardOn.length > 0 }]}>References <span class="mono count">{boardOn.length}/{c.boardRefs.length}</span></span>
 						</button>
-						<button class="tool" type="button" aria-haspopup="dialog" onclick={() => openPopup(sheet('prompts'))}>
+						<button class="tool" type="button" aria-haspopup="dialog" data-track="sheet_prompts" onclick={() => openPopup(sheet('prompts'))}>
 							<Icon name="prompts" /><span class="tool-label">Prompts <span class="mono count">{messages}</span></span>
 						</button>
 					</nav>

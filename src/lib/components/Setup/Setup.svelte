@@ -9,6 +9,7 @@
 	import BrowserSection from './BrowserSection.svelte';
 	import RestoreButton from './RestoreButton.svelte';
 	import { libraryBackup } from '#lib/client/backup.svelte.ts';
+	import { track } from '#lib/client/analytics.ts';
 
 	/** First run, or a return without a usable folder or key: OpenRouter and the library folder, then Open library. */
 	interface Props {
@@ -158,6 +159,7 @@
 			} catch (err) {
 				return fail(`Could not check the key: ${(err as Error).message}`);
 			}
+			if (!activeKey) track('connect_openrouter', { method: 'own_key', outcome: info ? 'ok' : 'failed' });
 			if (!info) return fail(activeKey ? 'OpenRouter no longer accepts this key. Remove it and connect again.' : 'OpenRouter did not accept that key. Check it and paste it again.');
 			await place.remember(chosen);
 			if (remember) await saveKey(key);
@@ -230,7 +232,7 @@
 		</div>
 
 		<div class="actions">
-			<button class="btn primary" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open library'}</button>
+			<button class="btn primary" type="submit" data-track="open_library" disabled={busy}>{busy ? 'Checking…' : 'Open library'}</button>
 		</div>
 	</form>
 </main>

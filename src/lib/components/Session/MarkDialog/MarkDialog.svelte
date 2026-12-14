@@ -186,7 +186,7 @@
 		<div class="editor">
 			<div class="bar">
 				<h2 id={headingId}>Mark changes on #{seq}</h2>
-				<button class="btn primary small done" type="button" onclick={done}>Done</button>
+				<button class="btn primary small done" type="button" data-track="marks_done" onclick={done}>Done</button>
 			</div>
 			<p class="hint how" id="{uid}-how">
 				Draw around each area to change, or tap it for a small circle, then say what to change in it. Only the marked areas change; everything else stays as
@@ -271,7 +271,7 @@
 									<div class="area-head">
 										<span class="badge" aria-hidden="true" style:background={colour(i)}>{i + 1}</span>
 										<label class="area-label" for="{uid}-note-{i}">Area {i + 1} <span class="hint">({MARK_COLOURS[i]}, {position(m.points)})</span></label>
-										<button class="btn small" type="button" aria-pressed={redraw === i} onclick={() => (redraw = redraw === i ? null : i)}>Redraw<span class="visually-hidden"> area {i + 1}</span></button>
+										<button class="btn small" type="button" data-track="redraw_area" aria-pressed={redraw === i} onclick={() => (redraw = redraw === i ? null : i)}>Redraw<span class="visually-hidden"> area {i + 1}</span></button>
 										<IconButton icon="close" label="Delete" detail={`area ${i + 1}`} tone="danger" onclick={() => remove(i)} />
 									</div>
 									<textarea

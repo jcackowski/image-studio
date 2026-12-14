@@ -13,6 +13,7 @@
 	import FallbackSection from './FallbackSection.svelte';
 	import BackupSection from './BackupSection.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
+	import { track } from '#lib/client/analytics.ts';
 
 	/**
 	 * The OpenRouter key, library folder, backup, free-model fallback and theme. Each applies on its own: a new key or folder
@@ -74,6 +75,7 @@
 		keyBusy = true;
 		try {
 			const info = await checkKey(key);
+			track('connect_openrouter', { method: 'own_key', outcome: info ? 'ok' : 'failed' });
 			if (!info) {
 				keyError = 'OpenRouter did not accept that key. Check it and paste it again.';
 				return;

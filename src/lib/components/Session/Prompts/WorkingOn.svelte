@@ -91,7 +91,7 @@
 		{/if}
 		{#if onnewshot}
 			<span class="actions">
-				<button class="btn small" type="button" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New<span class="shot-word"> shot</span></button>
+				<button class="btn small" type="button" data-track="new_shot" {disabled} onclick={onnewshot}><Icon name="plus" size={14} />New<span class="shot-word"> shot</span></button>
 			</span>
 		{/if}
 		<span class="toggle">{@render toggle()}</span>

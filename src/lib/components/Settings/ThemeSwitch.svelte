@@ -30,7 +30,7 @@
 	<div class="seg">
 		{#each THEMES as t (t.value)}
 			<label class="seg-item">
-				<input type="radio" name={`${uid}-theme`} value={t.value} checked={theme === t.value} onchange={() => choose(t.value)} />
+				<input type="radio" name={`${uid}-theme`} data-track="theme_{t.value}" value={t.value} checked={theme === t.value} onchange={() => choose(t.value)} />
 				<Icon name={t.value} size={16} /><span>{t.label}</span>
 			</label>
 		{/each}

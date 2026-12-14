@@ -114,9 +114,9 @@
 						<span class="role">{ref.label}</span>
 						<RolePicker role={ref.role} label={ref.label} disabled={busy} onchange={(role) => onrole(i, role)} />
 						<span class="tools">
-							<IconButton icon={sent ? 'checked' : 'unchecked'} label="Send with messages" detail={ref.label} pressed={sent} tone="ok" disabled={busy} onclick={() => ontoggle(ref.id)} />
-							<IconButton icon="edit" label="Rename" detail={ref.label} disabled={busy} onclick={() => onrename(i)} />
-							<IconButton icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
+							<IconButton track="ref_toggle" icon={sent ? 'checked' : 'unchecked'} label="Send with messages" detail={ref.label} pressed={sent} tone="ok" disabled={busy} onclick={() => ontoggle(ref.id)} />
+							<IconButton track="ref_rename" icon="edit" label="Rename" detail={ref.label} disabled={busy} onclick={() => onrename(i)} />
+							<IconButton track="ref_remove" icon="close" label="Remove" detail={ref.label} tone="danger" disabled={busy} onclick={() => onremove(i)} />
 						</span>
 					</div>
 				</li>
@@ -125,6 +125,7 @@
 				<button
 					type="button"
 					class={['drop-btn', { dragging }]}
+					data-track="ref_add"
 					data-drop-zone
 					bind:this={zone}
 					disabled={busy}

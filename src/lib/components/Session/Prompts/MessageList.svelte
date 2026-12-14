@@ -95,7 +95,7 @@
 				{@const url = thumbUrl(item.files[0], item.sha256[0])}
 				{@const from = triedOn(c, item)}
 				<div class="result-row">
-					<button class="result" type="button" onclick={() => onview(item)}>
+					<button class="result" type="button" data-track="view_result" onclick={() => onview(item)}>
 						<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
 						<span>
 							<span class="seq">Image #{item.seq}</span>

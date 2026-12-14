@@ -225,18 +225,18 @@
 			<div class="bar-actions">
 				{#if working && !damaged}{@render markButton()}{/if}
 				{#if !damaged}
-					<Tip text="Open in new tab" class="labelled"><button class="btn small bar-btn" type="button" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="bar-label">Open in new tab</span></button></Tip>
+					<Tip text="Open in new tab" class="labelled"><button class="btn small bar-btn" type="button" data-track="open_image_tab" onclick={() => open(shown)}><Icon name="external" size={16} /><span class="bar-label">Open in new tab</span></button></Tip>
 					{#if url}
-						<Tip text="Download" class="labelled"><button class="btn small bar-btn" type="button" onclick={() => (downloading = shown)}><Icon name="download" size={16} /><span class="bar-label">Download</span></button></Tip>
+						<Tip text="Download" class="labelled"><button class="btn small bar-btn" type="button" data-track="download_image" onclick={() => (downloading = shown)}><Icon name="download" size={16} /><span class="bar-label">Download</span></button></Tip>
 						<span class="zoom-tools">
-							<Tip text="Zoom out"><button class="btn small bar-btn" type="button" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button></Tip>
-							<Tip text="Zoom in"><button class="btn small bar-btn" type="button" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button></Tip>
+							<Tip text="Zoom out"><button class="btn small bar-btn" type="button" data-track="zoom_out" disabled={!zoom.zoomed} onclick={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="visually-hidden">Zoom out</span></button></Tip>
+							<Tip text="Zoom in"><button class="btn small bar-btn" type="button" data-track="zoom_in" disabled={!zoom.canZoomIn} onclick={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="visually-hidden">Zoom in</span></button></Tip>
 						</span>
 					{/if}
 				{/if}
 				<span class="delete">
 					<Tip text="Delete image #{shown.seq}">
-						<button class="btn small bar-btn remove" type="button" disabled={busy} onclick={() => ondelete(shown)}><Icon name="trash" size={16} /><span class="visually-hidden">Delete image #{shown.seq}</span></button>
+						<button class="btn small bar-btn remove" type="button" data-track="delete_image" disabled={busy} onclick={() => ondelete(shown)}><Icon name="trash" size={16} /><span class="visually-hidden">Delete image #{shown.seq}</span></button>
 					</Tip>
 				</span>
 			</div>
@@ -274,7 +274,7 @@
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
-							<Tip text="More"><button {...props} class="btn small bar-btn" type="button"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{shown.seq}</span></button></Tip>
+							<Tip text="More"><button {...props} class="btn small bar-btn" type="button" data-track="image_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{shown.seq}</span></button></Tip>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Portal>
@@ -337,7 +337,7 @@
 			{:else}
 				<p>Your first image appears here. Describe it in the message box, or start from an image of your own: drop it here or choose one.</p>
 			{/if}
-			<button class="btn" type="button" disabled={busy} onclick={() => fileInput?.click()}>Start from an image…</button>
+			<button class="btn" type="button" data-track="start_from_image" disabled={busy} onclick={() => fileInput?.click()}>Start from an image…</button>
 			<input bind:this={fileInput} class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" tabindex="-1" aria-hidden="true" onchange={pickFile} />
 		</div>
 	{/if}
@@ -373,7 +373,7 @@
 <!-- After the position: at the end of the caption line on a roomy stage, and of the bar under the image on a compact one. -->
 {#snippet stepButton(by: -1 | 1)}
 	<Tip text={by < 0 ? 'Previous image (←)' : 'Next image (→)'}>
-		<button class="btn small step" type="button" data-step={by} aria-keyshortcuts={by < 0 ? 'ArrowLeft' : 'ArrowRight'} onclick={() => step(by)}>
+		<button class="btn small step" type="button" data-track="step_image" data-step={by} aria-keyshortcuts={by < 0 ? 'ArrowLeft' : 'ArrowRight'} onclick={() => step(by)}>
 			<Icon name={by < 0 ? 'left' : 'right'} size={18} /><span class="visually-hidden">{by < 0 ? 'Previous image' : 'Next image'}</span>
 		</button>
 	</Tip>
@@ -388,7 +388,7 @@
 {#snippet markButton()}
 	{@const label = marked ? `Edit marks (${marked})` : 'Mark changes'}
 	<Tip text={label} class="labelled">
-		<button class="btn small bar-btn" type="button" disabled={busy} onclick={onmark}>
+		<button class="btn small bar-btn" type="button" data-track="mark_image" disabled={busy} onclick={onmark}>
 			<Icon name="edit" size={16} /><span class="bar-label">{label}</span>{#if marked}<span class="bar-count mono" aria-hidden="true">{marked}</span>{/if}
 		</button>
 	</Tip>
@@ -415,7 +415,7 @@
 			{@const url = thumbUrl(item.files[0], item.sha256[0])}
 			{@const damaged = isDamaged(item.files[0])}
 			<li class={['frame', { selected: isCurrent, viewed: isViewed }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-				<button class="thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
+				<button class="thumb" data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
 					{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
 					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', working on' : ''}{isViewed ? ', viewing' : ''}, show it large</span>
 				</button>
@@ -426,8 +426,8 @@
 					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
 				</div>
 				<div class="actions">
-					<IconButton icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
-					<IconButton icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
+					<IconButton track="use_as_reference" icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
+					<IconButton track="delete_image" icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
 				</div>
 			</li>
 		{/each}

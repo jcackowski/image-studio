@@ -5,6 +5,7 @@
 	import '#lib/styles/global.css';
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Setup from '#lib/components/Setup/index.ts';
 	import Studio from '#lib/components/Studio/index.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
@@ -13,6 +14,8 @@
 	import { libraryPlace } from '#lib/client/library-place.ts';
 	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
 	import { setConnection } from '#lib/client/connection.ts';
+	import { startTracking, track, trackView } from '#lib/client/analytics.ts';
+	import { viewOf } from '#lib/client/routes.ts';
 	import { setApiKey, useFolder } from '#lib/data/context.ts';
 	import type { LayoutProps } from './$types';
 
@@ -41,6 +44,15 @@
 	/** Where the library lives in this browser; null where neither a folder nor browser storage can be used. */
 	const place = libraryPlace();
 
+	onMount(startTracking);
+
+	// Page views are sent to an outside service, so this runs as an effect: one per view shown, by its view rather than its
+	// address (no session or recipe ids), and setup counts as its own view.
+	$effect(() => {
+		if (phase === 'setup') trackView('setup');
+		else if (phase === 'ready') trackView(viewOf(page.route.id));
+	});
+
 	onMount(async () => {
 		if (!place) {
 			phase = 'unsupported';
@@ -66,7 +78,7 @@
 			remembered = false;
 		}
 		// Straight in when the browser still allows the folder; otherwise a click is needed to ask again.
-		if (savedFolder && savedKey && (await place!.usable(savedFolder).catch(() => false))) connect(savedFolder, savedKey, remembered);
+		if (savedFolder && savedKey && (await place!.usable(savedFolder).catch(() => false))) connect(savedFolder, savedKey, remembered, 'saved');
 		else phase = 'setup';
 	}
 
@@ -83,6 +95,7 @@
 		const pending = await takePending();
 		const problem = checkCallback(pending, reply.state);
 		if (problem || !pending) {
+			track('connect_openrouter', { method: 'connect', outcome: 'failed' });
 			connectError = `Couldn't finish connecting to OpenRouter. ${problem} Connect again.`;
 			phase = 'setup';
 			return true;
@@ -93,17 +106,19 @@
 			if (pending.remember) await saveKey(key);
 			else await forgetKey();
 		} catch (err) {
+			track('connect_openrouter', { method: 'connect', outcome: 'failed' });
 			connectError = `Couldn't finish connecting to OpenRouter: ${(err as Error).message} Connect again.`;
 			setupFolder = pending.folder;
 			phase = 'setup';
 			return true;
 		}
+		track('connect_openrouter', { method: 'connect', outcome: 'ok' });
 		savedKey = key;
 		remembered = pending.remember;
 		const folder = pending.folder ?? savedFolder;
 		if (folder && (await place!.usable(folder).catch(() => false))) {
 			if (pending.folder) await place!.remember(pending.folder).catch(() => {});
-			connect(folder, key, pending.remember);
+			connect(folder, key, pending.remember, 'setup');
 		} else {
 			setupFolder = pending.folder;
 			phase = 'setup';
@@ -135,7 +150,8 @@
 		savedKey = '';
 	}
 
-	function connect(folder: FileSystemDirectoryHandle, key: string, remember: boolean) {
+	function connect(folder: FileSystemDirectoryHandle, key: string, remember: boolean, from: 'setup' | 'saved' | 'settings' = 'settings') {
+		track('open_library', { storage: place!.kind, from });
 		connectError = '';
 		setupFolder = null;
 		remembered = remember;
@@ -190,7 +206,7 @@
 		<button class="btn primary" type="button" onclick={useHere}>Use it here</button>
 	</main>
 {:else if phase === 'setup'}
-	<Setup place={place!} savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} onready={connect} onkeyremoved={keyRemoved} />
+	<Setup place={place!} savedFolder={setupFolder ?? savedFolder} {savedKey} {remembered} {connectError} onready={(folder, key, remember) => connect(folder, key, remember, 'setup')} onkeyremoved={keyRemoved} />
 {/if}
 
 {#if connection > 0}

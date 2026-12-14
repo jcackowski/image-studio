@@ -69,6 +69,7 @@
 	<ul class="nav">
 		<NavItem
 			href={routes.library}
+			track="nav_library"
 			icon="library"
 			label="Library"
 			current={view === 'library' ? 'page' : view === 'session' ? 'true' : undefined}
@@ -79,6 +80,7 @@
 		/>
 		<NavItem
 			href={routes.trash}
+			track="nav_trash"
 			icon="trash"
 			label="Trash"
 			current={view === 'trash' ? 'page' : undefined}
@@ -94,6 +96,7 @@
 	<ul class="nav">
 		<NavItem
 			href={routes.recipes}
+			track="nav_recipes"
 			icon="recipe"
 			label="Recipes"
 			current={view === 'recipes' ? 'page' : undefined}
@@ -102,9 +105,10 @@
 			showZero
 			onclick={chose}
 		/>
-		<NavItem href={routes.usage} icon="usage" label="Usage" current={view === 'usage' ? 'page' : undefined} onclick={chose} />
+		<NavItem track="nav_usage" href={routes.usage} icon="usage" label="Usage" current={view === 'usage' ? 'page' : undefined} onclick={chose} />
 		<NavItem
 			href={routes.allTrash}
+			track="nav_all_trash"
 			icon="alltrash"
 			label="All trash"
 			current={view === 'alltrash' ? 'page' : undefined}
@@ -116,12 +120,12 @@
 
 	<div class="foot">
 		<Tip text={SETTINGS_LABEL}>
-			<a class="foot-button" href={routes.settings} aria-current={view === 'settings' ? 'page' : undefined} onclick={chose}>
+			<a class="foot-button" href={routes.settings} data-track="nav_settings" aria-current={view === 'settings' ? 'page' : undefined} onclick={chose}>
 				<Icon name="gear" /><span class="visually-hidden">{SETTINGS_LABEL}</span>
 			</a>
 		</Tip>
 		<Tip text={HELP_LABEL}>
-			<a class="foot-button" href={routes.help} aria-current={view === 'help' ? 'page' : undefined} onclick={chose}>
+			<a class="foot-button" href={routes.help} data-track="nav_help" aria-current={view === 'help' ? 'page' : undefined} onclick={chose}>
 				<Icon name="help" /><span class="visually-hidden">{HELP_LABEL}</span>
 			</a>
 		</Tip>

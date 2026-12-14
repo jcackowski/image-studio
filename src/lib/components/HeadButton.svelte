@@ -17,12 +17,14 @@
 		/** Unavailable but still focusable, so the tooltip and label can explain why. */
 		unavailable?: boolean;
 		onclick: () => void;
+		/** Its name in usage stats (`data-track`), when its clicks are counted. */
+		track?: string;
 	}
 
-	let { icon, label, text, title, disabled = false, unavailable = false, onclick }: Props = $props();
+	let { icon, label, text, title, disabled = false, unavailable = false, onclick, track }: Props = $props();
 </script>
 
-<button class="head-button" type="button" {disabled} aria-disabled={unavailable ? 'true' : undefined} aria-label={label} {onclick} title={title ?? label}>
+<button class="head-button" type="button" data-track={track} {disabled} aria-disabled={unavailable ? 'true' : undefined} aria-label={label} {onclick} title={title ?? label}>
 	<Icon name={icon} size={16} /><span class="text" aria-hidden="true">{text}</span>
 </button>
 

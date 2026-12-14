@@ -107,7 +107,7 @@
 	<p class="hint" id="{uid}-cap-hint">OpenRouter shows this cap and a {expiryDays}-day expiry before you approve the key, and you can change either there. A cap limits spending; it isn't a charge.</p>
 
 	<div class="connect">
-		<button class="btn primary" type="button" disabled={busy} onclick={() => onconnect(limit)} bind:this={connectButton}>Connect OpenRouter</button>
+		<button class="btn primary" type="button" data-track="connect_openrouter" disabled={busy} onclick={() => onconnect(limit)} bind:this={connectButton}>Connect OpenRouter</button>
 		<p class="hint">Takes you to OpenRouter to sign in or create an account, then back here.</p>
 	</div>
 

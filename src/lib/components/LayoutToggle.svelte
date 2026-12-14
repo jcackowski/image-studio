@@ -19,7 +19,7 @@
 	<legend class="visually-hidden">Layout</legend>
 	{#each OPTIONS as o (o.value)}
 		<label class="opt" title={`${o.label} view`}>
-			<input type="radio" {name} value={o.value} checked={value === o.value} onchange={() => onchange(o.value)} />
+			<input type="radio" {name} data-track="layout_{o.value}" value={o.value} checked={value === o.value} onchange={() => onchange(o.value)} />
 			<Icon name={o.icon} size={16} /><span>{o.label}</span>
 		</label>
 	{/each}

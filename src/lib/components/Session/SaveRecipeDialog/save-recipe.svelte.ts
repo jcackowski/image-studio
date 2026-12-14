@@ -6,6 +6,7 @@ import type { Composer } from '#lib/client/composer.svelte.ts';
 import { contentFromSession, emptyContent, linesToDraft, recipeProblem } from '#lib/recipe-rules.ts';
 import { refLabel } from '#lib/slug.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
+import { track } from '#lib/client/analytics.ts';
 import type { Aspect, KeepItem, Recipe, Ref, SessionItem } from '#lib/types.ts';
 
 /** An image that can be saved with the recipe: the working image, a board reference, or a recipe's reference. */
@@ -209,6 +210,7 @@ export class SaveRecipeState {
 				content,
 				from: { workspace: this.c.workspace, session: session.id }
 			});
+			track('create_recipe', { from: 'session' });
 			await this.studio.loadRecipes();
 			return recipe;
 		} catch (e) {

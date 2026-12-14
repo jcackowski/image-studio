@@ -5,6 +5,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Progress from '#lib/components/BackupProgress.svelte';
 	import { libraryBackup } from '#lib/client/backup.svelte.ts';
+	import { track } from '#lib/client/analytics.ts';
 
 	/**
 	 * Restore from backup: choose a zip, confirm when it replaces a library, then restore with progress. Into browser
@@ -77,6 +78,7 @@
 		try {
 			const into = await restoreLibrary(file, target, { signal: abort.signal, onProgress: (p) => (progress = p) });
 			pending = null;
+			track('restore_library', { storage: target.source });
 			onrestored(into, file);
 		} catch (e) {
 			error =
@@ -106,7 +108,7 @@
 	<Progress label="Restoring" {progress} oncancel={() => abort?.abort()} />
 {:else}
 	<div>
-		<button class="btn" type="button" {disabled} onclick={choose}>Restore from backup…</button>
+		<button class="btn" type="button" data-track="restore_backup" {disabled} onclick={choose}>Restore from backup…</button>
 	</div>
 {/if}
 <div role="alert">{#if error}<p class="error">{error}</p>{/if}</div>

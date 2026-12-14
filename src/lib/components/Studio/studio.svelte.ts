@@ -13,6 +13,7 @@ import { blankSession, DEFAULT_SHAPE, fitShape, setCleanupModel, setTarget } fro
 import { askedShape, nextMessage, shapeSettled, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMATS } from '#lib/types.ts';
+import { track } from '#lib/client/analytics.ts';
 import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, Shape, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
 
 export type Layout = 'grid' | 'list';
@@ -399,6 +400,7 @@ export class StudioState {
 		const problem = this.recipeNameProblem(name);
 		if (problem) throw new Error(problem);
 		const r = await api.createRecipe({ name: name.trim() });
+		track('create_recipe', { from: 'blank' });
 		await this.loadRecipes();
 		await goto(routes.recipe(r.id));
 		this.say(`Created ${r.name}. Add its Always lines and references, then save.`);
