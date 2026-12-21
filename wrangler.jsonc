@@ -12,6 +12,7 @@
 		// gets the app. Any other request for a missing file goes to worker/index.js, which answers 404.
 		"not_found_handling": "single-page-application"
 	},
+	"routes": [{ "pattern": "imagestudio.jaycackowski.com", "custom_domain": true }],
 	// Branch previews live at <branch>-image-studio.jaycackowski.workers.dev, which Cloudflare marks noindex.
 	// Their scripts are blocked: the Content-Security-Policy in static/_headers allows scripts only by full address.
 	"workers_dev": true,
