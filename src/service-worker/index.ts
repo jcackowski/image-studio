@@ -13,7 +13,9 @@ const url = (path: string) => new URL(path.replace(/^\//, ''), self.registration
 // The page shell, fetched as the site root: every host serves the app there, but not every host
 // (vite preview, for one) serves 200.html under its own name.
 const SHELL = url('');
-const PRECACHE = new Set([...immutable, ...assets].map((f) => url(f.path)).concat(SHELL));
+// static/_headers is the host's header rules: it's in the build but never served, so it can't be precached.
+const served = (f: { path: string }) => !f.path.endsWith('/_headers') && f.path !== '_headers';
+const PRECACHE = new Set([...immutable, ...assets].filter(served).map((f) => url(f.path)).concat(SHELL));
 
 const usable = (href: string, response: Response) => isBuiltFile(href, SHELL, response);
 

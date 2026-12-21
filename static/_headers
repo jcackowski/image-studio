@@ -1,0 +1,20 @@
+# Response headers for Cloudflare Workers static assets. Rules for different paths are combined.
+#
+# The full policy, with the hash of SvelteKit's start-up script, is a <meta> tag in index.html. The browser
+# enforces both, so a script must pass each. This header adds what the <meta> policy can't:
+# - frame-ancestors: no other site may show the app in a frame.
+# - script-src by full address: only the app's own files run, on the live site and its workers.dev address.
+#   'self' would also allow any script Cloudflare adds under /cdn-cgi/ in the page holding the key.
+#   Google Tag Manager and the Google tag it loads are allowed by path too (usage stats, src/lib/client/analytics.ts).
+#   'unsafe-inline' here only lets the <meta> policy's hash decide about SvelteKit's inline start-up script.
+# - worker-src: the service worker, which script-src no longer covers by path.
+# X-Robots-Tag: search engines never index the app, follow its links, or keep copies; robots.txt also disallows crawling.
+# Built files under /_app/immutable/ keep the default caching (revalidated by ETag): a header set for them would
+# also land on the 404 for a missing one, and a long-lived one would keep the 404 after the file goes live.
+/*
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; script-src 'unsafe-inline' https://imagestudio.jaycackowski.com/_app/ https://imagestudio.jaycackowski.com/theme-init.js https://imagestudio.jaycackowski.com/gtm-init.js https://image-studio.jaycackowski.workers.dev/_app/ https://image-studio.jaycackowski.workers.dev/theme-init.js https://image-studio.jaycackowski.workers.dev/gtm-init.js https://www.googletagmanager.com/gtm.js https://www.googletagmanager.com/gtag/; worker-src 'self'
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
