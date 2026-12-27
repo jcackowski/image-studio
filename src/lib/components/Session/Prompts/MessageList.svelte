@@ -93,33 +93,33 @@
 			<p class="text">{m.text}</p>
 			{#if note || m.cleanedBy}<p class="meta">{#if m.cleanedBy}Cleaned up by {shortName(m.cleanedBy)}.{/if} {note ? `${note}.` : ''}</p>{/if}
 			{#if item || m.result || m.error || retry}
-			<div class="result-row">
-				{#if item}
-					{@const url = thumbUrl(item.files[0], item.sha256[0])}
-					<button class="result" type="button" data-track="view_result" onclick={() => onview(item)}>
-						<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
-						<span>
-							<span class="seq">Image #{item.seq}</span>
-							<span class="mono cost">{costLabel(item.costUsd)}</span>
-						</span>
-						<span class="visually-hidden">, show it large</span>
-					</button>
-				{:else if m.result}
-					<p class="meta">Its image is no longer in this session.</p>
-				{:else if m.error}
-					<p class="error-line">{m.error}</p>
-				{/if}
-				{#if retry}
-					<IconButton
-						icon="refresh"
-						label="Try again"
-						detail={retry.kind === 'marks' ? `: put these marks back on #${retry.from.seq}` : `: put this message back in the box${item ? `, from image #${item.seq}` : ''}`}
-						disabled={studio.isBusy || c.planning !== null}
-						onclick={() => ontryagain(m)}
-						track="try_again"
-					/>
-				{/if}
-			</div>
+				<div class="result-row">
+					{#if item}
+						{@const url = thumbUrl(item.files[0], item.sha256[0])}
+						<button class="result" type="button" data-track="view_result" onclick={() => onview(item)}>
+							<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
+							<span>
+								<span class="seq">Image #{item.seq}</span>
+								<span class="mono cost">{costLabel(item.costUsd)}</span>
+							</span>
+							<span class="visually-hidden">, show it large</span>
+						</button>
+					{:else if m.result}
+						<p class="meta">Its image is no longer in this session.</p>
+					{:else if m.error}
+						<p class="error-line">{m.error}</p>
+					{/if}
+					{#if retry}
+						<IconButton
+							icon="refresh"
+							label="Try again"
+							detail={retry.kind === 'marks' ? `: put these marks back on #${retry.from.seq}` : `: put this message back in the box${item ? `, from image #${item.seq}` : ''}`}
+							disabled={studio.isBusy || c.planning !== null}
+							onclick={() => ontryagain(m)}
+							track="try_again"
+						/>
+					{/if}
+				</div>
 			{/if}
 		</li>
 		{/if}

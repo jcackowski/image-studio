@@ -377,6 +377,34 @@ export class StudioState {
 		}
 	}
 
+	/**
+	 * Moves some of the Library's sessions to another workspace, one at a time, and stays in this one. One that can't
+	 * be moved is named with the reason, and the rest still move. Returns the ids that stayed.
+	 */
+	async moveSessions(cards: SessionCard[], to: Workspace): Promise<string[]> {
+		const from = this.workspace;
+		const stayed: { id: string; why: string }[] = [];
+		this.libBusy = true;
+		try {
+			for (const { session: s } of cards) {
+				try {
+					await this.#move(s.id, from, to.id);
+				} catch (e) {
+					stayed.push({ id: s.id, why: `"${s.title || 'Untitled session'}": ${(e as Error).message}` });
+				}
+			}
+			await Promise.all([this.reloadCards(), this.trash.load(), this.loadRecipes()]);
+		} catch (e) {
+			this.sayError((e as Error).message);
+		} finally {
+			this.libBusy = false;
+		}
+		const moved = cards.length - stayed.length;
+		if (moved) this.say(`Moved ${moved === 1 && cards.length === 1 ? `"${cards[0].session.title || 'Untitled session'}"` : plural(moved, 'session')} to ${to.name}.`);
+		if (stayed.length) this.sayError(`Couldn't move ${stayed.map((x) => x.why).join(' ')}`);
+		return stayed.map((x) => x.id);
+	}
+
 	async reloadItems(c: Composer) {
 		if (c.saved) c.items = await api.sessionItems(c.workspace, c.session.id);
 	}

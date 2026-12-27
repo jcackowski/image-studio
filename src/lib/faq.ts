@@ -124,6 +124,10 @@ export const FAQ: FaqGroup[] = [
 			{
 				q: 'What are workspaces for?',
 				a: ['Keeping projects apart. Each workspace has its own Library and Trash. Choose **New workspace…** in the sidebar to add one; **Default** is always there for one-off images.']
+			},
+			{
+				q: 'Can I move a session to another workspace?',
+				a: ['Yes. Open it and choose **Move** in its heading, or **Move to workspace…** in its title menu on a phone, then pick a workspace or make a new one. To move several, choose **Select** in the Library, tick them and choose **Move to…**. A session’s images and chat go with it, and its new images then follow the rules of the workspace it is in.']
 			}
 		]
 	},

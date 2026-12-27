@@ -5,42 +5,55 @@
 	import { routes } from '#lib/client/routes.ts';
 	import type { SessionCard } from '#lib/types.ts';
 
-	/** A workspace's sessions as a grid of tiles or a list of rows; each opens its session. */
+	/** A workspace's sessions as a grid of tiles or a list of rows; each opens its session, or is ticked while selecting. */
 	interface Props {
 		cards: SessionCard[];
 		layout?: 'grid' | 'list';
 		/** Sessions with a task running, and what it is ("generating"). */
 		working?: Map<string, string>;
+		/** The ticked sessions' ids while selecting; null when the tiles open their sessions. */
+		selected?: ReadonlySet<string> | null;
+		onselect?: (id: string) => void;
+		disabled?: boolean;
 	}
 
-	let { cards, layout = 'grid', working = new Map() }: Props = $props();
+	let { cards, layout = 'grid', working = new Map(), selected = null, onselect, disabled = false }: Props = $props();
 
 	const { near, whenNear } = nearTracker();
 	const count = (n: number) => (n === 0 ? 'No images yet' : plural(n, 'image'));
 </script>
 
+{#snippet body(card: SessionCard)}
+	{@const s = card.session}
+	{@const cover = card.cover}
+	{@const url = cover && near.has(s.id) ? thumbUrl(cover.files[0], cover.sha256[0]) : undefined}
+	<span class="thumb" aria-hidden="true">
+		{#if url}<img src={url} alt="" />{:else if cover && isDamaged(cover.files[0])}<span class="damaged">Damaged</span>{/if}
+	</span>
+	<span class="info">
+		<span class="title">{s.title || 'Untitled session'}</span>
+		<span class="row">
+			<span>{count(card.images)}</span>
+			{#if card.images}<span class="mono cost">{formatUsd(card.cost)}</span>{/if}
+		</span>
+		<span class="when">
+			{#if working.has(s.id)}<span class="working">{working.get(s.id)}</span>{:else}Updated {formatDateTime(s.updatedAt)}{/if}
+		</span>
+	</span>
+{/snippet}
+
 <ul class={layout}>
 	{#each cards as card (card.session.id)}
-		{@const s = card.session}
-		{@const cover = card.cover}
-		{@const url = cover && near.has(s.id) ? thumbUrl(cover.files[0], cover.sha256[0]) : undefined}
-		{@const title = s.title || 'Untitled session'}
+		{@const id = card.session.id}
 		<li>
-			<a class="item" href={routes.session(s.id)} data-track="open_session" {@attach whenNear(s.id)}>
-				<span class="thumb" aria-hidden="true">
-					{#if url}<img src={url} alt="" />{:else if cover && isDamaged(cover.files[0])}<span class="damaged">Damaged</span>{/if}
-				</span>
-				<span class="info">
-					<span class="title">{title}</span>
-					<span class="row">
-						<span>{count(card.images)}</span>
-						{#if card.images}<span class="mono cost">{formatUsd(card.cost)}</span>{/if}
-					</span>
-					<span class="when">
-						{#if working.has(s.id)}<span class="working">{working.get(s.id)}</span>{:else}Updated {formatDateTime(s.updatedAt)}{/if}
-					</span>
-				</span>
-			</a>
+			{#if selected}
+				<label class={['item', 'pick', { picked: selected.has(id) }]} {@attach whenNear(id)}>
+					<span class="tick"><input type="checkbox" checked={selected.has(id)} {disabled} onchange={() => onselect?.(id)} /></span>
+					{@render body(card)}
+				</label>
+			{:else}
+				<a class="item" href={routes.session(id)} data-track="open_session" {@attach whenNear(id)}>{@render body(card)}</a>
+			{/if}
 		</li>
 	{/each}
 </ul>
@@ -115,6 +128,58 @@
 		.list .row {
 			justify-content: flex-start;
 		}
+	}
+
+	/* Selecting: the whole tile is its checkbox's label. */
+	.pick {
+		position: relative;
+		cursor: pointer;
+	}
+	.pick.picked {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.pick:has(input:focus-visible) {
+		outline: var(--focus-ring);
+		outline-offset: 2px;
+	}
+	.pick input:focus-visible {
+		outline: none;
+	}
+	.pick:has(input:disabled) {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
+	.tick {
+		display: grid;
+		place-items: center;
+		width: var(--target-min);
+		height: var(--target-min);
+	}
+	.tick input {
+		width: 18px;
+		height: 18px;
+		margin: 0;
+		accent-color: var(--accent);
+		cursor: inherit;
+	}
+	/* Over the picture's corner, on a plate of its own so it shows on any image. */
+	.grid .tick {
+		position: absolute;
+		top: var(--s-3);
+		left: var(--s-3);
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: var(--r-thumb);
+	}
+	.list .pick {
+		grid-template-columns: var(--target-min) 4rem minmax(0, 1fr);
+	}
+	.list .pick:has(input:focus-visible) {
+		outline-offset: -2px;
+	}
+	.list .picked:hover {
+		background: var(--accent-soft);
 	}
 
 	.thumb {
