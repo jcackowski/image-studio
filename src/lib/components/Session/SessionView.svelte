@@ -13,6 +13,7 @@
 	import { MAX_NAME_LENGTH } from '#lib/data/workspaces.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import HeadButton from '#lib/components/HeadButton.svelte';
+	import MoveDialog from '#lib/components/MoveDialog.svelte';
 	import NameDialog from '#lib/components/NameDialog.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
@@ -89,6 +90,7 @@
 	/** The open dialogs. */
 	let renaming = $state(false);
 	let savingRecipe = $state(false);
+	let moving = $state(false);
 	/** The board reference being renamed, by its place on the board. */
 	let renamingRef = $state<number | null>(null);
 
@@ -164,6 +166,7 @@
 			{#if c.saved}
 				<HeadButton track="save_recipe" icon="recipe" label="Save as recipe" text="Save as recipe" disabled={studio.isBusy} onclick={() => (savingRecipe = true)} />
 				<HeadButton track="rename_session" icon="edit" label="Rename this session" text="Rename" disabled={studio.isBusy} onclick={() => (renaming = true)} />
+				<HeadButton track="move_session" icon="folder" label="Move this session to another workspace" text="Move" disabled={studio.isBusy} onclick={() => (moving = true)} />
 				<HeadButton track="delete_session" icon="trash" label="Delete this session" text="Delete" disabled={studio.isBusy} onclick={() => (trashAsk = { kind: 'session' })} />
 			{/if}
 		{/snippet}
@@ -179,6 +182,7 @@
 						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
 							<DropdownMenu.Item class="menu-item" onSelect={() => (renaming = true)}><Icon name="edit" size={16} /><span class="menu-name">Rename</span></DropdownMenu.Item>
 							<DropdownMenu.Item class="menu-item" onSelect={() => (savingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">Save as recipe</span></DropdownMenu.Item>
+							<DropdownMenu.Item class="menu-item" onSelect={() => (moving = true)}><Icon name="folder" size={16} /><span class="menu-name">Move to workspace…</span></DropdownMenu.Item>
 							<DropdownMenu.Item class="menu-item" onSelect={() => (trashAsk = { kind: 'session' })}><Icon name="trash" size={16} /><span class="menu-name">Delete session</span></DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
@@ -287,6 +291,16 @@
 			initial={c.session.title}
 			onsave={(title) => act.renameSession(studio, c, title)}
 			onclose={() => (renaming = false)}
+		/>
+	{/if}
+
+	{#if moving && c.saved}
+		<MoveDialog
+			what={`"${c.title}"`}
+			workspaces={studio.workspaces.filter((w) => w.id !== c.workspace)}
+			oncreate={(name) => studio.addWorkspace(name)}
+			onmove={(w) => studio.moveOpenSession(c, w)}
+			onclose={() => (moving = false)}
 		/>
 	{/if}
 

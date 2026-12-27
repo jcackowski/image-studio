@@ -113,7 +113,7 @@
 			</ul>
 			<p class="hint">
 				Counted from this app's own log of OpenRouter calls (<code class="mono">usage/usage.jsonl</code> in your library folder), so deleted images still count.
-				{#if studio.usageWorkspace}Images count under the workspace they're in now; deleted images under the one they were made in. Prompt cleanups and image planning count under Default.{/if}
+				{#if studio.usageWorkspace}Everything counts under the workspace its session is in now, or the one it was made in when the session is gone.{/if}
 				{#if summary.unreported.tokens}Token counts are missing for {plural(summary.unreported.tokens, 'call')} made before tokens were recorded.{/if}
 			</p>
 		{:else}

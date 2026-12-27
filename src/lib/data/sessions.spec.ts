@@ -4,8 +4,9 @@ import { readText } from '#lib/data/folder.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
 import { ANY_SESSION, memoryLibrary, resultMeta } from '#lib/data/test-library.ts';
+import { createRecipe, getRecipe } from '#lib/data/recipes.ts';
 import { resultSaved, setAspect } from '#lib/session-changes.ts';
-import { createSession, deleteSessionForever, emptyTrashedSessions, getSession, listSessions, listTrashedSessions, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, trashSession, workingOf } from '#lib/data/sessions.ts';
+import { createSession, deleteSessionForever, emptyTrashedSessions, finishMoves, getSession, listSessions, listTrashedSessions, moveSession, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, sessionWorkspaces, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { createWorkspace } from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -266,5 +267,107 @@ describe('sessions', () => {
 		const { workspaces, skipped } = await listWorkspaces();
 		expect(workspaces.map((w) => w.id)).toEqual(['default']);
 		expect(skipped).toEqual([]);
+	});
+});
+
+describe('moveSession', () => {
+	/** A session in Default with a live and a deleted image and a recipe saved from it, a neighbour, and a workspace to move to. */
+	async function setUp() {
+		const comics = (await createWorkspace('Comics')).id;
+		const s = await createSession('default', { title: 'Fox' });
+		const other = await createSession('default', { title: 'Owl' });
+		const live = await lib.saveOutputs([{ bytes: PNG }], meta('Fox', 'default', s.id));
+		const gone = await lib.saveOutputs([{ bytes: PNG }], meta('Fox 2', 'default', s.id));
+		await lib.trashResult('default', gone.id);
+		const theirs = await lib.saveOutputs([{ bytes: PNG }], meta('Owl', 'default', other.id));
+		const recipe = await createRecipe({ name: 'Fox look', from: { workspace: 'default', session: s.id } });
+		return { comics, s, other, live, gone, theirs, recipe };
+	}
+	type SetUp = Awaited<ReturnType<typeof setUp>>;
+
+	/** Everything of the session is in Comics, once, and nothing else has moved. */
+	async function expectMoved({ comics, s, other, live, gone, theirs, recipe }: SetUp) {
+		expect(await getSession(comics, s.id)).toEqual({ ...s, workspace: comics });
+		await expect(getSession('default', s.id)).rejects.toThrow(/no session/);
+		expect((await sessionItems(comics, s.id)).map((r) => r.uid)).toEqual([live.uid]);
+		expect((await lib.listTrash(comics)).map((r) => r.uid)).toEqual([gone.uid]);
+		expect((await getRecipe(recipe.id)).from).toEqual({ workspace: comics, session: s.id });
+		expect((await sessionItems('default', other.id)).map((r) => r.uid)).toEqual([theirs.uid]);
+		expect([...folder.files.keys()].filter((k) => k.startsWith('moving/'))).toEqual([]);
+		expect(await sessionWorkspaces()).toEqual(new Map([[s.id, comics], [other.id, 'default']]));
+	}
+
+	it('takes its images, deleted ones too, and keeps its dates', async () => {
+		const made = await setUp();
+		await moveSession('default', made.s.id, made.comics);
+		await expectMoved(made);
+	});
+
+	it('is finished when the library opens, or by moving again, wherever it was cut off', async () => {
+		let cuts = 0;
+		for (const resume of ['open', 'again'] as const) {
+			for (let allowed = 0; ; allowed++) {
+				folder = memoryLibrary();
+				const made = await setUp();
+				const { write, remove } = folder;
+				let left = allowed;
+				const limited = <A extends unknown[]>(fn: (...args: A) => Promise<void>) => async (...args: A) => {
+					if (left-- <= 0) throw new Error('cut off');
+					await fn(...args);
+				};
+				folder.write = limited(write);
+				folder.remove = limited(remove);
+				const cut = await moveSession('default', made.s.id, made.comics).then(
+					() => false,
+					() => true
+				);
+				Object.assign(folder, { write, remove });
+				if (!cut) {
+					await expectMoved(made);
+					break;
+				}
+				cuts++;
+				if (resume === 'open') await finishMoves();
+				else await moveSession('default', made.s.id, made.comics);
+				// Cut off before its first write, nothing has started, so opening the library leaves it where it was.
+				if (resume === 'open' && allowed === 0) expect(await getSession('default', made.s.id)).toEqual(made.s);
+				else await expectMoved(made);
+			}
+		}
+		// The note, the session, two records, the recipe, the old file and the note's removal, for each way to resume.
+		expect(cuts).toBe(14);
+	});
+
+	it('keeps a change made to the session after the move was cut off', async () => {
+		const made = await setUp();
+		const { write } = folder;
+		let left = 2;
+		folder.write = async (path, data) => {
+			if (left-- <= 0) throw new Error('cut off');
+			await write(path, data);
+		};
+		await expect(moveSession('default', made.s.id, made.comics)).rejects.toThrow('cut off');
+		folder.write = write;
+		await new Promise((r) => setTimeout(r, 5));
+		await renameSession('default', made.s.id, 'Red fox');
+		await finishMoves();
+		expect((await getSession(made.comics, made.s.id)).title).toBe('Red fox');
+	});
+
+	it('goes back when the workspace it was moving to has been deleted', async () => {
+		const made = await setUp();
+		await folder.write(`moving/${made.s.id}.json`, JSON.stringify({ session: made.s.id, from: 'default', to: 'ws_ffffff' }));
+		await finishMoves();
+		expect(await getSession('default', made.s.id)).toEqual(made.s);
+		expect(await sessionItems('default', made.s.id)).toHaveLength(1);
+		expect(await folder.size(`moving/${made.s.id}.json`)).toBeNull();
+	});
+
+	it('refuses a session in the trash and an unknown workspace, changing nothing', async () => {
+		const made = await setUp();
+		await expect(moveSession('default', made.s.id, 'ws_ffffff')).rejects.toThrow();
+		await trashSession('default', made.s.id);
+		await expect(moveSession('default', made.s.id, made.comics)).rejects.toThrow(/in the trash/);
+		expect((await sessionWorkspaces()).get(made.s.id)).toBe('default');
 	});
 });

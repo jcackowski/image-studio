@@ -3,7 +3,8 @@ import type { OutputSidecar, Session, SessionCard, SessionItem, SkippedFile, Tra
 import { folder, queued } from '#lib/data/context.ts';
 import { readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
-import { listAllResults, removeSessionResults, restoreSessionResults, trashSessionResults } from '#lib/data/library.ts';
+import { listAllResults, refileSessionResults, removeSessionResults, restoreSessionResults, trashSessionResults } from '#lib/data/library.ts';
+import { refileRecipesFrom } from '#lib/data/recipes.ts';
 import { checkSession } from '#lib/data/validate.ts';
 import { listWorkspaces, requireWorkspace } from '#lib/data/workspaces.ts';
 
@@ -180,6 +181,113 @@ export async function sessionCards(workspace: string): Promise<{ cards: SessionC
 export async function resultIn(workspace: string, uid: string): Promise<OutputSidecar | null> {
 	await requireWorkspace(workspace);
 	return (await listAllResults()).find((r) => r.uid === uid && r.workspace === workspace && !r.trashedAt) ?? null;
+}
+
+// ---------- Moving a session ----------
+
+/** A session on its way to another workspace, kept as moving/<session>.json until every file has followed it. */
+interface Move {
+	session: string;
+	from: string;
+	to: string;
+}
+
+const MOVING = 'moving';
+const moveFile = (session: string) => `${MOVING}/${session}.json`;
+
+/** The move a session was left in the middle of, or null when there is none. An unreadable note is from a move that hadn't started. */
+async function unfinishedMove(session: string): Promise<Move | null> {
+	const text = await readText(folder(), moveFile(session));
+	if (text === null) return null;
+	try {
+		const m = JSON.parse(text) as Partial<Move>;
+		return m.session === session && typeof m.from === 'string' && typeof m.to === 'string' ? { session, from: m.from, to: m.to } : null;
+	} catch {
+		return null;
+	}
+}
+
+async function readIfThere(workspace: string, id: string): Promise<Session | null> {
+	return (await folder().size(fileOf(workspace, id))) === null ? null : read(workspace, id);
+}
+
+/**
+ * Carries out a move, from the start or from wherever it was cut off: the session in its new place, its results,
+ * recipes' "Saved from", then its old file. With a copy in both places the one changed last is kept.
+ */
+async function carryOut({ session: id, from, to }: Move): Promise<void> {
+	const source = await readIfThere(from, id);
+	const copy = await readIfThere(to, id);
+	if (source && (!copy || source.updatedAt >= copy.updatedAt)) await write({ ...source, workspace: to });
+	await refileSessionResults(from, id, to);
+	await refileRecipesFrom(from, id, to);
+	await folder().remove(fileOf(from, id));
+	await folder().remove(moveFile(id));
+}
+
+/**
+ * Moves a session to another workspace with its results (its deleted ones too). Its dates don't change. A move cut
+ * off partway is finished by finishMoves, or by moving the session again.
+ */
+export function moveSession(workspace: string, id: string, to: string): Promise<void> {
+	return queued(async () => {
+		await requireWorkspace(workspace);
+		await requireWorkspace(to);
+		let from = workspace;
+		const unfinished = ID.test(id) ? await unfinishedMove(id) : null;
+		if (unfinished) {
+			await carryOut(unfinished);
+			from = unfinished.to;
+		}
+		if (from === to) return;
+		const s = await read(from, id);
+		if (s.trashedAt) throw new Error(IN_TRASH);
+		if (await readIfThere(to, id)) throw new Error('That workspace already has a session with the same id.');
+		const move: Move = { session: id, from, to };
+		await writeJson(folder(), moveFile(id), move);
+		await carryOut(move);
+	});
+}
+
+/**
+ * Finishes moves that were cut off, when a library opens. A session whose new workspace has been deleted since goes
+ * back to its old one. One that can't be finished is left for the next time, with a console warning.
+ */
+export function finishMoves(): Promise<void> {
+	return queued(async () => {
+		for (const entry of await folder().list(MOVING)) {
+			const id = entry.name.replace(/\.json$/, '');
+			if (entry.kind !== 'file' || !entry.name.endsWith('.json') || !ID.test(id)) continue;
+			try {
+				const move = await unfinishedMove(id);
+				if (!move) {
+					await folder().remove(moveFile(id));
+					continue;
+				}
+				const there = await requireWorkspace(move.to).then(
+					() => true,
+					() => false
+				);
+				await carryOut(there ? move : { session: id, from: move.to, to: move.from });
+			} catch (e) {
+				console.warn(`Couldn't finish moving the session ${id}: ${(e as Error).message}`);
+			}
+		}
+	});
+}
+
+/** The workspace each session is filed under, trashed ones included, from file names alone. */
+export async function sessionWorkspaces(): Promise<Map<string, string>> {
+	const f = folder();
+	const out = new Map<string, string>();
+	for (const w of await f.list('workspaces')) {
+		if (w.kind !== 'directory') continue;
+		for (const e of await f.list(dirOf(w.name))) {
+			const id = e.name.replace(/\.json$/, '');
+			if (e.kind === 'file' && ID.test(id)) out.set(id, w.name);
+		}
+	}
+	return out;
 }
 
 // ---------- Deleting a session ----------

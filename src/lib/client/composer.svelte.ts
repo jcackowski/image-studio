@@ -173,16 +173,18 @@ export class Composer {
 	held = $state.raw<Held | null>(null);
 
 	/** `session` is a new session not yet written (see blankSession). */
-	constructor(
-		readonly workspace: string,
-		session: Session
-	) {
-		this.key = `new:${workspace}`;
+	constructor(session: Session) {
+		this.key = `new:${session.workspace}`;
 		this.session = session;
 	}
 
 	get chat(): ChatEntry[] {
 		return this.session.chat;
+	}
+
+	/** The workspace the session is in. */
+	get workspace(): string {
+		return this.session.workspace;
 	}
 
 	/** The cleanup the text in the box is credited to: the last Clean up, or the one a message being tried again had. */

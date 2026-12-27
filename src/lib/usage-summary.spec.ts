@@ -82,7 +82,8 @@ describe('entriesForWorkspace', () => {
 		{ uid: 'r_moved', workspace: 'ws_a' },
 		{ uid: 'r_stays', workspace: 'ws_a' }
 	];
-	const pick = (ws: string) => entriesForWorkspace(lines, records, ws).map((e) => lines.indexOf(e));
+	const sessions = new Map<string, string>();
+	const pick = (ws: string) => entriesForWorkspace(lines, records, sessions, ws).map((e) => lines.indexOf(e));
 
 	it('counts an image under the workspace its result is in now', () => {
 		expect(pick('ws_a')).toEqual([0, 1, 4]);
@@ -93,8 +94,16 @@ describe('entriesForWorkspace', () => {
 		expect(pick('default')).toEqual([3, 5]);
 	});
 
+	it('counts a line under the workspace its session is in now, once its result is gone or when it has none', () => {
+		const moved: UsageEntry[] = [{ ...line(null, 'default', 'cleanup'), session: 's_moved' }, { ...line('r_gone', 'default'), session: 's_moved' }, { ...line(null, 'ws_b', 'cleanup'), session: 's_gone' }];
+		const under = (ws: string) => entriesForWorkspace(moved, records, new Map([['s_moved', 'ws_a']]), ws).map((e) => moved.indexOf(e));
+		expect(under('ws_a')).toEqual([0, 1]);
+		expect(under('ws_b')).toEqual([2]);
+		expect(under('default')).toEqual([]);
+	});
+
 	it('puts every line in exactly one workspace, so the parts add up to the total', () => {
-		const parts = ['default', 'ws_a', 'ws_b'].map((ws) => summarizeUsage(entriesForWorkspace(lines, records, ws), now).periods.all.cost);
+		const parts = ['default', 'ws_a', 'ws_b'].map((ws) => summarizeUsage(entriesForWorkspace(lines, records, sessions, ws), now).periods.all.cost);
 		const total = summarizeUsage(lines, now).periods.all.cost;
 		expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(total);
 		expect(parts.flatMap((_, i) => pick(['default', 'ws_a', 'ws_b'][i])).sort()).toEqual(lines.map((_, i) => i));

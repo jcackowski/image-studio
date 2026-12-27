@@ -219,7 +219,7 @@ export class StudioState {
 			newImage: this.fitFor(this.lastNewImage(), target),
 			cleanupModel: this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? null
 		});
-		const c = new Composer(ws, draft);
+		const c = new Composer(draft);
 		// Messages show as toasts, one status and one error per session; another session's are named.
 		c.onmessage = (kind, text) => {
 			const shown = text && c !== this.cur ? `${c.title}: ${text}` : text;
@@ -319,6 +319,8 @@ export class StudioState {
 	/** Writes the session's page copy to its file, once it has one. A change made meanwhile is kept; its own save follows. */
 	async persist(c: Composer): Promise<boolean> {
 		if (!c.saved) return true;
+		// A session on its way to another workspace is saved once it is there.
+		await this.#moving;
 		const sent = c.session;
 		try {
 			const saved = await api.saveSession(sent);
@@ -327,6 +329,51 @@ export class StudioState {
 		} catch (e) {
 			c.fail(`Couldn't save the session: ${(e as Error).message}`);
 			return false;
+		}
+	}
+
+	/** The session move being written, if any. */
+	#moving: Promise<void> | null = null;
+
+	/** Why a session can't be moved right now, or null when it can. */
+	moveProblem(id: string): string | null {
+		const c = this.composers.get(id);
+		if (!c) return null;
+		if (c.busy || c.pending) return 'Wait for its current task to finish first.';
+		if (c.unsaved || c.held) return 'Save or discard its paid image first.';
+		return null;
+	}
+
+	/** Moves one session's files, and its open copy, to another workspace. Throws when it can't be moved. */
+	async #move(id: string, from: string, to: string) {
+		const problem = this.moveProblem(id);
+		if (problem) throw new Error(problem);
+		const c = this.composers.get(id);
+		const run = async () => {
+			await api.moveSession(from, id, to);
+			if (c) c.session = { ...c.session, workspace: to };
+		};
+		const moving = run();
+		this.#moving = moving.catch(() => {});
+		try {
+			await moving;
+		} finally {
+			this.#moving = null;
+		}
+		if (c) await this.reloadItems(c);
+	}
+
+	/** Moves the open session to another workspace, which becomes the current one; the session stays open. Throws for the dialog. */
+	async moveOpenSession(c: Composer, to: Workspace) {
+		this.libBusy = true;
+		try {
+			await this.#move(c.session.id, c.workspace, to.id);
+			this.workspace = to.id;
+			writePref(WORKSPACE_KEY, to.id);
+			await Promise.all([this.reloadCards(), this.trash.load(), this.loadRecipes()]);
+			this.say(`Moved "${c.title}" to ${to.name}.`);
+		} finally {
+			this.libBusy = false;
 		}
 	}
 
@@ -442,9 +489,15 @@ export class StudioState {
 		}
 	}
 
-	async createWorkspace(name: string) {
+	/** Makes a workspace without switching to it. Throws for the dialog. */
+	async addWorkspace(name: string): Promise<Workspace> {
 		const w = await api.createWorkspace(name);
 		await this.loadWorkspaces();
+		return w;
+	}
+
+	async createWorkspace(name: string) {
+		const w = await this.addWorkspace(name);
 		await this.switchWorkspace(w.id);
 		this.say(`Created ${w.name}.`);
 	}
