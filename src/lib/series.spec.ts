@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSeries, shotGroups } from '#lib/series.ts';
+import { computeSeries, shotGroups, shotOpen } from '#lib/series.ts';
 
 const item = (id: string, parentId: string | null, minute: number) => ({
 	id,
@@ -57,5 +57,24 @@ describe('shotGroups', () => {
 			[3, 'e', false],
 			[1, 'dba', false]
 		]);
+	});
+});
+
+describe('shotOpen', () => {
+	const group = (current: boolean) => ({ shot: 'sh_1', number: 1, items: [{ uid: 'a' }, { uid: 'b' }], current });
+
+	it('is open for the shot with the working image or the shown one', () => {
+		expect(shotOpen(group(true), 'x', undefined)).toBe(true);
+		expect(shotOpen(group(false), 'b', undefined)).toBe(true);
+	});
+
+	it('is closed for other shots, and when nothing is shown', () => {
+		expect(shotOpen(group(false), 'x', undefined)).toBe(false);
+		expect(shotOpen(group(false), null, undefined)).toBe(false);
+	});
+
+	it("follows the user's choice whatever it holds", () => {
+		expect(shotOpen(group(false), 'x', true)).toBe(true);
+		expect(shotOpen(group(true), 'a', false)).toBe(false);
 	});
 });

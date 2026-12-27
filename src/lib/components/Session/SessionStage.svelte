@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { DropdownMenu } from 'bits-ui';
-	import { costLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
+	import { costLabel, plural, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
 	import { isDamaged, libUrl, openImage, thumbUrl } from '#lib/client/library-image.ts';
 	import { resultAlt } from '#lib/prompt.ts';
@@ -11,7 +11,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { thumbAspect } from '#lib/aspect.ts';
-	import { shotGroups } from '#lib/series.ts';
+	import { shotGroups, shotOpen } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
@@ -20,7 +20,8 @@
 
 	/**
 	 * A session's shown image, large; then its outputs as numbered frames, newest first, grouped by shot
-	 * once there is more than one (the working image's shot first); then `children` (the references board).
+	 * once there is more than one (the working image's shot first); then `children` (the references board). Each shot
+	 * opens and closes: unless the user chose, only the shots with the working and the shown image are open.
 	 *
 	 * The stage shows the working image (the one the next message changes: accent edge, and Working on) unless
 	 * another is being viewed, which has Work on this instead. The stage's own width sets the layout (container
@@ -50,6 +51,10 @@
 		ondelete: (item: SessionItem) => void;
 		/** Shows an image on the stage; null goes back to the working image. */
 		onview: (item: SessionItem | null) => void;
+		/** The shots the user opened (true) or closed (false), by shot id; the others follow the shown image. */
+		shotChoices: Readonly<Record<string, boolean>>;
+		/** Opens or closes a shot. */
+		onshot: (shot: string, open: boolean) => void;
 		/** How many areas are marked on the current image for the next message. */
 		marked: number;
 		/** Opens Mark changes for the current image. */
@@ -66,7 +71,7 @@
 		children?: Snippet;
 	}
 
-	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, onimport, spent, part = 'all', children }: Props = $props();
+	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, shotChoices, onshot, marked, onmark, onimport, spent, part = 'all', children }: Props = $props();
 
 	const outputs = new Collapsible('outputs-collapsed');
 	const uid = $props.id();
@@ -201,6 +206,13 @@
 		onworkon(item);
 		await tick();
 		document.getElementById(`${uid}-stage`)?.focus();
+	}
+
+	/** Work on this on a card: its shot moves to the top, which can drop focus, so it goes back to the card. */
+	async function workOnFromCard(item: SessionItem) {
+		onworkon(item);
+		await tick();
+		if (document.activeElement === document.body) document.getElementById(`frame-${item.uid}`)?.focus();
 	}
 
 	function open(item: SessionItem) {
@@ -401,9 +413,20 @@
 {#snippet outputsList()}
 	{#if shots.length > 1}
 		{#each shots as shot (shot.shot)}
+			{@const isOpen = shotOpen(shot, shown?.uid ?? null, shotChoices[shot.shot])}
+			{@const newest = shot.items[0]}
+			{@const thumb = isOpen ? undefined : thumbUrl(newest.files[0], newest.sha256[0])}
+			{@const viewing = !isOpen && !working && shot.items.some((i) => i.uid === shown?.uid)}
 			<section class="shot" aria-labelledby="{uid}-{shot.shot}">
-				<h3 class="shot-h" id="{uid}-{shot.shot}">Shot {shot.number} <span class="hint">{shot.items.length} {shot.items.length === 1 ? 'image' : 'images'}{shot.current ? ', working on' : ''}</span></h3>
-				{@render frames(shot.items)}
+				<h3 class="shot-h" id="{uid}-{shot.shot}">
+					<button class="shot-toggle" type="button" data-track="toggle_shot" aria-expanded={isOpen} aria-controls="{uid}-{shot.shot}-images" onclick={() => onshot(shot.shot, !isOpen)}>
+						{#if !isOpen}<span class="shot-thumb">{#if thumb}<img src={thumb} alt="" draggable="false" />{/if}</span>{/if}
+						<span class="shot-name">Shot {shot.number} <span class="hint">{plural(shot.items.length, 'image')}{shot.current ? ', working on' : ''}{viewing ? ', viewing' : ''}</span></span>
+						<Icon name={isOpen ? 'up' : 'down'} size={16} />
+					</button>
+				</h3>
+				<!-- Only an open shot's cards are drawn, so a closed one doesn't read every thumbnail. -->
+				<div id="{uid}-{shot.shot}-images" hidden={!isOpen}>{#if isOpen}{@render frames(shot.items)}{/if}</div>
 			</section>
 		{/each}
 	{:else}
@@ -443,7 +466,7 @@
 					</DropdownMenu.Root>
 				</div>
 				<div class="work">
-					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
+					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || workOnFromCard(item)} />
 				</div>
 			</li>
 		{/each}
@@ -825,6 +848,47 @@
 	}
 	.shot-h .hint {
 		font-weight: 400;
+	}
+	/* The same row open or closed, so the headings and chevrons line up; closed, it adds the newest image. */
+	.shot-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		width: 100%;
+		min-height: var(--target-main);
+		padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+		font: inherit;
+		color: var(--text);
+		text-align: left;
+		background: var(--surface);
+		border: 1px solid var(--grid);
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.shot-toggle:hover {
+		border-color: var(--control);
+	}
+	.shot-toggle :global(svg) {
+		flex: none;
+		color: var(--text-2);
+	}
+	.shot-name {
+		flex: 1;
+		min-width: 0;
+	}
+	.shot-thumb {
+		flex: none;
+		width: 40px;
+		height: 40px;
+		background: var(--surface-2);
+		border-radius: var(--r-thumb);
+		overflow: hidden;
+	}
+	.shot-thumb img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	/* Never fewer than two in a row, so narrow phones don't get one large card at a time. */
 	.frames {

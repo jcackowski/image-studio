@@ -77,3 +77,11 @@ export function shotGroups<T extends { uid: string; shot: string; createdAt: str
 	const groups = [...byShot].map(([shot, list], i) => ({ shot, number: i + 1, items: list.reverse(), current: list.some((x) => x.uid === current) }));
 	return groups.sort((a, b) => Number(b.current) - Number(a.current) || b.items[0].createdAt.localeCompare(a.items[0].createdAt));
 }
+
+/**
+ * Whether a shot is open in Outputs: as the user chose, else open while it has the working image or the shown one
+ * (`shown`, a uid).
+ */
+export function shotOpen<T extends { uid: string }>(group: ShotGroup<T>, shown: string | null, choice: boolean | undefined): boolean {
+	return choice ?? (group.current || group.items.some((i) => i.uid === shown));
+}
