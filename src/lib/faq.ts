@@ -118,7 +118,7 @@ export const FAQ: FaqGroup[] = [
 				q: 'How do I keep a character or style the same across sessions?',
 				a: [
 					'Make a recipe: lines describing what must stay the same, the reference images that show it, and the settings to start with. Choose **Save as recipe** in a session, or **New recipe** under **Recipes**.',
-					'Start a session from it with **New session from recipe…** in the Library, or add it to a session with **Apply recipe…** in the message box.'
+					'Start a session from it with **New session from recipe…** (the arrow beside **New session** in the Library), or add it to a session with **Apply recipe…** in the message box.'
 				]
 			},
 			{

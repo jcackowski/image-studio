@@ -122,6 +122,26 @@ svg {
 	font-size: var(--step--1);
 }
 
+/* A button and the menu of its variants (Clean up, New session) read as one control: two buttons sharing an edge. */
+.split {
+	display: inline-flex;
+}
+.split .split-main {
+	border-start-end-radius: 0;
+	border-end-end-radius: 0;
+}
+.split .split-toggle {
+	padding-inline: var(--s-2);
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
+	margin-inline-start: -1px;
+}
+/* On the accent the shared edge needs a line of its own. */
+.split .split-toggle.primary {
+	min-width: var(--target-main);
+	border-inline-start-color: color-mix(in srgb, var(--accent-text) 45%, var(--accent));
+}
+
 /* Buttons side by side, wrapping when there isn't room. */
 .row {
 	display: flex;

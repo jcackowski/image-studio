@@ -678,20 +678,6 @@
 		font-size: var(--step--1);
 		font-weight: 500;
 	}
-	/* Clean up and its menu read as one control: two buttons sharing an edge. */
-	.split {
-		display: inline-flex;
-	}
-	.split .split-main {
-		border-start-end-radius: 0;
-		border-end-end-radius: 0;
-	}
-	.split :global(.split-toggle) {
-		padding-inline: var(--s-2);
-		border-start-start-radius: 0;
-		border-end-start-radius: 0;
-		margin-inline-start: -1px;
-	}
 	/* A recipe's references, one row each: picture, name and recipe, what it is sent as, and Send. */
 	.recipe-refs {
 		display: grid;

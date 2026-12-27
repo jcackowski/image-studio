@@ -41,6 +41,8 @@
 	let deleting = $state.raw<SessionCard[] | null>(null);
 	let renaming = $state.raw<SessionCard | null>(null);
 	let panel = $state<HTMLElement>();
+	/** New session and its arrow, whose menu lines up with both. */
+	let start = $state<HTMLElement>();
 
 	/** Ticks these sessions, replacing any ticked before. */
 	function select(ids: Iterable<string>, mode: boolean) {
@@ -120,9 +122,20 @@
 	{/snippet}
 	<section class="panel" aria-label="Sessions" bind:this={panel}>
 		<div class="panel-head">
-			<span class="row">
-				<a class="btn primary" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
-				<button class="btn" type="button" data-track="new_session_recipe" disabled={studio.libBusy} onclick={() => (pickingRecipe = true)}><Icon name="recipe" size={16} />New session from recipe…</button>
+			<span class={['split', 'start', { selecting }]} bind:this={start}>
+				<a class="btn primary split-main" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger disabled={studio.libBusy}>
+						{#snippet child({ props })}
+							<Tip text="Other ways to start"><button {...props} class="btn primary split-toggle" data-track="new_session_options" aria-label="Other ways to start a session"><Icon name="down" size={16} /></button></Tip>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content class="menu-content" customAnchor={start} align="start" sideOffset={4} collisionPadding={8}>
+							<DropdownMenu.Item class="menu-item" data-track="new_session_recipe" onSelect={() => (pickingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">New session from recipe…</span></DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
 			</span>
 			{#if selecting}
 				<span class="row side" role="group" aria-label="Ticked sessions">
@@ -226,6 +239,18 @@
 	/* As tall with the layout switch as with the selection's buttons, so ticking a session moves nothing. */
 	.side {
 		min-height: var(--target-main);
+	}
+	/*
+	 * Where New session and the layout switch fit on one row but New session and the selection's buttons don't (most
+	 * phones), those buttons take the whole row, so ticking still moves nothing. Narrower, both have two rows.
+	 */
+	.panel {
+		container-type: inline-size;
+	}
+	@container (min-width: 20.4rem) and (max-width: 28rem) {
+		.start.selecting {
+			display: none;
+		}
 	}
 	.touch-select,
 	.mouse-hint {
