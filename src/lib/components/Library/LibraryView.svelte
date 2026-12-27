@@ -1,24 +1,28 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { DropdownMenu } from 'bits-ui';
+	import { ContextMenu, DropdownMenu } from 'bits-ui';
 	import { plural } from '#lib/client/format.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import { rangeTo } from '#lib/client/select-range.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import NameDialog from '#lib/components/NameDialog.svelte';
 	import MoveDialog from '#lib/components/MoveDialog.svelte';
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
-	import { startFromRecipe } from '#lib/components/Session/session-actions.ts';
+	import { renameCard, startFromRecipe } from '#lib/components/Session/session-actions.ts';
 	import RecipePickDialog from './RecipePickDialog.svelte';
 	import SessionCollection from './SessionCollection.svelte';
-	import type { Workspace } from '#lib/types.ts';
+	import { MAX_TITLE_LENGTH } from '#lib/session-changes.ts';
+	import type { SessionCard, Workspace } from '#lib/types.ts';
 
-	/** The current workspace's sessions, most recently changed first, with New session and New session from recipe. Ticking some brings up the buttons that move them. */
+	/** The current workspace's sessions, most recently changed first, with New session and New session from recipe. Ticking some brings up the buttons that move or delete them; each has a menu of its own. */
 	const studio = getStudio();
 
 	let pickingRecipe = $state(false);
@@ -32,7 +36,10 @@
 	const here = $derived(selection?.workspace === studio.workspace ? selection : null);
 	const picked = $derived(studio.cards.filter((card) => here?.ids.has(card.session.id)));
 	const selecting = $derived(studio.cards.length > 0 && (picked.length > 0 || !!here?.mode));
-	let moving = $state(false);
+	/** The sessions an open dialog moves or deletes, and the one it renames. */
+	let moving = $state.raw<SessionCard[] | null>(null);
+	let deleting = $state.raw<SessionCard[] | null>(null);
+	let renaming = $state.raw<SessionCard | null>(null);
 	let panel = $state<HTMLElement>();
 
 	/** Ticks these sessions, replacing any ticked before. */
@@ -61,12 +68,15 @@
 		s.last = id;
 	}
 
-	/** Moves the ticked sessions; any that couldn't move stay ticked. */
-	async function moveTo(to: Workspace) {
-		const stayed = await studio.moveSessions(picked, to);
+	/** After moving or deleting ticked sessions, those that couldn't go stay ticked. One acted on by itself leaves the ticks alone. */
+	function settle(cards: SessionCard[], stayed: string[]) {
+		if (!cards.some((card) => here?.ids.has(card.session.id))) return;
 		if (stayed.length) select(stayed, false);
 		else selection = null;
 	}
+
+	const nameOf = (cards: SessionCard[]) => (cards.length === 1 ? `"${cards[0].session.title || 'Untitled session'}"` : plural(cards.length, 'session'));
+	const selectAll = () => select(studio.cards.map((card) => card.session.id), true);
 
 	/** Escape ends selecting, unless it is closing a dialog or menu. */
 	function onkeydown(e: KeyboardEvent) {
@@ -117,9 +127,10 @@
 			{#if selecting}
 				<span class="row side" role="group" aria-label="Ticked sessions">
 					<span class="count" role="status">{picked.length} selected</span>
-					<button class="btn" type="button" data-track="move_sessions" disabled={studio.libBusy || !picked.length} onclick={() => (moving = true)}>Move to…</button>
-					<IconButton icon="checked" label="Select all" disabled={studio.libBusy} onclick={() => select(studio.cards.map((card) => card.session.id), true)} />
-					<IconButton icon="close" label="Done selecting" disabled={studio.libBusy} onclick={stopSelecting} />
+					<IconButton icon="move" label="Move to…" track="move_sessions" disabled={studio.libBusy || !picked.length} onclick={() => (moving = picked)} />
+					<IconButton icon="trash" label="Delete…" track="delete_sessions" tone="delete" disabled={studio.libBusy || !picked.length} onclick={() => (deleting = picked)} />
+					<IconButton icon="checklist" label="Select all" disabled={studio.libBusy} onclick={selectAll} />
+					<IconButton icon="check" label="Done selecting" disabled={studio.libBusy} onclick={stopSelecting} />
 				</span>
 			{:else if studio.cards.length}
 				<span class="row side">
@@ -132,9 +143,9 @@
 		{#if studio.cards.length}
 			<p class="hint">
 				{plural(studio.cards.length, 'session')}, most recently changed first.
-				{#if selecting}Tick the ones to move to another workspace.{:else}Open one to keep working on its image<span class="mouse-hint">, or tick some to move them</span>.{/if}
+				{#if selecting}Tick the ones to move or delete.{:else}Open one to keep working on its image<span class="mouse-hint">, or tick some to move or delete them</span>.{/if}
 			</p>
-			<SessionCollection cards={studio.cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={here?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} />
+			<SessionCollection cards={studio.cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={here?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} {menu} />
 		{:else if !studio.libBusy}
 			<div class="empty-library">
 				<p><strong>No sessions in {studio.currentWorkspace.name} yet.</strong></p>
@@ -144,13 +155,63 @@
 	</section>
 </View>
 
+{#snippet item(icon: 'arrow' | 'external' | 'edit' | 'move' | 'checked' | 'checklist' | 'check' | 'trash', name: string, onSelect: () => void, track?: string)}
+	<ContextMenu.Item class={['menu-item', { 'menu-danger': icon === 'trash' }]} data-track={track} {onSelect}><Icon name={icon} size={16} /><span class="menu-name">{name}</span></ContextMenu.Item>
+{/snippet}
+
+{#snippet menu(card: SessionCard)}
+	{@const id = card.session.id}
+	{#if picked.length > 1 && here?.ids.has(id)}
+		{@render item('move', `Move ${plural(picked.length, 'session')} to…`, () => (moving = picked), 'move_sessions')}
+		{@render item('checklist', 'Select all', selectAll)}
+		{@render item('check', 'Done selecting', stopSelecting)}
+		<ContextMenu.Separator class="menu-sep" />
+		{@render item('trash', `Delete ${plural(picked.length, 'session')}…`, () => (deleting = picked), 'delete_sessions')}
+	{:else}
+		{@render item('arrow', 'Open', () => goto(routes.session(id)), 'open_session')}
+		{@render item('external', 'Open in new tab', () => window.open(routes.session(id), '_blank', 'noopener'), 'open_session_tab')}
+		{@render item('edit', 'Rename…', () => (renaming = card), 'rename_session')}
+		{@render item('move', 'Move to…', () => (moving = [card]), 'move_session')}
+		{#if !here?.ids.has(id)}{@render item('checked', 'Select', () => toggle(id, false))}{/if}
+		<ContextMenu.Separator class="menu-sep" />
+		{@render item('trash', 'Delete…', () => (deleting = [card]), 'delete_session')}
+	{/if}
+{/snippet}
+
+{#if renaming}
+	{@const card = renaming}
+	<NameDialog
+		heading="Rename session"
+		hint={`Up to ${MAX_TITLE_LENGTH} characters. New images are named after it.`}
+		maxLength={MAX_TITLE_LENGTH}
+		initial={card.session.title}
+		onsave={(title) => renameCard(studio, card, title)}
+		onclose={() => (renaming = null)}
+	/>
+{/if}
+
+{#if deleting}
+	{@const cards = deleting}
+	{@const images = plural(cards.reduce((n, card) => n + card.images, 0), 'image')}
+	<ConfirmDialog
+		title={cards.length === 1 ? `Delete session ${nameOf(cards)}?` : `Delete ${nameOf(cards)}?`}
+		message={cards.length === 1
+			? `The session and its ${images} move to the trash. You can restore them together from Trash.`
+			: `The sessions and their ${images} move to the trash. You can restore each session with its images from Trash.`}
+		confirmLabel={cards.length === 1 ? 'Delete session' : `Delete ${nameOf(cards)}`}
+		onconfirm={async () => settle(cards, await studio.trashSessions(cards))}
+		onclose={() => (deleting = null)}
+	/>
+{/if}
+
 {#if moving}
+	{@const cards = moving}
 	<MoveDialog
-		what={picked.length === 1 ? `"${picked[0].session.title || 'Untitled session'}"` : plural(picked.length, 'session')}
+		what={nameOf(cards)}
 		workspaces={studio.workspaces.filter((w) => w.id !== studio.workspace)}
 		oncreate={(name) => studio.addWorkspace(name)}
-		onmove={moveTo}
-		onclose={() => (moving = false)}
+		onmove={async (to: Workspace) => settle(cards, await studio.moveSessions(cards, to))}
+		onclose={() => (moving = null)}
 	/>
 {/if}
 

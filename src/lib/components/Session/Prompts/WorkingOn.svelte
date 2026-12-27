@@ -65,7 +65,7 @@
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content class="work-menu" align="start" sideOffset={4}>
 						{#each groups as group, g (g)}
-							{#if g}<DropdownMenu.Separator class="work-menu-sep" />{/if}
+							{#if g}<DropdownMenu.Separator class="menu-sep" />{/if}
 							<DropdownMenu.RadioGroup value={group.items.some((i) => i.uid === current) ? (current ?? '') : ''} onValueChange={(v) => v && onwork(v)}>
 								<DropdownMenu.GroupHeading class="work-menu-h">{group.heading}</DropdownMenu.GroupHeading>
 								{#each group.items as item (item.uid)}
@@ -254,11 +254,6 @@
 		font-size: var(--step--2);
 		font-weight: 600;
 		color: var(--text-2);
-	}
-	:global(.work-menu-sep) {
-		height: 1px;
-		margin: var(--s-1) 0;
-		background: var(--grid);
 	}
 	:global(.work-menu-item) {
 		display: flex;

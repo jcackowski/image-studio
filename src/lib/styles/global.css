@@ -360,6 +360,12 @@ select:disabled {
 .menu-item[data-highlighted] {
 	background: var(--accent-soft);
 }
+/* A line between groups of items. */
+.menu-sep {
+	height: 1px;
+	margin: var(--s-1) 0;
+	background: var(--grid);
+}
 /* A removal, such as Delete…: red, icon and name. */
 .menu-item.menu-danger,
 .menu-item.menu-danger > svg {

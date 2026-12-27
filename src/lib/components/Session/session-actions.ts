@@ -12,6 +12,7 @@ import { cropsOn, guideFor, heldReason, marksFor, sendingStatus } from './marked
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
 import type { Composer, Held, PendingMessage, Replaced } from '#lib/client/composer.svelte.ts';
+import type { SessionCard } from '#lib/types.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { CLEANUP_CHAIN } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
@@ -796,6 +797,17 @@ export async function renameSession(s: S, c: Composer, title: string) {
 	await changeOrThrow(c, (x) => change.setTitle(x, title, true));
 	await s.reloadCards();
 	c.status = `Renamed to ${c.session.title}.`;
+}
+
+/** Renames a session from the Library, through its open copy when it has one. Throws for the dialog. */
+export async function renameCard(s: S, card: SessionCard, title: string) {
+	const { id, workspace } = card.session;
+	const open = s.composers.get(id);
+	if (open?.busy) throw new Error('Wait for its current task to finish first.');
+	if (open) await changeOrThrow(open, (x) => change.setTitle(x, title, true));
+	else await api.renameSession(workspace, id, title);
+	await s.reloadCards();
+	s.say(`Renamed to "${title.trim()}".`);
 }
 
 /** Moves the session and its images to the trash together, forgets its open copy and goes to the Library. */

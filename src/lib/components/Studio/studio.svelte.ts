@@ -335,8 +335,8 @@ export class StudioState {
 	/** The session move being written, if any. */
 	#moving: Promise<void> | null = null;
 
-	/** Why a session can't be moved right now, or null when it can. */
-	moveProblem(id: string): string | null {
+	/** Why a session can't be moved or deleted right now, or null when it can. */
+	taskProblem(id: string): string | null {
 		const c = this.composers.get(id);
 		if (!c) return null;
 		if (c.busy || c.pending) return 'Wait for its current task to finish first.';
@@ -346,7 +346,7 @@ export class StudioState {
 
 	/** Moves one session's files, and its open copy, to another workspace. Throws when it can't be moved. */
 	async #move(id: string, from: string, to: string) {
-		const problem = this.moveProblem(id);
+		const problem = this.taskProblem(id);
 		if (problem) throw new Error(problem);
 		const c = this.composers.get(id);
 		const run = async () => {
@@ -383,12 +383,28 @@ export class StudioState {
 	 */
 	async moveSessions(cards: SessionCard[], to: Workspace): Promise<string[]> {
 		const from = this.workspace;
+		return this.#each(cards, { failed: 'move', where: () => ` to ${to.name}.` }, (id) => this.#move(id, from, to.id));
+	}
+
+	/** Moves some of the Library's sessions to the trash with their images, as moveSessions moves them. Returns the ids that stayed. */
+	async trashSessions(cards: SessionCard[]): Promise<string[]> {
+		const from = this.workspace;
+		return this.#each(cards, { failed: 'delete', where: (n) => ` to the trash. Restore ${n === 1 ? 'it' : 'them'} from Trash.` }, async (id) => {
+			const problem = this.taskProblem(id);
+			if (problem) throw new Error(problem);
+			await api.trashSession(from, id);
+			this.composers.delete(id);
+		});
+	}
+
+	/** Runs `act` on each session in turn, reloads the lists, and says how many were done and which weren't, with why. Returns the ids that weren't. */
+	async #each(cards: SessionCard[], words: { failed: string; where: (count: number) => string }, act: (id: string) => Promise<void>): Promise<string[]> {
 		const stayed: { id: string; why: string }[] = [];
 		this.libBusy = true;
 		try {
 			for (const { session: s } of cards) {
 				try {
-					await this.#move(s.id, from, to.id);
+					await act(s.id);
 				} catch (e) {
 					stayed.push({ id: s.id, why: `"${s.title || 'Untitled session'}": ${(e as Error).message}` });
 				}
@@ -399,9 +415,9 @@ export class StudioState {
 		} finally {
 			this.libBusy = false;
 		}
-		const moved = cards.length - stayed.length;
-		if (moved) this.say(`Moved ${moved === 1 && cards.length === 1 ? `"${cards[0].session.title || 'Untitled session'}"` : plural(moved, 'session')} to ${to.name}.`);
-		if (stayed.length) this.sayError(`Couldn't move ${stayed.map((x) => x.why).join(' ')}`);
+		const count = cards.length - stayed.length;
+		if (count) this.say(`Moved ${cards.length === 1 ? `"${cards[0].session.title || 'Untitled session'}"` : plural(count, 'session')}${words.where(count)}`);
+		if (stayed.length) this.sayError(`Couldn't ${words.failed} ${stayed.map((x) => x.why).join(' ')}`);
 		return stayed.map((x) => x.id);
 	}
 

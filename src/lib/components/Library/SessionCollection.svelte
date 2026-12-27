@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { ContextMenu } from 'bits-ui';
 	import { formatDateTime, formatUsd, plural } from '#lib/client/format.ts';
 	import { isDamaged, thumbUrl } from '#lib/client/library-image.ts';
 	import { nearTracker } from '#lib/client/near.svelte.ts';
@@ -8,6 +10,7 @@
 	/**
 	 * A workspace's sessions as a grid of tiles or a list of rows; each opens its session and has a checkbox over its picture's
 	 * corner: shown on hover or focus with a mouse, and on every one while selecting, when a click anywhere ticks it.
+	 * Right-click, the menu key (Shift+F10) or a long press opens a session's menu.
 	 */
 	interface Props {
 		cards: SessionCard[];
@@ -21,9 +24,11 @@
 		/** Ticks a session or lets it go; `range` when Shift was held. */
 		ontick: (id: string, range: boolean) => void;
 		disabled?: boolean;
+		/** The items of a session's menu. */
+		menu: Snippet<[SessionCard]>;
 	}
 
-	let { cards, layout = 'grid', working = new Map(), ticked = new Set(), selecting = false, ontick, disabled = false }: Props = $props();
+	let { cards, layout = 'grid', working = new Map(), ticked = new Set(), selecting = false, ontick, disabled = false, menu }: Props = $props();
 
 	const { near, whenNear } = nearTracker();
 	const uid = $props.id();
@@ -35,6 +40,38 @@
 		shift = false;
 		// A range can leave the box as it was, where the browser has already turned it over.
 		e.currentTarget.checked = ticked.has(id);
+	}
+
+	/** The session the menu is for: the last one pressed. Null between sessions, where the browser's own menu opens. */
+	let menuFor = $state<string | null>(null);
+	const menuCard = $derived(cards.find((card) => card.session.id === menuFor));
+	let list = $state<HTMLElement>();
+	/** Whether a finger is down on the list. */
+	let touching = false;
+
+	const aim = (e: Event) => (menuFor = (e.target as Element).closest<HTMLElement>('li[data-id]')?.dataset.id ?? null);
+
+	function press(e: PointerEvent) {
+		touching = e.pointerType !== 'mouse';
+		aim(e);
+	}
+
+	/** Opened by a long press: lifting the finger is not also a tap on the session. */
+	function opened(open: boolean) {
+		if (!open || !touching) return;
+		const swallow = (e: Event) => {
+			e.preventDefault();
+			e.stopPropagation();
+		};
+		window.addEventListener('click', swallow, { capture: true, once: true });
+		// The lift may send no click; the next press must not lose its own.
+		window.addEventListener('pointerdown', () => window.removeEventListener('click', swallow, { capture: true }), { capture: true, once: true });
+	}
+
+	/** Focus goes back to the menu's session, so a dialog opened from the menu returns there too. */
+	function refocus() {
+		const li = [...(list?.children ?? [])].find((el) => (el as HTMLElement).dataset.id === menuFor);
+		(li?.querySelector<HTMLElement>('a.item') ?? li?.querySelector('input'))?.focus();
 	}
 
 	const count = (n: number) => (n === 0 ? 'No images yet' : plural(n, 'image'));
@@ -59,29 +96,57 @@
 	</span>
 {/snippet}
 
-<ul class={layout}>
-	{#each cards as card (card.session.id)}
-		{@const id = card.session.id}
-		<li class={{ selecting }} {@attach whenNear(id)}>
-			<label class="tick">
-				<input
-					type="checkbox"
-					id="{uid}-{id}"
-					aria-label="Select {card.session.title || 'Untitled session'}"
-					checked={ticked.has(id)}
-					{disabled}
-					onclick={(e) => (shift = e.shiftKey)}
-					onchange={(e) => change(e, id)}
-				/>
-			</label>
-			{#if selecting}
-				<label class={['item', 'pick', { picked: ticked.has(id), disabled }]} for="{uid}-{id}">{@render body(card)}</label>
-			{:else}
-				<a class="item" href={routes.session(id)} data-track="open_session">{@render body(card)}</a>
-			{/if}
-		</li>
-	{/each}
-</ul>
+<ContextMenu.Root onOpenChange={opened}>
+	<ContextMenu.Trigger disabled={disabled || !menuFor}>
+		{#snippet child({ props: { disabled: _disabled, tabindex: _tabindex, ...props } })}
+			<ul
+				{...props}
+				class={layout}
+				bind:this={list}
+				onpointerdowncapture={press}
+				onpointerupcapture={() => (touching = false)}
+				onpointercancelcapture={() => (touching = false)}
+				oncontextmenucapture={aim}
+			>
+				{#each cards as card (card.session.id)}
+					{@const id = card.session.id}
+					<li data-id={id} class={{ selecting }} {@attach whenNear(id)}>
+						<label class="tick">
+							<input
+								type="checkbox"
+								id="{uid}-{id}"
+								aria-label="Select {card.session.title || 'Untitled session'}"
+								checked={ticked.has(id)}
+								{disabled}
+								onclick={(e) => (shift = e.shiftKey)}
+								onchange={(e) => change(e, id)}
+							/>
+						</label>
+						{#if selecting}
+							<label class={['item', 'pick', { picked: ticked.has(id), disabled }]} for="{uid}-{id}">{@render body(card)}</label>
+						{:else}
+							<a class="item" href={routes.session(id)} data-track="open_session">{@render body(card)}</a>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/snippet}
+	</ContextMenu.Trigger>
+	<ContextMenu.Portal>
+		<ContextMenu.Content
+			class="menu-content"
+			side="bottom"
+			collisionPadding={8}
+			aria-label="Actions for {menuCard?.session.title || 'Untitled session'}"
+			onCloseAutoFocus={(e) => {
+				e.preventDefault();
+				if (!document.querySelector('dialog[open]')) refocus();
+			}}
+		>
+			{#if menuCard}{@render menu(menuCard)}{/if}
+		</ContextMenu.Content>
+	</ContextMenu.Portal>
+</ContextMenu.Root>
 
 <style>
 	ul {
@@ -104,6 +169,13 @@
 		background: var(--surface);
 		border: 1px solid var(--grid);
 		border-radius: var(--r-control);
+	}
+	/* A long press opens the session's menu, not the browser's preview or a text selection. */
+	@media (hover: none) {
+		.item {
+			-webkit-touch-callout: none;
+			user-select: none;
+		}
 	}
 	.item:hover {
 		border-color: var(--accent);
