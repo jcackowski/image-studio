@@ -7,6 +7,7 @@ import { plural, shortModel } from '#lib/client/format.ts';
 import { readFallbackModel, resolveFallbackModel, writeFallbackModel } from '#lib/client/fallback.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
+import { sessionSortFrom, type SessionSort } from '#lib/client/sort-sessions.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, DEFAULT_SHAPE, fitShape, setCleanupModel, setTarget } from '#lib/session-changes.ts';
@@ -58,7 +59,7 @@ export class StudioState {
 	/** Every workspace that isn't trashed, Default first. */
 	workspaces = $state<Workspace[]>([DEFAULT_WORKSPACE]);
 	readonly currentWorkspace = $derived(this.workspaces.find((w) => w.id === this.workspace) ?? this.workspaces[0]);
-	/** The current workspace's sessions, as the Library lists them. */
+	/** The current workspace's sessions, most recently changed first; the Library puts them in `librarySort`'s order. */
 	cards = $state<SessionCard[]>([]);
 	/** The current workspace's live results, in sessions or not (for the delete warning). */
 	resultCount = $state(0);
@@ -77,6 +78,7 @@ export class StudioState {
 	/** The Usage view's workspace filter (null: all); kept while switching views, reset on reload. */
 	usageWorkspace = $state<string | null>(null);
 	libraryLayout = $state<Layout>(readPref('layout:library') === 'list' ? 'list' : 'grid');
+	librarySort = $state<SessionSort>(sessionSortFrom(readPref('sort:library')));
 	trashLayout = $state<Layout>(readPref('layout:trash') === 'list' ? 'list' : 'grid');
 
 	readonly toasts = new Toasts();
@@ -164,6 +166,11 @@ export class StudioState {
 		if (which === 'library') this.libraryLayout = value;
 		else this.trashLayout = value;
 		writePref(`layout:${which}`, value);
+	}
+
+	setLibrarySort(value: SessionSort) {
+		this.librarySort = value;
+		writePref('sort:library', value);
 	}
 
 	/** The values a model accepts for an enum parameter (aspect_ratio, resolution); empty when it has none. */
@@ -525,7 +532,6 @@ export class StudioState {
 		try {
 			await goto(routes.library);
 			await Promise.all([this.reloadCards(), this.trash.load()]);
-			this.say(`Switched to ${this.currentWorkspace.name}.`);
 		} catch (e) {
 			this.sayError((e as Error).message);
 		} finally {

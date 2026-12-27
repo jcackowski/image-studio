@@ -6,27 +6,30 @@
 	import { plural } from '#lib/client/format.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import { rangeTo } from '#lib/client/select-range.ts';
+	import { sortSessions } from '#lib/client/sort-sessions.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import NameDialog from '#lib/components/NameDialog.svelte';
 	import MoveDialog from '#lib/components/MoveDialog.svelte';
-	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
 	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { renameCard, startFromRecipe } from '#lib/components/Session/session-actions.ts';
+	import DisplayMenu from './DisplayMenu.svelte';
 	import RecipePickDialog from './RecipePickDialog.svelte';
 	import SessionCollection from './SessionCollection.svelte';
 	import { MAX_TITLE_LENGTH } from '#lib/session-changes.ts';
 	import type { SessionCard, Workspace } from '#lib/types.ts';
 
-	/** The current workspace's sessions, most recently changed first, with New session and New session from recipe. Ticking some brings up the buttons that move or delete them; each has a menu of its own. */
+	/** The current workspace's sessions, laid out and ordered as its Display menu says, with New session and New session from recipe. Ticking some brings up the buttons that move or delete them; each has a menu of its own. */
 	const studio = getStudio();
 
 	let pickingRecipe = $state(false);
 	const isDefault = $derived(studio.workspace === 'default');
+	/** The sessions in the order shown, which a Shift+click range follows. */
+	const cards = $derived(sortSessions(studio.cards, studio.librarySort));
 
 	/**
 	 * The sessions ticked, for this workspace only, and the last one clicked, where a Shift+click range starts. `mode`
@@ -34,8 +37,8 @@
 	 */
 	let selection = $state.raw<{ workspace: string; ids: SvelteSet<string>; mode: boolean; last: string | null } | null>(null);
 	const here = $derived(selection?.workspace === studio.workspace ? selection : null);
-	const picked = $derived(studio.cards.filter((card) => here?.ids.has(card.session.id)));
-	const selecting = $derived(studio.cards.length > 0 && (picked.length > 0 || !!here?.mode));
+	const picked = $derived(cards.filter((card) => here?.ids.has(card.session.id)));
+	const selecting = $derived(cards.length > 0 && (picked.length > 0 || !!here?.mode));
 	/** The sessions an open dialog moves or deletes, and the one it renames. */
 	let moving = $state.raw<SessionCard[] | null>(null);
 	let deleting = $state.raw<SessionCard[] | null>(null);
@@ -61,7 +64,7 @@
 		if (!here) select([], false);
 		const s = here!;
 		const from = range && s.last !== null && picked.length ? s.last : null;
-		const ids = from ? rangeTo(studio.cards.map((card) => card.session.id), from, id) : [id];
+		const ids = from ? rangeTo(cards.map((card) => card.session.id), from, id) : [id];
 		const on = from ? s.ids.has(from) : !s.ids.has(id);
 		for (const x of ids) {
 			if (on) s.ids.add(x);
@@ -78,7 +81,7 @@
 	}
 
 	const nameOf = (cards: SessionCard[]) => (cards.length === 1 ? `"${cards[0].session.title || 'Untitled session'}"` : plural(cards.length, 'session'));
-	const selectAll = () => select(studio.cards.map((card) => card.session.id), true);
+	const selectAll = () => select(cards.map((card) => card.session.id), true);
 
 	/** Escape ends selecting, unless it is closing a dialog or menu. */
 	function onkeydown(e: KeyboardEvent) {
@@ -109,7 +112,7 @@
 			<DropdownMenu.Portal>
 				<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
 					<DropdownMenu.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><Icon name="edit" size={16} /><span class="menu-name">Workspace details</span></DropdownMenu.Item>
-					{#if studio.cards.length}<DropdownMenu.Item class="menu-item" onSelect={() => select([], true)}><Icon name="checked" size={16} /><span class="menu-name">Select sessions</span></DropdownMenu.Item>{/if}
+					{#if cards.length}<DropdownMenu.Item class="menu-item" onSelect={() => select([], true)}><Icon name="checked" size={16} /><span class="menu-name">Select sessions</span></DropdownMenu.Item>{/if}
 					<!-- Default stays selectable so the reason is read, and choosing it says so again. -->
 					<DropdownMenu.Item class={isDefault ? 'menu-item unavailable' : 'menu-item'} aria-disabled={isDefault ? 'true' : undefined} onSelect={() => studio.askDeleteWorkspace()}>
 						<Icon name="trash" size={16} />
@@ -125,7 +128,7 @@
 			<span class={['split', 'start', { selecting }]} bind:this={start}>
 				<a class="btn primary split-main" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
 				<DropdownMenu.Root>
-					<DropdownMenu.Trigger disabled={studio.libBusy}>
+					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
 							<Tip text="Other ways to start"><button {...props} class="btn primary split-toggle" data-track="new_session_options" aria-label="Other ways to start a session"><Icon name="down" size={16} /></button></Tip>
 						{/snippet}
@@ -145,20 +148,16 @@
 					<IconButton icon="checklist" label="Select all" disabled={studio.libBusy} onclick={selectAll} />
 					<IconButton icon="check" label="Done selecting" disabled={studio.libBusy} onclick={stopSelecting} />
 				</span>
-			{:else if studio.cards.length}
+			{:else if cards.length}
 				<span class="row side">
 					<!-- Only for touch on wide screens: a mouse and the keyboard have the checkboxes, and phones the title's menu. -->
 					<button class="btn touch-select" type="button" data-track="select_sessions" disabled={studio.libBusy} onclick={() => select([], true)}>Select</button>
-					<LayoutToggle name="library-layout" value={studio.libraryLayout} onchange={(v) => studio.setLayout('library', v)} />
+					<DisplayMenu layout={studio.libraryLayout} sort={studio.librarySort} onlayout={(v) => studio.setLayout('library', v)} onsort={(v) => studio.setLibrarySort(v)} />
 				</span>
 			{/if}
 		</div>
-		{#if studio.cards.length}
-			<p class="hint">
-				{plural(studio.cards.length, 'session')}, most recently changed first.
-				{#if selecting}Tick the ones to move or delete.{:else}Open one to keep working on its image<span class="mouse-hint">, or tick some to move or delete them</span>.{/if}
-			</p>
-			<SessionCollection cards={studio.cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={here?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} {menu} />
+		{#if cards.length}
+			<SessionCollection {cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={here?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} {menu} />
 		{:else if !studio.libBusy}
 			<div class="empty-library">
 				<p><strong>No sessions in {studio.currentWorkspace.name} yet.</strong></p>
@@ -236,30 +235,24 @@
 	:global(.menu-item.unavailable .menu-name) {
 		color: var(--text-2);
 	}
-	/* As tall with the layout switch as with the selection's buttons, so ticking a session moves nothing. */
+	/* As tall with the Display button as with the selection's buttons, so ticking a session moves nothing. */
 	.side {
 		min-height: var(--target-main);
 	}
 	/*
-	 * Where New session and the layout switch fit on one row but New session and the selection's buttons don't (most
-	 * phones), those buttons take the whole row, so ticking still moves nothing. Narrower, both have two rows.
+	 * Where New session and the Display button fit on one row but New session and the selection's buttons don't
+	 * (phones), those buttons take the whole row, so ticking still moves nothing.
 	 */
 	.panel {
 		container-type: inline-size;
 	}
-	@container (min-width: 20.4rem) and (max-width: 28rem) {
+	@container (max-width: 28rem) {
 		.start.selecting {
 			display: none;
 		}
 	}
-	.touch-select,
-	.mouse-hint {
+	.touch-select {
 		display: none;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.mouse-hint {
-			display: inline;
-		}
 	}
 	@media (min-width: 50.01rem) and (not ((hover: hover) and (pointer: fine))) {
 		.touch-select {
