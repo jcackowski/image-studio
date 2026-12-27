@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'prompts' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'check' | 'checklist' | 'move' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle' | 'undo' | 'redo' | 'sliders';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'prompts' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'check' | 'checklist' | 'move' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle' | 'undo' | 'redo' | 'sliders' | 'sort';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -92,6 +92,8 @@
 		<path d="M13 4.5L16.5 8 13 11.5" /><path d="M16.5 8h-8a4.5 4.5 0 0 0 0 9H11" />
 	{:else if name === 'sliders'}
 		<path d="M3 6h6M13 6h4M3 14h4M11 14h6" /><circle cx="11" cy="6" r="2" /><circle cx="9" cy="14" r="2" />
+	{:else if name === 'sort'}
+		<path d="M6.5 16V4M3.5 7l3-3 3 3M13.5 4v12M10.5 13l3 3 3-3" />
 	{:else if name === 'menu'}
 		<path d="M3 5.5h14M3 10h14M3 14.5h14" />
 	{/if}

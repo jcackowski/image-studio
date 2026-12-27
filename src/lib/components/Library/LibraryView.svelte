@@ -17,13 +17,13 @@
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import { renameCard, startFromRecipe } from '#lib/components/Session/session-actions.ts';
-	import DisplayMenu from './DisplayMenu.svelte';
+	import ListOptions from './ListOptions.svelte';
 	import RecipePickDialog from './RecipePickDialog.svelte';
 	import SessionCollection from './SessionCollection.svelte';
 	import { MAX_TITLE_LENGTH } from '#lib/session-changes.ts';
 	import type { SessionCard, Workspace } from '#lib/types.ts';
 
-	/** The current workspace's sessions, laid out and ordered as its Display menu says, with New session and New session from recipe. Ticking some brings up the buttons that move or delete them; each has a menu of its own. */
+	/** The current workspace's sessions, laid out and ordered as Sort and Display say, with New session and New session from recipe. Ticking some brings up the buttons that move or delete them; each has a menu of its own. */
 	const studio = getStudio();
 
 	let pickingRecipe = $state(false);
@@ -32,13 +32,16 @@
 	const cards = $derived(sortSessions(studio.cards, studio.librarySort));
 
 	/**
-	 * The sessions ticked, for this workspace only, and the last one clicked, where a Shift+click range starts. `mode`
-	 * keeps selecting on with none ticked, for touch, where the checkboxes otherwise don't show.
+	 * The sessions ticked, and the last one clicked, where a Shift+click range starts. `mode` keeps selecting on with
+	 * none ticked, for touch, where the checkboxes otherwise don't show. Switching workspace ends it, so ticks left
+	 * behind can't be moved or deleted unnoticed on coming back.
 	 */
-	let selection = $state.raw<{ workspace: string; ids: SvelteSet<string>; mode: boolean; last: string | null } | null>(null);
-	const here = $derived(selection?.workspace === studio.workspace ? selection : null);
-	const picked = $derived(cards.filter((card) => here?.ids.has(card.session.id)));
-	const selecting = $derived(cards.length > 0 && (picked.length > 0 || !!here?.mode));
+	let selection = $derived.by<{ ids: SvelteSet<string>; mode: boolean; last: string | null } | null>(() => {
+		void studio.workspace;
+		return null;
+	});
+	const picked = $derived(cards.filter((card) => selection?.ids.has(card.session.id)));
+	const selecting = $derived(cards.length > 0 && (picked.length > 0 || !!selection?.mode));
 	/** The sessions an open dialog moves or deletes, and the one it renames. */
 	let moving = $state.raw<SessionCard[] | null>(null);
 	let deleting = $state.raw<SessionCard[] | null>(null);
@@ -49,7 +52,7 @@
 
 	/** Ticks these sessions, replacing any ticked before. */
 	function select(ids: Iterable<string>, mode: boolean) {
-		selection = { workspace: studio.workspace, ids: new SvelteSet(ids), mode, last: null };
+		selection = { ids: new SvelteSet(ids), mode, last: null };
 	}
 
 	/** Ends selecting. When focus was on a button that goes with it, it moves to a session. */
@@ -61,8 +64,8 @@
 
 	/** Ticks a session or lets it go. With Shift, every one from the last clicked to it becomes as that one is. */
 	function toggle(id: string, range: boolean) {
-		if (!here) select([], false);
-		const s = here!;
+		if (!selection) select([], false);
+		const s = selection!;
 		const from = range && s.last !== null && picked.length ? s.last : null;
 		const ids = from ? rangeTo(cards.map((card) => card.session.id), from, id) : [id];
 		const on = from ? s.ids.has(from) : !s.ids.has(id);
@@ -75,7 +78,7 @@
 
 	/** After moving or deleting ticked sessions, those that couldn't go stay ticked. One acted on by itself leaves the ticks alone. */
 	function settle(cards: SessionCard[], stayed: string[]) {
-		if (!cards.some((card) => here?.ids.has(card.session.id))) return;
+		if (!cards.some((card) => selection?.ids.has(card.session.id))) return;
 		if (stayed.length) select(stayed, false);
 		else selection = null;
 	}
@@ -152,12 +155,12 @@
 				<span class="row side">
 					<!-- Only for touch on wide screens: a mouse and the keyboard have the checkboxes, and phones the title's menu. -->
 					<button class="btn touch-select" type="button" data-track="select_sessions" disabled={studio.libBusy} onclick={() => select([], true)}>Select</button>
-					<DisplayMenu layout={studio.libraryLayout} sort={studio.librarySort} onlayout={(v) => studio.setLayout('library', v)} onsort={(v) => studio.setLibrarySort(v)} />
+					<ListOptions layout={studio.libraryLayout} sort={studio.librarySort} onlayout={(v) => studio.setLayout('library', v)} onsort={(v) => studio.setLibrarySort(v)} />
 				</span>
 			{/if}
 		</div>
 		{#if cards.length}
-			<SessionCollection {cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={here?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} {menu} />
+			<SessionCollection {cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={selection?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} {menu} />
 		{:else if !studio.libBusy}
 			<div class="empty-library">
 				<p><strong>No sessions in {studio.currentWorkspace.name} yet.</strong></p>
@@ -173,7 +176,7 @@
 
 {#snippet menu(card: SessionCard)}
 	{@const id = card.session.id}
-	{#if picked.length > 1 && here?.ids.has(id)}
+	{#if picked.length > 1 && selection?.ids.has(id)}
 		{@render item('move', `Move ${plural(picked.length, 'session')} to…`, () => (moving = picked), 'move_sessions')}
 		{@render item('checklist', 'Select all', selectAll)}
 		{@render item('check', 'Done selecting', stopSelecting)}
@@ -184,7 +187,7 @@
 		{@render item('external', 'Open in new tab', () => window.open(routes.session(id), '_blank', 'noopener'), 'open_session_tab')}
 		{@render item('edit', 'Rename…', () => (renaming = card), 'rename_session')}
 		{@render item('move', 'Move to…', () => (moving = [card]), 'move_session')}
-		{#if !here?.ids.has(id)}{@render item('checked', 'Select', () => toggle(id, false))}{/if}
+		{#if !selection?.ids.has(id)}{@render item('checked', 'Select', () => toggle(id, false))}{/if}
 		<ContextMenu.Separator class="menu-sep" />
 		{@render item('trash', 'Delete…', () => (deleting = [card]), 'delete_session')}
 	{/if}
@@ -235,18 +238,18 @@
 	:global(.menu-item.unavailable .menu-name) {
 		color: var(--text-2);
 	}
-	/* As tall with the Display button as with the selection's buttons, so ticking a session moves nothing. */
+	/* As tall with Sort and Display as with the selection's buttons, so ticking a session moves nothing. */
 	.side {
 		min-height: var(--target-main);
 	}
 	/*
-	 * Where New session and the Display button fit on one row but New session and the selection's buttons don't
+	 * Where New session, Sort and Display fit on one row but New session and the selection's buttons don't
 	 * (phones), those buttons take the whole row, so ticking still moves nothing.
 	 */
 	.panel {
-		container-type: inline-size;
+		container: sessions / inline-size;
 	}
-	@container (max-width: 28rem) {
+	@container sessions (width < 30rem) {
 		.start.selecting {
 			display: none;
 		}
