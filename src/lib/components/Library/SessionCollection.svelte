@@ -5,21 +5,38 @@
 	import { routes } from '#lib/client/routes.ts';
 	import type { SessionCard } from '#lib/types.ts';
 
-	/** A workspace's sessions as a grid of tiles or a list of rows; each opens its session, or is ticked while selecting. */
+	/**
+	 * A workspace's sessions as a grid of tiles or a list of rows; each opens its session and has a checkbox over its picture's
+	 * corner: shown on hover or focus with a mouse, and on every one while selecting, when a click anywhere ticks it.
+	 */
 	interface Props {
 		cards: SessionCard[];
 		layout?: 'grid' | 'list';
 		/** Sessions with a task running, and what it is ("generating"). */
 		working?: Map<string, string>;
-		/** The ticked sessions' ids while selecting; null when the tiles open their sessions. */
-		selected?: ReadonlySet<string> | null;
-		onselect?: (id: string) => void;
+		/** The ticked sessions' ids. */
+		ticked?: ReadonlySet<string>;
+		/** Whether a click on a tile ticks it instead of opening it. */
+		selecting?: boolean;
+		/** Ticks a session or lets it go; `range` when Shift was held. */
+		ontick: (id: string, range: boolean) => void;
 		disabled?: boolean;
 	}
 
-	let { cards, layout = 'grid', working = new Map(), selected = null, onselect, disabled = false }: Props = $props();
+	let { cards, layout = 'grid', working = new Map(), ticked = new Set(), selecting = false, ontick, disabled = false }: Props = $props();
 
 	const { near, whenNear } = nearTracker();
+	const uid = $props.id();
+	/** Whether Shift was held for the click that is changing a checkbox; the change event doesn't say. */
+	let shift = false;
+
+	function change(e: Event & { currentTarget: HTMLInputElement }, id: string) {
+		ontick(id, shift);
+		shift = false;
+		// A range can leave the box as it was, where the browser has already turned it over.
+		e.currentTarget.checked = ticked.has(id);
+	}
+
 	const count = (n: number) => (n === 0 ? 'No images yet' : plural(n, 'image'));
 </script>
 
@@ -45,14 +62,22 @@
 <ul class={layout}>
 	{#each cards as card (card.session.id)}
 		{@const id = card.session.id}
-		<li>
-			{#if selected}
-				<label class={['item', 'pick', { picked: selected.has(id) }]} {@attach whenNear(id)}>
-					<span class="tick"><input type="checkbox" checked={selected.has(id)} {disabled} onchange={() => onselect?.(id)} /></span>
-					{@render body(card)}
-				</label>
+		<li class={{ selecting }} {@attach whenNear(id)}>
+			<label class="tick">
+				<input
+					type="checkbox"
+					id="{uid}-{id}"
+					aria-label="Select {card.session.title || 'Untitled session'}"
+					checked={ticked.has(id)}
+					{disabled}
+					onclick={(e) => (shift = e.shiftKey)}
+					onchange={(e) => change(e, id)}
+				/>
+			</label>
+			{#if selecting}
+				<label class={['item', 'pick', { picked: ticked.has(id), disabled }]} for="{uid}-{id}">{@render body(card)}</label>
 			{:else}
-				<a class="item" href={routes.session(id)} data-track="open_session" {@attach whenNear(id)}>{@render body(card)}</a>
+				<a class="item" href={routes.session(id)} data-track="open_session">{@render body(card)}</a>
 			{/if}
 		</li>
 	{/each}
@@ -65,6 +90,7 @@
 		padding: 0;
 	}
 	li {
+		position: relative;
 		display: grid;
 		min-width: 0;
 	}
@@ -130,31 +156,52 @@
 		}
 	}
 
-	/* Selecting: the whole tile is its checkbox's label. */
+	/* Selecting: the whole tile ticks its checkbox. A Shift+click would otherwise select its text. */
 	.pick {
-		position: relative;
 		cursor: pointer;
+		user-select: none;
 	}
-	.pick.picked {
+	.pick.picked,
+	.list .picked:hover {
 		border-color: var(--accent);
 		background: var(--accent-soft);
 	}
-	.pick:has(input:focus-visible) {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.pick input:focus-visible {
-		outline: none;
-	}
-	.pick:has(input:disabled) {
+	.pick.disabled {
 		cursor: not-allowed;
 		opacity: 0.6;
 	}
+	/* Over the picture's corner, on a plate of its own so it shows on any image and moves nothing. */
 	.tick {
-		display: grid;
+		position: absolute;
+		top: var(--s-3);
+		left: var(--s-3);
+		z-index: 1;
+		display: none;
 		place-items: center;
 		width: var(--target-min);
 		height: var(--target-min);
+		background: var(--surface);
+		border: 1px solid var(--control);
+		border-radius: var(--r-thumb);
+		cursor: pointer;
+	}
+	.list .tick {
+		top: var(--s-1);
+		left: var(--s-1);
+	}
+	.selecting .tick {
+		display: grid;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.tick {
+			display: grid;
+			opacity: 0;
+		}
+		li:hover .tick,
+		li:focus-within .tick,
+		.selecting .tick {
+			opacity: 1;
+		}
 	}
 	.tick input {
 		width: 18px;
@@ -162,24 +209,6 @@
 		margin: 0;
 		accent-color: var(--accent);
 		cursor: inherit;
-	}
-	/* Over the picture's corner, on a plate of its own so it shows on any image. */
-	.grid .tick {
-		position: absolute;
-		top: var(--s-3);
-		left: var(--s-3);
-		background: var(--surface);
-		border: 1px solid var(--control);
-		border-radius: var(--r-thumb);
-	}
-	.list .pick {
-		grid-template-columns: var(--target-min) 4rem minmax(0, 1fr);
-	}
-	.list .pick:has(input:focus-visible) {
-		outline-offset: -2px;
-	}
-	.list .picked:hover {
-		background: var(--accent-soft);
 	}
 
 	.thumb {

@@ -4,7 +4,9 @@
 	import { DropdownMenu } from 'bits-ui';
 	import { plural } from '#lib/client/format.ts';
 	import { routes } from '#lib/client/routes.ts';
+	import { rangeTo } from '#lib/client/select-range.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import MoveDialog from '#lib/components/MoveDialog.svelte';
 	import LayoutToggle from '#lib/components/LayoutToggle.svelte';
@@ -16,41 +18,65 @@
 	import SessionCollection from './SessionCollection.svelte';
 	import type { Workspace } from '#lib/types.ts';
 
-	/** The current workspace's sessions, most recently changed first, with New session and New session from recipe, or Select to move several at once. */
+	/** The current workspace's sessions, most recently changed first, with New session and New session from recipe. Ticking some brings up the buttons that move them. */
 	const studio = getStudio();
 
 	let pickingRecipe = $state(false);
 	const isDefault = $derived(studio.workspace === 'default');
 
-	/** The sessions ticked while selecting, which ends when another workspace is opened. */
-	let selection = $state.raw<{ workspace: string; ids: SvelteSet<string> } | null>(null);
-	const selected = $derived(selection?.workspace === studio.workspace && studio.cards.length ? selection.ids : null);
-	const picked = $derived(studio.cards.filter((card) => selected?.has(card.session.id)));
+	/**
+	 * The sessions ticked, for this workspace only, and the last one clicked, where a Shift+click range starts. `mode`
+	 * keeps selecting on with none ticked, for touch, where the checkboxes otherwise don't show.
+	 */
+	let selection = $state.raw<{ workspace: string; ids: SvelteSet<string>; mode: boolean; last: string | null } | null>(null);
+	const here = $derived(selection?.workspace === studio.workspace ? selection : null);
+	const picked = $derived(studio.cards.filter((card) => here?.ids.has(card.session.id)));
+	const selecting = $derived(studio.cards.length > 0 && (picked.length > 0 || !!here?.mode));
 	let moving = $state(false);
 	let panel = $state<HTMLElement>();
 
-	/** Select's own button is gone while selecting, so focus goes to the first checkbox, and back when it ends. */
-	async function startSelecting() {
-		selection = { workspace: studio.workspace, ids: new SvelteSet() };
-		await tick();
-		panel?.querySelector<HTMLElement>('input[type="checkbox"]')?.focus();
+	/** Ticks these sessions, replacing any ticked before. */
+	function select(ids: Iterable<string>, mode: boolean) {
+		selection = { workspace: studio.workspace, ids: new SvelteSet(ids), mode, last: null };
 	}
+
+	/** Ends selecting. When focus was on a button that goes with it, it moves to a session. */
 	async function stopSelecting() {
 		selection = null;
 		await tick();
-		panel?.querySelector<HTMLElement>('[data-track="select_sessions"]')?.focus();
+		if (document.activeElement === document.body) panel?.querySelector<HTMLElement>('a.item')?.focus();
 	}
 
-	function toggle(id: string) {
-		if (!selected?.delete(id)) selected?.add(id);
+	/** Ticks a session or lets it go. With Shift, every one from the last clicked to it becomes as that one is. */
+	function toggle(id: string, range: boolean) {
+		if (!here) select([], false);
+		const s = here!;
+		const from = range && s.last !== null && picked.length ? s.last : null;
+		const ids = from ? rangeTo(studio.cards.map((card) => card.session.id), from, id) : [id];
+		const on = from ? s.ids.has(from) : !s.ids.has(id);
+		for (const x of ids) {
+			if (on) s.ids.add(x);
+			else s.ids.delete(x);
+		}
+		s.last = id;
 	}
 
 	/** Moves the ticked sessions; any that couldn't move stay ticked. */
 	async function moveTo(to: Workspace) {
 		const stayed = await studio.moveSessions(picked, to);
-		selection = stayed.length ? { workspace: studio.workspace, ids: new SvelteSet(stayed) } : null;
+		if (stayed.length) select(stayed, false);
+		else selection = null;
+	}
+
+	/** Escape ends selecting, unless it is closing a dialog or menu. */
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || !selecting || studio.libBusy || e.defaultPrevented) return;
+		if (document.querySelector('dialog[open], [role="menu"]')) return;
+		void stopSelecting();
 	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <View heading="Library" crumb="text" description={studio.currentWorkspace.description}>
 	{#snippet actions()}
@@ -71,6 +97,7 @@
 			<DropdownMenu.Portal>
 				<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
 					<DropdownMenu.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><Icon name="edit" size={16} /><span class="menu-name">Workspace details</span></DropdownMenu.Item>
+					{#if studio.cards.length}<DropdownMenu.Item class="menu-item" onSelect={() => select([], true)}><Icon name="checked" size={16} /><span class="menu-name">Select sessions</span></DropdownMenu.Item>{/if}
 					<!-- Default stays selectable so the reason is read, and choosing it says so again. -->
 					<DropdownMenu.Item class={isDefault ? 'menu-item unavailable' : 'menu-item'} aria-disabled={isDefault ? 'true' : undefined} onSelect={() => studio.askDeleteWorkspace()}>
 						<Icon name="trash" size={16} />
@@ -83,28 +110,31 @@
 	{/snippet}
 	<section class="panel" aria-label="Sessions" bind:this={panel}>
 		<div class="panel-head">
-			{#if selected}
-				<span class="row">
-					<button class="btn primary" type="button" data-track="move_sessions" disabled={studio.libBusy || !picked.length} onclick={() => (moving = true)}><Icon name="folder" size={16} />Move to…</button>
-					<button class="btn" type="button" disabled={studio.libBusy} onclick={stopSelecting}>Cancel</button>
+			<span class="row">
+				<a class="btn primary" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
+				<button class="btn" type="button" data-track="new_session_recipe" disabled={studio.libBusy} onclick={() => (pickingRecipe = true)}><Icon name="recipe" size={16} />New session from recipe…</button>
+			</span>
+			{#if selecting}
+				<span class="row side" role="group" aria-label="Ticked sessions">
 					<span class="count" role="status">{picked.length} selected</span>
+					<button class="btn" type="button" data-track="move_sessions" disabled={studio.libBusy || !picked.length} onclick={() => (moving = true)}>Move to…</button>
+					<IconButton icon="checked" label="Select all" disabled={studio.libBusy} onclick={() => select(studio.cards.map((card) => card.session.id), true)} />
+					<IconButton icon="close" label="Done selecting" disabled={studio.libBusy} onclick={stopSelecting} />
 				</span>
-			{:else}
-				<span class="row">
-					<a class="btn primary" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
-					<button class="btn" type="button" data-track="new_session_recipe" disabled={studio.libBusy} onclick={() => (pickingRecipe = true)}><Icon name="recipe" size={16} />New session from recipe…</button>
-				</span>
-			{/if}
-			{#if studio.cards.length}
-				<span class="row">
-					{#if !selected}<button class="btn" type="button" data-track="select_sessions" disabled={studio.libBusy} onclick={startSelecting}>Select</button>{/if}
+			{:else if studio.cards.length}
+				<span class="row side">
+					<!-- Only for touch on wide screens: a mouse and the keyboard have the checkboxes, and phones the title's menu. -->
+					<button class="btn touch-select" type="button" data-track="select_sessions" disabled={studio.libBusy} onclick={() => select([], true)}>Select</button>
 					<LayoutToggle name="library-layout" value={studio.libraryLayout} onchange={(v) => studio.setLayout('library', v)} />
 				</span>
 			{/if}
 		</div>
 		{#if studio.cards.length}
-			<p class="hint">{plural(studio.cards.length, 'session')}, most recently changed first. {selected ? 'Tick the ones to move to another workspace.' : 'Open one to keep working on its image.'}</p>
-			<SessionCollection cards={studio.cards} layout={studio.libraryLayout} working={studio.workingSessions} {selected} onselect={toggle} disabled={studio.libBusy} />
+			<p class="hint">
+				{plural(studio.cards.length, 'session')}, most recently changed first.
+				{#if selecting}Tick the ones to move to another workspace.{:else}Open one to keep working on its image<span class="mouse-hint">, or tick some to move them</span>.{/if}
+			</p>
+			<SessionCollection cards={studio.cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={here?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} />
 		{:else if !studio.libBusy}
 			<div class="empty-library">
 				<p><strong>No sessions in {studio.currentWorkspace.name} yet.</strong></p>
@@ -132,7 +162,26 @@
 	:global(.menu-item.unavailable .menu-name) {
 		color: var(--text-2);
 	}
+	/* As tall with the layout switch as with the selection's buttons, so ticking a session moves nothing. */
+	.side {
+		min-height: var(--target-main);
+	}
+	.touch-select,
+	.mouse-hint {
+		display: none;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.mouse-hint {
+			display: inline;
+		}
+	}
+	@media (min-width: 50.01rem) and (not ((hover: hover) and (pointer: fine))) {
+		.touch-select {
+			display: inline-flex;
+		}
+	}
 	.count {
+		font-variant-numeric: tabular-nums;
 		font-size: var(--step--1);
 		color: var(--text-2);
 	}

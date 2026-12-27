@@ -127,7 +127,7 @@ export const FAQ: FaqGroup[] = [
 			},
 			{
 				q: 'Can I move a session to another workspace?',
-				a: ['Yes. Open it and choose **Move** in its heading, or **Move to workspace…** in its title menu on a phone, then pick a workspace or make a new one. To move several, choose **Select** in the Library, tick them and choose **Move to…**. A session’s images and chat go with it, and its new images then follow the rules of the workspace it is in.']
+				a: ['Yes. Open it and choose **Move** in its heading, or **Move to workspace…** in its title menu on a phone, then pick a workspace or make a new one. To move several, tick them in the Library (on a phone, choose **Select sessions** in the workspace title’s menu first) and choose **Move to…**. A session’s images and chat go with it, and its new images then follow the rules of the workspace it is in.']
 			}
 		]
 	},
