@@ -26,6 +26,7 @@
 		setMarks,
 		toggleRef,
 		undoCleanup,
+		undoTryAgain,
 		workOn
 	} from '#lib/components/Session/session-actions.ts';
 	import ContextLine, { type ContextSection } from './ContextLine.svelte';
@@ -92,6 +93,22 @@
 		document.getElementById(`${uid}-message`)?.focus();
 	}
 
+	/**
+	 * Shows a message Try again put back from its start, with the cursor in the text box. A docked box puts focus on Change model
+	 * instead, so a phone's keyboard doesn't cover it.
+	 */
+	export async function showRetried() {
+		setOpen(true);
+		await tick();
+		const el = document.getElementById(docked ? `${uid}-change-model` : `${uid}-message`);
+		el?.focus();
+		if (el instanceof HTMLTextAreaElement) {
+			el.setSelectionRange(0, 0);
+			el.scrollTop = 0;
+		}
+	}
+	let details = $state<{ openModel: (focus: boolean) => Promise<void> }>();
+
 	const busy = $derived(studio.isBusy);
 	/** The marked changes, or null when nothing is marked. */
 	const marks = $derived(c.marks.length ? c.marks : null);
@@ -150,9 +167,9 @@
 	);
 	/**
 	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
-	 * Text that Plan or Clean up wrote is never held back, whatever its length.
+	 * Text that Plan or Clean up wrote, or that was sent before, is never held back, whatever its length.
 	 */
-	const locked = $derived(!current && !c.cleaned && !c.planned && c.text.trim().length >= PLAN_THRESHOLD);
+	const locked = $derived(!current && !c.cleaned && !c.planned && !c.retried && c.text.trim().length >= PLAN_THRESHOLD);
 	/** Why marked changes can't be sent yet, or empty when they can. */
 	const touchBlock = $derived.by(() => {
 		if (!marks) return '';
@@ -360,6 +377,14 @@
 					<button class="link" type="button" data-track="undo_plan" disabled={busy} onclick={() => undoPlan(studio, c)}>Undo plan</button>
 				</p>
 			{/if}
+			{#if c.retried}
+				{@const r = c.retried}
+				<p class="cleaned">
+					<span>From {r.seq ? `#${r.seq}, made with` : 'an earlier message, sent to'} {studio.models.find((m) => m.id === r.model)?.name ?? shortModel(r.model)}.</span>
+					<button class="link" id="{uid}-change-model" type="button" data-track="change_model" disabled={busy} onclick={() => details?.openModel(!docked)}>Change model</button>
+					<button class="link" type="button" data-track="undo_try_again" disabled={busy} onclick={() => undoTryAgain(studio, c)}>Undo</button>
+				</p>
+			{/if}
 			{#if locked}
 				<p class="lock" id="{uid}-lock">
 					Long text ({c.text.trim().length.toLocaleString()} characters): plan the image first, so the image model gets a focused prompt.
@@ -418,7 +443,7 @@
 			</div>
 		{/if}
 
-		<RequestDetails {c} {maxRefs} {cleanupOptions} {planOptions} onwholechosen={() => document.getElementById(`${uid}-message`)?.focus()} />
+		<RequestDetails bind:this={details} {c} {maxRefs} {cleanupOptions} {planOptions} onwholechosen={() => document.getElementById(`${uid}-message`)?.focus()} />
 	</div>
 </div>
 
@@ -767,6 +792,7 @@
 		color: var(--text-2);
 	}
 	.link {
+		min-height: var(--target-min);
 		padding: 0;
 		font: inherit;
 		color: var(--accent);

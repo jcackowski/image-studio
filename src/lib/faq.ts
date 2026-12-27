@@ -81,6 +81,13 @@ export const FAQ: FaqGroup[] = [
 				]
 			},
 			{
+				q: 'How do I try the same prompt with a different image model?',
+				a: [
+					'Choose **Try again** (the circular arrows) on the message in the chat. Its text, references and shape go back in the message box, and nothing is sent. Choose **Change model** under the text, pick a model, then **Send**.',
+					'**Undo** beside it puts back what you had before.'
+				]
+			},
+			{
 				q: 'Can I type a change to the whole image?',
 				a: [
 					'Yes, one message at a time: open **Advanced** and choose **Whole image**. The model redraws the whole picture, and each redraw loses a little quality (a darker, softer picture with colour shifts), and by the third in a row the damage shows. The box says how many times the image has been redrawn.',

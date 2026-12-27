@@ -380,3 +380,49 @@ describe('useRecipeVersion', () => {
 		expect(() => change.useRecipeVersion(blank(), v2)).toThrow(/not in the session/);
 	});
 });
+
+describe('restoreMessage and undoRestore', () => {
+	const stamp = { id: 'm_aaaaaaaaaaaa', at: NOW };
+	const board = [{ ...ref('a'), role: 'other' as const, note: '' }, { ...ref('b'), role: 'other' as const, note: '' }];
+	const sent = (setup: Partial<ChatMessageEntry['setup']>): ChatMessageEntry => ({ ...message(), setup: { ...message().setup, ...setup } });
+	const live = () => true;
+
+	it('starts a new shot with only the references the message sent', () => {
+		const s = blank({ working: { kind: 'image', result: UID }, references: board, refsOff: [sha('a')], recipes: [mara] });
+		const { session, missing } = change.restoreMessage(s, sent({ refIds: [sha('a')], recipes: [{ id: mara.id, version: 1 }] }), null, stamp);
+		expect(session.working).toEqual({ kind: 'new-shot' });
+		expect(session.refsOff).toEqual([sha('b'), sha('m')]);
+		expect(session.restyle).toBeNull();
+		expect(missing).toEqual({ refs: 0, recipes: 0 });
+	});
+
+	it('works on the same image, without counting it as a missing reference', () => {
+		const m = sent({ working: { kind: 'image', result: UID }, refIds: [sha('c'), sha('d')] });
+		const { session, missing } = change.restoreMessage(blank({ references: board }), m, sha('c'), stamp);
+		expect(session.working).toEqual({ kind: 'image', result: UID });
+		expect(missing).toEqual({ refs: 1, recipes: 0 });
+	});
+
+	it('restyles again only while the recipe is in the session', () => {
+		const m = sent({ working: { kind: 'image', result: UID }, keep: [{ aspect: 'subject', from: { kind: 'recipe', id: mara.id } }] });
+		expect(change.restoreMessage(blank({ recipes: [mara] }), m, null, stamp).session.restyle).toBe(mara.id);
+		const gone = change.restoreMessage(blank(), m, null, stamp);
+		expect(gone.session.restyle).toBeNull();
+		expect(gone.missing.recipes).toBe(1);
+	});
+
+	it('is undone, chat markers included', () => {
+		const before = change.steer({ ...blank({ references: board, refsOff: [sha('b')], chat: [{ ...message(), result: UID }] }) }, { kind: 'image', result: OTHER }, stamp);
+		const { session } = change.restoreMessage(before, sent({ refIds: [] }), null, stamp);
+		expect(session).not.toEqual(before);
+		expect(change.undoRestore({ ...session, newImage: { aspect: '16:9', resolution: '2K' } }, before, live, stamp)).toEqual(before);
+	});
+
+	it('undoes on the current image when the earlier one is gone, and drops references removed since', () => {
+		const before = blank({ working: { kind: 'image', result: OTHER }, references: board, refsOff: [sha('a'), sha('b')] });
+		const { session } = change.restoreMessage(before, sent({ working: { kind: 'image', result: UID } }), null, stamp);
+		const undone = change.undoRestore(change.removeRef(session, sha('a')), before, (uid) => uid === UID, stamp);
+		expect(undone.working).toEqual({ kind: 'image', result: UID });
+		expect(undone.refsOff).toEqual([sha('b')]);
+	});
+});

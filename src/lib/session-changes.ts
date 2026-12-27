@@ -236,6 +236,70 @@ export function steer(s: Session, working: Working, stamp: Stamp): Session {
 	return { ...next, chat: [...chat, marker] };
 }
 
+// ---------- Trying a message again ----------
+
+/** What of a message's setup is no longer in the session, so trying it again goes without it. */
+export interface NotRestored {
+	refs: number;
+	recipes: number;
+}
+
+/**
+ * The recipe a message restyled its image with: the one whose lines it sent. Null for a new image, a plain change,
+ * or lines from several recipes (which only messages from before restyles have).
+ */
+function restyledWith(m: ChatMessageEntry): string | null {
+	if (m.setup.working.kind !== 'image') return null;
+	const ids = new Set(m.setup.keep.map((k) => (k.from.kind === 'recipe' ? k.from.id : null)));
+	const [id] = ids;
+	return ids.size === 1 ? id : null;
+}
+
+/**
+ * Sets the session up as a sent message had it: what it worked on, its restyle, and the references it sent switched
+ * on with every other one off. `workingRef` is the reference id its image was sent under, which isn't counted as
+ * missing. What the session no longer has is counted, not brought back.
+ */
+export function restoreMessage(s: Session, m: ChatMessageEntry, workingRef: string | null, stamp: Stamp): { session: Session; missing: NotRestored } {
+	const { working, refIds, guide, recipes } = m.setup;
+	const sent = new Set(refIds);
+	const known = new Set([...s.references.map((r) => r.id), ...s.recipes.flatMap((r) => r.references.map((x) => x.id))]);
+	const inSession = (id: string) => s.recipes.some((r) => r.id === id);
+	const restyle = restyledWith(m);
+	// Recipe lines go with a new image and a restyle only, so a recipe gone since matters only to those.
+	const needed = working.kind === 'new-shot' ? recipes.map((r) => r.id) : restyle ? [restyle] : [];
+	return {
+		session: valid({
+			...steer(s, working, stamp),
+			restyle: restyle && inSession(restyle) ? restyle : null,
+			refsOff: [...known].filter((id) => !sent.has(id))
+		}),
+		missing: {
+			refs: [...sent].filter((id) => id !== workingRef && id !== guide && !known.has(id)).length,
+			recipes: needed.filter((id) => !inSession(id)).length
+		}
+	};
+}
+
+/** What restoreMessage changes, kept so it can be undone. */
+export type BeforeRestore = Pick<Session, 'working' | 'restyle' | 'refsOff' | 'newImage'>;
+
+/**
+ * Puts back what the session had before a message was restored. When the image it worked on has gone since (`live`
+ * says which are left), the session stays on the one it works on now.
+ */
+export function undoRestore(s: Session, before: BeforeRestore, live: (uid: string) => boolean, stamp: Stamp): Session {
+	const w = before.working;
+	const there = w.kind === 'new-shot' || live(w.result);
+	const next = there ? steer(s, w, stamp) : setWorking(s, s.working);
+	return valid({
+		...next,
+		restyle: there && s.recipes.some((r) => r.id === before.restyle) ? before.restyle : null,
+		refsOff: knownRefsOff({ ...s, refsOff: before.refsOff }),
+		newImage: before.newImage
+	});
+}
+
 // ---------- Recipes ----------
 
 function sessionRecipe(s: Session, id: string): SessionRecipe {

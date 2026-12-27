@@ -353,7 +353,7 @@ export class StudioState {
 	 * and the recipe lines it sends. It reads only reactive state,
 	 * so views can use it in $derived. `cleaned` is the cleanup it is sent with (the session's last one by default).
 	 */
-	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
+	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleanupNotes): NextMessage {
 		return nextMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned });
 	}
 
@@ -362,7 +362,7 @@ export class StudioState {
 	 * whole-image change or restyle chosen), it is marked changes (markedMessage, the guide planned under a
 	 * placeholder): the image, its guide and the references switched on. Otherwise nextMessage's.
 	 */
-	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
+	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleanupNotes): NextMessage {
 		return isMarking(c) ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 

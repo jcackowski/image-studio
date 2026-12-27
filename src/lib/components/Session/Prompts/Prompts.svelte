@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
-	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
+	import type { ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import MessageBox from './MessageBox.svelte';
 	import MessageList from './MessageList.svelte';
@@ -18,8 +18,8 @@
 		elapsed: number;
 		/** Shows a result image on the stage. */
 		onview: (item: SessionItem) => void;
-		/** Puts a marked result's areas and notes back on the image they were drawn on. */
-		ontryagain: (item: SessionItem) => void;
+		/** Puts a message back to change and send again: its text in the box, or its marks on their image. */
+		ontryagain: (m: ChatMessageEntry) => void;
 		/** Shows the References board (desktop); the message box's references chip uses it. */
 		onshowrefs?: () => void;
 		/** What to show: the messages and the box (the rail), the messages alone (a phone sheet), or the box alone (the phone dock). */
@@ -29,6 +29,12 @@
 	}
 
 	let { c, current, maxRefs, elapsed, onview, ontryagain, onshowrefs, part = 'all', docked = false }: Props = $props();
+
+	let box = $state<{ showRetried: () => Promise<void> }>();
+	/** Opens the message box on a message Try again put back in it. */
+	export async function showRetried() {
+		await box?.showRetried();
+	}
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -51,7 +57,7 @@
 <section class="prompts" aria-labelledby="{uid}-h">
 	<h2 id="{uid}-h" class="visually-hidden">Prompts</h2>
 	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onview} {ontryagain} />{/if}
-	{#if part !== 'messages'}<MessageBox {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} {docked} />{/if}
+	{#if part !== 'messages'}<MessageBox bind:this={box} {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} {docked} />{/if}
 </section>
 
 <style>

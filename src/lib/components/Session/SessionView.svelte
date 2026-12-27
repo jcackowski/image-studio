@@ -30,7 +30,7 @@
 	import { resultAlt } from '#lib/prompt.ts';
 	import * as act from './session-actions.ts';
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import type { SessionItem } from '#lib/types.ts';
+	import type { ChatMessageEntry, SessionItem } from '#lib/types.ts';
 
 	/**
 	 * One session: its current image, its outputs and references, and its prompts in the rail. On phones the image fills the
@@ -135,11 +135,18 @@
 		}
 	}
 
-	/** Puts a marked result's areas and notes back on its image; on phones the sheet closes so the image is in view. */
-	function tryAgain(item: SessionItem) {
+	/** The message box, in the rail or docked on phones. */
+	let promptBox = $state<{ showRetried: () => Promise<void> }>();
+
+	/**
+	 * Puts a message back to try again: marks on their image, or its text in the message box, which opens. On phones
+	 * the sheet closes so the image or the box is in view.
+	 */
+	async function tryAgain(m: ChatMessageEntry) {
 		if (!c) return;
-		act.tryAgain(studio, c, item);
 		if (phone.current) closeSheet('prompts');
+		await act.tryAgain(studio, c, m);
+		if (c.retried) await promptBox?.showRetried();
 	}
 
 	const messages = $derived(c ? c.chat.filter((e) => e.kind === 'message').length : 0);
@@ -193,7 +200,7 @@
 				{@render stage('image')}
 				<div class="dock">
 					<div class="dock-box" id="prompts-rail">
-						<Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="box" docked />
+						<Prompts bind:this={promptBox} {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="box" docked />
 					</div>
 					<nav class="tools" aria-label="Session panels">
 						<button class="tool" type="button" aria-haspopup="dialog" data-track="sheet_outputs" onclick={() => openPopup(sheet('outputs'))} disabled={!c.items.length}>
@@ -226,7 +233,7 @@
 		<Popup id={sheet('prompts')} label="Prompts" tall atEnd><Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} part="messages" /></Popup>
 	{:else}
 		<aside class="rail" id="prompts-rail" aria-label="Prompts">
-			<Prompts {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} onshowrefs={() => boardPanel?.reveal()} />
+			<Prompts bind:this={promptBox} {c} {current} {maxRefs} {elapsed} onview={viewImage} ontryagain={tryAgain} onshowrefs={() => boardPanel?.reveal()} />
 		</aside>
 	{/if}
 

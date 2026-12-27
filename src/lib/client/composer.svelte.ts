@@ -1,3 +1,4 @@
+import type { BeforeRestore } from '#lib/session-changes.ts';
 import type { CleanupNotes, NextMessage } from '#lib/session-request.ts';
 import type { Mark } from '#lib/marks.ts';
 import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
@@ -66,6 +67,30 @@ export interface Cleaned extends CleanupNotes {
 	original: string;
 }
 
+/** What a message put back in the box with Try again replaced, so it can be undone. */
+export interface Replaced {
+	session: BeforeRestore;
+	text: string;
+	cleaned: Cleaned | null;
+	planned: Planned | null;
+	marks: Mark[];
+	wholeImage: boolean;
+	reshape: Shape;
+	shapeChosen: { aspect: boolean; resolution: boolean };
+	retried: Retried | null;
+}
+
+/** A sent message put back in the box with Try again. */
+export interface Retried {
+	/** The number of the image it made, or null when that is gone or it made none. */
+	seq: number | null;
+	/** The image model it was sent to. */
+	model: string;
+	/** The cleanup that wrote it, which it is still credited to. */
+	cleaned: CleanupNotes | null;
+	before: Replaced;
+}
+
 /**
  * One session's work in the page: the session itself, and beside it what only the page has (the text being
  * written, previews, the task running and its progress). A new session lives only in the page (`saved` is
@@ -90,6 +115,8 @@ export class Composer {
 	cleaned = $state<Cleaned | null>(null);
 	planning = $state<Planning | null>(null);
 	planned = $state<Planned | null>(null);
+	/** The sent message in the box, put there by Try again, until it is sent or another image is worked on. */
+	retried = $state.raw<Retried | null>(null);
 	slow = $state<SlowNotice | null>(null);
 	preview = $state<Preview | null>(null);
 	pending = $state<PendingMessage | null>(null);
@@ -118,9 +145,13 @@ export class Composer {
 	 */
 	shapeChosen = $state({ aspect: false, resolution: false });
 
-	/** Ends what belongs to the image worked on or the shot: marked areas, a whole-image change, a reshape, a chosen shape. */
+	/**
+	 * Ends what belongs to the image worked on or the shot: marked areas, a whole-image change, a reshape, a chosen
+	 * shape, and a message put back to try again.
+	 */
 	endChange() {
 		this.marks = [];
+		this.retried = null;
 		this.wholeImage = false;
 		this.reshape = { aspect: '', resolution: '' };
 		this.shapeChosen = { aspect: false, resolution: false };
@@ -152,6 +183,11 @@ export class Composer {
 
 	get chat(): ChatEntry[] {
 		return this.session.chat;
+	}
+
+	/** The cleanup the text in the box is credited to: the last Clean up, or the one a message being tried again had. */
+	get cleanupNotes(): CleanupNotes | null {
+		return this.cleaned ?? this.retried?.cleaned ?? null;
 	}
 
 	get title(): string {
