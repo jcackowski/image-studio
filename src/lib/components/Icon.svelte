@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Small line icons drawn on a 20px grid. Decorative: the control carries the label. */
 	interface Props {
-		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'prompts' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle' | 'undo' | 'redo';
+		name: 'studio' | 'library' | 'usage' | 'trash' | 'list' | 'system' | 'light' | 'dark' | 'stop' | 'plus' | 'folder' | 'left' | 'right' | 'close' | 'menu' | 'edit' | 'alltrash' | 'gear' | 'eye' | 'arrow' | 'download' | 'external' | 'up' | 'down' | 'history' | 'prompts' | 'recipe' | 'info' | 'help' | 'checked' | 'unchecked' | 'check' | 'checklist' | 'move' | 'more' | 'zoom-in' | 'zoom-out' | 'check-circle' | 'refresh' | 'sparkle' | 'undo' | 'redo' | 'sliders' | 'sort';
 		size?: number;
 	}
 	let { name, size = 18 }: Props = $props();
@@ -12,6 +12,12 @@
 		<rect x="3.5" y="3.5" width="13" height="13" rx="2.5" /><path d="M6.8 10.2l2.2 2.2 4.4-4.6" />
 	{:else if name === 'unchecked'}
 		<rect x="3.5" y="3.5" width="13" height="13" rx="2.5" />
+	{:else if name === 'check'}
+		<path d="M4 10.5l4 4 8-9" />
+	{:else if name === 'checklist'}
+		<path d="M3 5.5l1.4 1.4L7 4M3 13.5l1.4 1.4L7 12M10 5.5h7M10 10h7M10 14.5h7" />
+	{:else if name === 'move'}
+		<path d="M2.5 9V5.5a1 1 0 0 1 1-1h4.8L10 6.5h6.5a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-.5M2.5 11.8h8M8 9.3l2.5 2.5L8 14.3" />
 	{:else if name === 'studio'}
 		<rect x="3" y="3" width="14" height="14" rx="2" /><path d="M3 13l4-4 3 3 2-2 5 5" /><circle cx="13" cy="7" r="1.3" />
 	{:else if name === 'library'}
@@ -84,6 +90,10 @@
 		<path d="M7 4.5L3.5 8 7 11.5" /><path d="M3.5 8h8a4.5 4.5 0 0 1 0 9H9" />
 	{:else if name === 'redo'}
 		<path d="M13 4.5L16.5 8 13 11.5" /><path d="M16.5 8h-8a4.5 4.5 0 0 0 0 9H11" />
+	{:else if name === 'sliders'}
+		<path d="M3 6h6M13 6h4M3 14h4M11 14h6" /><circle cx="11" cy="6" r="2" /><circle cx="9" cy="14" r="2" />
+	{:else if name === 'sort'}
+		<path d="M6.5 16V4M3.5 7l3-3 3 3M13.5 4v12M10.5 13l3 3 3-3" />
 	{:else if name === 'menu'}
 		<path d="M3 5.5h14M3 10h14M3 14.5h14" />
 	{/if}

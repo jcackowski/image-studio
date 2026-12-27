@@ -283,6 +283,11 @@ export async function restoreSessionResults(workspace: string, session: string):
 	return n;
 }
 
+/** Files every result of a session, trashed or not, under another workspace. Images are shared, so only records change. */
+export async function refileSessionResults(workspace: string, session: string, to: string): Promise<void> {
+	for (const record of await sessionRecords(workspace, session)) await writeRecord({ ...record, workspace: to });
+}
+
 /** Permanently deletes every result of a session: images, thumbnails, then records. Returns how many. */
 export async function removeSessionResults(workspace: string, session: string): Promise<number> {
 	const records = await sessionRecords(workspace, session);

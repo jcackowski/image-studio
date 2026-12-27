@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 
-	type IconName = 'plus' | 'close' | 'edit' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'checked' | 'unchecked' | 'refresh' | 'sparkle';
+	type IconName = 'plus' | 'close' | 'edit' | 'eye' | 'arrow' | 'download' | 'up' | 'down' | 'checked' | 'unchecked' | 'refresh' | 'sparkle' | 'check' | 'checklist' | 'move' | 'trash';
 
 	/**
 	 * A square icon button with a tooltip that names it. The tooltip shows on hover and on keyboard
@@ -19,8 +19,8 @@
 		expanded?: boolean;
 		controls?: string;
 		disabled?: boolean;
-		/** `danger` turns red on hover (a removal); `ok` shows its pressed state in green (something switched on). */
-		tone?: 'default' | 'danger' | 'ok';
+		/** `danger` turns red on hover (a removal); `delete` is red throughout; `ok` shows its pressed state in green (something switched on). */
+		tone?: 'default' | 'danger' | 'delete' | 'ok';
 		onclick: () => void;
 		/** Its name in usage stats (`data-track`), when its clicks are counted. */
 		track?: string;
@@ -60,7 +60,7 @@
 
 <span class="wrap" role="presentation" onpointerenter={() => (show = true)} onpointerleave={() => (show = false)}>
 	<button
-		class={['icon-btn', { danger: tone === 'danger', ok: tone === 'ok' }]}
+		class={['icon-btn', { danger: tone === 'danger' || tone === 'delete', delete: tone === 'delete', ok: tone === 'ok' }]}
 		type="button"
 		data-track={track}
 		aria-pressed={pressed === undefined ? undefined : pressed}
@@ -111,6 +111,9 @@
 	.icon-btn.danger:hover:not(:disabled) {
 		color: var(--danger);
 		border-color: var(--danger);
+	}
+	.icon-btn.delete {
+		color: var(--danger);
 	}
 	.icon-btn:focus-visible {
 		outline: var(--focus-ring);

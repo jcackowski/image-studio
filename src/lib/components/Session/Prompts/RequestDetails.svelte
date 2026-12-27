@@ -106,6 +106,14 @@
 	function setChange(whole: boolean) {
 		c.wholeImage = whole;
 	}
+	/** Opens the panel to change the image model; `focus` puts the cursor in its search box, which opens a phone's keyboard. */
+	export async function openModel(focus: boolean) {
+		openPopup(`${uid}-panel`);
+		if (!focus) return;
+		await tick();
+		document.getElementById(`${uid}-model`)?.focus();
+	}
+
 	/** The row's anchor name, which places the panel above it. */
 	const anchor = `--${uid}-settings`;
 	/** What the row shows, so the settings can be read without opening them. */

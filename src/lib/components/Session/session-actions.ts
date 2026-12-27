@@ -11,7 +11,8 @@ import { makePreview, isImageFile } from '#lib/client/images.ts';
 import { cropsOn, guideFor, heldReason, marksFor, sendingStatus } from './marked-send.ts';
 import { costLabel, plural, shortModel } from '#lib/client/format.ts';
 import { routes } from '#lib/client/routes.ts';
-import type { Composer, Held, PendingMessage } from '#lib/client/composer.svelte.ts';
+import type { Composer, Held, PendingMessage, Replaced } from '#lib/client/composer.svelte.ts';
+import type { SessionCard } from '#lib/types.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { CLEANUP_CHAIN } from '#lib/config.ts';
 import { withPaidFallback } from '#lib/client/fallback.ts';
@@ -351,11 +352,105 @@ export function triedOn(c: Composer, item: SessionItem): SessionItem | null {
 	return c.items.find((x) => x.uid === item.parentId) ?? null;
 }
 
+/** What Try again puts back for a message: marks on the image they were drawn on, or the message in the box. */
+export type Retry = { kind: 'marks'; item: SessionItem; from: SessionItem } | { kind: 'message'; from: SessionItem | null };
+
 /**
- * Puts a marked result's areas and notes back on the image they were drawn on, to change and send again. Nothing
- * is sent.
+ * What Try again does for a message, or null when it can't be tried again: the image it worked on is gone, or it
+ * was marked changes whose notes aren't kept or whose image is gone.
  */
-export async function tryAgain(s: S, c: Composer, item: SessionItem) {
+export function retryOf(c: Composer, m: ChatMessageEntry): Retry | null {
+	const item = m.result ? c.items.find((x) => x.uid === m.result) : undefined;
+	if (m.setup.guide || item?.marked) {
+		const from = item ? triedOn(c, item) : null;
+		return item && from ? { kind: 'marks', item, from } : null;
+	}
+	const w = m.setup.working;
+	if (w.kind === 'new-shot') return { kind: 'message', from: null };
+	const from = c.items.find((x) => x.uid === w.result);
+	return from ? { kind: 'message', from } : null;
+}
+
+/** Puts a message back to change and send again (see retryOf). Nothing is sent. */
+export async function tryAgain(s: S, c: Composer, m: ChatMessageEntry) {
+	const retry = retryOf(c, m);
+	if (retry?.kind === 'marks') await marksAgain(s, c, retry.item);
+	else if (retry) await messageAgain(s, c, m, retry.from);
+}
+
+/**
+ * Puts a message's text back in the box with what it worked on, its restyle, references and shape, for the session's
+ * image model as it is now. What was there before is kept for undoTryAgain.
+ */
+async function messageAgain(s: S, c: Composer, m: ChatMessageEntry, from: SessionItem | null) {
+	const { working, restyle, refsOff, newImage } = c.session;
+	const before: Replaced = {
+		session: { working, restyle, refsOff, newImage },
+		text: c.text,
+		cleaned: c.cleaned,
+		planned: c.planned,
+		marks: c.marks,
+		wholeImage: c.wholeImage,
+		reshape: c.reshape,
+		shapeChosen: c.shapeChosen,
+		retried: c.retried
+	};
+	const { session, missing } = change.restoreMessage(c.session, m, from?.sha256[0] ?? null, stamp());
+	const sent: Shape = { aspect: m.setup.settings.aspect_ratio ?? '', resolution: m.setup.settings.resolution ?? '' };
+	c.endChange();
+	if (from) {
+		// Only a shape it asked for: one that differs from its image's, which the change keeps anyway.
+		const offers = s.offers(c.session.target);
+		const asked = (value: string, own: string | undefined, values: string[]) => (value !== (own ?? '') && values.includes(value) ? value : '');
+		c.reshape = { aspect: asked(sent.aspect, from.settings.aspect_ratio, offers.aspect), resolution: asked(sent.resolution, from.settings.resolution, offers.resolution) };
+		c.wholeImage = session.restyle === null;
+	} else {
+		c.shapeChosen = { aspect: sent.aspect !== '', resolution: sent.resolution !== '' };
+	}
+	const shape = from ? newImage : s.fitFor({ aspect: sent.aspect || newImage.aspect, resolution: sent.resolution || newImage.resolution }, c.session.target);
+	c.text = m.text;
+	c.cleaned = null;
+	c.planned = null;
+	const seq = c.items.find((x) => x.uid === m.result)?.seq ?? null;
+	c.retried = {
+		seq,
+		model: m.setup.model,
+		cleaned: m.cleanedBy ? { model: m.cleanedBy, suggested: {}, forCurrent: from?.uid ?? null } : null,
+		before
+	};
+	await s.change(c, () => ({ ...session, newImage: shape }));
+	const gone = [missing.refs ? plural(missing.refs, 'reference') : '', missing.recipes ? plural(missing.recipes, 'recipe') : ''].filter(Boolean);
+	const without = gone.length ? ` It used ${gone.join(' and ')} no longer in this session.` : '';
+	c.status = `The message${seq ? ` for #${seq}` : ''} is back in the box, not sent yet.${without}`;
+	await s.reloadCards();
+	await refreshPreview(s, c);
+}
+
+/** Puts back what was in the box, and what the session worked on, before Try again. */
+export async function undoTryAgain(s: S, c: Composer) {
+	const before = c.retried?.before;
+	if (!before) return;
+	await s.change(c, (x) => change.undoRestore(x, before.session, (uid) => c.items.some((i) => i.uid === uid), stamp()));
+	const w = before.session.working;
+	const same = w.kind === 'new-shot' || c.items.some((i) => i.uid === w.result);
+	c.endChange();
+	c.text = before.text;
+	c.cleaned = before.cleaned;
+	c.planned = before.planned;
+	if (same) {
+		c.marks = before.marks;
+		c.wholeImage = before.wholeImage;
+		c.reshape = before.reshape;
+		c.shapeChosen = before.shapeChosen;
+		c.retried = before.retried;
+	}
+	c.status = 'Back to what you had before Try again.';
+	await s.reloadCards();
+	await refreshPreview(s, c);
+}
+
+/** Puts a marked result's areas and notes back on the image they were drawn on. */
+async function marksAgain(s: S, c: Composer, item: SessionItem) {
 	const parent = triedOn(c, item);
 	if (!parent || !item.marked) return;
 	const marks = item.marked.areas.map((points, i) => ({ points, note: item.marked!.notes[i] }));
@@ -388,12 +483,13 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	c.busy = 'generate';
 	c.startedAt = Date.now();
 	c.error = '';
-	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marked ? null : c.cleaned, marked };
+	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marked ? null : c.cleanupNotes, marked };
 	c.pending = pending;
 	if (!retry && !marked) {
 		c.text = '';
 		c.cleaned = null;
 		c.planned = null;
+		c.retried = null;
 	}
 	const name = s.models.find((m) => m.id === modelId)?.name ?? modelId;
 	const id = `m_${randomHex(6)}`;
@@ -701,6 +797,17 @@ export async function renameSession(s: S, c: Composer, title: string) {
 	await changeOrThrow(c, (x) => change.setTitle(x, title, true));
 	await s.reloadCards();
 	c.status = `Renamed to ${c.session.title}.`;
+}
+
+/** Renames a session from the Library, through its open copy when it has one. Throws for the dialog. */
+export async function renameCard(s: S, card: SessionCard, title: string) {
+	const { id, workspace } = card.session;
+	const open = s.composers.get(id);
+	if (open?.busy) throw new Error('Wait for its current task to finish first.');
+	if (open) await changeOrThrow(open, (x) => change.setTitle(x, title, true));
+	else await api.renameSession(workspace, id, title);
+	await s.reloadCards();
+	s.say(`Renamed to "${title.trim()}".`);
 }
 
 /** Moves the session and its images to the trash together, forgets its open copy and goes to the Library. */

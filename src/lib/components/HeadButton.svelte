@@ -6,7 +6,7 @@
 	 * a short word beside the icon; when narrow, the icon alone. Screen readers get `label`, which contains that word.
 	 */
 	interface Props {
-		icon: 'edit' | 'trash' | 'recipe';
+		icon: 'edit' | 'trash' | 'recipe' | 'folder';
 		/** The full name, e.g. "Delete this session". */
 		label: string;
 		/** The word shown beside the icon when there is room, e.g. "Delete". It must appear in `label`. */

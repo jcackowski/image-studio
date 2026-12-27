@@ -29,18 +29,17 @@ function startOfWeek(d: Date): Date {
 }
 
 /**
- * The workspace each line's spend counts under. An image line follows its result: the workspace the
- * result is in now. A line whose result no longer exists counts under the workspace recorded in the line;
- * a line made for no workspace (cleanup, plan, naming, recipe drafting) counts under Default.
+ * The workspace each line's spend counts under: the one its result is in now, else the one its session is in now.
+ * When both are gone it counts under the workspace recorded in the line, and a line made for none under Default.
  */
-export function workspaceOfEntry(e: UsageEntry, resultWorkspace: Map<string, string>): string {
-	return (e.resultId ? resultWorkspace.get(e.resultId) : undefined) ?? e.workspace ?? 'default';
+export function workspaceOfEntry(e: UsageEntry, resultWorkspace: ReadonlyMap<string, string>, sessionWorkspace: ReadonlyMap<string, string>): string {
+	return (e.resultId ? resultWorkspace.get(e.resultId) : undefined) ?? (e.session ? sessionWorkspace.get(e.session) : undefined) ?? e.workspace ?? 'default';
 }
 
-/** Lines whose spend counts under this workspace. Records are every existing result, trashed or not. */
-export function entriesForWorkspace(entries: UsageEntry[], records: { uid: string; workspace: string }[], workspace: string): UsageEntry[] {
+/** Lines whose spend counts under this workspace. Records are every existing result, and `sessions` every session's workspace, trashed or not. */
+export function entriesForWorkspace(entries: UsageEntry[], records: { uid: string; workspace: string }[], sessions: ReadonlyMap<string, string>, workspace: string): UsageEntry[] {
 	const resultWorkspace = new Map(records.map((r) => [r.uid, r.workspace]));
-	return entries.filter((e) => workspaceOfEntry(e, resultWorkspace) === workspace);
+	return entries.filter((e) => workspaceOfEntry(e, resultWorkspace, sessions) === workspace);
 }
 
 /** Totals by period, the last `days` days, hour of day, model and series. Pure, for testing. */

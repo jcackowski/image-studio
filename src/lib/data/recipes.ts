@@ -81,6 +81,13 @@ function contentOf(r: RecipeContent): RecipeContent {
 
 const sameContent = (a: RecipeContent, b: RecipeContent) => JSON.stringify(contentOf(a)) === JSON.stringify(contentOf(b));
 
+/** Points recipes saved from a session, trashed or not, at the workspace it moved to. Not queued. */
+export async function refileRecipesFrom(workspace: string, session: string, to: string): Promise<void> {
+	for (const r of (await readAll()).recipes) {
+		if (r.from?.session === session && r.from.workspace === workspace) await write({ ...r, from: { workspace: to, session } });
+	}
+}
+
 /** The recipes not in the trash, most recently changed first, and any recipe files that couldn't be read. */
 export async function listRecipes(): Promise<{ recipes: Recipe[]; skipped: SkippedFile[] }> {
 	const { recipes, skipped } = await readAll();

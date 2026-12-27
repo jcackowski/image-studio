@@ -49,8 +49,8 @@ async function details(workspace: string): Promise<WorkspaceDetails> {
 	const { description, rules } = await requireWorkspace(workspace);
 	return { description, rules };
 }
-export { createSession, deleteSessionForever, getSession, renameSession, restoreSession, saveSession, sessionCards, sessionItems, trashSession, workingOf } from '#lib/data/sessions.ts';
-import { emptyTrashedSessions, listTrashedSessions } from '#lib/data/sessions.ts';
+export { createSession, deleteSessionForever, getSession, moveSession, renameSession, restoreSession, saveSession, sessionCards, sessionItems, trashSession, workingOf } from '#lib/data/sessions.ts';
+import { emptyTrashedSessions, finishMoves, listTrashedSessions, sessionWorkspaces } from '#lib/data/sessions.ts';
 
 /** Moves one result to the trash. */
 export const trashResult = lib.trashResult;
@@ -270,7 +270,7 @@ export const sessionSpend = readSessionSpend;
 
 export async function usage(workspace: string | null = null): Promise<{ summary: UsageSummary; account: AccountUsage | null; accountError: string | null }> {
 	let entries = await readUsage();
-	if (workspace) entries = entriesForWorkspace(entries, await lib.allResultRecords(), workspace);
+	if (workspace) entries = entriesForWorkspace(entries, await lib.allResultRecords(), await sessionWorkspaces(), workspace);
 	const summary = summarizeUsage(entries, new Date());
 	let account = null;
 	let accountError: string | null = null;
@@ -304,12 +304,13 @@ export function folderContents(handle: FileSystemDirectoryHandle): Promise<'libr
 
 /**
  * Readies the connected folder as a library: files in an older format are converted (their originals copied into
- * backup/<time>/), and an empty folder gets its Default workspace file. Returns what was converted, and whether
+ * backup/<time>/), an empty folder gets its Default workspace file, and session moves that were cut off are finished. Returns what was converted, and whether
  * Default's file was found empty and made again.
  */
 export async function openLibrary(): Promise<{ files: number; backup: string | null; defaultRecreated: boolean }> {
 	const converted = await migrateLibrary();
 	const made = await ensureDefaultWorkspace();
+	await finishMoves();
 	return { ...converted, defaultRecreated: made === 'recreated' };
 }
 

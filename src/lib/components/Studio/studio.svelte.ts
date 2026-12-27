@@ -7,6 +7,7 @@ import { plural, shortModel } from '#lib/client/format.ts';
 import { readFallbackModel, resolveFallbackModel, writeFallbackModel } from '#lib/client/fallback.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
+import { sessionSortFrom, type SessionSort } from '#lib/client/sort-sessions.ts';
 import { Toasts, type ToastOptions } from '#lib/client/toasts.svelte.ts';
 import { recipeNameProblem } from '#lib/recipe-rules.ts';
 import { blankSession, DEFAULT_SHAPE, fitShape, setCleanupModel, setTarget } from '#lib/session-changes.ts';
@@ -58,7 +59,7 @@ export class StudioState {
 	/** Every workspace that isn't trashed, Default first. */
 	workspaces = $state<Workspace[]>([DEFAULT_WORKSPACE]);
 	readonly currentWorkspace = $derived(this.workspaces.find((w) => w.id === this.workspace) ?? this.workspaces[0]);
-	/** The current workspace's sessions, as the Library lists them. */
+	/** The current workspace's sessions, most recently changed first; the Library puts them in `librarySort`'s order. */
 	cards = $state<SessionCard[]>([]);
 	/** The current workspace's live results, in sessions or not (for the delete warning). */
 	resultCount = $state(0);
@@ -77,6 +78,7 @@ export class StudioState {
 	/** The Usage view's workspace filter (null: all); kept while switching views, reset on reload. */
 	usageWorkspace = $state<string | null>(null);
 	libraryLayout = $state<Layout>(readPref('layout:library') === 'list' ? 'list' : 'grid');
+	librarySort = $state<SessionSort>(sessionSortFrom(readPref('sort:library')));
 	trashLayout = $state<Layout>(readPref('layout:trash') === 'list' ? 'list' : 'grid');
 
 	readonly toasts = new Toasts();
@@ -166,6 +168,11 @@ export class StudioState {
 		writePref(`layout:${which}`, value);
 	}
 
+	setLibrarySort(value: SessionSort) {
+		this.librarySort = value;
+		writePref('sort:library', value);
+	}
+
 	/** The values a model accepts for an enum parameter (aspect_ratio, resolution); empty when it has none. */
 	enumValues(name: string, modelId: string): string[] {
 		const spec = this.models.find((m) => m.id === modelId)?.supported_parameters[name];
@@ -219,7 +226,7 @@ export class StudioState {
 			newImage: this.fitFor(this.lastNewImage(), target),
 			cleanupModel: this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? null
 		});
-		const c = new Composer(ws, draft);
+		const c = new Composer(draft);
 		// Messages show as toasts, one status and one error per session; another session's are named.
 		c.onmessage = (kind, text) => {
 			const shown = text && c !== this.cur ? `${c.title}: ${text}` : text;
@@ -319,6 +326,8 @@ export class StudioState {
 	/** Writes the session's page copy to its file, once it has one. A change made meanwhile is kept; its own save follows. */
 	async persist(c: Composer): Promise<boolean> {
 		if (!c.saved) return true;
+		// A session on its way to another workspace is saved once it is there.
+		await this.#moving;
 		const sent = c.session;
 		try {
 			const saved = await api.saveSession(sent);
@@ -328,6 +337,95 @@ export class StudioState {
 			c.fail(`Couldn't save the session: ${(e as Error).message}`);
 			return false;
 		}
+	}
+
+	/** The session move being written, if any. */
+	#moving: Promise<void> | null = null;
+
+	/** Why a session can't be moved or deleted right now, or null when it can. */
+	taskProblem(id: string): string | null {
+		const c = this.composers.get(id);
+		if (!c) return null;
+		if (c.busy || c.pending) return 'Wait for its current task to finish first.';
+		if (c.unsaved || c.held) return 'Save or discard its paid image first.';
+		return null;
+	}
+
+	/** Moves one session's files, and its open copy, to another workspace. Throws when it can't be moved. */
+	async #move(id: string, from: string, to: string) {
+		const problem = this.taskProblem(id);
+		if (problem) throw new Error(problem);
+		const c = this.composers.get(id);
+		const run = async () => {
+			await api.moveSession(from, id, to);
+			if (c) c.session = { ...c.session, workspace: to };
+		};
+		const moving = run();
+		this.#moving = moving.catch(() => {});
+		try {
+			await moving;
+		} finally {
+			this.#moving = null;
+		}
+		if (c) await this.reloadItems(c);
+	}
+
+	/** Moves the open session to another workspace, which becomes the current one; the session stays open. Throws for the dialog. */
+	async moveOpenSession(c: Composer, to: Workspace) {
+		this.libBusy = true;
+		try {
+			await this.#move(c.session.id, c.workspace, to.id);
+			this.workspace = to.id;
+			writePref(WORKSPACE_KEY, to.id);
+			await Promise.all([this.reloadCards(), this.trash.load(), this.loadRecipes()]);
+			this.say(`Moved "${c.title}" to ${to.name}.`);
+		} finally {
+			this.libBusy = false;
+		}
+	}
+
+	/**
+	 * Moves some of the Library's sessions to another workspace, one at a time, and stays in this one. One that can't
+	 * be moved is named with the reason, and the rest still move. Returns the ids that stayed.
+	 */
+	async moveSessions(cards: SessionCard[], to: Workspace): Promise<string[]> {
+		const from = this.workspace;
+		return this.#each(cards, { failed: 'move', where: () => ` to ${to.name}.` }, (id) => this.#move(id, from, to.id));
+	}
+
+	/** Moves some of the Library's sessions to the trash with their images, as moveSessions moves them. Returns the ids that stayed. */
+	async trashSessions(cards: SessionCard[]): Promise<string[]> {
+		const from = this.workspace;
+		return this.#each(cards, { failed: 'delete', where: (n) => ` to the trash. Restore ${n === 1 ? 'it' : 'them'} from Trash.` }, async (id) => {
+			const problem = this.taskProblem(id);
+			if (problem) throw new Error(problem);
+			await api.trashSession(from, id);
+			this.composers.delete(id);
+		});
+	}
+
+	/** Runs `act` on each session in turn, reloads the lists, and says how many were done and which weren't, with why. Returns the ids that weren't. */
+	async #each(cards: SessionCard[], words: { failed: string; where: (count: number) => string }, act: (id: string) => Promise<void>): Promise<string[]> {
+		const stayed: { id: string; why: string }[] = [];
+		this.libBusy = true;
+		try {
+			for (const { session: s } of cards) {
+				try {
+					await act(s.id);
+				} catch (e) {
+					stayed.push({ id: s.id, why: `"${s.title || 'Untitled session'}": ${(e as Error).message}` });
+				}
+			}
+			await Promise.all([this.reloadCards(), this.trash.load(), this.loadRecipes()]);
+		} catch (e) {
+			this.sayError((e as Error).message);
+		} finally {
+			this.libBusy = false;
+		}
+		const count = cards.length - stayed.length;
+		if (count) this.say(`Moved ${cards.length === 1 ? `"${cards[0].session.title || 'Untitled session'}"` : plural(count, 'session')}${words.where(count)}`);
+		if (stayed.length) this.sayError(`Couldn't ${words.failed} ${stayed.map((x) => x.why).join(' ')}`);
+		return stayed.map((x) => x.id);
 	}
 
 	async reloadItems(c: Composer) {
@@ -353,7 +451,7 @@ export class StudioState {
 	 * and the recipe lines it sends. It reads only reactive state,
 	 * so views can use it in $derived. `cleaned` is the cleanup it is sent with (the session's last one by default).
 	 */
-	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
+	nextMessage(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleanupNotes): NextMessage {
 		return nextMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned });
 	}
 
@@ -362,7 +460,7 @@ export class StudioState {
 	 * whole-image change or restyle chosen), it is marked changes (markedMessage, the guide planned under a
 	 * placeholder): the image, its guide and the references switched on. Otherwise nextMessage's.
 	 */
-	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleaned): NextMessage {
+	messagePlan(c: Composer, modelId = c.session.target, cleaned: CleanupNotes | null = c.cleanupNotes): NextMessage {
 		return isMarking(c) ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 
@@ -434,7 +532,6 @@ export class StudioState {
 		try {
 			await goto(routes.library);
 			await Promise.all([this.reloadCards(), this.trash.load()]);
-			this.say(`Switched to ${this.currentWorkspace.name}.`);
 		} catch (e) {
 			this.sayError((e as Error).message);
 		} finally {
@@ -442,9 +539,15 @@ export class StudioState {
 		}
 	}
 
-	async createWorkspace(name: string) {
+	/** Makes a workspace without switching to it. Throws for the dialog. */
+	async addWorkspace(name: string): Promise<Workspace> {
 		const w = await api.createWorkspace(name);
 		await this.loadWorkspaces();
+		return w;
+	}
+
+	async createWorkspace(name: string) {
+		const w = await this.addWorkspace(name);
 		await this.switchWorkspace(w.id);
 		this.say(`Created ${w.name}.`);
 	}

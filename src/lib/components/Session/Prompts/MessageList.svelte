@@ -7,7 +7,7 @@
 	import type { ChatMarker, ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import { triedOn } from '#lib/components/Session/session-actions.ts';
+	import { retryOf } from '#lib/components/Session/session-actions.ts';
 	import Progress from './Progress.svelte';
 
 	/** The session's prompts and markers, oldest first, then the message being sent; an intro while there are none. */
@@ -19,8 +19,8 @@
 		cleanupOptions: CleanupModelInfo[];
 		/** Shows a result image on the stage. */
 		onview: (item: SessionItem) => void;
-		/** Puts a marked result's areas and notes back on the image they were drawn on. */
-		ontryagain: (item: SessionItem) => void;
+		/** Puts a message back to change and send again: its text in the box, or its marks on their image. */
+		ontryagain: (m: ChatMessageEntry) => void;
 	}
 
 	let { c, elapsed, cleanupOptions, onview, ontryagain }: Props = $props();
@@ -88,27 +88,38 @@
 		{:else}
 		{@const item = resultOf(m)}
 		{@const note = used(m)}
+		{@const retry = retryOf(c, m)}
 		<li class="message" {@attach revealed}>
 			<p class="text">{m.text}</p>
 			{#if note || m.cleanedBy}<p class="meta">{#if m.cleanedBy}Cleaned up by {shortName(m.cleanedBy)}.{/if} {note ? `${note}.` : ''}</p>{/if}
-			{#if item}
-				{@const url = thumbUrl(item.files[0], item.sha256[0])}
-				{@const from = triedOn(c, item)}
+			{#if item || m.result || m.error || retry}
 				<div class="result-row">
-					<button class="result" type="button" data-track="view_result" onclick={() => onview(item)}>
-						<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
-						<span>
-							<span class="seq">Image #{item.seq}</span>
-							<span class="mono cost">{costLabel(item.costUsd)}</span>
-						</span>
-						<span class="visually-hidden">, show it large</span>
-					</button>
-					{#if from}<IconButton icon="refresh" label="Try again" detail={`: put these marks back on #${from.seq}`} disabled={studio.isBusy} onclick={() => ontryagain(item)} />{/if}
+					{#if item}
+						{@const url = thumbUrl(item.files[0], item.sha256[0])}
+						<button class="result" type="button" data-track="view_result" onclick={() => onview(item)}>
+							<span class="mini">{#if url}<img src={url} alt="" />{/if}</span>
+							<span>
+								<span class="seq">Image #{item.seq}</span>
+								<span class="mono cost">{costLabel(item.costUsd)}</span>
+							</span>
+							<span class="visually-hidden">, show it large</span>
+						</button>
+					{:else if m.result}
+						<p class="meta">Its image is no longer in this session.</p>
+					{:else if m.error}
+						<p class="error-line">{m.error}</p>
+					{/if}
+					{#if retry}
+						<IconButton
+							icon="refresh"
+							label="Try again"
+							detail={retry.kind === 'marks' ? `: put these marks back on #${retry.from.seq}` : `: put this message back in the box${item ? `, from image #${item.seq}` : ''}`}
+							disabled={studio.isBusy || c.planning !== null}
+							onclick={() => ontryagain(m)}
+							track="try_again"
+						/>
+					{/if}
 				</div>
-			{:else if m.result}
-				<p class="meta">Its image is no longer in this session.</p>
-			{:else if m.error}
-				<p class="error-line">{m.error}</p>
 			{/if}
 		</li>
 		{/if}
@@ -183,6 +194,11 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s-2);
+	}
+	/* A line in place of the image wraps inside its own space, so Try again stays beside it. */
+	.result-row > p {
+		flex: 1;
+		min-width: 0;
 	}
 	.result {
 		display: flex;

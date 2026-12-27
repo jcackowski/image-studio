@@ -81,6 +81,13 @@ export const FAQ: FaqGroup[] = [
 				]
 			},
 			{
+				q: 'How do I try the same prompt with a different image model?',
+				a: [
+					'Choose **Try again** (the circular arrows) on the message in the chat. Its text, references and shape go back in the message box, and nothing is sent. Choose **Change model** under the text, pick a model, then **Send**.',
+					'**Undo** beside it puts back what you had before.'
+				]
+			},
+			{
 				q: 'Can I type a change to the whole image?',
 				a: [
 					'Yes, one message at a time: open **Advanced** and choose **Whole image**. The model redraws the whole picture, and each redraw loses a little quality (a darker, softer picture with colour shifts), and by the third in a row the damage shows. The box says how many times the image has been redrawn.',
@@ -111,12 +118,16 @@ export const FAQ: FaqGroup[] = [
 				q: 'How do I keep a character or style the same across sessions?',
 				a: [
 					'Make a recipe: lines describing what must stay the same, the reference images that show it, and the settings to start with. Choose **Save as recipe** in a session, or **New recipe** under **Recipes**.',
-					'Start a session from it with **New session from recipe…** in the Library, or add it to a session with **Apply recipe…** in the message box.'
+					'Start a session from it with **New session from recipe…** (the arrow beside **New session** in the Library), or add it to a session with **Apply recipe…** in the message box.'
 				]
 			},
 			{
 				q: 'What are workspaces for?',
 				a: ['Keeping projects apart. Each workspace has its own Library and Trash. Choose **New workspace…** in the sidebar to add one; **Default** is always there for one-off images.']
+			},
+			{
+				q: 'Can I move a session to another workspace?',
+				a: ['Yes. Open it and choose **Move** in its heading, or **Move to workspace…** in its title menu on a phone, then pick a workspace or make a new one. To move several, tick them in the Library (on a phone, choose **Select sessions** in the workspace title’s menu first) and choose **Move to…**. You can also right-click a session there and choose **Move to…**. A session’s images and chat go with it, and its new images then follow the rules of the workspace it is in.']
 			}
 		]
 	},
