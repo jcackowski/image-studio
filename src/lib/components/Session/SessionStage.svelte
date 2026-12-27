@@ -5,10 +5,12 @@
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
 	import { isDamaged, libUrl, openImage, thumbUrl } from '#lib/client/library-image.ts';
 	import { resultAlt } from '#lib/prompt.ts';
+	import { getPortal } from '#lib/client/portal.ts';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
+	import { thumbAspect } from '#lib/aspect.ts';
 	import { shotGroups } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
@@ -68,6 +70,8 @@
 
 	const outputs = new Collapsible('outputs-collapsed');
 	const uid = $props.id();
+	/** The phone sheet the outputs are in, if any, so a card's menu opens in front of it. */
+	const portal = getPortal();
 
 	/** Newest first within each shot, so the latest image is leftmost. */
 	const shots = $derived(shotGroups(items, current?.uid ?? null));
@@ -365,7 +369,7 @@
 {#if part === 'outputs'}
 	<div class="outputs-body">
 		{#if spentText}<p class="spent-line"><strong>{spentText}</strong> on this session, including deleted images and the calls made for it behind the scenes.</p>{/if}
-		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Tap an image to view it. Work on this picks the image the next message changes; the arrow adds one to a references board.</span>
+		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Tap an image to view it. Work on this picks the image the next message changes; ⋯ has Use as reference and Delete.</span>
 		{@render outputsList()}
 	</div>
 {/if}
@@ -415,19 +419,31 @@
 			{@const url = thumbUrl(item.files[0], item.sha256[0])}
 			{@const damaged = isDamaged(item.files[0])}
 			<li class={['frame', { selected: isCurrent, viewed: isViewed }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-				<button class="thumb" data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
+				<button class="thumb" style:--shape={thumbAspect(item.settings.aspect_ratio)} data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
 					{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
 					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', working on' : ''}{isViewed ? ', viewing' : ''}, show it large</span>
 				</button>
-				<p class="label">
-					<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isViewed}<span class="tag">Viewing</span>{/if}
-				</p>
+				<div class="card-head">
+					<p class="label">
+						<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isViewed}<span class="tag">Viewing</span>{/if}
+					</p>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Tip text="More"><button {...props} class="card-more" type="button" data-track="card_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{item.seq}</span></button></Tip>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Portal to={portal?.el ?? 'body'}>
+							<DropdownMenu.Content class="menu-content" align="end" sideOffset={4} collisionPadding={8}>
+								<DropdownMenu.Item class="menu-item" data-track="use_as_reference" disabled={busy || damaged} onSelect={() => onuseelsewhere(item)}><Icon name="arrow" size={16} /><span class="menu-name">Use as reference in…</span></DropdownMenu.Item>
+								<DropdownMenu.Separator class="menu-sep" />
+								<DropdownMenu.Item class="menu-item menu-danger" data-track="delete_image" disabled={busy} onSelect={() => ondelete(item)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></DropdownMenu.Item>
+							</DropdownMenu.Content>
+						</DropdownMenu.Portal>
+					</DropdownMenu.Root>
+				</div>
 				<div class="work">
 					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
-				</div>
-				<div class="actions">
-					<IconButton track="use_as_reference" icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
-					<IconButton track="delete_image" icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
 				</div>
 			</li>
 		{/each}
@@ -810,17 +826,18 @@
 	.shot-h .hint {
 		font-weight: 400;
 	}
+	/* Never fewer than two in a row, so narrow phones don't get one large card at a time. */
 	.frames {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(9rem, calc(50% - var(--s-3) / 2)), 1fr));
 		gap: var(--s-3);
 	}
 	.frame {
 		display: grid;
-		gap: var(--s-2);
+		gap: var(--s-1);
 		align-content: start;
 		padding: var(--s-2);
 		background: var(--surface);
@@ -853,19 +870,44 @@
 	.thumb .loading {
 		display: block;
 		width: 100%;
-		aspect-ratio: 1;
+		aspect-ratio: var(--shape);
 		object-fit: contain;
 		border-radius: var(--r-thumb);
 	}
+	/* The number, wrapping when it needs to, and the card's menu, which keeps its place at the end. */
+	.card-head {
+		display: flex;
+		align-items: center;
+		gap: var(--s-1);
+	}
 	.label {
+		flex: 1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: var(--s-2);
-		/* The height of the from #N hint's line, so cards with and without it keep their buttons level. */
-		min-height: 1.5em;
+		gap: 0 var(--s-1);
+		min-width: 0;
 		margin: 0;
 		font-size: var(--step--1);
+		white-space: nowrap;
+	}
+	.card-more {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		color: var(--text-2);
+		background: none;
+		border: 1px solid transparent;
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.card-more:hover,
+	.card-more[data-state='open'] {
+		color: var(--text);
+		border-color: var(--control);
 	}
 	.tag {
 		font-size: var(--step--2);
@@ -875,10 +917,5 @@
 	/* Its own row, the full width of the card, so every card's buttons line up the same way. */
 	.work {
 		display: grid;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-1);
 	}
 </style>

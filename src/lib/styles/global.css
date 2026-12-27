@@ -380,6 +380,10 @@ select:disabled {
 .menu-item[data-highlighted] {
 	background: var(--accent-soft);
 }
+.menu-item[data-disabled] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
 /* A line between groups of items. */
 .menu-sep {
 	height: 1px;
