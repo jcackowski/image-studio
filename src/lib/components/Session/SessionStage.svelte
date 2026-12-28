@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { DropdownMenu } from 'bits-ui';
-	import { costLabel, settingsLabel, shortModel } from '#lib/client/format.ts';
+	import { costLabel, plural, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
 	import { isDamaged, libUrl, openImage, thumbUrl } from '#lib/client/library-image.ts';
 	import { resultAlt } from '#lib/prompt.ts';
+	import { getPortal } from '#lib/client/portal.ts';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
-	import { shotGroups } from '#lib/series.ts';
+	import { thumbAspect } from '#lib/aspect.ts';
+	import { shotGroups, shotOpen } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
 	import type { SessionItem } from '#lib/types.ts';
@@ -17,8 +19,9 @@
 	import DownloadDialog from './DownloadDialog/index.ts';
 
 	/**
-	 * A session's shown image, large; then its outputs as numbered frames, newest first, grouped by shot
-	 * once there is more than one (the working image's shot first); then `children` (the references board).
+	 * A session's shown image, large; then its outputs as numbered frames, newest first, in a tray for each
+	 * shot (the working image's shot first); then `children` (the references board). Once there is more than one, each
+	 * shot opens and closes: unless the user chose, only the shots with the working and the shown image are open.
 	 *
 	 * The stage shows the working image (the one the next message changes: accent edge, and Working on) unless
 	 * another is being viewed, which has Work on this instead. The stage's own width sets the layout (container
@@ -48,6 +51,10 @@
 		ondelete: (item: SessionItem) => void;
 		/** Shows an image on the stage; null goes back to the working image. */
 		onview: (item: SessionItem | null) => void;
+		/** The shots the user opened (true) or closed (false), by shot id; the others follow the shown image. */
+		shotChoices: Readonly<Record<string, boolean>>;
+		/** Opens or closes a shot. */
+		onshot: (shot: string, open: boolean) => void;
 		/** How many areas are marked on the current image for the next message. */
 		marked: number;
 		/** Opens Mark changes for the current image. */
@@ -64,10 +71,12 @@
 		children?: Snippet;
 	}
 
-	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, marked, onmark, onimport, spent, part = 'all', children }: Props = $props();
+	let { items, current, shown, busy, onworkon, onuseelsewhere, ondelete, onview, shotChoices, onshot, marked, onmark, onimport, spent, part = 'all', children }: Props = $props();
 
 	const outputs = new Collapsible('outputs-collapsed');
 	const uid = $props.id();
+	/** The phone sheet the outputs are in, if any, so a card's menu opens in front of it. */
+	const portal = getPortal();
 
 	/** Newest first within each shot, so the latest image is leftmost. */
 	const shots = $derived(shotGroups(items, current?.uid ?? null));
@@ -197,6 +206,13 @@
 		onworkon(item);
 		await tick();
 		document.getElementById(`${uid}-stage`)?.focus();
+	}
+
+	/** Work on this on a card: its shot moves to the top, which can drop focus, so it goes back to the card. */
+	async function workOnFromCard(item: SessionItem) {
+		onworkon(item);
+		await tick();
+		if (document.activeElement === document.body) document.getElementById(`frame-${item.uid}`)?.focus();
 	}
 
 	function open(item: SessionItem) {
@@ -356,7 +372,7 @@
 			<IconButton icon={outputs.hidden ? 'down' : 'up'} label={outputs.hidden ? 'Show Outputs' : 'Hide Outputs'} expanded={!outputs.hidden} controls="{uid}-outputs-body" onclick={() => outputs.toggle()} />
 		</div>
 		<div class="collapsible outputs-body" id="{uid}-outputs-body" hidden={outputs.hidden}>
-			<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Click an image to view it above. The next message works on the image marked Working on; press Work on this to choose another. Drag an image to References below to add it.</span>
+			<span class="hint">Newest first, by shot. Click an image to view it above. The next message works on the image marked Working on; press Work on this to choose another. Drag an image to References below to add it.</span>
 			{@render outputsList()}
 		</div>
 	</section>
@@ -365,7 +381,7 @@
 {#if part === 'outputs'}
 	<div class="outputs-body">
 		{#if spentText}<p class="spent-line"><strong>{spentText}</strong> on this session, including deleted images and the calls made for it behind the scenes.</p>{/if}
-		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Tap an image to view it. Work on this picks the image the next message changes; the arrow adds one to a references board.</span>
+		<span class="hint">Newest first, by shot. Tap an image to view it. Work on this picks the image the next message changes; ⋯ has Use as reference and Delete.</span>
 		{@render outputsList()}
 	</div>
 {/if}
@@ -395,16 +411,31 @@
 {/snippet}
 
 {#snippet outputsList()}
-	{#if shots.length > 1}
-		{#each shots as shot (shot.shot)}
-			<section class="shot" aria-labelledby="{uid}-{shot.shot}">
-				<h3 class="shot-h" id="{uid}-{shot.shot}">Shot {shot.number} <span class="hint">{shot.items.length} {shot.items.length === 1 ? 'image' : 'images'}{shot.current ? ', working on' : ''}</span></h3>
-				{@render frames(shot.items)}
-			</section>
-		{/each}
-	{:else}
-		{@render frames(shots[0]?.items ?? [])}
-	{/if}
+	{#each shots as shot (shot.shot)}
+		{@const only = shots.length === 1}
+		{@const isOpen = only || shotOpen(shot, shown?.uid ?? null, shotChoices[shot.shot])}
+		{@const newest = shot.items[0]}
+		{@const thumb = isOpen ? undefined : thumbUrl(newest.files[0], newest.sha256[0])}
+		{@const viewing = !isOpen && !working && shot.items.some((i) => i.uid === shown?.uid)}
+		<section class="shot" aria-labelledby="{uid}-{shot.shot}">
+			<h3 class="shot-h" id="{uid}-{shot.shot}">
+				{#snippet name()}
+					<span class="shot-name">Shot {shot.number} <span class="hint">{plural(shot.items.length, 'image')}{shot.current ? ', working on' : ''}{viewing ? ', viewing' : ''}</span></span>
+				{/snippet}
+				{#if only}
+					<span class="shot-row">{@render name()}</span>
+				{:else}
+					<button class="shot-row shot-toggle" type="button" data-track="toggle_shot" aria-expanded={isOpen} aria-controls="{uid}-{shot.shot}-images" onclick={() => onshot(shot.shot, !isOpen)}>
+						{#if !isOpen}<span class="shot-thumb">{#if thumb}<img src={thumb} alt="" draggable="false" />{/if}</span>{/if}
+						{@render name()}
+						<Icon name={isOpen ? 'up' : 'down'} size={16} />
+					</button>
+				{/if}
+			</h3>
+			<!-- Only an open shot's cards are drawn, so a closed one doesn't read every thumbnail. -->
+			<div class="shot-images" id="{uid}-{shot.shot}-images" hidden={!isOpen}>{#if isOpen}{@render frames(shot.items)}{/if}</div>
+		</section>
+	{/each}
 {/snippet}
 
 {#snippet frames(list: SessionItem[])}
@@ -415,19 +446,31 @@
 			{@const url = thumbUrl(item.files[0], item.sha256[0])}
 			{@const damaged = isDamaged(item.files[0])}
 			<li class={['frame', { selected: isCurrent, viewed: isViewed }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-				<button class="thumb" data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
+				<button class="thumb" style:--shape={thumbAspect(item.settings.aspect_ratio)} data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
 					{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
 					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', working on' : ''}{isViewed ? ', viewing' : ''}, show it large</span>
 				</button>
-				<p class="label">
-					<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isViewed}<span class="tag">Viewing</span>{/if}
-				</p>
-				<div class="work">
-					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || onworkon(item)} />
+				<div class="card-head">
+					<p class="label">
+						<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isViewed}<span class="tag">Viewing</span>{/if}
+					</p>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Tip text="More"><button {...props} class="card-more" type="button" data-track="card_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{item.seq}</span></button></Tip>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Portal to={portal?.el ?? 'body'}>
+							<DropdownMenu.Content class="menu-content" align="end" sideOffset={4} collisionPadding={8}>
+								<DropdownMenu.Item class="menu-item" data-track="use_as_reference" disabled={busy || damaged} onSelect={() => onuseelsewhere(item)}><Icon name="arrow" size={16} /><span class="menu-name">Use as reference in…</span></DropdownMenu.Item>
+								<DropdownMenu.Separator class="menu-sep" />
+								<DropdownMenu.Item class="menu-item menu-danger" data-track="delete_image" disabled={busy} onSelect={() => ondelete(item)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></DropdownMenu.Item>
+							</DropdownMenu.Content>
+						</DropdownMenu.Portal>
+					</DropdownMenu.Root>
 				</div>
-				<div class="actions">
-					<IconButton track="use_as_reference" icon="arrow" label="Use as reference in…" detail={`(#${item.seq})`} disabled={busy || damaged} onclick={() => onuseelsewhere(item)} />
-					<IconButton track="delete_image" icon="close" label="Delete" detail={`image #${item.seq}`} tone="danger" disabled={busy} onclick={() => ondelete(item)} />
+				<div class="work">
+					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || workOnFromCard(item)} />
 				</div>
 			</li>
 		{/each}
@@ -798,9 +841,15 @@
 	.titled .hint {
 		font-weight: 400;
 	}
+	/* A shot is a tray: its heading is the top row, and closed it folds to that row. */
 	.shot {
-		display: grid;
-		gap: var(--s-2);
+		min-width: 0;
+		background: var(--bg);
+		border-radius: 8px;
+	}
+	/* With a card's own border and padding, this puts the images on the heading's left edge. */
+	.shot-images {
+		padding: 0 var(--s-1) var(--s-1);
 	}
 	.shot-h {
 		margin: 0;
@@ -810,23 +859,71 @@
 	.shot-h .hint {
 		font-weight: 400;
 	}
+	/* The same row open, closed or alone, so the headings and chevrons line up; closed, it adds the newest image. */
+	.shot-row {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		width: 100%;
+		min-height: var(--target-main);
+		padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+		border: 1px solid transparent;
+	}
+	.shot-toggle {
+		font: inherit;
+		color: var(--text);
+		text-align: left;
+		background: none;
+		border-radius: 8px;
+		cursor: pointer;
+	}
+	.shot-toggle:hover {
+		background: var(--surface-2);
+	}
+	.shot-toggle :global(svg) {
+		flex: none;
+		color: var(--text-2);
+	}
+	.shot-name {
+		flex: 1;
+		min-width: 0;
+	}
+	.shot-thumb {
+		flex: none;
+		width: 40px;
+		height: 40px;
+		background: var(--surface-2);
+		border-radius: var(--r-thumb);
+		overflow: hidden;
+	}
+	.shot-thumb img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	/* Never fewer than two in a row, so narrow phones don't get one large card at a time. */
 	.frames {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-		gap: var(--s-3);
+		grid-template-columns: repeat(auto-fill, minmax(min(9rem, calc(50% - var(--s-2) / 2)), 1fr));
+		gap: var(--s-2);
 	}
 	.frame {
 		display: grid;
-		gap: var(--s-2);
+		gap: var(--s-1);
 		align-content: start;
-		padding: var(--s-2);
-		background: var(--surface);
-		border: 1px solid var(--grid);
+		padding: var(--s-1);
+		border: 1px solid transparent;
 		border-radius: var(--r-control);
 		min-width: 0;
+	}
+	/* Only the working image and the one being viewed have an edge, so they stand out from the rest. */
+	.frame.selected,
+	.frame.viewed {
+		background: var(--surface);
 	}
 	.frame[draggable='true'] {
 		cursor: grab;
@@ -853,19 +950,44 @@
 	.thumb .loading {
 		display: block;
 		width: 100%;
-		aspect-ratio: 1;
+		aspect-ratio: var(--shape);
 		object-fit: contain;
 		border-radius: var(--r-thumb);
 	}
+	/* The number, wrapping when it needs to, and the card's menu, which keeps its place at the end. */
+	.card-head {
+		display: flex;
+		align-items: center;
+		gap: var(--s-1);
+	}
 	.label {
+		flex: 1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: var(--s-2);
-		/* The height of the from #N hint's line, so cards with and without it keep their buttons level. */
-		min-height: 1.5em;
+		gap: 0 var(--s-1);
+		min-width: 0;
 		margin: 0;
 		font-size: var(--step--1);
+		white-space: nowrap;
+	}
+	.card-more {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		color: var(--text-2);
+		background: none;
+		border: 1px solid transparent;
+		border-radius: var(--r-control);
+		cursor: pointer;
+	}
+	.card-more:hover,
+	.card-more[data-state='open'] {
+		color: var(--text);
+		border-color: var(--control);
 	}
 	.tag {
 		font-size: var(--step--2);
@@ -875,10 +997,5 @@
 	/* Its own row, the full width of the card, so every card's buttons line up the same way. */
 	.work {
 		display: grid;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-1);
 	}
 </style>

@@ -79,6 +79,9 @@
 		if (view && view.c === c && view.working === (current?.uid ?? null)) return c.items.find((i) => i.uid === view?.uid) ?? current;
 		return current;
 	});
+	/** The shots the user opened or closed in Outputs, by shot id, in this visit; it lapses when the session changes. */
+	let shotPicks = $state<{ c: Composer; open: Record<string, boolean> } | null>(null);
+	const shotChoices = $derived(shotPicks && shotPicks.c === c ? shotPicks.open : {});
 	const maxRefs = $derived(c ? studio.maxRefs(c.session.target) : 0);
 	/** What the next message sends, for the "Image N" badges on the board. */
 	const next = $derived(c ? studio.messagePlan(c) : null);
@@ -125,6 +128,10 @@
 		const el = document.querySelector<HTMLElement>('[data-stage]');
 		el?.scrollIntoView({ block: 'nearest' });
 		el?.focus({ preventScroll: true });
+	}
+
+	function pickShot(shot: string, open: boolean) {
+		if (c) shotPicks = { c, open: { ...shotChoices, [shot]: open } };
 	}
 
 	/** Works on an image; on phones the sheet it was chosen in closes, so the image is in view. */
@@ -251,6 +258,8 @@
 			onuseelsewhere={useElsewhere}
 			ondelete={(item) => (trashAsk = { kind: 'image', item })}
 			onview={viewImage}
+			{shotChoices}
+			onshot={pickShot}
 			marked={c.marks.length}
 			onmark={() => (c.marking = true)}
 			onimport={(files) => act.importImage(studio, c, files)}
