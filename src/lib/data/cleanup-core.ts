@@ -1,12 +1,25 @@
 import { sha256Hex } from '#lib/data/hash.ts';
-import { CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.ts';
-import { REF_ROLES } from '#lib/types.ts';
-import type { CatalogModel, Draft, RefRole, WorkspaceDetails } from '#lib/types.ts';
-import { isLegal, maxReferences, workspaceContext } from '#lib/data/build-request.ts';
+import { CLEANUP_MAX_ROUNDS, CLEANUP_PROMPT_VERSION, CLEANUP_SEED } from '#lib/config.ts';
+import type { CatalogModel, CleanupQuestion, CleanupReply, CleanupRound, WorkspaceDetails } from '#lib/types.ts';
+import { isLegal, workspaceContext } from '#lib/data/build-request.ts';
 import { enumOrAuto, extractJson, jsonRequest } from '#lib/data/chat-body.ts';
+import { MARK_COLOURS } from '#lib/marks.ts';
+import { answerText } from '#lib/questions.ts';
 import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
 
+const MAX_QUESTIONS = 3;
+const MAX_OPTIONS = 4;
+
+/** Marked changes as Clean up reads them. */
+export interface CleanupMarks {
+	/** Each area's note, in number order. */
+	notes: string[];
+	/** The area numbers that go to the image model in one request, for each request. */
+	groups: number[][];
+}
+
 export interface CleanupInput {
+	/** The message as typed; not used for marked changes. */
 	idea: string;
 	/** Previews in your order; `url` is a small JPEG data URL. */
 	refs: { id: string; url: string }[];
@@ -16,15 +29,21 @@ export interface CleanupInput {
 	 * instruction for what to change in it rather than a full prompt.
 	 */
 	edit?: boolean;
+	/** Marked changes on image 1, with image 2 its outlined copy: the reply rewrites each area's note. */
+	marks?: CleanupMarks;
 	/** The recipe lines and notes the image request adds after the prompt. */
 	recipes: RecipeLines;
 	/** The workspace's description and rules, as they are when the cleanup runs. */
 	workspace: WorkspaceDetails;
+	/** The questions asked so far, with their answers. */
+	rounds?: CleanupRound[];
+	/** Ask nothing more: settle what is open and give the finished rewrite. */
+	finish?: boolean;
 }
 
-/** The aspects set by recipe lines, in the order of the lines. */
-function recipeAspects(input: CleanupInput): string[] {
-	return [...new Set((input.recipes?.lines ?? []).map((l) => l.aspect))];
+/** Whether this call has to settle the request: it was asked to, or the questions have gone on long enough. */
+function finishing(input: CleanupInput): boolean {
+	return input.finish === true || (input.rounds?.length ?? 0) >= CLEANUP_MAX_ROUNDS - 1;
 }
 
 /** The values an image model accepts for an enum setting, or null when it has no such setting. */
@@ -33,102 +52,121 @@ export function allowed(target: CatalogModel, name: string): string[] | null {
 	return spec?.type === 'enum' ? spec.values.map(String) : null;
 }
 
-/** The instructions for the model, then what it is told about the workspace when there is anything to tell. */
-export function systemPrompt(target: CatalogModel, edit: boolean, workspace: WorkspaceDetails): string {
-	const context = workspaceContext(workspace);
-	const base = edit ? editPrompt(target) : newPrompt(target);
-	return context ? `${base}\n\n${context}` : base;
-}
-
-function newPrompt(target: CatalogModel): string {
-	const ar = allowed(target, 'aspect_ratio');
-	const res = allowed(target, 'resolution');
-	return [
-		`You turn a person's rough idea and reference images into one clear, detailed prompt for the image model "${target.name}" (${target.id}).`,
-		'',
-		'Rules:',
-		'- Write the prompt as plain descriptive prose: subject, setting, composition, lighting, style, mood, and any text that must appear (quoted exactly).',
-		"- Keep every concrete detail the person asked for. Do not invent new subjects or change their intent. Fill gaps only with neutral, sensible choices.",
-		'- Refer to reference images by what they show and what they are for, never by file names.',
-		`- For each reference image, give its role: one of ${REF_ROLES.join(', ')}. "edit-target" means the image should be changed rather than used as inspiration. Add a note of at most 12 words saying what to take from it.`,
-		`- The model accepts at most ${maxReferences(target)} reference images.`,
-		ar ? `- If the idea implies a shape, suggest aspect_ratio from: ${ar.join(', ')}. Otherwise use "auto".` : '- This model has no aspect_ratio option; use "auto".',
-		res ? `- Suggest resolution from: ${res.join(', ')} only if the idea asks for a size or level of detail. Otherwise use "auto".` : '- This model has no resolution option; use "auto".',
-		'- Give the image a short title of 2 to 6 plain words that names what it shows (for example "Red fox asleep in snow"). No quotes, no trailing punctuation.',
-		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
-		'- Reply with JSON only, matching the schema.'
-	].join('\n');
-}
-
-/** For a message about an existing image: the reply says what to change in image 1, not what the whole picture is. */
-function editPrompt(target: CatalogModel): string {
-	const ar = allowed(target, 'aspect_ratio');
-	const res = allowed(target, 'resolution');
-	return [
-		`You turn a person's rough request for changes to an existing image into one clear instruction for the image model "${target.name}" (${target.id}). Image 1 is the current image, the one to change. Any further images are references.`,
-		'',
-		'Rules:',
-		'- Write the "prompt" as a plain, direct instruction that says what to change in image 1 and how, for example: "Change the sky to a clear night with a full moon low on the left, and light the snow with cool moonlight." Be specific about the change: what, where, and how it should look.',
-		'- Keep every concrete detail the person asked for. Do not invent other changes. Do not describe image 1 back, except where needed to say where a change goes.',
-		'- If the person asks for something from a reference image, say which image and what to take from it, by what it shows, never by file name.',
-		`- For each image, give its role: one of ${REF_ROLES.join(', ')}. Image 1 is "edit-target". Add a note of at most 12 words saying what to take from each.`,
-		`- The model accepts at most ${maxReferences(target)} reference images.`,
-		ar ? `- Suggest aspect_ratio from: ${ar.join(', ')} only if the person asks to change the shape. Otherwise use "auto".` : '- This model has no aspect_ratio option; use "auto".',
-		res ? `- Suggest resolution from: ${res.join(', ')} only if the person asks for a size or level of detail. Otherwise use "auto".` : '- This model has no resolution option; use "auto".',
-		'- Give the changed image a short title of 2 to 6 plain words that names what it shows (for example "Red fox under a full moon"). No quotes, no trailing punctuation.',
-		'- If something essential is genuinely ambiguous, add a short question to "questions". Otherwise leave it empty.',
-		'- Reply with JSON only, matching the schema.'
-	].join('\n');
-}
-
-export function responseSchema(target: CatalogModel, refCount: number) {
+/** What the request is, and what the rewrite has to be, for each kind of message. */
+function kindOf(input: CleanupInput): { about: string; rewrite: string[] } {
+	if (input.marks) {
+		return {
+			about:
+				'The person has marked areas of an existing image, each with a note saying what to change there. Image 1 is that image. Image 2 is a copy with numbered coloured outlines showing where each note applies; the outlines are not part of the picture. Any further images are references.',
+			rewrite: [
+				'"notes" holds one rewritten note per marked area, in number order. Each says what to change in its area, how it should look, and what there stays as it is.',
+				'Areas can go to the image model in separate requests, each with only its own notes and a cut-out of the image round it. So each note must make sense alone: repeat what it needs from another note, and say what things are rather than pointing at another area by number.'
+			]
+		};
+	}
+	if (input.edit) {
+		return {
+			about: 'The person wants to change an existing image. Image 1 is that image. Any further images are references.',
+			rewrite: [
+				'"prompt" is one plain, direct instruction saying what to change in image 1, where, and how it should look. Describe image 1 only as far as needed to say where a change goes.'
+			]
+		};
+	}
 	return {
-		type: 'object',
-		additionalProperties: false,
-		required: ['title', 'prompt', 'references', 'suggested', 'questions'],
-		properties: {
-			title: { type: 'string' },
-			prompt: { type: 'string' },
-			references: {
-				type: 'array',
-				items: {
-					type: 'object',
-					additionalProperties: false,
-					required: ['image', 'role', 'note'],
-					properties: {
-						image: { type: 'integer', minimum: 1, maximum: Math.max(1, refCount) },
-						role: { type: 'string', enum: [...REF_ROLES] },
-						note: { type: 'string' }
-					}
-				}
-			},
-			suggested: {
-				type: 'object',
-				additionalProperties: false,
-				required: ['aspect_ratio', 'resolution'],
-				properties: {
-					aspect_ratio: enumOrAuto(allowed(target, 'aspect_ratio')),
-					resolution: enumOrAuto(allowed(target, 'resolution'))
-				}
-			},
-			questions: { type: 'array', items: { type: 'string' } }
-		}
+		about: 'The person wants a new image. Any images attached are references.',
+		rewrite: ['"prompt" describes the whole image in plain prose, as someone would describe a finished picture.']
 	};
 }
 
+/** The instructions for the model, then what it is told about the workspace when there is anything to tell. */
+export function systemPrompt(input: CleanupInput): string {
+	const { target } = input;
+	const kind = kindOf(input);
+	const ar = allowed(target, 'aspect_ratio');
+	const res = allowed(target, 'resolution');
+	const base = [
+		`You help a person get an image request right before it goes to the image model "${target.name}" (${target.id}): you find what is undecided or works against itself, ask about it, and rewrite the request.`,
+		'',
+		kind.about,
+		'',
+		'How to read the request:',
+		'1. Work out what the person is trying to achieve, beyond their literal words. Put it in "goal", in one sentence.',
+		'2. Look closely at the images, and read every note, reference and rule together, as one request.',
+		'3. Look for anything that works against something else: one part of the request against another, against a rule, or against what the images show. Check in particular whether something the person asks to keep is what stands in the way of their goal. List each in "conflicts". Never settle a conflict silently: ask which side gives way, and suggest the answer that serves the goal.',
+		'4. Imagine several careful artists each carrying out the request exactly as written. Wherever their images would look clearly different from each other, something is undecided. Name each such point in "open", in a few words.',
+		'',
+		'Asking:',
+		`- Ask about the conflicts and open points that would change the image most, at most ${MAX_QUESTIONS} at a time, the most important first. Put related points in one question.`,
+		'- Ask only what the images, the notes and the earlier answers do not settle. Decide small details yourself. Never ask for confirmation, and never ask the same thing twice.',
+		`- Write each question in terms of this image, with 2 to ${MAX_OPTIONS} options that would look clearly different. An option has a "label" of at most 8 words and a "detail" of one sentence saying what would be seen. "default" is the 0-based index of the one you suggest.`,
+		input.marks ? '- "marks" holds the numbers of the areas the question is about.' : '- Leave "marks" empty.',
+		'- When what is left is too small to matter, the request is settled: leave "questions" and "open" empty. A request that is already clear is settled at once, and most need no more than one round.',
+		'',
+		'Rewriting, in every reply:',
+		'- Always give the finished rewrite, ready to send now. Use the answers so far, and your suggested options for whatever is still open.',
+		...kind.rewrite.map((r) => `- ${r}`),
+		'- Keep every concrete detail the person gave, and any wording that must appear in the image exactly as they wrote it. Add nothing they did not ask for, unless the change cannot work without it.',
+		'- Say what should be seen, not what went wrong before. Refer to a reference by what it shows and what to take from it, never by file name.',
+		...(input.marks
+			? []
+			: [
+					ar ? `- Suggest aspect_ratio from: ${ar.join(', ')} only if the request implies a shape. Otherwise use "auto".` : '- This model has no aspect_ratio option; use "auto".',
+					res ? `- Suggest resolution from: ${res.join(', ')} only if the request asks for a size or level of detail. Otherwise use "auto".` : '- This model has no resolution option; use "auto".',
+					'- "title" names what the finished image shows, in 2 to 6 plain words. No quotes, no trailing punctuation.'
+				]),
+		'- Reply with JSON only, matching the schema.'
+	].join('\n');
+	const context = workspaceContext(input.workspace);
+	return context ? `${base}\n\n${context}` : base;
+}
+
+const TEXT = { type: 'string' } as const;
+const TEXTS = { type: 'array', items: TEXT } as const;
+
+function object<P extends Record<string, unknown>>(properties: P) {
+	return { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
+}
+
+/** The reply's shape: the reading of the request first, then the questions, then the rewrite. */
+export function responseSchema(input: CleanupInput) {
+	const question = object({
+		marks: { type: 'array', items: { type: 'integer' } },
+		question: TEXT,
+		options: { type: 'array', items: object({ label: TEXT, detail: TEXT }) },
+		default: { type: 'integer' }
+	});
+	const reading = { goal: TEXT, conflicts: TEXTS, open: TEXTS, questions: { type: 'array', items: question } };
+	if (input.marks) return object({ ...reading, notes: TEXTS });
+	return object({
+		...reading,
+		prompt: TEXT,
+		title: TEXT,
+		suggested: object({
+			aspect_ratio: enumOrAuto(allowed(input.target, 'aspect_ratio')),
+			resolution: enumOrAuto(allowed(input.target, 'resolution'))
+		})
+	});
+}
+
+const listed = (numbers: readonly number[]) => numbers.join(' and ');
+
 function userText(input: CleanupInput): string {
-	const label = input.edit ? 'Requested change to image 1' : 'Idea';
-	const parts = [`${label}:\n${input.idea.trim() || '(none given; work from the images)'}`];
-	parts.push(
-		input.refs.length > 0
-			? `There are ${input.refs.length} reference images, attached below in order as image 1 to ${input.refs.length}.`
-			: 'There are no reference images.'
-	);
-	const fromRecipes = recipeAspects(input);
-	if (input.recipes && input.recipes.lines.length > 0) {
+	const parts: string[] = [];
+	if (input.marks) {
+		parts.push(['Marked changes to image 1:', ...input.marks.notes.map((n, i) => `${i + 1} (${MARK_COLOURS[i]} outline): ${n.trim()}`)].join('\n'));
+		if (input.marks.groups.length > 1) {
+			parts.push(`These go to the image model as ${input.marks.groups.length} separate requests: ${input.marks.groups.map((g) => `area ${listed(g)}`).join('; ')}.`);
+		}
+	} else {
+		parts.push(`${input.edit ? 'Requested change to image 1' : 'Idea'}:\n${input.idea.trim() || '(none given; work from the images)'}`);
+	}
+	const images = input.refs.length;
+	parts.push(images === 0 ? 'There are no images attached.' : images === 1 ? 'Image 1 is attached.' : `Attached, in order: image 1 to image ${images}.`);
+	if (input.recipes.lines.length > 0) {
+		const aspects = [...new Set(input.recipes.lines.map((l) => l.aspect))];
 		parts.push(
 			[
-				`These aspects are set by recipes: ${fromRecipes.join(', ')}. The image request adds these lines after your prompt, word for word:`,
+				`These aspects are set by recipes: ${aspects.join(', ')}. The image request adds these lines after your prompt, word for word:`,
 				...recipeLinesText(input.recipes),
 				'- Do not contradict these lines anywhere in the prompt, and do not repeat them: describe only what the idea adds.'
 			].join('\n')
@@ -137,24 +175,58 @@ function userText(input: CleanupInput): string {
 	return parts.join('\n\n');
 }
 
+const FINISH = 'Ask nothing more. Settle whatever is still open with your own suggestions, leave "questions" and "open" empty, and give the finished rewrite.';
+
+/** A reply as the model gave it, for the conversation: only the fields its schema has. */
+function replyText(input: CleanupInput, r: CleanupReply): string {
+	const reading = { goal: r.goal, conflicts: r.conflicts, open: r.open, questions: r.questions };
+	if (input.marks) return JSON.stringify({ ...reading, notes: r.notes });
+	const suggested = { aspect_ratio: r.suggested.aspect_ratio ?? 'auto', resolution: r.suggested.resolution ?? 'auto' };
+	return JSON.stringify({ ...reading, prompt: r.prompt, title: r.title ?? '', suggested });
+}
+
+type Part = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } } | { type: 'image_url'; image_url: { url: string } };
+type Message = { role: 'system' | 'user' | 'assistant'; content: string | Part[] };
+
+/**
+ * The conversation so far: the images and the request, then each round's reply and its answers. The first message is
+ * marked for Anthropic's prompt cache, which other providers don't take, so later rounds don't pay for the images again.
+ */
+function messages(input: CleanupInput, model: string): Message[] {
+	const rounds = input.rounds ?? [];
+	const last = finishing(input);
+	const text = userText(input) + (last && !rounds.length ? `\n\n${FINISH}` : '');
+	return [
+		{ role: 'system', content: systemPrompt(input) },
+		{
+			role: 'user',
+			content: [
+				...input.refs.map((r): Part => ({ type: 'image_url', image_url: { url: r.url } })),
+				{ type: 'text', text, ...(model.startsWith('anthropic/') ? { cache_control: { type: 'ephemeral' as const } } : {}) }
+			]
+		},
+		...rounds.flatMap((r, i): Message[] => [
+			{ role: 'assistant', content: replyText(input, r.reply) },
+			{
+				role: 'user',
+				content: [
+					r.reply.questions.map((q, n) => `Q: ${q.question}\nA: ${answerText(q, r.answers[n] ?? { choice: q.default })}`).join('\n\n'),
+					...(last && i === rounds.length - 1 ? [FINISH] : [])
+				].join('\n\n')
+			}
+		])
+	];
+}
+
 /** The cleanup request for one model; `params` are the request parameters it accepts. */
 export function buildCleanupBody(input: CleanupInput, model: string, params: readonly string[] = []) {
 	return jsonRequest(model, params, {
 		temperature: 0,
 		seed: CLEANUP_SEED,
-		maxTokens: 4000,
-		schemaName: 'image_prompt_draft',
-		schema: responseSchema(input.target, input.refs.length),
-		messages: [
-			{ role: 'system', content: systemPrompt(input.target, input.edit ?? false, input.workspace) },
-			{
-				role: 'user',
-				content: [
-					{ type: 'text', text: userText(input) },
-					...input.refs.map((r) => ({ type: 'image_url', image_url: { url: r.url } }))
-				]
-			}
-		]
+		maxTokens: 5000,
+		schemaName: 'image_request',
+		schema: responseSchema(input),
+		messages: messages(input, model)
 	});
 }
 
@@ -166,49 +238,61 @@ export function cacheKey(input: CleanupInput, model: string): Promise<string> {
 		input.refs.map((r) => r.id),
 		input.target.id,
 		input.edit ?? false,
-		input.recipes?.lines.length ? input.recipes : null,
-		workspaceContext(input.workspace)
+		input.marks ?? null,
+		input.recipes.lines.length ? input.recipes : null,
+		workspaceContext(input.workspace),
+		input.rounds ?? [],
+		finishing(input)
 	]);
 	return sha256Hex(material);
 }
 
-/** Validates the model's JSON and maps image numbers back to reference ids. Throws if unusable. */
-export function parseDraft(content: string, input: CleanupInput): Draft {
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const texts = (v: unknown) => list(v).map(text).filter(Boolean);
+
+/** The questions that can be asked: ones with a text and at least two options. */
+function parseQuestions(raw: unknown, areas: number): CleanupQuestion[] {
+	return list(raw)
+		.flatMap((r) => {
+			const q = (r ?? {}) as Record<string, unknown>;
+			const options = list(q.options)
+				.map((o) => ({ label: text((o as Record<string, unknown>)?.label), detail: text((o as Record<string, unknown>)?.detail) }))
+				.slice(0, MAX_OPTIONS);
+			if (!text(q.question) || options.length < 2 || options.some((o) => !o.label)) return [];
+			const marks = [...new Set(list(q.marks).filter((m): m is number => Number.isInteger(m) && (m as number) >= 1 && (m as number) <= areas))];
+			const pick = q.default as number;
+			return [{ marks, question: text(q.question), options, default: Number.isInteger(pick) && options[pick] ? pick : 0 }];
+		})
+		.slice(0, MAX_QUESTIONS);
+}
+
+/** Validates the model's JSON. Throws if there is no complete rewrite in it. */
+export function parseReply(content: string, input: CleanupInput): CleanupReply {
 	const raw = extractJson(content) as Record<string, unknown>;
-	if (typeof raw?.prompt !== 'string' || raw.prompt.trim() === '') throw new Error('No prompt in the reply.');
+	const prompt = input.marks ? '' : text(raw?.prompt);
+	const notes = input.marks ? list(raw?.notes).map(text) : [];
+	if (input.marks && (notes.length !== input.marks.notes.length || notes.some((n) => !n))) throw new Error('The reply had no note for some areas.');
+	if (!input.marks && !prompt) throw new Error('No prompt in the reply.');
 
-	const seen = new Set<string>();
-	const references = (Array.isArray(raw.references) ? raw.references : []).flatMap((r) => {
-		const ref = input.refs[Number((r as { image?: unknown }).image) - 1];
-		if (!ref || seen.has(ref.id)) return [];
-		seen.add(ref.id);
-		const role = (r as { role?: unknown }).role;
-		const note = (r as { note?: unknown }).note;
-		return [
-			{
-				id: ref.id,
-				role: ((REF_ROLES as readonly string[]).includes(role as string) ? role : 'other') as RefRole,
-				note: typeof note === 'string' ? note : ''
-			}
-		];
-	});
-	for (const ref of input.refs) {
-		if (!seen.has(ref.id)) references.push({ id: ref.id, role: 'other', note: '' });
-	}
-
-	const suggested: Draft['suggested'] = {};
+	const suggested: CleanupReply['suggested'] = {};
 	const s = (raw.suggested ?? {}) as Record<string, unknown>;
 	for (const name of ['aspect_ratio', 'resolution'] as const) {
 		const spec = input.target.supported_parameters[name];
 		const v = s[name];
-		if (spec && typeof v === 'string' && isLegal(spec, v)) suggested[name] = v;
+		if (!input.marks && spec && typeof v === 'string' && isLegal(spec, v)) suggested[name] = v;
 	}
 
-	const questions = (Array.isArray(raw.questions) ? raw.questions : []).filter(
-		(q): q is string => typeof q === 'string' && q.trim() !== ''
-	);
-
-	const title = typeof raw.title === 'string' ? raw.title.trim().replace(/^["']+|["'.!]+$/g, '').slice(0, 80) : '';
-
-	return { ...(title ? { title } : {}), prompt: raw.prompt.trim(), references, suggested, questions };
+	const questions = finishing(input) ? [] : parseQuestions(raw.questions, input.marks?.notes.length ?? 0);
+	const title = input.marks ? '' : text(raw.title).replace(/^["']+|["'.!]+$/g, '').slice(0, 80);
+	return {
+		goal: text(raw.goal),
+		conflicts: texts(raw.conflicts),
+		open: questions.length ? texts(raw.open) : [],
+		questions,
+		prompt,
+		notes,
+		...(title ? { title } : {}),
+		suggested
+	};
 }

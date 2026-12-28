@@ -753,7 +753,7 @@ export async function cleanUp(s: S, c: Composer) {
 			c.fail(`${res.message} Your message is unchanged and nothing was paid for.${tried ? ` (${tried})` : ''}`);
 			return;
 		}
-		const d = res.draft;
+		const d = res.reply;
 		// Only use the cleaned text if you haven't typed since pressing Clean up.
 		if (c.text.trim() !== text) {
 			c.status = 'You changed the message while it was being cleaned up, so the cleanup was not used.';
@@ -768,7 +768,7 @@ export async function cleanUp(s: S, c: Composer) {
 		const shaped = await useSuggestedShape(s, c, d.suggested, plan.working !== null);
 		const who = res.model !== chosen ? `${chosen} didn't answer, so ${res.model} cleaned it up. ` : '';
 		const done = res.cached ? 'Cleaned up (same message as before, so the saved result was reused).' : 'Cleaned up. Edit it or Send.';
-		const asks = d.questions.length ? ` The model asks: ${d.questions.join(' ')}` : '';
+		const asks = d.questions.length ? ` The model asks: ${d.questions.map((q) => q.question).join(' ')}` : '';
 		c.status = `${who}${done}${shaped}${asks}`;
 		await refreshPreview(s, c);
 	} catch (e) {

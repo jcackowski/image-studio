@@ -46,7 +46,7 @@ describe('runChain', () => {
 			return ok(m === 'b' ? 'bad' : 'fine');
 		};
 		const res = await runChain(['a', 'b', 'c'], call());
-		expect(res).toMatchObject({ ok: true, value: 'FINE', model: 'c' });
+		expect(res).toMatchObject({ ok: true, value: 'FINE', model: 'c', costUsd: 0.002 });
 		expect(res.attempts.map((a) => a.model)).toEqual(['a', 'b']);
 		expect(usage).toHaveLength(2);
 		expect(usage[0]).toMatchObject({ kind: 'plan', model: 'b', costUsd: 0.001, workspace: 'default', session: 's_0123456789ab' });

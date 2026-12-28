@@ -11,7 +11,15 @@ interface ChatResponse {
 }
 
 export type ChainResult<T> =
-	| { ok: true; value: T; model: string; cached: boolean; attempts: Attempt[] }
+	| {
+			ok: true;
+			value: T;
+			model: string;
+			cached: boolean;
+			/** What every reply cost, including ones that couldn't be used; 0 for a saved answer. */
+			costUsd: number;
+			attempts: Attempt[];
+	  }
 	| { ok: false; attempts: Attempt[]; message: string; stopped?: boolean };
 
 export interface ChainCall<T> {
@@ -41,10 +49,11 @@ const STOPPED = 'Stopped.';
  */
 export async function runChain<T>(models: string[], call: ChainCall<T>): Promise<ChainResult<T>> {
 	const attempts: Attempt[] = [];
+	let costUsd = 0;
 	for (const model of models) {
 		if (call.signal?.aborted) return { ok: false, attempts, message: STOPPED, stopped: true };
 		const hit = await call.cache?.read(model);
-		if (hit) return { ok: true, value: hit, model, cached: true, attempts };
+		if (hit) return { ok: true, value: hit, model, cached: true, costUsd, attempts };
 		try {
 			const res = await openrouter<ChatResponse>('/chat/completions', {
 				key: apiKey(),
@@ -54,6 +63,7 @@ export async function runChain<T>(models: string[], call: ChainCall<T>): Promise
 			});
 			const content = res.choices?.[0]?.message?.content;
 			if (!content) throw new Error('The reply was empty.');
+			costUsd += res.usage?.cost ?? 0;
 			await recordUsage({
 				format: FORMATS.usage,
 				at: new Date().toISOString(),
@@ -71,7 +81,7 @@ export async function runChain<T>(models: string[], call: ChainCall<T>): Promise
 			// A reply that arrives as it is stopped is logged above (it may have cost money) but not saved.
 			if (call.signal?.aborted) return { ok: false, attempts, message: STOPPED, stopped: true };
 			await call.cache?.write(model, value);
-			return { ok: true, value, model, cached: false, attempts };
+			return { ok: true, value, model, cached: false, costUsd, attempts };
 		} catch (e) {
 			if (call.signal?.aborted) return { ok: false, attempts, message: STOPPED, stopped: true };
 			const error = e instanceof OpenRouterError ? `${e.message} ${e.detail}`.trim() : (e as Error).message;

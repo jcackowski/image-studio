@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildCleanupBody, cacheKey, parseDraft, systemPrompt, type CleanupInput } from '#lib/data/cleanup-core.ts';
-import type { CatalogModel } from '#lib/types.ts';
+import { CLEANUP_MAX_ROUNDS } from '#lib/config.ts';
+import { buildCleanupBody, cacheKey, parseReply, systemPrompt, type CleanupInput } from '#lib/data/cleanup-core.ts';
+import type { CatalogModel, CleanupRound } from '#lib/types.ts';
 
 const target: CatalogModel = {
 	id: 'google/gemini-nano-banana-2.1',
@@ -23,77 +24,109 @@ const input: CleanupInput = {
 	workspace: { description: '', rules: [] }
 };
 
-describe('parseDraft', () => {
-	it('maps image numbers back to ids, fills missing refs, and drops illegal suggestions', () => {
-		const content = JSON.stringify({
-			prompt: ' A fox. ',
-			references: [{ image: 2, role: 'style', note: 'colors' }, { image: 9, role: 'subject', note: 'x' }],
-			suggested: { aspect_ratio: '4:3', resolution: '2K' },
-			questions: ['', 'Day or night?']
-		});
-		expect(parseDraft(content, input)).toEqual({
-			prompt: 'A fox.',
-			references: [
-				{ id: 'bbb', role: 'style', note: 'colors' },
-				{ id: 'aaa', role: 'other', note: '' }
-			],
-			suggested: { resolution: '2K' },
-			questions: ['Day or night?']
-		});
+const marked: CleanupInput = { ...input, idea: '', marks: { notes: ['Make it blue', 'Remove this'], groups: [[1], [2]] } };
+
+const question = { marks: [1], question: 'Which blue?', options: [{ label: 'Navy', detail: 'A dark blue.' }, { label: 'Sky', detail: 'A pale blue.' }], default: 1 };
+const reply = (over: Record<string, unknown> = {}) =>
+	JSON.stringify({ goal: 'g', conflicts: [], open: [], questions: [], prompt: 'p', title: '', suggested: { aspect_ratio: 'auto', resolution: 'auto' }, ...over });
+const round = (over: Partial<CleanupRound> = {}): CleanupRound => ({
+	reply: { goal: 'g', conflicts: [], open: ['shade'], questions: [question], prompt: '', notes: ['a', 'b'], suggested: {} },
+	answers: [{ choice: 0 }],
+	...over
+});
+
+type Part = { type: string; text?: string; cache_control?: unknown };
+/** The text of the first user message. */
+const asked = (i: CleanupInput) => (buildCleanupBody(i, 'm').messages[1].content as Part[]).at(-1)!.text!;
+
+describe('parseReply', () => {
+	it('keeps a tidied prompt and title, and only suggestions the image model accepts', () => {
+		const r = parseReply(reply({ prompt: ' A fox. ', title: ' "Red fox asleep in snow." ', suggested: { aspect_ratio: '4:3', resolution: '2K' } }), input);
+		expect(r).toMatchObject({ prompt: 'A fox.', title: 'Red fox asleep in snow', suggested: { resolution: '2K' }, notes: [], questions: [] });
+		expect('title' in parseReply(reply(), input)).toBe(false);
 	});
 
-	it('ignores any keep list in the reply', () => {
-		const content = JSON.stringify({ prompt: 'p', references: [], suggested: {}, questions: [], keep: [{ aspect: 'lighting', detail: 'neon' }] });
-		expect('keep' in parseDraft(content, input)).toBe(false);
+	it('accepts a fenced JSON reply, and throws without a prompt', () => {
+		expect(parseReply('```json\n' + reply() + '\n```', input).prompt).toBe('p');
+		expect(() => parseReply(reply({ prompt: '' }), input)).toThrow();
+		expect(() => parseReply('not json', input)).toThrow();
 	});
 
-	it('keeps a tidied title and omits an empty one', () => {
-		const withTitle = JSON.stringify({ title: ' "Red fox asleep in snow." ', prompt: 'p', references: [], suggested: {}, questions: [] });
-		expect(parseDraft(withTitle, { ...input, refs: [] }).title).toBe('Red fox asleep in snow');
-		const noTitle = JSON.stringify({ title: '', prompt: 'p', references: [], suggested: {}, questions: [] });
-		expect('title' in parseDraft(noTitle, { ...input, refs: [] })).toBe(false);
+	it('needs one note for each marked area', () => {
+		expect(parseReply(reply({ notes: [' one ', 'two'] }), marked)).toMatchObject({ notes: ['one', 'two'], prompt: '', suggested: {} });
+		expect(() => parseReply(reply({ notes: ['one'] }), marked)).toThrow();
+		expect(() => parseReply(reply({ notes: ['one', ' '] }), marked)).toThrow();
+		expect(() => parseReply(reply({ notes: undefined }), marked)).toThrow();
 	});
 
-	it('accepts a fenced JSON reply', () => {
-		const content = '```json\n{"prompt":"p","references":[],"suggested":{},"questions":[]}\n```';
-		expect(parseDraft(content, { ...input, refs: [] }).prompt).toBe('p');
+	it('drops questions that cannot be asked, and repairs a default or area out of range', () => {
+		const bad = [{ ...question, question: '' }, { ...question, options: [question.options[0]] }, null];
+		const r = parseReply(reply({ notes: ['a', 'b'], questions: [...bad, { ...question, marks: [2, 2, 7], default: 9 }] }), marked);
+		expect(r.questions).toEqual([{ ...question, marks: [2], default: 0 }]);
 	});
 
-	it('throws when there is no prompt', () => {
-		expect(() => parseDraft('{"prompt":""}', input)).toThrow();
-		expect(() => parseDraft('not json', input)).toThrow();
+	it('asks at most three questions, and lists nothing as open once it asks nothing', () => {
+		expect(parseReply(reply({ open: ['a'], questions: [question, question, question, question] }), input).questions).toHaveLength(3);
+		expect(parseReply(reply({ open: ['a'] }), input).open).toEqual([]);
+	});
+
+	it('asks nothing more when told to finish, or after the last round', () => {
+		const asks = reply({ questions: [question], open: ['a'] });
+		expect(parseReply(asks, { ...input, finish: true }).questions).toEqual([]);
+		const rounds = Array.from({ length: CLEANUP_MAX_ROUNDS - 1 }, () => round());
+		expect(parseReply(asks, { ...input, rounds }).questions).toEqual([]);
+		expect(parseReply(asks, { ...input, rounds: rounds.slice(1) }).questions).toHaveLength(1);
 	});
 });
 
 describe('buildCleanupBody', () => {
-	it('sends text first, then images, with deterministic settings', () => {
+	it('sends the images, then the request, with deterministic settings', () => {
 		const body = buildCleanupBody(input, 'm', ['temperature', 'seed', 'structured_outputs']);
 		expect(body.temperature).toBe(0);
 		expect(body.seed).toBe(7);
 		expect(body.provider).toEqual({ require_parameters: true });
-		const content = body.messages[1].content as { type: string }[];
-		expect(content.map((c) => c.type)).toEqual(['text', 'image_url', 'image_url']);
+		expect((body.messages[1].content as Part[]).map((c) => c.type)).toEqual(['image_url', 'image_url', 'text']);
 	});
 
-	it('asks for no Keep entries', () => {
-		const schema = buildCleanupBody(input, 'm').response_format.json_schema.schema;
-		expect(schema.required).not.toContain('keep');
-		expect('keep' in schema.properties).toBe(false);
+	it('says what each kind of message is and asks for that rewrite', () => {
+		expect(systemPrompt(input)).toContain('The person wants a new image.');
+		expect(asked(input).startsWith('Idea:\nfox in snow')).toBe(true);
+		expect(systemPrompt({ ...input, edit: true })).toContain('Image 1 is that image.');
+		expect(asked({ ...input, edit: true }).startsWith('Requested change to image 1:\nfox in snow')).toBe(true);
+		expect(Object.keys(buildCleanupBody(input, 'm').response_format.json_schema.schema.properties)).toContain('prompt');
 	});
 
-	it('asks for an instruction about image 1 when the message is about the current image', () => {
-		const body = buildCleanupBody({ ...input, edit: true }, 'm');
-		const system = body.messages[0].content as string;
-		expect(system).toContain('Image 1 is the current image, the one to change.');
-		expect(system).toContain('what to change in image 1');
-		expect(system).not.toContain('rewrite or remove the earlier sentences');
-		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
-		expect(text.startsWith('Requested change to image 1:\nfox in snow')).toBe(true);
+	it('reads marked changes together, and asks for one note each', () => {
+		const text = asked(marked);
+		expect(text).toContain('1 (red outline): Make it blue\n2 (blue outline): Remove this');
+		expect(text).toContain('2 separate requests: area 1; area 2.');
+		expect(asked({ ...marked, marks: { ...marked.marks!, groups: [[1, 2]] } })).not.toContain('separate requests');
+		const keys = Object.keys(buildCleanupBody(marked, 'm').response_format.json_schema.schema.properties);
+		expect(keys).toContain('notes');
+		expect(keys).not.toContain('prompt');
+	});
 
-		const plain = buildCleanupBody(input, 'm');
-		expect(plain.messages[0].content as string).not.toContain('the one to change');
-		expect(plain.messages[0].content as string).not.toContain('previous draft');
-		expect((plain.messages[1].content as { text?: string }[])[0].text!.startsWith('Idea:\nfox in snow')).toBe(true);
+	it('carries on the conversation with each reply and its answers', () => {
+		const messages = buildCleanupBody({ ...marked, rounds: [round()] }, 'm').messages;
+		expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+		expect(JSON.parse(messages[2].content as string)).toMatchObject({ questions: [question], notes: ['a', 'b'] });
+		expect((messages[3].content as Part[] | string)).toBe('Q: Which blue?\nA: Navy: A dark blue.');
+		const other = buildCleanupBody({ ...marked, rounds: [round({ answers: [] })] }, 'm').messages;
+		expect(other[3].content).toBe('Q: Which blue?\nA: Sky: A pale blue.');
+	});
+
+	it('tells the model to finish when asked to, and on the last round', () => {
+		expect(asked({ ...input, finish: true })).toContain('Ask nothing more.');
+		expect(asked(input)).not.toContain('Ask nothing more.');
+		const rounds = Array.from({ length: CLEANUP_MAX_ROUNDS - 1 }, () => round());
+		expect(buildCleanupBody({ ...marked, rounds }, 'm').messages.at(-1)!.content).toContain('Ask nothing more.');
+		expect(buildCleanupBody({ ...marked, rounds: rounds.slice(1) }, 'm').messages.at(-1)!.content).not.toContain('Ask nothing more.');
+	});
+
+	it('marks the first message for the prompt cache on Anthropic models only', () => {
+		const last = (model: string) => (buildCleanupBody(input, model).messages[1].content as Part[]).at(-1)!;
+		expect(last('anthropic/claude-sonnet-5.6').cache_control).toEqual({ type: 'ephemeral' });
+		expect('cache_control' in last('openai/gpt-6-luna')).toBe(false);
 	});
 
 	it('tells it the recipe lines, which it must not contradict', () => {
@@ -105,7 +138,7 @@ describe('buildCleanupBody', () => {
 			notes: [{ recipe: 'Ink wash', text: 'Leave the paper showing' }]
 		};
 		const body = buildCleanupBody({ ...input, edit: true, recipes }, 'm');
-		const text = (body.messages[1].content as { type: string; text?: string }[])[0].text!;
+		const text = (body.messages[1].content as Part[]).at(-1)!.text!;
 		expect(text).toContain(
 			[
 				'These aspects are set by recipes: subject, style. The image request adds these lines after your prompt, word for word:',
@@ -117,11 +150,11 @@ describe('buildCleanupBody', () => {
 		);
 		expect(text).not.toContain('pinned');
 
-		const first = (buildCleanupBody({ ...input, recipes }, 'm').messages[1].content as { text?: string }[])[0].text!;
+		const first = asked({ ...input, recipes });
 		expect(first).toContain('- Subject (Mara): red hair');
 
-		const none = (buildCleanupBody({ ...input, recipes: { lines: [], notes: [] } }, 'm').messages[1].content as { text?: string }[])[0].text!;
-		expect(none).toBe((buildCleanupBody(input, 'm').messages[1].content as { text?: string }[])[0].text!);
+		const none = asked({ ...input, recipes: { lines: [], notes: [] } });
+		expect(none).toBe(asked(input));
 	});
 
 	it("tells it what the workspace is for and its rules, for a new image and a change alike", () => {
@@ -130,7 +163,7 @@ describe('buildCleanupBody', () => {
 			const body = buildCleanupBody({ ...input, edit, workspace }, 'm');
 			expect(body.messages[0].content).toBe(
 				[
-					systemPrompt(target, edit, { description: '', rules: [] }),
+					systemPrompt({ ...input, edit }),
 					'',
 					'This workspace:',
 					"What it is for, in the person's words: Stickers for a cafe.",
@@ -167,8 +200,7 @@ describe('buildCleanupBody', () => {
 	});
 
 	it('treats "auto" in a reply as no suggestion', () => {
-		const content = JSON.stringify({ prompt: 'p', references: [], suggested: { aspect_ratio: 'auto', resolution: '2K' }, questions: [] });
-		expect(parseDraft(content, { ...input, refs: [] }).suggested).toEqual({ resolution: '2K' });
+		expect(parseReply(reply({ suggested: { aspect_ratio: 'auto', resolution: '2K' } }), input).suggested).toEqual({ resolution: '2K' });
 	});
 });
 
@@ -184,6 +216,10 @@ describe('cacheKey', () => {
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, workspace: { description: 'Stickers.', rules: [] } }, 'm'));
 		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, workspace: { description: '', rules: ['White background'] } }, 'm'));
 		expect(await cacheKey(input, 'm')).toBe(await cacheKey({ ...input, workspace: { description: ' ', rules: [''] } }, 'm'));
+		expect(await cacheKey(marked, 'm')).not.toBe(await cacheKey({ ...marked, marks: { notes: ['Make it red', 'Remove this'], groups: [[1], [2]] } }, 'm'));
+		expect(await cacheKey(marked, 'm')).not.toBe(await cacheKey({ ...marked, rounds: [round()] }, 'm'));
+		expect(await cacheKey({ ...marked, rounds: [round()] }, 'm')).not.toBe(await cacheKey({ ...marked, rounds: [round({ answers: [{ choice: 1 }] })] }, 'm'));
+		expect(await cacheKey(input, 'm')).not.toBe(await cacheKey({ ...input, finish: true }, 'm'));
 		expect(await cacheKey(input, 'm')).toMatch(/^[a-f0-9]{64}$/);
 	});
 });

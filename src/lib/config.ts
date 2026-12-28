@@ -44,8 +44,11 @@ export const DEFAULT_LIMIT = 10;
 /** How long a key made with Connect OpenRouter lasts; one of the values OpenRouter's auth page accepts. */
 export const KEY_EXPIRATION = '90-days';
 
-/** Bump when the cleanup system prompt changes, so cached drafts are not reused. */
-export const CLEANUP_PROMPT_VERSION = 11;
+/** Bump when the cleanup system prompt or reply changes, so cached replies are not reused. */
+export const CLEANUP_PROMPT_VERSION = 12;
+
+/** How many times Clean up may ask before it has to settle the rest itself. */
+export const CLEANUP_MAX_ROUNDS = 4;
 
 /** Free text models tried in order to plan an image from a long story. They read text only, which is all Plan sends. */
 export const PLAN_CHAIN = [
