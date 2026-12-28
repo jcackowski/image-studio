@@ -24,7 +24,7 @@ interface ChatModel {
 let chatCache: { at: number; models: CleanupModelInfo[] } | null = null;
 
 /**
- * Keeps models that return schema-checked JSON, which Clean up and Plan both need.
+ * Keeps models that return schema-checked JSON, which Clean up needs.
  * The listing is filtered on OpenRouter's side too; this check guards against a filter being ignored.
  * Router entries (negative prices) are left out.
  */
@@ -50,7 +50,7 @@ export function toChatModels(data: ChatModel[]): CleanupModelInfo[] {
 	});
 }
 
-/** Every chat model that returns schema-checked JSON: the models Plan can use. */
+/** Every chat model that returns schema-checked JSON. */
 export async function getChatCatalog(): Promise<CleanupModelInfo[]> {
 	if (chatCache && Date.now() - chatCache.at < TTL_MS) return chatCache.models;
 	const res = await openrouter<{ data: ChatModel[] }>('/models?supported_parameters=structured_outputs', { timeoutMs: 30_000 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { CHEAP_CLEANUP_MODEL, CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
+	import { CHEAP_CLEANUP_MODEL, CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL } from '#lib/config.ts';
 	import type { ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import MessageBox from './MessageBox.svelte';
@@ -50,14 +50,12 @@
 
 	/** Models Clean up can use. */
 	const cleanupOptions = $derived(withChain(studio.cleanupModels, [DEFAULT_CLEANUP_MODEL, CHEAP_CLEANUP_MODEL, ...CLEANUP_CHAIN], c.session.cleanupModel ?? ''));
-	/** Models Plan image can use. */
-	const planOptions = $derived(withChain(studio.chatModels, PLAN_CHAIN, c.session.planModel ?? ''));
 </script>
 
 <section class="prompts" aria-labelledby="{uid}-h">
 	<h2 id="{uid}-h" class="visually-hidden">Prompts</h2>
 	{#if part !== 'box'}<MessageList {c} {elapsed} {cleanupOptions} {onview} {ontryagain} />{/if}
-	{#if part !== 'messages'}<MessageBox bind:this={box} {c} {current} {elapsed} {maxRefs} {cleanupOptions} {planOptions} {onshowrefs} {docked} />{/if}
+	{#if part !== 'messages'}<MessageBox bind:this={box} {c} {current} {elapsed} {maxRefs} {cleanupOptions} {onshowrefs} {docked} />{/if}
 </section>
 
 <style>

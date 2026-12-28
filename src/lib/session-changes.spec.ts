@@ -49,8 +49,6 @@ describe('blankSession', () => {
 			target: '',
 			newImage: { aspect: '1:1', resolution: '1K' },
 			cleanupModel: null,
-			planModel: null,
-			plan: null,
 			chat: []
 		});
 		expect(blank({ title: `  ${'x'.repeat(120)} ` }).title).toHaveLength(change.MAX_TITLE_LENGTH);
@@ -115,11 +113,9 @@ describe('settings', () => {
 		expect(change.fitShape({ aspect: '16:9', resolution: '1K' }, { aspect: [], resolution: [] })).toEqual({ aspect: '', resolution: '' });
 	});
 
-	it('sets the Clean up and Plan models, empty meaning the free chain', () => {
+	it('sets the Clean up model, empty meaning the free chain', () => {
 		expect(change.setCleanupModel(blank(), 'openai/gpt-6-luna').cleanupModel).toBe('openai/gpt-6-luna');
 		expect(change.setCleanupModel(blank(), '').cleanupModel).toBeNull();
-		expect(change.setPlanModel(blank(), 'x/y').planModel).toBe('x/y');
-		expect(change.setPlanModel(blank(), null).planModel).toBeNull();
 	});
 });
 
@@ -235,11 +231,6 @@ describe('chat, title and plan', () => {
 		expect(change.titleFromImage(blank(), 'Red fox')).toMatchObject({ title: 'Red fox', named: false });
 		const titled = change.titleFromImage(blank(), 'Red fox');
 		expect(change.titleFromImage(titled, 'Other')).toBe(titled);
-	});
-
-	it('sets the plan', () => {
-		const plan = { story: 's', model: 'm', summary: '', assumed: [], questions: [], answers: [], prompt: 'p' };
-		expect(change.setPlan(blank(), plan).plan).toEqual(plan);
 	});
 
 	it('never changes the session it was given', () => {

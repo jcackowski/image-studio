@@ -1,7 +1,7 @@
 import type { Point } from '#lib/marks.ts';
 import { MAX_RECIPE_NAME_LENGTH, recipeProblem } from '#lib/recipe-rules.ts';
 import { MAX_TITLE_LENGTH, sessionProblem } from '#lib/session-changes.ts';
-import { ASPECTS, FORMATS, PLAN_TOPICS, REF_ROLES } from '#lib/types.ts';
+import { ASPECTS, FORMATS, REF_ROLES } from '#lib/types.ts';
 import type {
 	ChatEntry,
 	ChatMarker,
@@ -10,14 +10,11 @@ import type {
 	KeepItem,
 	MarkedCrop,
 	OutputSidecar,
-	PlanAnswer,
-	PlanQuestion,
 	Recipe,
 	RecipeContent,
 	RecipeUse,
 	Ref,
 	Session,
-	SessionPlan,
 	SessionRecipe,
 	Setup,
 	Shape,
@@ -224,7 +221,7 @@ export function checkRecord(value: unknown, path: string): OutputSidecar {
 }
 
 /** Every kind of usage line; a Record so a kind added to the type must be added here too. */
-const USAGE_KINDS: Record<UsageEntry['kind'], true> = { image: true, cleanup: true, plan: true, naming: true, recipe: true };
+const USAGE_KINDS: Record<UsageEntry['kind'], true> = { image: true, cleanup: true, naming: true, recipe: true };
 
 /** One line of usage/usage.jsonl. */
 export function checkUsageLine(value: unknown): UsageEntry {
@@ -313,44 +310,6 @@ function sessionRecipe(value: unknown): SessionRecipe {
 	};
 }
 
-const QUESTION_TOPICS: readonly string[] = ['moment', ...PLAN_TOPICS];
-
-function planQuestion(value: unknown): PlanQuestion {
-	const o = fields(value, 'a plan question');
-	if (!QUESTION_TOPICS.includes(o.topic as string)) throw new Error('a plan question has an unknown "topic"');
-	const options = list(o, 'options').map((x) => {
-		const opt = fields(x, 'a plan option');
-		return { label: text(opt, 'label'), detail: text(opt, 'detail') };
-	});
-	const def = integer(o, 'default', 0);
-	if (def >= options.length) throw new Error('a plan question\'s "default" is not one of its options');
-	return { topic: o.topic as PlanQuestion['topic'], question: text(o, 'question'), options, default: def };
-}
-
-function planAnswer(value: unknown): PlanAnswer {
-	const o = fields(value, 'a plan answer');
-	if ('choice' in o) return { choice: integer(o, 'choice', 0) };
-	if ('other' in o) return { other: text(o, 'other') };
-	if (o.decide === true) return { decide: true };
-	throw new Error('a plan answer is not a choice, your own words or the model\'s choice');
-}
-
-function plan(value: unknown): SessionPlan {
-	const o = fields(value, '"plan"');
-	const questions = list(o, 'questions').map(planQuestion);
-	const answers = list(o, 'answers').map(planAnswer);
-	if (answers.length !== questions.length) throw new Error('"plan" has a different number of answers and questions');
-	return {
-		story: text(o, 'story'),
-		model: text(o, 'model'),
-		summary: text(o, 'summary'),
-		assumed: texts(o, 'assumed'),
-		questions,
-		answers,
-		prompt: text(o, 'prompt')
-	};
-}
-
 function setup(value: unknown): Setup {
 	const o = fields(value, 'a message\'s "setup"');
 	return {
@@ -430,8 +389,6 @@ export function checkSession(value: unknown, workspace: string, id: string): Ses
 		target: text(o, 'target'),
 		newImage: shape(fields(o.newImage, '"newImage"')),
 		cleanupModel: textOrNull(o, 'cleanupModel'),
-		planModel: textOrNull(o, 'planModel'),
-		plan: o.plan === null ? null : plan(o.plan),
 		chat: list(o, 'chat').map(chatEntry)
 	};
 	const ids = session.chat.map((e) => e.id);

@@ -97,7 +97,9 @@ export const STEPS: { [K in FileKind]: Record<number, Step | null> } = {
 		3: ({ aspect, resolution, ...s }) => ({
 			...s,
 			newImage: { aspect: typeof aspect === 'string' && aspect ? aspect : '1:1', resolution: typeof resolution === 'string' && resolution ? resolution : '1K' }
-		})
+		}),
+		// Format 5 dropped Plan image: the session's plan and its model. The prompt it wrote is in the chat.
+		4: (s) => withoutKey(withoutKey(s, 'plan'), 'planModel')
 	},
 	recipe: {
 		// Format 2 dropped the aspects kept from a session's first image, in the recipe and every earlier version.

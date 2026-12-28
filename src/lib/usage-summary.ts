@@ -1,13 +1,12 @@
 import { computeSeries } from '#lib/series.ts';
 import type { UsageBucket, UsageEntry, UsageSummary } from '#lib/types.ts';
 
-const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0, plans: 0 });
+const empty = (): UsageBucket => ({ cost: 0, tokens: 0, images: 0, cleanups: 0 });
 
 function add(b: UsageBucket, e: UsageEntry) {
 	b.cost += e.costUsd ?? 0;
 	b.tokens += e.tokens ?? 0;
 	if (e.kind === 'image') b.images += 1;
-	else if (e.kind === 'plan') b.plans += 1;
 	else if (e.kind === 'cleanup') b.cleanups += 1;
 }
 

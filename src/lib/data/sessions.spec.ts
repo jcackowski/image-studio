@@ -6,7 +6,7 @@ import * as lib from '#lib/data/library.ts';
 import { ANY_SESSION, memoryLibrary, resultMeta } from '#lib/data/test-library.ts';
 import { createRecipe, getRecipe } from '#lib/data/recipes.ts';
 import { resultSaved, setAspect } from '#lib/session-changes.ts';
-import { createSession, deleteSessionForever, emptyTrashedSessions, finishMoves, getSession, listSessions, listTrashedSessions, moveSession, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, sessionWorkspaces, trashSession, workingOf } from '#lib/data/sessions.ts';
+import { createSession, deleteSessionForever, emptyTrashedSessions, finishMoves, getSession, listSessions, listTrashedSessions, moveSession, newSessionId, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, sessionWorkspaces, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { createWorkspace } from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -29,24 +29,12 @@ describe('sessions', () => {
 		expect(await getSession('default', s.id)).toEqual(s);
 	});
 
-	it('keeps a plan and the Plan model, and reports a damaged plan', async () => {
-		const plan = {
-			story: 'A long story',
-			model: 'baidu/ernie-5.5-flash-preview:free',
-			summary: 'A portrait',
-			assumed: ['Black hair'],
-			questions: [{ topic: 'moment' as const, question: 'Which?', options: [{ label: 'A', detail: 'a' }, { label: 'B', detail: 'b' }], default: 0 }],
-			answers: [{ choice: 1 }],
-			prompt: 'A woman at a table'
-		};
-		const s = await createSession('default', { planModel: 'openai/gpt-6-luna' });
-		const saved = await saveSession({ ...s, plan });
-		expect(await getSession('default', s.id)).toEqual(saved);
-		expect(saved).toMatchObject({ planModel: 'openai/gpt-6-luna', plan });
-
-		const path = `workspaces/default/sessions/${s.id}.json`;
-		await folder.write(path, JSON.stringify({ ...saved, plan: { story: 'only a story' } }));
-		await expect(getSession('default', s.id)).rejects.toThrow(/could not be read: "questions"/);
+	it('keeps the id a session was set up with, unless another session has it', async () => {
+		const id = newSessionId();
+		expect((await createSession('default', { id })).id).toBe(id);
+		const other = await createSession('default', { id, title: 'Other' });
+		expect(other.id).not.toBe(id);
+		expect((await getSession('default', id)).title).toBe('');
 	});
 
 	it('lists the most recently changed session first', async () => {

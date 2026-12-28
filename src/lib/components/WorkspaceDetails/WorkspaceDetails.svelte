@@ -6,7 +6,7 @@
 	import RuleLines from './RuleLines.svelte';
 
 	/**
-	 * A workspace's name, its description (context for Clean up and Plan image) and its rules (sent with every image
+	 * A workspace's name, its description (context for Clean up) and its rules (sent with every image
 	 * request in it). Save writes all three; Cancel or Escape discards the changes.
 	 */
 	interface Props {
@@ -89,7 +89,7 @@
 			<div class="part">
 				<label class="part-h" for="{uid}-description">Description <span class="optional">(optional)</span></label>
 				<p class="hint" id="{uid}-description-hint">
-					What this workspace is for and what kinds of images go in it. Clean up and Plan image read it; it isn't sent to the image model.
+					What this workspace is for and what kinds of images go in it. Clean up reads it; it isn't sent to the image model.
 				</p>
 				<textarea
 					id="{uid}-description"

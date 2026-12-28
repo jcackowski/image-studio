@@ -6,7 +6,7 @@
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import type { CleanupModelInfo } from '#lib/types.ts';
 
-	/** The paid model Clean up and Plan image can switch to, and when. Saved as soon as it changes, in this browser. */
+	/** The paid model Clean up can switch to, and when. Saved as soon as it changes, in this browser. */
 	const studio = getStudio();
 	const uid = $props.id();
 	let value = $state<FallbackPref>(readFallbackPref());
@@ -30,7 +30,7 @@
 </script>
 
 <div class="fallback">
-	<p class="lead">Plan image uses free models, and so does Clean up when you choose them. If one takes over {seconds} seconds or they all fail, this paid model can take over. Saved in this browser.</p>
+	<p class="lead">When Clean up uses free models and one takes over {seconds} seconds or they all fail, this paid model can take over. Saved in this browser.</p>
 	<div class="field">
 		<label class="label" for="{uid}-model">Fallback model</label>
 		<ModelPicker

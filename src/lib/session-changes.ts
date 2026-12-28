@@ -2,7 +2,7 @@ import { nearestAspect, ratioOf } from '#lib/aspect.ts';
 import { DEFAULTS } from '#lib/config.ts';
 import { refLabel } from '#lib/slug.ts';
 import { FORMATS, REF_ROLES } from '#lib/types.ts';
-import type { ChatEntry, ChatMarker, ChatMessageEntry, Recipe, Ref, RefRole, Session, SessionPlan, SessionRecipe, Shape, Working } from '#lib/types.ts';
+import type { ChatEntry, ChatMarker, ChatMessageEntry, Recipe, Ref, RefRole, Session, SessionRecipe, Shape, Working } from '#lib/types.ts';
 
 /*
  * Every change the app makes to a session, as pure functions: each takes a session and returns the next one,
@@ -45,7 +45,7 @@ function valid(s: Session): Session {
 
 /** What a new session can start with; everything else gets a default. */
 export type SessionInit = Partial<
-	Pick<Session, 'title' | 'named' | 'working' | 'references' | 'refsOff' | 'recipes' | 'target' | 'newImage' | 'cleanupModel' | 'planModel' | 'plan' | 'chat'>
+	Pick<Session, 'title' | 'named' | 'working' | 'references' | 'refsOff' | 'recipes' | 'target' | 'newImage' | 'cleanupModel' | 'chat'>
 >;
 
 /** A new session. It starts as a new shot, so its first message makes a new image. */
@@ -67,8 +67,6 @@ export function blankSession(workspace: string, id: string, now: string, init: S
 		target: init.target ?? '',
 		newImage: init.newImage ?? DEFAULT_SHAPE,
 		cleanupModel: init.cleanupModel ?? null,
-		planModel: init.planModel ?? null,
-		plan: init.plan ?? null,
 		chat: init.chat ?? []
 	});
 }
@@ -165,11 +163,6 @@ export function setResolution(s: Session, resolution: string): Session {
 /** The model Clean up tries first; null for the free chain. */
 export function setCleanupModel(s: Session, id: string | null): Session {
 	return { ...s, cleanupModel: id || null };
-}
-
-/** The model Plan image tries first; null for the free chain. */
-export function setPlanModel(s: Session, id: string | null): Session {
-	return { ...s, planModel: id || null };
 }
 
 // ---------- What the next message works on ----------
@@ -418,7 +411,7 @@ export function updateMessage(s: Session, id: string, change: Partial<Pick<ChatM
 	return { ...s, chat: s.chat.map((e) => (e.id === id && e.kind === 'message' ? { ...e, ...change } : e)) };
 }
 
-// ---------- Title and plan ----------
+// ---------- Title ----------
 
 /** Sets the title, trimmed. `named` marks a title you or a cleanup chose, which a later cleanup won't replace. */
 export function setTitle(s: Session, title: string, named: boolean): Session {
@@ -427,7 +420,7 @@ export function setTitle(s: Session, title: string, named: boolean): Session {
 	return { ...s, title: title.trim(), named };
 }
 
-/** A title written by a model (Clean up or Plan): used only while the session hasn't been named. */
+/** A title written by a model (Clean up): used only while the session hasn't been named. */
 export function suggestTitle(s: Session, title: string): Session {
 	return s.named || titleProblem(title) ? s : setTitle(s, title, true);
 }
@@ -438,6 +431,3 @@ export function titleFromImage(s: Session, title: string): Session {
 	return s.title || !t ? s : setTitle(s, t, false);
 }
 
-export function setPlan(s: Session, plan: SessionPlan | null): Session {
-	return { ...s, plan };
-}

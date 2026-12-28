@@ -269,10 +269,6 @@ export async function setCleanupModel(s: S, c: Composer, id: string, name: strin
 	if (await s.change(c, (x) => change.setCleanupModel(x, id))) c.status = `Clean up in this session now starts with ${name}.`;
 }
 
-export async function setPlanModel(s: S, c: Composer, id: string, name: string) {
-	if (await s.change(c, (x) => change.setPlanModel(x, id))) c.status = `Plan image in this session now starts with ${name}.`;
-}
-
 /** A new marker's id and time, for Prompts. */
 function stamp(): change.Stamp {
 	return { id: `m_${randomHex(6)}`, at: new Date().toISOString() };
@@ -386,7 +382,6 @@ async function messageAgain(s: S, c: Composer, m: ChatMessageEntry, from: Sessio
 		session: { working, restyle, refsOff, newImage },
 		text: c.text,
 		cleaned: c.cleaned,
-		planned: c.planned,
 		marks: c.marks,
 		wholeImage: c.wholeImage,
 		reshape: c.reshape,
@@ -408,7 +403,6 @@ async function messageAgain(s: S, c: Composer, m: ChatMessageEntry, from: Sessio
 	const shape = from ? newImage : s.fitFor({ aspect: sent.aspect || newImage.aspect, resolution: sent.resolution || newImage.resolution }, c.session.target);
 	c.text = m.text;
 	c.cleaned = null;
-	c.planned = null;
 	const seq = c.items.find((x) => x.uid === m.result)?.seq ?? null;
 	c.retried = {
 		seq,
@@ -434,7 +428,6 @@ export async function undoTryAgain(s: S, c: Composer) {
 	c.endChange();
 	c.text = before.text;
 	c.cleaned = before.cleaned;
-	c.planned = before.planned;
 	if (same) {
 		c.marks = before.marks;
 		c.wholeImage = before.wholeImage;
@@ -486,7 +479,6 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	if (!retry && !marked) {
 		c.text = '';
 		c.cleaned = null;
-		c.planned = null;
 		c.retried = null;
 	}
 	const name = s.models.find((m) => m.id === modelId)?.name ?? modelId;

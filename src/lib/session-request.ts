@@ -8,7 +8,7 @@ import type { Draft, DraftReference, KeepEntry, RecipeUse, Session, SessionItem,
 /*
  * The next message of a session, worked out from the session alone: what it works on, which references it
  * sends and in what order, and its Keep lines. The UI shows it (badges, the Working on header), and Send,
- * the estimate, Clean up and Plan all build what they send from it, so what is shown is what is sent.
+ * the estimate and Clean up all build what they send from it, so what is shown is what is sent.
  */
 
 /** What the last Clean up wrote that matters for sending: its suggestions, and the image it was written for. */

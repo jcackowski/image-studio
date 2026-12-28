@@ -2,37 +2,12 @@ import type { BeforeRestore } from '#lib/session-changes.ts';
 import type { CleanupNotes, NextMessage } from '#lib/session-request.ts';
 import type { Mark } from '#lib/marks.ts';
 import type { RecipeLines } from '#lib/request-plan.ts';
-import type { ChatEntry, CleanupReply, CleanupRound, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
+import type { ChatEntry, CleanupReply, CleanupRound, ClientRef, FallbackOption, Answer, Preview, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
 
-export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
-
-/** A plan in progress: what the model understood, its questions so far, your answers, and the question shown. */
-export interface Planning {
-	story: string;
-	/** The model that answered the first step. */
-	model: string;
-	summary: string;
-	assumed: string[];
-	/** The moment question first, then the rest once a moment is chosen. */
-	questions: PlanQuestion[];
-	/** One per question, starting at the model's pick. */
-	answers: PlanAnswer[];
-	/** The question on screen. */
-	step: number;
-	/** The moment answer the later questions were written for, so changing it asks again. */
-	restFor: string | null;
-}
-
-/** What Plan wrote into the box, so it can be undone. */
-export interface Planned {
-	/** Your story before the plan. */
-	original: string;
-	model: string;
-}
+export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'generate';
 
 /** A free model taking too long (or failing), with the paid model on offer. */
 export interface SlowNotice {
-	task: 'cleanup' | 'plan';
 	/** True when every free model failed, rather than just being slow. */
 	failed: boolean;
 }
@@ -98,7 +73,7 @@ export interface Cleaning {
 	/** The reply asking the questions, with a rewrite that takes the suggested answers. */
 	reply: CleanupReply;
 	/** One per question, starting at the model's pick. */
-	answers: PlanAnswer[];
+	answers: Answer[];
 	/** The question on screen. */
 	step: number;
 	/** The model that asked. */
@@ -114,7 +89,6 @@ export interface Replaced {
 	session: BeforeRestore;
 	text: string;
 	cleaned: Cleaned | null;
-	planned: Planned | null;
 	marks: Mark[];
 	wholeImage: boolean;
 	reshape: Shape;
@@ -159,8 +133,6 @@ export class Composer {
 	cleaning = $state.raw<Cleaning | null>(null);
 	/** The first Clean up in this browser is asking whether to use the paid model. */
 	choosingCleanup = $state(false);
-	planning = $state<Planning | null>(null);
-	planned = $state<Planned | null>(null);
 	/** The sent message in the box, put there by Try again, until it is sent or another image is worked on. */
 	retried = $state.raw<Retried | null>(null);
 	slow = $state<SlowNotice | null>(null);
@@ -187,7 +159,7 @@ export class Composer {
 
 	/**
 	 * Which of the new image's aspect and resolution you chose in Advanced for this shot; once every field the model
-	 * offers is chosen, Send doesn't ask (shapeSettled). Plan image, Clean up and recipe defaults only fill them in.
+	 * offers is chosen, Send doesn't ask (shapeSettled). Clean up and recipe defaults only fill them in.
 	 */
 	shapeChosen = $state({ aspect: false, resolution: false });
 
@@ -268,9 +240,9 @@ export class Composer {
 		this.onmessage?.('error', text);
 	}
 
-	/** True while a cleanup, plan step or generation runs: the work that continues in the background. */
+	/** True while a cleanup or generation runs: the work that continues in the background. */
 	get working(): boolean {
-		return this.busy === 'cleanup' || this.busy === 'plan' || this.busy === 'generate';
+		return this.busy === 'cleanup' || this.busy === 'generate';
 	}
 
 	/** Stops the running Clean up: its model calls are aborted and the paid model is not offered. */

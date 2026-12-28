@@ -182,16 +182,6 @@ describe('checkSession', () => {
 			target: 'google/gemini-nano-banana-2.1',
 			newImage: { aspect: '16:9', resolution: '1K' },
 			cleanupModel: 'openai/gpt-6-luna',
-			planModel: null,
-			plan: {
-				story: 'A long story',
-				model: 'free/model',
-				summary: 'A portrait',
-				assumed: ['Black hair'],
-				questions: [{ topic: 'moment', question: 'Which?', options: [{ label: 'A', detail: 'a' }, { label: 'B', detail: 'b' }], default: 1 }],
-				answers: [{ choice: 0 }],
-				prompt: 'A woman'
-			},
 			chat: [
 				{
 					kind: 'message',
@@ -224,7 +214,7 @@ describe('checkSession', () => {
 		expect(() => check(without(session, 'format'))).toThrow(OTHER_VERSION);
 	});
 
-	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'restyle', 'target', 'newImage', 'cleanupModel', 'planModel', 'plan', 'chat'])(
+	it.each(['title', 'named', 'createdAt', 'updatedAt', 'trashedAt', 'working', 'references', 'refsOff', 'recipes', 'restyle', 'target', 'newImage', 'cleanupModel', 'chat'])(
 		'refuses a session without %s',
 		(key) => {
 			expect(() => check(without(session, key))).toThrow(new RegExp(`"${key}"`));
@@ -252,7 +242,7 @@ describe('checkSession', () => {
 		expect(() => check({ ...session, refsOff: ['c'.repeat(64)] })).toThrow(/not in the session/);
 	});
 
-	it('refuses malformed references, recipes and plans', () => {
+	it('refuses malformed references and recipes', () => {
 		const bad: Partial<Record<keyof Session, unknown>>[] = [
 			{ references: [{ ...board, id: 'abc.png' }] },
 			{ references: [{ ...board, path: `refs/${'c'.repeat(64)}.png` }] },
@@ -260,10 +250,6 @@ describe('checkSession', () => {
 			{ references: [board, board] },
 			{ recipes: [{ ...recipe, version: 0 }] },
 			{ recipes: [{ ...recipe, always: [{ aspect: 'mood', detail: '' }] }] },
-			{ plan: { ...session.plan, answers: [] } },
-			{ plan: { ...session.plan, answers: [{ pick: 1 }] } },
-			{ plan: { ...session.plan, questions: [{ ...session.plan!.questions[0], topic: 'mood' }] } },
-			{ plan: { ...session.plan, questions: [{ ...session.plan!.questions[0], default: 5 }] } },
 			{ title: 'x'.repeat(101) },
 			{ trashedAt: '' }
 		];

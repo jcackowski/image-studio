@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { refinedRef, stripReferenceLines } from '#lib/prompt.ts';
+import { LONG_TEXT } from '#lib/config.ts';
+import { refinedRef, showLongHint, stripReferenceLines } from '#lib/prompt.ts';
 
 describe('stripReferenceLines', () => {
 	it('removes the trailing reference block', () => {
@@ -54,5 +55,21 @@ describe('stripReferenceLines with a Keep block', () => {
 describe('refinedRef', () => {
 	it('makes the image worked on the image to edit', () => {
 		expect(refinedRef('out', 3)).toEqual({ id: 'out', role: 'edit-target', note: 'result #3, to be changed' });
+	});
+});
+
+describe('showLongHint', () => {
+	const typed = { text: 'x'.repeat(LONG_TEXT), first: true, cleaned: false, retried: false };
+
+	it('shows from the limit, not counting space around the text', () => {
+		expect(showLongHint(typed)).toBe(true);
+		expect(showLongHint({ ...typed, text: `  ${'x'.repeat(LONG_TEXT - 1)}  ` })).toBe(false);
+		expect(showLongHint({ ...typed, text: '' })).toBe(false);
+	});
+
+	it('shows only for the first image, and not for text Clean up wrote or that was sent before', () => {
+		expect(showLongHint({ ...typed, first: false })).toBe(false);
+		expect(showLongHint({ ...typed, cleaned: true })).toBe(false);
+		expect(showLongHint({ ...typed, retried: true })).toBe(false);
 	});
 });

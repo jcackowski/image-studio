@@ -15,7 +15,8 @@ const ID = /^s_[a-f0-9]{12}$/;
 const dirOf = (workspace: string) => `workspaces/${workspace}/sessions`;
 const fileOf = (workspace: string, id: string) => `${dirOf(workspace)}/${id}.json`;
 
-const newId = () => `s_${randomHex(6)}`;
+/** An id for a session. A new one has it before its file is written, so calls made before the first message are logged to it. */
+export const newSessionId = () => `s_${randomHex(6)}`;
 
 /** A session file's contents, checked (see checkSession); throws for one that is damaged, made by another version, or filed elsewhere. */
 function parse(workspace: string, id: string, text: string): Session {
@@ -45,15 +46,15 @@ async function read(workspace: string, id: string): Promise<Session> {
 
 /**
  * Creates a session in a workspace and writes its file. It takes the fields of `init` that SessionInit names
- * (a session the page set up before it had a file can be passed as it is); see blankSession.
+ * (a session the page set up before it had a file can be passed as it is, and keeps its id); see blankSession.
  */
-export function createSession(workspace: string, init: SessionInit = {}): Promise<Session> {
+export function createSession(workspace: string, init: SessionInit & { id?: string } = {}): Promise<Session> {
 	return queued(async () => {
 		await requireWorkspace(workspace);
 		const f = folder();
 		const taken = new Set((await f.list(dirOf(workspace))).map((e) => e.name));
-		let id = newId();
-		while (taken.has(`${id}.json`)) id = newId();
+		let id = init.id ?? newSessionId();
+		while (taken.has(`${id}.json`)) id = newSessionId();
 		return write(blankSession(workspace, id, new Date().toISOString(), init));
 	});
 }

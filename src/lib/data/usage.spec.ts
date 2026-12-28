@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { FORMATS, type CatalogModel } from '#lib/types.ts';
-import { setApiKey } from '#lib/data/context.ts';
+import { folder, setApiKey } from '#lib/data/context.ts';
 import { createSession } from '#lib/data/sessions.ts';
 import { memoryLibrary } from '#lib/data/test-library.ts';
 
@@ -74,6 +74,14 @@ describe('usage log and generate', () => {
 		const ids = (await readUsage()).filter((e) => e.kind === 'image').map((e) => e.resultId);
 		expect(ids).toHaveLength(2);
 		expect(new Set(ids).size).toBe(2);
+	});
+});
+
+describe('readUsage', () => {
+	it('skips a line of a kind the app no longer has, and keeps the rest', async () => {
+		const line = usageLine({ costUsd: 0.002 });
+		await folder().write('usage/usage.jsonl', [JSON.stringify({ ...line, kind: 'plan' }), JSON.stringify(line)].join('\n'));
+		expect(await readUsage()).toEqual([line]);
 	});
 });
 

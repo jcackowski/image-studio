@@ -14,7 +14,7 @@ import { readyToSend } from '#lib/marks.ts';
 import { isSuggested } from '#lib/questions.ts';
 import * as change from '#lib/session-changes.ts';
 import { cleanupInput } from '#lib/session-request.ts';
-import type { CleanupReply, CleanupRound, PlanAnswer } from '#lib/types.ts';
+import type { CleanupReply, CleanupRound, Answer } from '#lib/types.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
 import { cropsOn } from '#lib/components/Session/marked-send.ts';
 import { isFreeModel, refreshPreview, sayPaidSwitch } from '#lib/components/Session/session-actions.ts';
@@ -73,7 +73,6 @@ async function call(s: S, c: Composer, prepare: () => Promise<CleanupSource>, ro
 		const source = await prepare();
 		const res = await withPaidFallback(
 			c,
-			'cleanup',
 			free,
 			s.paidFallback.id,
 			(o) =>
@@ -182,7 +181,7 @@ export async function chooseCleanup(s: S, c: Composer, choice: CleanupChoice): P
 	return cleanUp(s, c);
 }
 
-export function answer(c: Composer, a: PlanAnswer) {
+export function answer(c: Composer, a: Answer) {
 	const q = c.cleaning;
 	if (q) c.cleaning = { ...q, answers: q.answers.map((old, i) => (i === q.step ? a : old)) };
 }

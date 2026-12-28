@@ -8,8 +8,7 @@
 	import { markedSendable } from '#lib/session-request.ts';
 	import { REDRAW_WARN, redraws } from '#lib/redraws.ts';
 	import { missingNotes, readyToSend } from '#lib/marks.ts';
-	import { DropdownMenu } from 'bits-ui';
-	import { PLAN_CHAIN, PLAN_THRESHOLD } from '#lib/config.ts';
+	import { showLongHint } from '#lib/prompt.ts';
 	import type { CandidateSource } from '#lib/request-plan.ts';
 	import { shotGroups } from '#lib/series.ts';
 	import type { CleanupModelInfo, SessionItem } from '#lib/types.ts';
@@ -34,8 +33,6 @@
 	import { chooseCleanup, cleanUp, settle, undoCleanup, type CleanupEnd } from './CleanupQuestions/cleanup-actions.ts';
 	import FallbackNotice from './FallbackNotice.svelte';
 	import ImageKey from './ImageKey.svelte';
-	import Plan from './Plan';
-	import { startPlan, undoPlan } from './Plan/plan-actions.ts';
 	import Progress from './Progress.svelte';
 	import RecipeChip from './RecipeChip.svelte';
 	import RequestDetails from './RequestDetails.svelte';
@@ -46,8 +43,8 @@
 
 	/**
 	 * The box for the next message. Its heading row says what it works on, with Change, New shot and show/hide; then
-	 * one line saying which recipes and references it uses, each opening its group; the text, Clean up (or Plan
-	 * image) with what it does in a tooltip, and Send; then the models and image size, which open in their own panel.
+	 * one line saying which recipes and references it uses, each opening its group; the text, Clean up
+	 * with what it does in a tooltip, and Send; then the models and image size, which open in their own panel.
 	 * After the first image it asks for marked changes (Mark changes), since each whole-image redraw costs quality:
 	 * typing a change to the whole image is one message at a time, chosen in Advanced, or a recipe's
 	 * restyle, and either shows how often the image has been redrawn. While areas are marked, the marked changes take
@@ -58,13 +55,11 @@
 	interface Props {
 		c: Composer;
 		current: SessionItem | null;
-		/** Seconds the running generation, cleanup or plan step has taken. */
+		/** Seconds the running generation or cleanup has taken. */
 		elapsed: number;
 		maxRefs: number;
 		/** Models Clean up can use, free and paid. */
 		cleanupOptions: CleanupModelInfo[];
-		/** Models Plan image can use, free and paid. */
-		planOptions: CleanupModelInfo[];
 		/** Shows the References board, from the line's references chip; without it (phones, where the bar does it) there is no chip. */
 		onshowrefs?: () => void;
 		/**
@@ -74,7 +69,10 @@
 		docked?: boolean;
 	}
 
-	let { c, current, elapsed, maxRefs, cleanupOptions, planOptions, onshowrefs, docked = false }: Props = $props();
+	let { c, current, elapsed, maxRefs, cleanupOptions, onshowrefs, docked = false }: Props = $props();
+
+	/** Fixed wording, with no character count, so it isn't read out again as you type. */
+	const LONG_HINT = 'This is long. Images work best with one clear scene. Clean up can help you pick one, or send it as is.';
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -173,7 +171,7 @@
 	}
 
 	let applying = $state(false);
-	/** The Clean up and Plan image explanation is showing. */
+	/** The Clean up explanation is showing. */
 	let aboutShown = $state(false);
 	const canAct = $derived(!busy && c.text.trim() !== '' && c.session.target !== '');
 	/** The box asks for marks or holds marked changes: nothing to type, so the collapsed bar is a status line, not a text box. */
@@ -191,11 +189,6 @@
 				? `Mark what to change on #${current.seq}`
 				: c.text.trim() || (current ? `Say what to change in the whole of #${current.seq}` : 'Describe the image you want')
 	);
-	/**
-	 * Before the first image, long text you typed or pasted must be planned rather than sent as it is.
-	 * Text that Plan or Clean up wrote, or that was sent before, is never held back, whatever its length.
-	 */
-	const locked = $derived(!current && !c.cleaned && !c.planned && !c.retried && c.text.trim().length >= PLAN_THRESHOLD);
 	/** Why marked changes can't be sent yet, or empty when they can. */
 	const touchBlock = $derived.by(() => {
 		if (!marks) return '';
@@ -203,23 +196,17 @@
 		const missing = missingNotes(marks);
 		return missing.length ? `Say what to change in area ${missing.join(', ')}` : '';
 	});
-	const canSend = $derived(marks ? !busy && c.session.target !== '' && readyToSend(marks) && touchBlock === '' : canAct && !locked && !gated);
+	const canSend = $derived(marks ? !busy && c.session.target !== '' && readyToSend(marks) && touchBlock === '' : canAct && !gated);
 	/** The first-use question about Clean up's model is open; its answer is then the primary action. */
 	const choosingCleanup = $derived(c.choosingCleanup && studio.asksCleanupModel(c));
+	/** The text is long enough to say Clean up can help; the first-use question about Clean up's model takes its place. */
+	const longHint = $derived(!choosingCleanup && showLongHint({ text: c.text, first: !current, cleaned: c.cleaned !== null, retried: c.retried !== null }) ? LONG_HINT : '');
 	const cleanupChoice = $derived(studio.cleanupModelOf(c));
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
-	const planChoice = $derived(c.session.planModel || PLAN_CHAIN[0]);
-	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
-	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
-	/** What Clean up and Plan image do, with the models they use. */
-	const about = $derived.by(() => {
-		const cleanup = priceTagged(shortName(cleanupChoice), cleanupFree);
-		const plan = priceTagged(shortName(planChoice), planFree);
-		if (current) return `Clean up rewrites your message with ${cleanup}, asking about anything unclear first. It sends nothing.`;
-		const planning = `Plan image asks about your idea with ${plan} and writes a prompt.`;
-		return locked ? `${planning} It sends nothing.` : `Clean up rewrites your message with ${cleanup}, asking about anything unclear first. ${planning} Neither sends anything.`;
-	});
+	const shortName = (id: string) => cleanupOptions.find((m) => m.id === id)?.name ?? shortModel(id);
+	/** What Clean up does, with the model it uses. */
+	const about = $derived(`Clean up rewrites your message with ${priceTagged(shortName(cleanupChoice), cleanupFree)}, asking about anything unclear first. It sends nothing.`);
 	const thumbOf = (item: SessionItem) => thumbUrl(item.files[0], item.sha256[0]) ?? null;
 	/** The Change list: grouped by shot, the working image's shot first, once the session has more than one shot. */
 	const workGroups = $derived.by(() => {
@@ -283,7 +270,6 @@
 		}
 		return list;
 	});
-	const shortName = (id: string) => [...cleanupOptions, ...planOptions].find((m) => m.id === id)?.name ?? shortModel(id);
 
 	/** Stops the cleanup, unless it started a moment ago: then the press is the second half of a double-click on Clean up. */
 	function stopCleanup() {
@@ -319,7 +305,7 @@
 				<span class="bar-toggle"><Icon name="up" size={16} /></span>
 				<span class="visually-hidden">, show message box</span>
 			</button>
-			{#if c.busy === 'cleanup'}{@render cleanupButton(false, true)}{/if}
+			{#if c.busy === 'cleanup'}{@render cleanupButton(true)}{/if}
 		</div>
 	{:else}
 	<div class={['composer-head', 'open']}>
@@ -375,9 +361,6 @@
 		{#if c.cleaning}
 			<CleanupQuestions {c} cleaning={c.cleaning} {elapsed} onsend={settleAndSend} onnext={cleanupEnded} onstop={focusCleanup} />
 			<FallbackNotice {c} />
-		{:else if c.planning}
-			<Plan {c} plan={c.planning} {elapsed} />
-			<FallbackNotice {c} />
 		{:else if marks}
 			<FallbackNotice {c} />
 		{:else if gated && current}
@@ -396,7 +379,7 @@
 				rows="3"
 				placeholder={current
 					? `Say what to change in the whole of #${current.seq}`
-					: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story to plan from'}
+					: 'e.g. a red fox curled up in snow at dusk, woodblock print style, or paste a longer story'}
 				aria-describedby="{current ? `${uid}-redraws ` : ''}{uid}-send-hint {uid}-cleanup-hint"
 				{@attach focusWhenChosen}
 				oninput={() => schedulePreview(studio, c)}
@@ -417,11 +400,6 @@
 			{/if}
 			{#if c.cleaned}
 				{@render cleanedLine()}
-			{:else if c.planned}
-				<p class="cleaned">
-					<span>Planned with {shortName(c.planned.model)}.</span>
-					<button class="link" type="button" data-track="undo_plan" disabled={busy} onclick={() => undoPlan(studio, c)}>Undo plan</button>
-				</p>
 			{/if}
 			{#if c.retried}
 				{@const r = c.retried}
@@ -431,16 +409,14 @@
 					<button class="link" type="button" data-track="undo_try_again" disabled={busy} onclick={() => undoTryAgain(studio, c)}>Undo</button>
 				</p>
 			{/if}
-			{#if locked}
-				<p class="lock" id="{uid}-lock">
-					Long text ({c.text.trim().length.toLocaleString()} characters): plan the image first, so the image model gets a focused prompt.
-				</p>
-			{/if}
+			<!-- Always there, so a screen reader hears the hint once, when the text gets long; the line itself is only for the eye. -->
+			<span class="visually-hidden" role="status">{longHint}</span>
+			{#if longHint}<p class="hint" aria-hidden="true">{longHint}</p>{/if}
 			{@render choiceNotice()}
 			<FallbackNotice {c} />
 			<div class="send-row">
 				<span class="hint-row">
-					<span class="hint" id="{uid}-send-hint">{locked ? 'Plan the image to send it' : 'Ctrl+Enter sends'}</span>
+					<span class="hint" id="{uid}-send-hint">Ctrl+Enter sends</span>
 					<Tip text={about} wide bind:show={aboutShown}>
 						<button
 							class="about"
@@ -451,38 +427,13 @@
 								if (!(e instanceof PointerEvent && e.pointerType === 'mouse')) aboutShown = !aboutShown;
 							}}
 						>
-							<Icon name="info" size={16} /><span class="visually-hidden">About {current ? 'Clean up' : locked ? 'Plan image' : 'Clean up and Plan image'}</span>
+							<Icon name="info" size={16} /><span class="visually-hidden">About Clean up</span>
 						</button>
 					</Tip>
 					<span class="visually-hidden" id="{uid}-cleanup-hint">{about}</span>
 				</span>
 				<span class="buttons">
-					{#if current}
-						{@render cleanupButton(false)}
-					{:else if locked}
-						<button class="btn" type="button" data-track="plan_prompt" disabled={!canAct} aria-describedby="{uid}-lock" onclick={() => startPlan(studio, c)}>
-							{#if c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Plan image{/if}
-						</button>
-					{:else}
-						<span class="split">
-							{@render cleanupButton(true)}
-							<DropdownMenu.Root>
-								<DropdownMenu.Trigger disabled={!canAct}>
-									{#snippet child({ props })}
-										<Tip text="Other ways to write the prompt"><button {...props} data-track="prompt_options" class="btn split-toggle" aria-label="Other ways to write the prompt"><Icon name="down" size={16} /></button></Tip>
-									{/snippet}
-								</DropdownMenu.Trigger>
-								<DropdownMenu.Portal>
-									<DropdownMenu.Content class="menu-content" align="end" sideOffset={4}>
-										<DropdownMenu.Item class="menu-item" onSelect={() => startPlan(studio, c)}>
-											<span class="menu-name">Plan image</span>
-											<span class="menu-meta">Answer a few questions about your idea or story</span>
-										</DropdownMenu.Item>
-									</DropdownMenu.Content>
-								</DropdownMenu.Portal>
-							</DropdownMenu.Root>
-						</span>
-					{/if}
+					{@render cleanupButton()}
 					<button class={['btn send', { primary: !c.held && !choosingCleanup }]} type="button" data-track="send" disabled={!canSend} onclick={sendOrAsk}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
@@ -491,7 +442,7 @@
 		{/if}
 
 		{#if !c.cleaning}
-			<RequestDetails bind:this={details} {c} {maxRefs} {cleanupOptions} {planOptions} onwholechosen={() => document.getElementById(`${uid}-message`)?.focus()} />
+			<RequestDetails bind:this={details} {c} {maxRefs} {cleanupOptions} onwholechosen={() => document.getElementById(`${uid}-message`)?.focus()} />
 		{/if}
 	</div>
 </div>
@@ -504,13 +455,12 @@
 {/if}
 
 <!--
-	Clean up, which reads Stop while a cleanup runs; the split version also shows Plan image's progress. One element
-	for both, so keyboard focus stays on it after Stop.
+	Clean up, which reads Stop while a cleanup runs. One element for both, so keyboard focus stays on it after Stop.
 -->
-{#snippet cleanupButton(split: boolean, inBar = false)}
+{#snippet cleanupButton(inBar = false)}
 	{@const running = c.busy === 'cleanup'}
 	<button
-		class={['btn', split && 'split-main']}
+		class="btn"
 		type="button"
 		id={inBar ? undefined : `${uid}-cleanup`}
 		data-track="clean_up"
@@ -518,11 +468,11 @@
 		disabled={!running && !(marks ? canSend : canAct)}
 		onclick={async () => (running ? stopCleanup() : cleanupEnded(await cleanUp(studio, c)))}
 	>
-		{#if running}<Progress label="Stop" seconds={elapsed} />{:else if split && c.busy === 'plan'}<Progress label="Planning" seconds={elapsed} />{:else}Clean up{/if}
+		{#if running}<Progress label="Stop" seconds={elapsed} />{:else}Clean up{/if}
 	</button>
 {/snippet}
 
-{#snippet marksCleanup()}{@render cleanupButton(false)}{/snippet}
+{#snippet marksCleanup()}{@render cleanupButton()}{/snippet}
 
 {#snippet marksKey()}<ImageKey images={imageKey} />{/snippet}
 
@@ -744,10 +694,6 @@
 	}
 	.send {
 		min-width: 6.5rem;
-	}
-	.lock {
-		font-size: var(--step--1);
-		font-weight: 500;
 	}
 	/* A recipe's references, one row each: picture, name and recipe, what it is sent as, and Send. */
 	.recipe-refs {

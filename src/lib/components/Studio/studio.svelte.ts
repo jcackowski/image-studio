@@ -46,7 +46,7 @@ export class StudioState {
 	/** The generation chain: models tried in turn. */
 	chain = $state<string[]>([]);
 	/** Models that can clean up a prompt, free and paid; empty when the list couldn't be loaded. */
-	/** Chat models that return schema-checked JSON: Plan can use any of them. */
+	/** Chat models that return schema-checked JSON. */
 	chatModels = $state<CleanupModelInfo[]>([]);
 	/** The ones that also read images, which Clean up needs. */
 	readonly cleanupModels = $derived(this.chatModels.filter((m) => m.vision));
@@ -162,8 +162,8 @@ export class StudioState {
 			this.workspace = 'default';
 			failures.push((e as Error).message);
 		}
-		const [m, cm] = await Promise.allSettled([api.models(), api.planModels()]);
-		// Without the chat model list the pickers show only the free chains; Clean up and Plan still work.
+		const [m, cm] = await Promise.allSettled([api.models(), api.chatModels()]);
+		// Without the chat model list the pickers show only the free chains; Clean up still works.
 		if (cm.status === 'fulfilled') this.chatModels = cm.value;
 		if (m.status === 'fulfilled') {
 			this.models = [...m.value.models].sort((a, b) => a.name.localeCompare(b.name));
@@ -251,7 +251,7 @@ export class StudioState {
 	/** A composer for a new session in a workspace, not yet written: the first image model, and the workspace's Clean up model. */
 	makeComposer(ws: string): Composer {
 		const target = this.chain[0] ?? '';
-		const draft = blankSession(ws, '', new Date().toISOString(), {
+		const draft = blankSession(ws, api.newSessionId(), new Date().toISOString(), {
 			target,
 			newImage: this.fitFor(this.lastNewImage(), target),
 			cleanupModel: this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? null
@@ -655,7 +655,7 @@ export class StudioState {
 const creating = new WeakMap<Composer, Promise<void>>();
 
 function describe(c: Composer): string {
-	return c.busy === 'generate' ? 'generating' : c.busy === 'plan' ? 'planning' : 'cleaning up';
+	return c.busy === 'generate' ? 'generating' : 'cleaning up';
 }
 
 /** The connected studio, for every view under the app shell. */

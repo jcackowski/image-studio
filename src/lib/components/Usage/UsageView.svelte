@@ -66,7 +66,6 @@
 		const parts = [plural(b.images, 'image')];
 		if (b.tokens) parts.push(`${tokens(b.tokens)} tokens`);
 		if (b.cleanups) parts.push(plural(b.cleanups, 'cleanup'));
-		if (b.plans) parts.push(plural(b.plans, 'planning call'));
 		return parts.join(', ');
 	}
 
@@ -179,7 +178,7 @@
 						{#each summary.byModel as m (m.kind + m.model)}
 							<tr>
 								<td class="mono">{m.model}</td>
-								<td>{m.kind === 'image' ? 'Images' : m.kind === 'plan' ? 'Image planning' : m.kind === 'naming' ? 'Reference naming' : m.kind === 'recipe' ? 'Recipe drafting' : 'Prompt cleanup'}</td>
+								<td>{m.kind === 'image' ? 'Images' : m.kind === 'naming' ? 'Reference naming' : m.kind === 'recipe' ? 'Recipe drafting' : 'Prompt cleanup'}</td>
 								<td class="num mono">{m.count}</td>
 								<td class="num mono">{tokensOrNa(m.tokens)}</td>
 								<td class="num mono">{money(m.cost)}</td>

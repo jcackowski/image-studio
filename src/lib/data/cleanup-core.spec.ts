@@ -122,6 +122,14 @@ describe('buildCleanupBody', () => {
 		expect(systemPrompt(input)).not.toContain('Keep it short');
 	});
 
+	it('picks a moment from a story, and questions text with nothing to picture, only for a new image', () => {
+		for (const rule of ['One image shows one moment.', 'does not describe anything to picture', 'describe only the chosen moment']) {
+			expect(systemPrompt(input)).toContain(rule);
+			expect(systemPrompt({ ...input, edit: true })).not.toContain(rule);
+			expect(systemPrompt(marked)).not.toContain(rule);
+		}
+	});
+
 	it('carries on the conversation with each reply and its answers', () => {
 		const messages = buildCleanupBody({ ...marked, rounds: [round()] }, 'm').messages;
 		expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);

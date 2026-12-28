@@ -1,5 +1,5 @@
 /**
- * The paid backup for free text models (Clean up and Plan): when a free model is slow or every free model
+ * The paid backup for free text models (Clean up): when a free model is slow or every free model
  * fails, offer the paid model, or switch to it on its own, as Settings' "Paid fallback" section says.
  */
 import { DEFAULT_PAID_FALLBACK, SLOW_AFTER_MS } from '#lib/config.ts';
@@ -78,7 +78,6 @@ export function decide(c: Composer, d: Decision, remember = false) {
  */
 export async function withPaidFallback<R extends { ok: boolean; stopped?: boolean }>(
 	c: Composer,
-	task: SlowNotice['task'],
 	free: boolean,
 	paid: string,
 	run: (o: { only?: string; signal?: AbortSignal }) => Promise<R>,
@@ -98,7 +97,7 @@ export async function withPaidFallback<R extends { ok: boolean; stopped?: boolea
 			if (pref === 'paid') {
 				switched = true;
 				ctrl.abort();
-			} else if (pref === 'ask' && (await ask(c, { task, failed: false })) === 'paid' && !signal?.aborted) {
+			} else if (pref === 'ask' && (await ask(c, { failed: false })) === 'paid' && !signal?.aborted) {
 				switched = false;
 				ctrl.abort();
 			}
@@ -120,7 +119,7 @@ export async function withPaidFallback<R extends { ok: boolean; stopped?: boolea
 			onswitch('failed', true);
 			return run({ only: paid, signal });
 		}
-		if ((await ask(c, { task, failed: true })) === 'paid' && !signal?.aborted) {
+		if ((await ask(c, { failed: true })) === 'paid' && !signal?.aborted) {
 			onswitch('failed', false);
 			return run({ only: paid, signal });
 		}

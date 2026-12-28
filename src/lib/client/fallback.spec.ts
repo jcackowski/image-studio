@@ -54,7 +54,7 @@ describe('withPaidFallback stopping', () => {
 			if (o.only) setTimeout(() => resolve({ ok: true }), 1_000);
 		});
 	};
-	const start = (signal?: AbortSignal) => withPaidFallback(c, 'cleanup', true, 'paid/model', run, () => {}, signal);
+	const start = (signal?: AbortSignal) => withPaidFallback(c, true, 'paid/model', run, () => {}, signal);
 
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -82,7 +82,7 @@ describe('withPaidFallback stopping', () => {
 		const ctrl = new AbortController();
 		const pending = start(ctrl.signal);
 		await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
-		expect(c.slow).toEqual({ task: 'cleanup', failed: false });
+		expect(c.slow).toEqual({ failed: false });
 		ctrl.abort();
 		expect(await pending).toEqual({ ok: false, stopped: true });
 		expect(c.slow).toBeNull();
@@ -113,7 +113,7 @@ describe('withPaidFallback stopping', () => {
 
 	it('passes the signal to a paid chosen model', async () => {
 		const ctrl = new AbortController();
-		const pending = withPaidFallback(c, 'cleanup', false, 'paid/model', (o) => run({ ...o, only: 'chosen/paid' }), () => {}, ctrl.signal);
+		const pending = withPaidFallback(c, false, 'paid/model', (o) => run({ ...o, only: 'chosen/paid' }), () => {}, ctrl.signal);
 		ctrl.abort();
 		expect(await pending).toEqual({ ok: false, stopped: true });
 	});

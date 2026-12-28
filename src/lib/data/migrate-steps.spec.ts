@@ -9,9 +9,26 @@ import { FORMATS, type FileKind } from '#lib/types.ts';
  * One file for each kind and older format, as that version of the app wrote it, with where it lives. Add one with
  * each new step: the tests below convert every sample and run the current check on the result.
  */
+/** A blank session as format 4 stored it: with a Plan image model and plan, both null until used. */
+function session4(over: FileData = {}): FileData {
+	const s = blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true });
+	return { ...s, planModel: null, plan: null, format: 4, ...over };
+}
+
+/** A finished plan as format 4 stored it. */
+const PLAN = {
+	story: 'A long story',
+	model: 'free/model',
+	summary: 'A portrait',
+	assumed: ['Black hair'],
+	questions: [{ topic: 'moment', question: 'Which?', options: [{ label: 'A', detail: 'a' }, { label: 'B', detail: 'b' }], default: 1 }],
+	answers: [{ choice: 0 }],
+	prompt: 'A woman'
+};
+
 /** A blank session as format 3 stored it: one aspect and resolution for every message, empty for the default. */
 function session3(over: FileData = {}): FileData {
-	const { newImage: _newImage, ...s } = blankSession('default', 's_0123456789ab', '2026-11-25T10:00:00.000Z', { title: 'Fox', named: true });
+	const { newImage: _newImage, ...s } = session4();
 	return { ...s, aspect: '', resolution: '', format: 3, ...over };
 }
 
@@ -27,6 +44,12 @@ const DEFAULT_SHAPE = { aspect: '1:1', resolution: '1K' };
 /** `s` without the aspect and resolution format 4 replaced. */
 function withoutShape(s: FileData): FileData {
 	const { aspect: _aspect, resolution: _resolution, ...rest } = s;
+	return rest;
+}
+
+/** `s` without what format 5 dropped. */
+function withoutPlan(s: FileData): FileData {
+	const { planModel: _planModel, plan: _plan, ...rest } = s;
 	return rest;
 }
 
@@ -276,7 +299,8 @@ const OLD: { kind: FileKind; format: number; path: string; file: FileData }[] = 
 		format: 3,
 		path: 'workspaces/default/sessions/s_0123456789ab.json',
 		file: session3({ aspect: '2:3', resolution: '2K' })
-	}
+	},
+	{ kind: 'session', format: 4, path: 'workspaces/default/sessions/s_0123456789ab.json', file: session4({ planModel: 'openai/gpt-6-luna', plan: PLAN }) }
 ];
 
 const KINDS = Object.keys(FORMATS) as FileKind[];
@@ -320,15 +344,15 @@ describe('conversion steps', () => {
 		expect(chat[0]).toEqual({ ...(old.chat as FileData[])[0], setup: { ...((old.chat as FileData[])[0].setup as FileData), guide: null } });
 		expect(chat[1]).toEqual((old.chat as FileData[])[1]);
 		const { keep: _keep, ...rest } = old;
-		expect({ ...next, chat: old.chat }).toEqual({ ...withoutShape(rest), format: 4, restyle: null, newImage: DEFAULT_SHAPE });
+		expect({ ...next, chat: old.chat }).toEqual({ ...withoutPlan(withoutShape(rest)), format: 5, restyle: null, newImage: DEFAULT_SHAPE });
 	});
 
 	it("drops a session's Keep and its recipes' pins, with no restyle waiting, keeping everything else", () => {
 		const old = OLD[5].file;
 		const { keep: _keep, ...rest } = old;
 		expect(upgrade('session', old)).toEqual({
-			...withoutShape(rest),
-			format: 4,
+			...withoutPlan(withoutShape(rest)),
+			format: 5,
 			recipes: [{ id: 'rc_0123456789ab', version: 1, name: 'Mara', always: [{ aspect: 'subject', detail: 'red hair' }], notes: '', references: [] }],
 			restyle: null,
 			newImage: DEFAULT_SHAPE
@@ -337,8 +361,15 @@ describe('conversion steps', () => {
 
 	it("keeps a session's aspect and resolution for new images, an empty one as the default it was sent as", () => {
 		const old = session3({ aspect: '16:9', resolution: '' });
-		expect(upgrade('session', old)).toEqual({ ...withoutShape(old), format: 4, newImage: { aspect: '16:9', resolution: '1K' } });
+		expect(upgrade('session', old)).toEqual({ ...withoutPlan(withoutShape(old)), format: 5, newImage: { aspect: '16:9', resolution: '1K' } });
 		expect(upgrade('session', session3({ aspect: '', resolution: '2K' }))?.newImage).toEqual({ aspect: '1:1', resolution: '2K' });
+	});
+
+	it("drops a session's plan and Plan image model, used or not, keeping everything else", () => {
+		const kept = withoutPlan(session4());
+		for (const old of [session4(), session4({ planModel: 'openai/gpt-6-luna' }), session4({ planModel: 'openai/gpt-6-luna', plan: PLAN })]) {
+			expect(upgrade('session', old)).toEqual({ ...kept, format: 5 });
+		}
 	});
 
 	it("drops a recipe's pins from its content and every earlier version, keeping everything else", () => {

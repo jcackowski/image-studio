@@ -37,7 +37,7 @@ export async function readUsage(): Promise<UsageEntry[]> {
 
 /**
  * What a session has cost: every call logged for it, images (deleted ones too) and the calls made behind the scenes
- * (Clean up, Plan, naming, recipe drafting). `unpriced` counts calls whose cost OpenRouter didn't report.
+ * (Clean up, naming, recipe drafting). `unpriced` counts calls whose cost OpenRouter didn't report.
  */
 export async function sessionSpend(session: string): Promise<{ usd: number; calls: number; unpriced: number }> {
 	let usd = 0;

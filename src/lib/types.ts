@@ -19,7 +19,7 @@ export interface KeepItem {
  * data/migrate-steps.ts converts older files when a library opens; any other number was made by another version of
  * the app.
  */
-export const FORMATS = { workspace: 3, session: 4, recipe: 2, record: 5, usage: 2 } as const;
+export const FORMATS = { workspace: 3, session: 5, recipe: 2, record: 5, usage: 2 } as const;
 
 /** The kinds of stored file, each with its own format number. */
 export type FileKind = keyof typeof FORMATS;
@@ -149,64 +149,29 @@ export interface SkippedFile {
 	reason: string;
 }
 
-/** A chat model that returns schema-checked JSON, for Clean up (which also needs it to read images) or Plan. */
+/** A chat model that returns schema-checked JSON, for Clean up, which also needs it to read images. */
 export interface CleanupModelInfo {
 	id: string;
 	name: string;
 	free: boolean;
 	/** US dollars per token, from OpenRouter's listing. */
 	pricing: { prompt: number; completion: number };
-	/** Whether it reads images; Clean up needs that, Plan doesn't. */
+	/** Whether it reads images; Clean up needs that. */
 	vision: boolean;
 	/** Request parameters it accepts, from OpenRouter's listing; seed and temperature are sent only when listed. */
 	params: string[];
 }
 
-/** What Plan asks about after the moment, broad to specific: the aspects in that order, then the shape. */
-export const PLAN_TOPICS = ['subject', 'pose', 'setting', 'composition', 'camera', 'lighting', 'colour', 'style', 'text', 'aspect'] as const;
-export type PlanTopic = 'moment' | (typeof PLAN_TOPICS)[number];
-
-export interface PlanOption {
+/** One of the answers a question offers. */
+export interface QuestionOption {
 	/** At most a few words. */
 	label: string;
 	/** One sentence on how the image would look. */
 	detail: string;
 }
 
-export interface PlanQuestion {
-	topic: PlanTopic;
-	question: string;
-	options: PlanOption[];
-	/** The option the model would pick, preselected. */
-	default: number;
-}
-
-/** An answer to a plan question: one of its options, your own words, or the model's choice. */
-export type PlanAnswer = { choice: number } | { other: string } | { decide: true };
-
-/** Plan's first step: what it understood, what the story settles, and which moment to show. */
-export interface PlanStart {
-	summary: string;
-	assumed: string[];
-	moment: PlanQuestion;
-}
-
-/** Plan's last step: the prompt and a short title. */
-export interface PlanDraft {
-	title: string;
-	prompt: string;
-}
-
-/** A finished plan, kept with the session. `questions[0]` is the moment. */
-export interface SessionPlan {
-	story: string;
-	model: string;
-	summary: string;
-	assumed: string[];
-	questions: PlanQuestion[];
-	answers: PlanAnswer[];
-	prompt: string;
-}
+/** An answer to a question: one of its options, your own words, or the model's choice. */
+export type Answer = { choice: number } | { other: string } | { decide: true };
 
 export type ParamSpec =
 	| { type: 'enum'; values: (string | number)[] }
@@ -366,7 +331,7 @@ export interface MarkedUse {
 export interface CleanupQuestion {
 	marks: number[];
 	question: string;
-	options: PlanOption[];
+	options: QuestionOption[];
 	/** The option the model would pick, preselected. */
 	default: number;
 }
@@ -395,7 +360,7 @@ export interface CleanupReply {
 /** A round of Clean up's questions and the answers to them, one per question. */
 export interface CleanupRound {
 	reply: CleanupReply;
-	answers: PlanAnswer[];
+	answers: Answer[];
 }
 
 export type CleanupResult =
@@ -406,13 +371,13 @@ export type CleanupResult =
 export interface UsageEntry {
 	format: typeof FORMATS.usage;
 	at: string;
-	kind: 'image' | 'cleanup' | 'plan' | 'naming' | 'recipe';
+	kind: 'image' | 'cleanup' | 'naming' | 'recipe';
 	model: string;
 	costUsd: number | null;
 	tokens: number | null;
 	/** The workspace the call was made for, or null when it wasn't made for one. */
 	workspace: string | null;
-	/** The session the call was made for (an image, or Clean up, Plan, naming or drafting in it), or null when none. */
+	/** The session the call was made for (an image, or Clean up, naming or drafting in it), or null when none. */
 	session: string | null;
 	/** Image lines: the result's uid, or null when the image couldn't be saved. Null on other lines. */
 	resultId: string | null;
@@ -427,7 +392,6 @@ export interface UsageBucket {
 	tokens: number;
 	images: number;
 	cleanups: number;
-	plans: number;
 }
 
 export interface UsageSummary {
@@ -549,10 +513,6 @@ export interface Session {
 	newImage: Shape;
 	/** Model tried first for prompt cleanup, or null for the free chain. */
 	cleanupModel: string | null;
-	/** Model tried first for Plan image, or null for the free chain. */
-	planModel: string | null;
-	/** The plan the first prompt came from, or null. */
-	plan: SessionPlan | null;
 	chat: ChatEntry[];
 }
 

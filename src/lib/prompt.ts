@@ -1,3 +1,4 @@
+import { LONG_TEXT } from '#lib/config.ts';
 import type { DraftReference, OutputSidecar } from '#lib/types.ts';
 
 const BLOCK_HEADING = /^(From image \d+, keep these exactly as they are:|Keep these in this image:|Rules for every image in this workspace:)$/;
@@ -27,4 +28,12 @@ export function resultAlt(item: Pick<OutputSidecar, 'prompt' | 'title' | 'import
 /** The image worked on as a reference: always the image to edit. */
 export function refinedRef(refId: string, seq: number): DraftReference {
 	return { id: refId, role: 'edit-target', note: `result #${seq}, to be changed` };
+}
+
+/**
+ * Whether to say that Clean up can help with long text. Only for a session's first image, and not for text Clean up
+ * wrote or a message put back with Try again, which was sent as it is before.
+ */
+export function showLongHint(o: { text: string; first: boolean; cleaned: boolean; retried: boolean }): boolean {
+	return o.first && !o.cleaned && !o.retried && o.text.trim().length >= LONG_TEXT;
 }
