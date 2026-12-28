@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
-	import { DropdownMenu } from 'bits-ui';
 	import { costLabel, plural, settingsLabel, shortModel } from '#lib/client/format.ts';
 	import { RESULT_DRAG_TYPE } from '#lib/client/drag.ts';
 	import { isDamaged, libUrl, openImage, thumbUrl } from '#lib/client/library-image.ts';
 	import { resultAlt } from '#lib/prompt.ts';
-	import { getPortal } from '#lib/client/portal.ts';
 	import { Collapsible } from '#lib/client/collapse.svelte.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import { Menu, type MenuParts } from '#lib/components/Menu/index.ts';
 	import Tip from '#lib/components/Tip.svelte';
 	import { shotGroups, shotOpen } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
@@ -74,8 +73,6 @@
 
 	const outputs = new Collapsible('outputs-collapsed');
 	const uid = $props.id();
-	/** The phone sheet the outputs are in, if any, so a card's menu opens in front of it. */
-	const portal = getPortal();
 
 	/** Newest first within each shot, so the latest image is leftmost. */
 	const shots = $derived(shotGroups(items, current?.uid ?? null));
@@ -232,8 +229,8 @@
 		{@const url = libUrl(shown.files[0], shown.sha256[0])}
 		{@const src = url ?? held}
 		{@const damaged = isDamaged(shown.files[0])}
-		<!-- The images either side start loading now, so stepping to them shows them straight away. -->
-		{#each [neighbour(-1), neighbour(1)] as near, i (i)}{#if near}{void libUrl(near.files[0], near.sha256[0])}{/if}{/each}
+		<!-- Once this image shows, those either side start loading, so stepping to them shows them straight away. -->
+		{#if damaged || (url && held === url)}{#each [neighbour(-1), neighbour(1)] as near, i (i)}{#if near}{void libUrl(near.files[0], near.sha256[0])}{/if}{/each}{/if}
 		<!-- Both arrangements are here; the stage's own width picks one (see the container queries below). -->
 		<div class="stage-bar roomy">
 			{@render workOn(damaged)}
@@ -286,26 +283,22 @@
 		</div>
 		<div class="stage-bar compact">
 			<div class="bar-actions">
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Tip text="More"><button {...props} class="btn small bar-btn" type="button" data-track="image_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{shown.seq}</span></button></Tip>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Portal>
-						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
-							{#if !damaged}
-								<DropdownMenu.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></DropdownMenu.Item>
-								{#if url}
-									<DropdownMenu.Item class="menu-item" onSelect={() => (downloading = shown)}><Icon name="download" size={16} /><span class="menu-name">Download…</span></DropdownMenu.Item>
-									<DropdownMenu.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></DropdownMenu.Item>
-									<DropdownMenu.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="menu-name">Zoom out</span></DropdownMenu.Item>
-								{/if}
+				<Menu>
+					{#snippet trigger(props)}
+						<Tip text="More"><button {...props} class="btn small bar-btn" data-track="image_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{shown.seq}</span></button></Tip>
+					{/snippet}
+					{#snippet items(M: MenuParts)}
+						{#if !damaged}
+							<M.Item class="menu-item" onSelect={() => open(shown)}><Icon name="external" size={16} /><span class="menu-name">Open in new tab</span></M.Item>
+							{#if url}
+								<M.Item class="menu-item" onSelect={() => (downloading = shown)}><Icon name="download" size={16} /><span class="menu-name">Download…</span></M.Item>
+								<M.Item class="menu-item" disabled={!zoom.canZoomIn} onSelect={() => zoom.zoomIn()}><Icon name="zoom-in" size={16} /><span class="menu-name">Zoom in</span></M.Item>
+								<M.Item class="menu-item" disabled={!zoom.zoomed} onSelect={() => zoom.zoomOut()}><Icon name="zoom-out" size={16} /><span class="menu-name">Zoom out</span></M.Item>
 							{/if}
-							<DropdownMenu.Item class="menu-item menu-danger" disabled={busy} onSelect={() => ondelete(shown)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></DropdownMenu.Item>
-						</DropdownMenu.Content>
-					</DropdownMenu.Portal>
-				</DropdownMenu.Root>
+						{/if}
+						<M.Item class="menu-item menu-danger" disabled={busy} onSelect={() => ondelete(shown)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></M.Item>
+					{/snippet}
+				</Menu>
 				<!-- After the menu, so the menu keeps its place whether or not this image has Mark changes. -->
 				{#if working && !damaged}{@render markButton()}{/if}
 			</div>
@@ -453,20 +446,16 @@
 					<p class="label">
 						<span class="mono">#{item.seq}</span>{#if item.parentSeq}<span class="hint">from #{item.parentSeq}</span>{/if}{#if isViewed}<span class="tag">Viewing</span>{/if}
 					</p>
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger>
-							{#snippet child({ props })}
-								<Tip text="More"><button {...props} class="card-more" type="button" data-track="card_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{item.seq}</span></button></Tip>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal to={portal?.el ?? 'body'}>
-							<DropdownMenu.Content class="menu-content" align="end" sideOffset={4} collisionPadding={8}>
-								<DropdownMenu.Item class="menu-item" data-track="use_as_reference" disabled={busy || damaged} onSelect={() => onuseelsewhere(item)}><Icon name="arrow" size={16} /><span class="menu-name">Use as reference in…</span></DropdownMenu.Item>
-								<DropdownMenu.Separator class="menu-sep" />
-								<DropdownMenu.Item class="menu-item menu-danger" data-track="delete_image" disabled={busy} onSelect={() => ondelete(item)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></DropdownMenu.Item>
-							</DropdownMenu.Content>
-						</DropdownMenu.Portal>
-					</DropdownMenu.Root>
+					<Menu content={{ align: 'end' }}>
+						{#snippet trigger(props)}
+							<Tip text="More"><button {...props} class="card-more" data-track="card_more"><Icon name="more" size={16} /><span class="visually-hidden">More for image #{item.seq}</span></button></Tip>
+						{/snippet}
+						{#snippet items(M: MenuParts)}
+							<M.Item class="menu-item" data-track="use_as_reference" disabled={busy || damaged} onSelect={() => onuseelsewhere(item)}><Icon name="arrow" size={16} /><span class="menu-name">Use as reference in…</span></M.Item>
+							<M.Separator class="menu-sep" />
+							<M.Item class="menu-item menu-danger" data-track="delete_image" disabled={busy} onSelect={() => ondelete(item)}><Icon name="trash" size={16} /><span class="menu-name">Delete…</span></M.Item>
+						{/snippet}
+					</Menu>
 				</div>
 				<div class="work">
 					<WorkOnButton seq={item.seq} current={isCurrent} disabled={busy || damaged} onclick={() => isCurrent || workOnFromCard(item)} />

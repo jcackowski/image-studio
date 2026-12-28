@@ -1,7 +1,8 @@
 import type { FileKind } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
-import { readText, timeStamp, walk, type Folder } from '#lib/data/folder.ts';
-import { convertible, upgrade, type FileData, type StepContext } from '#lib/data/migrate-steps.ts';
+import { readEach, readText, timeStamp, walk, type Folder } from '#lib/data/folder.ts';
+import { storedRecords } from '#lib/data/records.ts';
+import { convertible, NO_CONTEXT, upgrade, type FileData, type StepContext } from '#lib/data/migrate-steps.ts';
 import { checkRecipe, checkRecord, checkSession, checkUsageLine, checkWorkspace } from '#lib/data/validate.ts';
 
 /*
@@ -55,15 +56,15 @@ function converted(kind: FileKind, path: string, text: string, context: StepCont
 /** What the steps may look up: each result record's session by its uid, read from the records as they are on disk. */
 async function stepContext(f: Folder): Promise<StepContext> {
 	const sessionOfResult = new Map<string, string>();
-	for (const p of await walk(f, FILES.record.dir)) {
-		if (!FILES.record.path.test(p)) continue;
+	const records = (await walk(f, FILES.record.dir)).filter((p) => FILES.record.path.test(p));
+	await readEach(records, async (p) => {
 		try {
 			const r = JSON.parse((await readText(f, p)) ?? '') as { uid?: unknown; session?: unknown };
 			if (typeof r.uid === 'string' && typeof r.session === 'string') sessionOfResult.set(r.uid, r.session);
 		} catch {
 			// A damaged record has no session to give.
 		}
-	}
+	});
 	return { sessionOfResult };
 }
 
@@ -74,23 +75,38 @@ async function replace(f: Folder, path: string, original: string, backup: string
 }
 
 /**
- * Converts every library file in an older format that can be converted. Only kinds with conversion steps are
- * looked at, so a library whose files are all current costs a folder listing or two. Returns how many files were
- * converted and the folder their originals were copied into (null when none were).
+ * The files of a kind that may need converting. A record the app can read is current, and the app reads and keeps
+ * every record anyway (records.ts), so only those it left out are read again here.
+ */
+async function candidates(f: Folder, kind: Exclude<FileKind, 'usage'>): Promise<string[]> {
+	const { dir, path } = FILES[kind];
+	const paths = (await walk(f, dir)).filter((p) => path.test(p));
+	if (kind !== 'record') return paths;
+	const current = new Set((await storedRecords()).map((r) => r.path));
+	return paths.filter((p) => !current.has(p));
+}
+
+/**
+ * Converts every library file in an older format that can be converted. This runs each time a library opens, before
+ * anything shows, so files are read side by side and a library whose files are all current costs little more than
+ * the reading the app does next. Returns how many files were converted and the folder their originals were copied
+ * into (null when none were).
  */
 export function migrateLibrary(): Promise<{ files: number; backup: string | null }> {
 	return queued(async () => {
 		const f = folder();
 		const backup = `${BACKUP_DIR}/${timeStamp()}`;
 		let files = 0;
-		const kinds = convertible();
-		const context = kinds.includes('usage') ? await stepContext(f) : { sessionOfResult: new Map<string, string>() };
-		for (const kind of kinds) {
+		for (const kind of convertible()) {
 			if (kind === 'usage') {
 				const text = await readText(f, USAGE_FILE);
 				if (text === null) continue;
+				const all = text.split('\n');
+				// The records are read for the context only when there is a line to convert.
+				if (!all.some((line) => line.trim() && converted('usage', USAGE_FILE, line, NO_CONTEXT))) continue;
+				const context = await stepContext(f);
 				let changed = false;
-				const lines = text.split('\n').map((line) => {
+				const lines = all.map((line) => {
 					const next = line.trim() ? converted('usage', USAGE_FILE, line, context) : null;
 					if (!next) return line;
 					changed = true;
@@ -102,13 +118,14 @@ export function migrateLibrary(): Promise<{ files: number; backup: string | null
 				}
 				continue;
 			}
-			const { dir, path } = FILES[kind];
-			for (const p of await walk(f, dir)) {
-				if (!path.test(p)) continue;
+			const found = await readEach(await candidates(f, kind), async (p) => {
 				const text = await readText(f, p);
-				if (text === null) continue;
-				const next = converted(kind, p, text, context);
-				if (!next) continue;
+				const next = text === null ? null : converted(kind, p, text, NO_CONTEXT);
+				return text !== null && next ? { p, text, next } : null;
+			});
+			for (const old of found) {
+				if (!old) continue;
+				const { p, text, next } = old;
 				await replace(f, p, text, backup, JSON.stringify(next, null, 2));
 				files++;
 			}

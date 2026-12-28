@@ -1,3 +1,5 @@
+import type { RouteId } from '$app/types';
+
 /** The app's addresses, in one place so links, redirects and navigation agree. */
 export const routes = {
 	library: '/',
@@ -15,6 +17,13 @@ export const routes = {
 } as const;
 
 export type View = 'library' | 'session' | 'trash' | 'alltrash' | 'usage' | 'recipes' | 'settings' | 'help';
+
+/** The id of the route an address leads to; an address that leads nowhere gives an id no route has. */
+export function routeIdOf(pathname: string): RouteId {
+	if (/^\/session(\/|$)/.test(pathname)) return '/session/[[id=session]]';
+	if (/^\/recipes(\/|$)/.test(pathname)) return '/recipes/[[id=recipe]]';
+	return pathname as RouteId;
+}
 
 /** The view a route id shows (`page.route.id` from $app/state). */
 export function viewOf(routeId: string | null): View {

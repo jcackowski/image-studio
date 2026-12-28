@@ -1,6 +1,7 @@
 import { FORMATS } from '#lib/types.ts';
 import type { Recipe, UsageEntry, Workspace } from '#lib/types.ts';
 import { useFolder } from '#lib/data/context.ts';
+import type { Folder } from '#lib/data/folder.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import type { ResultMeta } from '#lib/data/library.ts';
 
@@ -22,6 +23,29 @@ export function memoryLibrary(files: Record<string, Uint8Array | string> = {}) {
 	const folder = memoryFolder({ 'workspaces/default/workspace.json': JSON.stringify(DEFAULT_WORKSPACE_FILE, null, 2), ...files });
 	useFolder(folder);
 	return folder;
+}
+
+/** Records the path of every file read from `folder` from now on, by its path or from a listing, until `stop`. */
+export function watchReads(folder: Folder): { reads: string[]; stop: () => void } {
+	const reads: string[] = [];
+	const { read, list } = folder;
+	folder.read = async (path) => {
+		reads.push(path);
+		return read(path);
+	};
+	folder.list = async (dir, opts) =>
+		(await list(dir, opts)).map((e) => {
+			if (!e.read) return e;
+			const listed = e.read;
+			return {
+				...e,
+				read: async () => {
+					reads.push(`${dir}/${e.name}`);
+					return listed();
+				}
+			};
+		});
+	return { reads, stop: () => Object.assign(folder, { read, list }) };
 }
 
 /** A session id for results whose session the test doesn't look at. */

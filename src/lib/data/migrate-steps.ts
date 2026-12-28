@@ -10,7 +10,7 @@ import { FORMATS, type FileKind } from '#lib/types.ts';
 /** A file's parsed contents. A step returns a new object; it never changes the one it is given. */
 export type FileData = Record<string, unknown>;
 
-/** What a step may look up in the rest of the library, read before any file is converted. */
+/** What a usage step may look up in the rest of the library; the other kinds' steps get NO_CONTEXT. */
 export interface StepContext {
 	/** Each result record's session, by the result's uid (records in the trash included). */
 	sessionOfResult: ReadonlyMap<string, string>;

@@ -4,7 +4,7 @@ import { useFolder } from '#lib/data/context.ts';
 import { walk } from '#lib/data/folder.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
-import { DEFAULT_WORKSPACE_FILE, memoryLibrary, resultMeta, usageLine } from '#lib/data/test-library.ts';
+import { DEFAULT_WORKSPACE_FILE, memoryLibrary, resultMeta, usageLine, watchReads } from '#lib/data/test-library.ts';
 import { recordUsage } from '#lib/data/usage.ts';
 import { FORMATS } from '#lib/types.ts';
 import type { WorkspaceEdit } from '#lib/types.ts';
@@ -70,10 +70,31 @@ describe('workspaces', () => {
 		expect((await stored('workspaces/default/workspace.json')).trashedAt).not.toBeNull();
 	});
 
+	it('reads the workspace files once, until the app changes one or the folder is read again', async () => {
+		const w = await createWorkspace('Logo');
+		await lib.saveOutputs([{ bytes: PNG }], meta('Mark', w.id));
+		const { reads, stop } = watchReads(folder);
+		const ofWorkspaces = () => reads.splice(0).filter((p) => p.endsWith('/workspace.json')).length;
+		const first = (await listWorkspaces()).workspaces;
+		first[0].rules.push('changed by a caller');
+		await Promise.all([listWorkspaces(), requireWorkspace(w.id), lib.listLibrary(w.id)]);
+		expect(ofWorkspaces()).toBe(0);
+		expect((await requireWorkspace('default')).rules).toEqual([]);
+		await updateWorkspace(w.id, { name: 'Logos', description: '', rules: [] });
+		ofWorkspaces();
+		expect((await requireWorkspace(w.id)).name).toBe('Logos');
+		expect(ofWorkspaces()).toBe(2);
+		await folder.write(`workspaces/${w.id}/workspace.json`, JSON.stringify({ ...w, name: 'Renamed outside' }));
+		api.rereadFolder();
+		expect((await requireWorkspace(w.id)).name).toBe('Renamed outside');
+		stop();
+	});
+
 	it("makes an empty Default file again, keeping Default's results, and says so", async () => {
 		const r = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
 		for (const empty of ['', '  \n']) {
 			await folder.write('workspaces/default/workspace.json', empty);
+			api.rereadFolder();
 			await expect(listWorkspaces()).rejects.toThrow(/could not be read/);
 			expect((await api.openLibrary()).defaultRecreated).toBe(true);
 			const [def] = (await listWorkspaces()).workspaces;
@@ -87,6 +108,7 @@ describe('workspaces', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const w = await createWorkspace('Logo');
 		await folder.write(`workspaces/${w.id}/workspace.json`, '');
+		api.rereadFolder();
 		expect(await ensureDefaultWorkspace()).toBeNull();
 		const { workspaces, skipped } = await listWorkspaces();
 		expect(workspaces.map((x) => x.id)).toEqual(['default']);
@@ -110,6 +132,7 @@ describe('workspaces', () => {
 	it('refuses a duplicate name, counting trashed workspaces, and writes nothing', async () => {
 		const w = await createWorkspace('Logo');
 		await folder.write(`workspaces/${w.id}/workspace.json`, JSON.stringify({ ...w, trashedAt: '2026-11-01T00:00:00.000Z' }));
+		api.rereadFolder();
 		const before = await walk(folder, '');
 		await expect(createWorkspace('LOGO')).rejects.toThrow(/already exists/);
 		await expect(createWorkspace('default')).rejects.toThrow(/already exists/);
@@ -124,6 +147,7 @@ describe('workspaces', () => {
 		await lib.trashResult(w.id, r.id);
 		await folder.write(`workspaces/${w.id}/workspace.json`, '{not json');
 		await folder.write(`workspaces/${other.id}/workspace.json`, JSON.stringify({ ...other, format: FORMATS.workspace + 1 }));
+		api.rereadFolder();
 		const { workspaces, skipped } = await listWorkspaces();
 		expect(workspaces.map((x) => x.id)).toEqual(['default']);
 		expect(skipped.map((f) => f.path).sort()).toEqual([`workspaces/${w.id}/workspace.json`, `workspaces/${other.id}/workspace.json`].sort());
@@ -170,6 +194,7 @@ describe('updating a workspace', () => {
 		const w = await createWorkspace('Logo');
 		const t = await createWorkspace('Old');
 		await folder.write(`workspaces/${t.id}/workspace.json`, JSON.stringify({ ...t, trashedAt: '2026-11-01T00:00:00.000Z' }));
+		api.rereadFolder();
 		expect((await update(w.id, { name: 'LOGO' })).name).toBe('LOGO');
 		await expect(update(w.id, { name: 'old' })).rejects.toThrow(/already exists/);
 		await expect(update(w.id, { name: 'Default' })).rejects.toThrow(/already exists/);

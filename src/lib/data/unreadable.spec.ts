@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as api from '#lib/data/api.ts';
 import { memoryFolder } from '#lib/data/folder-memory.ts';
 import * as lib from '#lib/data/library.ts';
 import { createRecipe } from '#lib/data/recipes.ts';
@@ -32,6 +33,7 @@ describe('unreadable files', () => {
 		const w = await createWorkspace('Logo');
 		await lib.saveOutputs([{ bytes: PNG }], resultMeta('Mark', { workspace: w.id }));
 		await folder.write(`workspaces/${w.id}/workspace.json`, '{ not json');
+		api.rereadFolder();
 		const list = await listUnreadable();
 		expect(list.map((f) => [f.kind, f.path, f.images])).toEqual([
 			['workspace', `workspaces/${w.id}/workspace.json`, 1],
@@ -65,6 +67,7 @@ describe('unreadable files', () => {
 		const r = await lib.saveOutputs([{ bytes: PNG }], resultMeta('Mark', { workspace: w.id, session: s.id }));
 		const file = `workspaces/${w.id}/workspace.json`;
 		await folder.write(file, '{ not json');
+		api.rereadFolder();
 		const { to, images } = await moveUnreadable(file);
 		expect(images).toBe(1);
 		expect(brokenUnder(to)).toEqual([file, `workspaces/${w.id}/sessions/${s.id}.json`, r.id, ...r.files].sort());

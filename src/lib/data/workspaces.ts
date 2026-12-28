@@ -1,7 +1,7 @@
 import { FORMATS } from '#lib/types.ts';
 import type { SkippedFile, Workspace, WorkspaceDetails, WorkspaceEdit } from '#lib/types.ts';
-import { folder, queued } from '#lib/data/context.ts';
-import { readText, writeJson } from '#lib/data/folder.ts';
+import { folder, onFolderChange, queued } from '#lib/data/context.ts';
+import { readEach, readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { checkWorkspace } from '#lib/data/validate.ts';
 
@@ -57,30 +57,59 @@ function parse(id: string, text: string): Workspace {
 	return w;
 }
 
+interface Listing {
+	workspaces: Workspace[];
+	skipped: SkippedFile[];
+}
+
+/** The last listing, kept until a workspace's file may have changed: nearly every operation looks its workspace up. */
+let listing: Promise<Listing> | null = null;
+
+/** Whether a changed path can alter the listing: anything under workspaces/ except the sessions kept there. */
+const alters = (path: string) => (path === 'workspaces' || path.startsWith('workspaces/')) && !/^workspaces\/[^/]+\/sessions(\/|$)/.test(path);
+
+onFolderChange((change) => {
+	if (change.kind === 'reset' || change.kind === 'reread' || alters(change.path)) listing = null;
+});
+
 /**
  * Every workspace, Default first, then by name. A workspace file other than Default's that is damaged or
  * unreadable is left out and named in `skipped`; its results aren't listed until it is fixed. Default's file
  * must be readable: without it the library can't be used, so this throws. Nothing is written.
  */
-export async function listWorkspaces(): Promise<{ workspaces: Workspace[]; skipped: SkippedFile[] }> {
+export async function listWorkspaces(): Promise<Listing> {
+	if (!listing) {
+		const reading = readWorkspaces();
+		listing = reading;
+		// A failure isn't kept.
+		reading.catch(() => {
+			if (listing === reading) listing = null;
+		});
+	}
+	// A copy, so a caller can't change what is kept.
+	return structuredClone(await listing);
+}
+
+async function readWorkspaces(): Promise<Listing> {
 	const f = folder();
 	const skipped: SkippedFile[] = [];
 	let def: Workspace | null = null;
 	const others: Workspace[] = [];
-	for (const entry of await f.list('workspaces')) {
-		if (entry.kind !== 'directory' || (entry.name !== DEFAULT_WORKSPACE && !ID.test(entry.name))) continue;
-		let w: Workspace;
+	const ids = (await f.list('workspaces')).filter((e) => e.kind === 'directory' && (e.name === DEFAULT_WORKSPACE || ID.test(e.name))).map((e) => e.name);
+	const read = await readEach(ids, async (id): Promise<Workspace | SkippedFile | null> => {
 		try {
-			const text = await readText(f, fileOf(entry.name));
-			if (text === null) continue;
-			w = parse(entry.name, text);
+			const text = await readText(f, fileOf(id));
+			return text === null ? null : parse(id, text);
 		} catch (e) {
-			if (entry.name === DEFAULT_WORKSPACE) throw new Error(`The Default workspace's file ${fileOf(entry.name)} could not be read: ${(e as Error).message}.`);
-			console.warn(`Skipped the damaged workspace file ${fileOf(entry.name)}: ${(e as Error).message}`);
-			skipped.push({ path: fileOf(entry.name), reason: (e as Error).message });
-			continue;
+			if (id === DEFAULT_WORKSPACE) throw new Error(`The Default workspace's file ${fileOf(id)} could not be read: ${(e as Error).message}.`);
+			console.warn(`Skipped the damaged workspace file ${fileOf(id)}: ${(e as Error).message}`);
+			return { path: fileOf(id), reason: (e as Error).message };
 		}
-		if (w.id === DEFAULT_WORKSPACE) def = w;
+	});
+	for (const w of read) {
+		if (!w) continue;
+		if ('reason' in w) skipped.push(w);
+		else if (w.id === DEFAULT_WORKSPACE) def = w;
 		else others.push(w);
 	}
 	if (!def) throw new Error(`The Default workspace's file ${fileOf(DEFAULT_WORKSPACE)} is missing.`);

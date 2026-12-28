@@ -5,7 +5,7 @@ import * as api from '#lib/data/api.ts';
 import { sha256Hex } from '#lib/data/hash.ts';
 import * as lib from '#lib/data/library.ts';
 import { createSession, renameSession } from '#lib/data/sessions.ts';
-import { memoryLibrary, resultMeta, usageLine } from '#lib/data/test-library.ts';
+import { memoryLibrary, resultMeta, usageLine, watchReads } from '#lib/data/test-library.ts';
 import { readUsage, recordUsage } from '#lib/data/usage.ts';
 import { FORMATS } from '#lib/types.ts';
 
@@ -381,36 +381,26 @@ describe('record cache', () => {
 		await lib.saveOutputs([{ bytes: PNG }], meta('Owl'));
 		api.rereadFolder();
 		await lib.listAllResults();
-		const reads: string[] = [];
-		const realRead = folder.read;
-		folder.read = async (path) => {
-			reads.push(path);
-			return realRead(path);
-		};
+		const { reads, stop } = watchReads(folder);
 		const s = await createSession('default');
 		await renameSession('default', s.id, 'Changed');
 		await lib.writeThumb('outputs/2026-11/x.png', SHA, PNG);
 		await lib.listAllResults();
 		expect(reads.filter((p) => p.startsWith('outputs/'))).toEqual([]);
-		folder.read = realRead;
+		stop();
 	});
 
 	it('follows the app’s own record changes without reading them again', async () => {
 		const saved = await lib.saveOutputs([{ bytes: PNG }], meta('Fox'));
 		await lib.listAllResults();
-		const reads: string[] = [];
-		const realRead = folder.read;
-		folder.read = async (path) => {
-			reads.push(path);
-			return realRead(path);
-		};
+		const { reads, stop } = watchReads(folder);
 		await lib.trashResult('default', saved.id);
 		expect((await lib.listAllResults())[0].trashedAt).toBeTruthy();
 		await lib.deleteForever('default', saved.id);
 		expect(await lib.listAllResults()).toEqual([]);
 		// trashResult and deleteForever read the record they change; the list is never re-read.
 		expect(reads.filter((p) => p.startsWith('outputs/') && p !== saved.id)).toEqual([]);
-		folder.read = realRead;
+		stop();
 	});
 
 	it('re-reads only the records that changed outside the app', async () => {
@@ -421,17 +411,12 @@ describe('record cache', () => {
 		await folder.write(owl.id, JSON.stringify({ ...owl, title: 'Owl, renamed outside' }));
 		const added = `${fox.id.slice(0, fox.id.lastIndexOf('/'))}/added-outside.json`;
 		await folder.write(added, JSON.stringify({ ...fox, uid: 'r_0000000000000001', title: 'Added outside' }));
-		const reads: string[] = [];
-		const realRead = folder.read;
-		folder.read = async (path) => {
-			reads.push(path);
-			return realRead(path);
-		};
+		const { reads, stop } = watchReads(folder);
 		api.rereadFolder();
 		const titles = (await lib.listAllResults()).map((r) => r.title).sort();
 		expect(titles).toEqual(['Added outside', 'Fox', 'Owl, renamed outside']);
 		expect(reads.sort()).toEqual([added, owl.id].sort());
-		folder.read = realRead;
+		stop();
 	});
 
 	it('drops records deleted outside the app on the next re-read', async () => {

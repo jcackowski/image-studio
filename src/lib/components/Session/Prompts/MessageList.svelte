@@ -32,9 +32,20 @@
 	const recipeNames = $derived(new Map(c.session.recipes.map((r) => [r.id, r.name])));
 	const shortName = (id: string) => cleanupOptions.find((m) => m.id === id)?.name ?? shortModel(id);
 
-	/** Each item scrolls into view when it appears, so a new message or the pending one is always visible. */
+	let newest: HTMLElement | null = null;
+	/**
+	 * Each item scrolls into view when it appears, so a new message or the pending one is always visible. Of several
+	 * appearing at once, as when a session opens, only the last scrolls, just before
+	 * the page is drawn: each scroll makes the browser lay out the page, which it then does anyway.
+	 */
 	const revealed: Attachment<HTMLElement> = (el) => {
-		el.scrollIntoView({ block: 'nearest' });
+		if (!newest) {
+			requestAnimationFrame(() => {
+				newest?.scrollIntoView({ block: 'nearest' });
+				newest = null;
+			});
+		}
+		newest = el;
 	};
 
 	/**

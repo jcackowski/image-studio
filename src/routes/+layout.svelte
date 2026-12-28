@@ -1,3 +1,13 @@
+<script lang="ts" module>
+	import { libraryPlace } from '#lib/client/library-place.ts';
+	import { findSavedAhead } from '#lib/client/saved-library.ts';
+
+	/** Where the library lives in this browser; null where neither a folder nor browser storage can be used. */
+	const place = libraryPlace();
+	/** The saved library, looked for as soon as this file runs, before the view's own code has arrived; used by the first start. */
+	let early = place && findSavedAhead(place);
+</script>
+
 <script lang="ts">
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
@@ -8,10 +18,11 @@
 	import { page } from '$app/state';
 	import Setup from '#lib/components/Setup/index.ts';
 	import Studio from '#lib/components/Studio/index.ts';
+	import { endBoot } from '#lib/client/boot.ts';
 	import { clearImageUrls } from '#lib/client/library-image.ts';
 	import { claim } from '#lib/client/session.ts';
-	import { DEV_KEY, devKeyRequested, forgetKey, loadSaved, saveKey, takePending } from '#lib/client/settings.ts';
-	import { libraryPlace } from '#lib/client/library-place.ts';
+	import { findSaved, openFolder } from '#lib/client/saved-library.ts';
+	import { DEV_KEY, devKeyRequested, forgetKey, saveKey, takePending } from '#lib/client/settings.ts';
 	import { checkCallback, exchange, readCallback, withoutCallback } from '#lib/client/oauth.ts';
 	import { setConnection } from '#lib/client/connection.ts';
 	import { startTracking, track, trackView } from '#lib/client/analytics.ts';
@@ -41,9 +52,6 @@
 	/** Why the library is in use elsewhere: it already was when this page opened, or another tab took it. */
 	let elsewhere = $state<'open' | 'taken'>('open');
 	let elsewhereHeading = $state<HTMLHeadingElement>();
-	/** Where the library lives in this browser; null where neither a folder nor browser storage can be used. */
-	const place = libraryPlace();
-
 	onMount(startTracking);
 
 	/** The view on screen, for usage stats: setup counts as its own view; null while nothing is shown yet. */
@@ -55,12 +63,21 @@
 		if (shownView) trackView(shownView);
 	});
 
+	// An effect because the loading mark is outside the app, in app.html. Once a library opens, the studio ends it instead.
+	$effect(() => {
+		if (phase !== 'loading' && phase !== 'ready') endBoot();
+	});
+
 	onMount(async () => {
 		if (!place) {
 			phase = 'unsupported';
 			return;
 		}
 		if (!(await claim(onLost))) {
+			// The other tab may change the library, so what was read ahead is dropped.
+			await early;
+			early = null;
+			useFolder(null);
 			showElsewhere('open');
 			return;
 		}
@@ -68,8 +85,9 @@
 	});
 
 	async function start() {
-		const saved = await loadSaved();
-		savedFolder = await place!.find(saved.folder).catch(() => null);
+		const saved = await (early ?? findSaved(place!));
+		early = null;
+		savedFolder = saved.folder;
 		if (!savedKey) {
 			savedKey = saved.key;
 			remembered = true;
@@ -157,7 +175,7 @@
 		connectError = '';
 		setupFolder = null;
 		remembered = remember;
-		useFolder(place!.open(folder));
+		useFolder(openFolder(place!, folder));
 		setApiKey(key);
 		clearImageUrls();
 		savedFolder = folder;

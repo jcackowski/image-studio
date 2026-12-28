@@ -1,7 +1,7 @@
 import { blankSession, setTitle, type SessionInit } from '#lib/session-changes.ts';
 import type { OutputSidecar, Session, SessionCard, SessionItem, SkippedFile, TrashedSession } from '#lib/types.ts';
 import { folder, queued } from '#lib/data/context.ts';
-import { readText, writeJson } from '#lib/data/folder.ts';
+import { readEach, readText, writeJson } from '#lib/data/folder.ts';
 import { randomHex } from '#lib/data/hash.ts';
 import { listAllResults, refileSessionResults, removeSessionResults, restoreSessionResults, trashSessionResults } from '#lib/data/library.ts';
 import { refileRecipesFrom } from '#lib/data/recipes.ts';
@@ -82,9 +82,11 @@ async function readAll(workspace: string): Promise<{ sessions: Session[]; skippe
 	const f = folder();
 	const sessions: Session[] = [];
 	const skipped: SkippedFile[] = [];
-	for (const entry of await f.list(dirOf(workspace))) {
-		const id = entry.name.replace(/\.json$/, '');
-		if (entry.kind !== 'file' || !entry.name.endsWith('.json') || !ID.test(id)) continue;
+	const ids = (await f.list(dirOf(workspace)))
+		.filter((e) => e.kind === 'file' && e.name.endsWith('.json'))
+		.map((e) => e.name.replace(/\.json$/, ''))
+		.filter((id) => ID.test(id));
+	await readEach(ids, async (id) => {
 		const path = fileOf(workspace, id);
 		try {
 			const text = await readText(f, path);
@@ -93,8 +95,10 @@ async function readAll(workspace: string): Promise<{ sessions: Session[]; skippe
 			console.warn(`Skipped the damaged session file ${path}: ${(e as Error).message}`);
 			skipped.push({ path, reason: (e as Error).message });
 		}
-	}
-	sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+	});
+	// The files are read in no fixed order, so equal times fall back to the id.
+	skipped.sort((a, b) => a.path.localeCompare(b.path));
+	sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 	return { sessions, skipped };
 }
 

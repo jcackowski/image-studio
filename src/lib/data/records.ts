@@ -1,5 +1,5 @@
 import { folder, onFolderChange, type FolderChange } from '#lib/data/context.ts';
-import { writeJson } from '#lib/data/folder.ts';
+import { readEach, writeJson, type FolderEntry } from '#lib/data/folder.ts';
 import type { OutputSidecar } from '#lib/types.ts';
 import { checkRecord } from '#lib/data/validate.ts';
 
@@ -24,9 +24,6 @@ interface Entry extends StoredRecord {
 
 /** A record's path: directly in a month folder under outputs/. */
 const RECORD = /^outputs\/[^/]+\/[^/]+\.json$/;
-
-/** How many records are read at once. Side by side is several times faster than one by one; this caps the open files. */
-const READ_AT_ONCE = 32;
 
 let cache: Promise<Map<string, Entry>> | null = null;
 /** Grows with every change to the cache, so callers can tell when what they derived from it is out of date. */
@@ -53,40 +50,34 @@ function parse(path: string, text: string, modified: number | null): Entry | nul
 	}
 }
 
-async function readEntry(path: string, modified: number | null): Promise<Entry | null> {
-	const bytes = await folder().read(path);
-	return bytes === null ? null : parse(path, new TextDecoder().decode(bytes), modified);
+/** A record's path, with what its folder's listing gave: when it was last modified and a quick way to read it. */
+type Listed = { path: string } & Pick<FolderEntry, 'modified' | 'read'>;
+
+/** Reads a record, the quick way when there is one; a file changed since it was listed is found and read again. */
+async function readEntry({ path, modified, read }: Listed): Promise<Entry | null> {
+	const bytes = read ? await read().catch(() => folder().read(path)) : await folder().read(path);
+	return bytes === null ? null : parse(path, new TextDecoder().decode(bytes), modified ?? null);
 }
 
-/** Runs `fn` over items, at most `limit` at a time. */
-async function inBatches<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
-	let next = 0;
-	const worker = async () => {
-		while (next < items.length) await fn(items[next++]);
-	};
-	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-}
-
-/** Every record path with its last-modified time. */
-async function listRecords(): Promise<{ path: string; modified: number | undefined }[]> {
+async function listRecords(): Promise<Listed[]> {
 	const f = folder();
 	const months = (await f.list('outputs')).filter((e) => e.kind === 'directory');
 	const lists = await Promise.all(months.map(async (m) => ({ month: m.name, entries: await f.list(`outputs/${m.name}`, { modified: true }) })));
-	return lists.flatMap(({ month, entries }) => entries.filter((e) => e.kind === 'file' && e.name.endsWith('.json')).map((e) => ({ path: `outputs/${month}/${e.name}`, modified: e.modified })));
+	return lists.flatMap(({ month, entries }) => entries.filter((e) => e.kind === 'file' && e.name.endsWith('.json')).map((e) => ({ path: `outputs/${month}/${e.name}`, modified: e.modified, read: e.read })));
 }
 
 /** Reads the records that are new or whose time differs from what `old` holds; keeps the rest as they are. */
 async function read(old: Map<string, Entry>): Promise<Map<string, Entry>> {
 	const next = new Map<string, Entry>();
-	const toRead: { path: string; modified: number | null }[] = [];
-	for (const { path, modified } of await listRecords()) {
-		const kept = old.get(path);
-		if (kept && modified !== undefined && kept.modified === modified) next.set(path, kept);
-		else toRead.push({ path, modified: modified ?? null });
+	const toRead: Listed[] = [];
+	for (const file of await listRecords()) {
+		const kept = old.get(file.path);
+		if (kept && file.modified !== undefined && kept.modified === file.modified) next.set(file.path, kept);
+		else toRead.push(file);
 	}
-	await inBatches(toRead, READ_AT_ONCE, async ({ path, modified }) => {
-		const entry = await readEntry(path, modified);
-		if (entry) next.set(path, entry);
+	await readEach(toRead, async (file) => {
+		const entry = await readEntry(file);
+		if (entry) next.set(file.path, entry);
 	});
 	return next;
 }
@@ -135,7 +126,7 @@ function follow(change: FolderChange): void {
 		case 'stale':
 			if (!RECORD.test(change.path)) return;
 			return then(async (entries) => {
-				const entry = await readEntry(change.path, null);
+				const entry = await readEntry({ path: change.path });
 				if (entry) entries.set(change.path, entry);
 				else entries.delete(change.path);
 				return entries;

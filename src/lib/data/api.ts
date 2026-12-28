@@ -19,7 +19,7 @@ import { OpenRouterError } from '#lib/data/openrouter.ts';
 import { handleFolder } from '#lib/data/folder-fsa.ts';
 import { BROWSER_WORDING } from '#lib/data/browser-storage.ts';
 import type { Folder } from '#lib/data/folder.ts';
-import { onFolderChange } from '#lib/data/context.ts';
+import { onFolderChange, useFolder } from '#lib/data/context.ts';
 import { storedRecords } from '#lib/data/records.ts';
 import { migrateLibrary } from '#lib/data/migrate.ts';
 import { createWorkspace, ensureDefaultWorkspace, listWorkspaces, requireWorkspace, updateWorkspace } from '#lib/data/workspaces.ts';
@@ -290,6 +290,12 @@ export async function openLibrary(): Promise<{ files: number; backup: string | n
 	const made = await ensureDefaultWorkspace();
 	await finishMoves();
 	return { ...converted, defaultRecreated: made === 'recreated' };
+}
+
+/** Connects a folder and starts reading its records, before the app needs them. A failure is met again, and reported, when it opens. */
+export function readAhead(folder: Folder): void {
+	useFolder(folder);
+	storedRecords().catch(() => {});
 }
 
 /** Drops what the app remembers of the folder's contents, so the next read sees changes made outside the app. */

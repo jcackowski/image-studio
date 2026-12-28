@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { DropdownMenu } from 'bits-ui';
 	import { routes } from '#lib/client/routes.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
@@ -12,6 +11,7 @@
 	import { MAX_TITLE_LENGTH } from '#lib/data/sessions.ts';
 	import { MAX_NAME_LENGTH } from '#lib/data/workspaces.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import { Menu, type MenuParts } from '#lib/components/Menu/index.ts';
 	import HeadButton from '#lib/components/HeadButton.svelte';
 	import MoveDialog from '#lib/components/MoveDialog.svelte';
 	import NameDialog from '#lib/components/NameDialog.svelte';
@@ -181,19 +181,17 @@
 		{#snippet phoneHead()}
 			<Tip text="Back to the Library"><a class="bar-button" href={routes.library}><Icon name="left" /><span class="visually-hidden">Back to the Library</span></a></Tip>
 			{#if c.saved}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class="bar-title" disabled={studio.isBusy}>
-						<span class="bar-title-text">{c.title}</span><Icon name="down" size={16} /><span class="visually-hidden">, session actions</span>
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Portal>
-						<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (renaming = true)}><Icon name="edit" size={16} /><span class="menu-name">Rename</span></DropdownMenu.Item>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (savingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">Save as recipe</span></DropdownMenu.Item>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (moving = true)}><Icon name="folder" size={16} /><span class="menu-name">Move to workspace…</span></DropdownMenu.Item>
-							<DropdownMenu.Item class="menu-item" onSelect={() => (trashAsk = { kind: 'session' })}><Icon name="trash" size={16} /><span class="menu-name">Delete session</span></DropdownMenu.Item>
-						</DropdownMenu.Content>
-					</DropdownMenu.Portal>
-				</DropdownMenu.Root>
+				<Menu disabled={studio.isBusy}>
+					{#snippet trigger(props)}
+						<button {...props} class="bar-title"><span class="bar-title-text">{c.title}</span><Icon name="down" size={16} /><span class="visually-hidden">, session actions</span></button>
+					{/snippet}
+					{#snippet items(M: MenuParts)}
+						<M.Item class="menu-item" onSelect={() => (renaming = true)}><Icon name="edit" size={16} /><span class="menu-name">Rename</span></M.Item>
+						<M.Item class="menu-item" onSelect={() => (savingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">Save as recipe</span></M.Item>
+						<M.Item class="menu-item" onSelect={() => (moving = true)}><Icon name="folder" size={16} /><span class="menu-name">Move to workspace…</span></M.Item>
+						<M.Item class="menu-item" onSelect={() => (trashAsk = { kind: 'session' })}><Icon name="trash" size={16} /><span class="menu-name">Delete session</span></M.Item>
+					{/snippet}
+				</Menu>
 			{:else}
 				<span class="bar-title"><span class="bar-title-text">{c.title}</span></span>
 			{/if}

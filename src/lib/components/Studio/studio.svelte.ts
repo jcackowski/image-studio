@@ -74,6 +74,8 @@ export class StudioState {
 	libBusy = $state(true);
 	/** Set once start-up has loaded the workspaces and models, so views can open what the address names. */
 	ready = $state(false);
+	/** Set once the Library's sessions have first been read, or couldn't be: before that, an empty list means nothing. */
+	opened = $state(false);
 
 	/** The open New workspace or Workspace details dialog. */
 	wsDialog = $state<'create' | 'details' | null>(null);
@@ -154,6 +156,8 @@ export class StudioState {
 	async init() {
 		this.workspace = readPref(WORKSPACE_KEY) ?? 'default';
 		const failures: string[] = [];
+		// Fetched while the library opens: they need nothing from it, and neither should wait for the other.
+		const catalogs = Promise.allSettled([api.models(), api.chatModels()]);
 		let converted: { files: number; backup: string | null; defaultRecreated: boolean } = { files: 0, backup: null, defaultRecreated: false };
 		try {
 			converted = await api.openLibrary();
@@ -162,7 +166,7 @@ export class StudioState {
 			this.workspace = 'default';
 			failures.push((e as Error).message);
 		}
-		const [m, cm] = await Promise.allSettled([api.models(), api.chatModels()]);
+		const [m, cm] = await catalogs;
 		// Without the chat model list the pickers show only the free chains; Clean up still works.
 		if (cm.status === 'fulfilled') this.chatModels = cm.value;
 		if (m.status === 'fulfilled') {
@@ -172,6 +176,7 @@ export class StudioState {
 		this.libBusy = false;
 		this.ready = true;
 		await this.reloadCards().catch((e) => failures.push((e as Error).message));
+		this.opened = true;
 		if (failures.length) this.sayError(failures.join(' '));
 		if (converted.defaultRecreated) {
 			this.say("The Default workspace's file was empty, probably from a save that was cut short, so it was made again. Its sessions and results are all there; its name, description and rules are back to their defaults.", { stays: true });
@@ -284,9 +289,9 @@ export class StudioState {
 		}
 		this.libBusy = true;
 		try {
-			const s = await api.getSession(this.workspace, id);
+			const [s, items] = await Promise.all([api.getSession(this.workspace, id), api.sessionItems(this.workspace, id)]);
 			const c = this.makeComposer(this.workspace);
-			c.load(s, await api.sessionItems(this.workspace, id));
+			c.load(s, items);
 			// Filled in the page only, as for a new session; saved with the session's next change.
 			if (!c.session.target && this.chain[0]) c.session = setTarget(c.session, this.chain[0], this.offers(this.chain[0]));
 			const wsModel = this.currentWorkspace.cleanupModel;

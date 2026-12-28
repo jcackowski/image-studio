@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { DropdownMenu } from 'bits-ui';
 	import { SESSION_SORTS, type SessionSort } from '#lib/client/sort-sessions.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import { Menu, type MenuParts } from '#lib/components/Menu/index.ts';
 	import Tip from '#lib/components/Tip.svelte';
 	import type { Layout } from '#lib/components/Studio/studio.svelte.ts';
 
@@ -24,52 +24,44 @@
 	const sortLabel = $derived(SESSION_SORTS.find((s) => s.value === sort)?.label ?? '');
 </script>
 
-{#snippet option(value: string, label: string, track: string, stay: boolean)}
-	<DropdownMenu.RadioItem class="menu-item option-item" {value} closeOnSelect={!stay} data-track={track}>
+{#snippet option(M: MenuParts, value: string, label: string, track: string, stay: boolean)}
+	<M.RadioItem class="menu-item option-item" {value} closeOnSelect={!stay} data-track={track}>
 		{#snippet children({ checked })}
 			<span class="option-mark">{#if checked}<Icon name="check" size={16} />{/if}</span><span class="menu-name">{label}</span>
 		{/snippet}
-	</DropdownMenu.RadioItem>
+	</M.RadioItem>
 {/snippet}
 
 <span class="options">
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Tip text={`Sort: ${sortLabel}`}
-					><button {...props} class="option-button" type="button" data-track="sort_options" aria-label={`Sort: ${sortLabel}`}
-						><Icon name="sort" size={18} /><span class="word">{sortLabel}</span><span class="word"><Icon name="down" size={14} /></span></button
-					></Tip
-				>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Portal>
-			<DropdownMenu.Content class="menu-content" align="end" sideOffset={4} collisionPadding={8} aria-label="Sort sessions">
-				<DropdownMenu.RadioGroup value={sort} onValueChange={(v) => onsort(v as SessionSort)}>
-					{#each SESSION_SORTS as o (o.value)}{@render option(o.value, o.label, `sort_${o.value}`, false)}{/each}
-				</DropdownMenu.RadioGroup>
-			</DropdownMenu.Content>
-		</DropdownMenu.Portal>
-	</DropdownMenu.Root>
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Tip text="Display"
-					><button {...props} class="option-button" type="button" data-track="display_options" aria-label="Display"
-						><Icon name="sliders" size={18} /><span class="word">Display</span><span class="word"><Icon name="down" size={14} /></span></button
-					></Tip
-				>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Portal>
-			<DropdownMenu.Content class="menu-content" align="end" sideOffset={4} collisionPadding={8} aria-label="Display">
-				<DropdownMenu.RadioGroup value={layout} onValueChange={(v) => onlayout(v as Layout)}>
-					<DropdownMenu.GroupHeading class="option-heading">Layout</DropdownMenu.GroupHeading>
-					{#each LAYOUTS as o (o.value)}{@render option(o.value, o.label, `layout_${o.value}`, true)}{/each}
-				</DropdownMenu.RadioGroup>
-			</DropdownMenu.Content>
-		</DropdownMenu.Portal>
-	</DropdownMenu.Root>
+	<Menu content={{ align: 'end', 'aria-label': 'Sort sessions' }}>
+		{#snippet trigger(props)}
+			<Tip text={`Sort: ${sortLabel}`}
+				><button {...props} class="option-button" data-track="sort_options" aria-label={`Sort: ${sortLabel}`}
+					><Icon name="sort" size={18} /><span class="word">{sortLabel}</span><span class="word"><Icon name="down" size={14} /></span></button
+				></Tip
+			>
+		{/snippet}
+		{#snippet items(M: MenuParts)}
+			<M.RadioGroup value={sort} onValueChange={(v) => onsort(v as SessionSort)}>
+				{#each SESSION_SORTS as o (o.value)}{@render option(M, o.value, o.label, `sort_${o.value}`, false)}{/each}
+			</M.RadioGroup>
+		{/snippet}
+	</Menu>
+	<Menu content={{ align: 'end', 'aria-label': 'Display' }}>
+		{#snippet trigger(props)}
+			<Tip text="Display"
+				><button {...props} class="option-button" data-track="display_options" aria-label="Display"
+					><Icon name="sliders" size={18} /><span class="word">Display</span><span class="word"><Icon name="down" size={14} /></span></button
+				></Tip
+			>
+		{/snippet}
+		{#snippet items(M: MenuParts)}
+			<M.RadioGroup value={layout} onValueChange={(v) => onlayout(v as Layout)}>
+				<M.GroupHeading class="option-heading">Layout</M.GroupHeading>
+				{#each LAYOUTS as o (o.value)}{@render option(M, o.value, o.label, `layout_${o.value}`, true)}{/each}
+			</M.RadioGroup>
+		{/snippet}
+	</Menu>
 </span>
 
 <style>

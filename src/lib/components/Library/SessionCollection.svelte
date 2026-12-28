@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { ContextMenu } from 'bits-ui';
 	import { formatDateTime, formatUsd, plural } from '#lib/client/format.ts';
 	import { isDamaged, thumbUrl } from '#lib/client/library-image.ts';
 	import { nearTracker } from '#lib/client/near.svelte.ts';
 	import { routes } from '#lib/client/routes.ts';
+	import { ContextMenu, type ContextMenuParts } from '#lib/components/Menu/index.ts';
 	import type { SessionCard } from '#lib/types.ts';
 
 	/**
@@ -25,7 +25,7 @@
 		ontick: (id: string, range: boolean) => void;
 		disabled?: boolean;
 		/** The items of a session's menu. */
-		menu: Snippet<[SessionCard]>;
+		menu: Snippet<[ContextMenuParts, SessionCard]>;
 	}
 
 	let { cards, layout = 'grid', working = new Map(), ticked = new Set(), selecting = false, ontick, disabled = false, menu }: Props = $props();
@@ -96,57 +96,54 @@
 	</span>
 {/snippet}
 
-<ContextMenu.Root onOpenChange={opened}>
-	<ContextMenu.Trigger disabled={disabled || !menuFor}>
-		{#snippet child({ props: { disabled: _disabled, tabindex: _tabindex, ...props } })}
-			<ul
-				{...props}
-				class={layout}
-				bind:this={list}
-				onpointerdowncapture={press}
-				onpointerupcapture={() => (touching = false)}
-				onpointercancelcapture={() => (touching = false)}
-				oncontextmenucapture={aim}
-			>
-				{#each cards as card (card.session.id)}
-					{@const id = card.session.id}
-					<li data-id={id} class={{ selecting }} {@attach whenNear(id)}>
-						<label class="tick">
-							<input
-								type="checkbox"
-								id="{uid}-{id}"
-								aria-label="Select {card.session.title || 'Untitled session'}"
-								checked={ticked.has(id)}
-								{disabled}
-								onclick={(e) => (shift = e.shiftKey)}
-								onchange={(e) => change(e, id)}
-							/>
-						</label>
-						{#if selecting}
-							<label class={['item', 'pick', { picked: ticked.has(id), disabled }]} for="{uid}-{id}">{@render body(card)}</label>
-						{:else}
-							<a class="item" href={routes.session(id)} data-track="open_session">{@render body(card)}</a>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/snippet}
-	</ContextMenu.Trigger>
-	<ContextMenu.Portal>
-		<ContextMenu.Content
-			class="menu-content"
-			side="bottom"
-			collisionPadding={8}
-			aria-label="Actions for {menuCard?.session.title || 'Untitled session'}"
-			onCloseAutoFocus={(e) => {
-				e.preventDefault();
-				if (!document.querySelector('dialog[open]')) refocus();
-			}}
+<ContextMenu
+	disabled={disabled || !menuFor}
+	onopenchange={opened}
+	content={{
+		'aria-label': `Actions for ${menuCard?.session.title || 'Untitled session'}`,
+		onCloseAutoFocus: (e) => {
+			e.preventDefault();
+			if (!document.querySelector('dialog[open]')) refocus();
+		}
+	}}
+>
+	{#snippet trigger(props)}
+		<ul
+			{...props}
+			class={layout}
+			bind:this={list}
+			onpointerdowncapture={press}
+			onpointerupcapture={() => (touching = false)}
+			onpointercancelcapture={() => (touching = false)}
+			oncontextmenucapture={aim}
 		>
-			{#if menuCard}{@render menu(menuCard)}{/if}
-		</ContextMenu.Content>
-	</ContextMenu.Portal>
-</ContextMenu.Root>
+			{#each cards as card (card.session.id)}
+				{@const id = card.session.id}
+				<li data-id={id} class={{ selecting }} {@attach whenNear(id)}>
+					<label class="tick">
+						<input
+							type="checkbox"
+							id="{uid}-{id}"
+							aria-label="Select {card.session.title || 'Untitled session'}"
+							checked={ticked.has(id)}
+							{disabled}
+							onclick={(e) => (shift = e.shiftKey)}
+							onchange={(e) => change(e, id)}
+						/>
+					</label>
+					{#if selecting}
+						<label class={['item', 'pick', { picked: ticked.has(id), disabled }]} for="{uid}-{id}">{@render body(card)}</label>
+					{:else}
+						<a class="item" href={routes.session(id)} data-track="open_session">{@render body(card)}</a>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/snippet}
+	{#snippet items(M: ContextMenuParts)}
+		{#if menuCard}{@render menu(M, menuCard)}{/if}
+	{/snippet}
+</ContextMenu>
 
 <style>
 	ul {

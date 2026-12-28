@@ -3,7 +3,7 @@ import { folder, queued } from '#lib/data/context.ts';
 import { handleFolder } from '#lib/data/folder-fsa.ts';
 import { folderContents } from '#lib/data/library.ts';
 import { BROWSER_WORDING, discardBrowserLibrary, freeSpace, newBrowserLibrary, storageRoot, switchBrowserLibrary } from '#lib/data/browser-storage.ts';
-import { checkBackup, restoreInto, writeBackup, type BackupOptions } from '#lib/data/zip-library.ts';
+import type { BackupOptions } from '#lib/data/zip-library.ts';
 
 /**
  * Backing up and restoring the connected library: the zip is built in a temporary file in browser storage, and a
@@ -11,6 +11,15 @@ import { checkBackup, restoreInto, writeBackup, type BackupOptions } from '#lib/
  */
 /** Temporary zips in browser storage, made while a backup runs and kept until it has been saved. */
 const TEMP_ZIP = /^backup-.+\.zip\.part$/;
+
+/** The zip code, downloaded when a backup or restore first needs it: it is large, and most visits need neither. */
+async function zipLibrary() {
+	try {
+		return await import('#lib/data/zip-library.ts');
+	} catch {
+		throw new Error("The part of the app that reads and writes zip files couldn't be loaded. Check the connection, then reload the page and try again.");
+	}
+}
 
 /** Deletes temporary backup zips left in browser storage. */
 export async function discardBackupFiles(): Promise<void> {
@@ -33,6 +42,7 @@ function explainStorage(e: unknown): unknown {
  */
 export function backUpLibrary(opts: BackupOptions = {}): Promise<File> {
 	return queued(async () => {
+		const { writeBackup } = await zipLibrary();
 		await discardBackupFiles();
 		const root = await storageRoot();
 		const name = `backup-${timeStamp()}.zip.part`;
@@ -60,6 +70,7 @@ export type RestoreTarget = { source: 'browser' } | { source: 'picked'; folder: 
 export function restoreLibrary(file: Blob, target: RestoreTarget, opts: BackupOptions = {}): Promise<FileSystemDirectoryHandle> {
 	// Queued so a running change to the connected library finishes before its folder can be replaced.
 	return queued(async () => {
+		const { checkBackup, restoreInto } = await zipLibrary();
 		if (target.source === 'picked') {
 			const into = handleFolder(target.folder);
 			if ((await folderContents(into)) !== 'empty') throw new Error(`"${target.folder.name}" already has files in it. Choose an empty folder to restore into.`);

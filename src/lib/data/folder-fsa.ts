@@ -129,9 +129,11 @@ export function handleFolder(root: FileSystemDirectoryHandle, wording: FolderWor
 			for await (const entry of d.entries()) handles.push(entry);
 			// Reading each file's time is a separate call per file; done side by side, it costs a fraction of reading them.
 			return Promise.all(
-				handles.map(async ([name, h]): Promise<FolderEntry> =>
-					opts.modified && h.kind === 'file' ? { name, kind: 'file', modified: (await (h as FileSystemFileHandle).getFile()).lastModified } : { name, kind: h.kind }
-				)
+				handles.map(async ([name, h]): Promise<FolderEntry> => {
+					if (!opts.modified || h.kind !== 'file') return { name, kind: h.kind };
+					const file = await (h as FileSystemFileHandle).getFile();
+					return { name, kind: 'file', modified: file.lastModified, read: async () => new Uint8Array(await file.arrayBuffer()) };
+				})
 			);
 		},
 		async remove(path, opts = {}) {

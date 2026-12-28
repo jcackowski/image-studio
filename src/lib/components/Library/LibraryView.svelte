@@ -2,7 +2,6 @@
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { ContextMenu, DropdownMenu } from 'bits-ui';
 	import { plural } from '#lib/client/format.ts';
 	import { routes } from '#lib/client/routes.ts';
 	import { rangeTo } from '#lib/client/select-range.ts';
@@ -12,6 +11,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import NameDialog from '#lib/components/NameDialog.svelte';
+	import { Menu, type ContextMenuParts, type MenuParts } from '#lib/components/Menu/index.ts';
 	import MoveDialog from '#lib/components/MoveDialog.svelte';
 	import WorkspaceActions from '#lib/components/WorkspaceActions.svelte';
 	import View from '#lib/components/Studio/View.svelte';
@@ -108,40 +108,34 @@
 	{/snippet}
 	{#snippet phoneHead()}
 		<Tip text="Menu"><button class="bar-button" type="button" data-track="menu" onclick={() => studio.openMenu()}><Icon name="menu" /><span class="visually-hidden">Menu</span></button></Tip>
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class="bar-title" disabled={studio.libBusy}>
-				<span class="bar-title-text">{studio.currentWorkspace.name}</span><Icon name="down" size={16} /><span class="visually-hidden">, workspace actions</span>
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Portal>
-				<DropdownMenu.Content class="menu-content" align="start" sideOffset={4} collisionPadding={8}>
-					<DropdownMenu.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><Icon name="edit" size={16} /><span class="menu-name">Workspace details</span></DropdownMenu.Item>
-					{#if cards.length}<DropdownMenu.Item class="menu-item" onSelect={() => select([], true)}><Icon name="checked" size={16} /><span class="menu-name">Select sessions</span></DropdownMenu.Item>{/if}
-					<!-- Default stays selectable so the reason is read, and choosing it says so again. -->
-					<DropdownMenu.Item class={isDefault ? 'menu-item unavailable' : 'menu-item'} aria-disabled={isDefault ? 'true' : undefined} onSelect={() => studio.askDeleteWorkspace()}>
-						<Icon name="trash" size={16} />
-						<span class="menu-name">Delete workspace</span>
-						{#if isDefault}<span class="menu-meta">Unavailable: there must always be one workspace</span>{/if}
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Portal>
-		</DropdownMenu.Root>
+		<Menu disabled={studio.libBusy}>
+			{#snippet trigger(props)}
+				<button {...props} class="bar-title"><span class="bar-title-text">{studio.currentWorkspace.name}</span><Icon name="down" size={16} /><span class="visually-hidden">, workspace actions</span></button>
+			{/snippet}
+			{#snippet items(M: MenuParts)}
+				<M.Item class="menu-item" onSelect={() => (studio.wsDialog = 'details')}><Icon name="edit" size={16} /><span class="menu-name">Workspace details</span></M.Item>
+				{#if cards.length}<M.Item class="menu-item" onSelect={() => select([], true)}><Icon name="checked" size={16} /><span class="menu-name">Select sessions</span></M.Item>{/if}
+				<!-- Default stays selectable so the reason is read, and choosing it says so again. -->
+				<M.Item class={isDefault ? 'menu-item unavailable' : 'menu-item'} aria-disabled={isDefault ? 'true' : undefined} onSelect={() => studio.askDeleteWorkspace()}>
+					<Icon name="trash" size={16} />
+					<span class="menu-name">Delete workspace</span>
+					{#if isDefault}<span class="menu-meta">Unavailable: there must always be one workspace</span>{/if}
+				</M.Item>
+			{/snippet}
+		</Menu>
 	{/snippet}
 	<section class="panel" aria-label="Sessions" bind:this={panel}>
 		<div class="panel-head">
 			<span class={['split', 'start', { selecting }]} bind:this={start}>
 				<a class="btn primary split-main" href={routes.newSession} data-track="new_session"><Icon name="plus" size={16} />New session</a>
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Tip text="Other ways to start"><button {...props} class="btn primary split-toggle" data-track="new_session_options" aria-label="Other ways to start a session"><Icon name="down" size={16} /></button></Tip>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Portal>
-						<DropdownMenu.Content class="menu-content" customAnchor={start} align="start" sideOffset={4} collisionPadding={8}>
-							<DropdownMenu.Item class="menu-item" data-track="new_session_recipe" onSelect={() => (pickingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">New session from recipe…</span></DropdownMenu.Item>
-						</DropdownMenu.Content>
-					</DropdownMenu.Portal>
-				</DropdownMenu.Root>
+				<Menu content={{ customAnchor: start }}>
+					{#snippet trigger(props)}
+						<Tip text="Other ways to start"><button {...props} class="btn primary split-toggle" data-track="new_session_options" aria-label="Other ways to start a session"><Icon name="down" size={16} /></button></Tip>
+					{/snippet}
+					{#snippet items(M: MenuParts)}
+						<M.Item class="menu-item" data-track="new_session_recipe" onSelect={() => (pickingRecipe = true)}><Icon name="recipe" size={16} /><span class="menu-name">New session from recipe…</span></M.Item>
+					{/snippet}
+				</Menu>
 			</span>
 			{#if selecting}
 				<span class="row side" role="group" aria-label="Ticked sessions">
@@ -161,7 +155,7 @@
 		</div>
 		{#if cards.length}
 			<SessionCollection {cards} layout={studio.libraryLayout} working={studio.workingSessions} ticked={selection?.ids} {selecting} ontick={toggle} disabled={studio.libBusy} {menu} />
-		{:else if !studio.libBusy}
+		{:else if studio.opened && !studio.libBusy}
 			<div class="empty-library">
 				<p><strong>No sessions in {studio.currentWorkspace.name} yet.</strong></p>
 				<p class="hint">A session is one image you work on: describe it, then refine it message by message. Start one with New session.</p>
@@ -170,26 +164,26 @@
 	</section>
 </View>
 
-{#snippet item(icon: 'arrow' | 'external' | 'edit' | 'move' | 'checked' | 'checklist' | 'check' | 'trash', name: string, onSelect: () => void, track?: string)}
-	<ContextMenu.Item class={['menu-item', { 'menu-danger': icon === 'trash' }]} data-track={track} {onSelect}><Icon name={icon} size={16} /><span class="menu-name">{name}</span></ContextMenu.Item>
+{#snippet item(M: ContextMenuParts, icon: 'arrow' | 'external' | 'edit' | 'move' | 'checked' | 'checklist' | 'check' | 'trash', name: string, onSelect: () => void, track?: string)}
+	<M.Item class={['menu-item', { 'menu-danger': icon === 'trash' }]} data-track={track} {onSelect}><Icon name={icon} size={16} /><span class="menu-name">{name}</span></M.Item>
 {/snippet}
 
-{#snippet menu(card: SessionCard)}
+{#snippet menu(M: ContextMenuParts, card: SessionCard)}
 	{@const id = card.session.id}
 	{#if picked.length > 1 && selection?.ids.has(id)}
-		{@render item('move', `Move ${plural(picked.length, 'session')} to…`, () => (moving = picked), 'move_sessions')}
-		{@render item('checklist', 'Select all', selectAll)}
-		{@render item('check', 'Done selecting', stopSelecting)}
-		<ContextMenu.Separator class="menu-sep" />
-		{@render item('trash', `Delete ${plural(picked.length, 'session')}…`, () => (deleting = picked), 'delete_sessions')}
+		{@render item(M, 'move', `Move ${plural(picked.length, 'session')} to…`, () => (moving = picked), 'move_sessions')}
+		{@render item(M, 'checklist', 'Select all', selectAll)}
+		{@render item(M, 'check', 'Done selecting', stopSelecting)}
+		<M.Separator class="menu-sep" />
+		{@render item(M, 'trash', `Delete ${plural(picked.length, 'session')}…`, () => (deleting = picked), 'delete_sessions')}
 	{:else}
-		{@render item('arrow', 'Open', () => goto(routes.session(id)), 'open_session')}
-		{@render item('external', 'Open in new tab', () => window.open(routes.session(id), '_blank', 'noopener'), 'open_session_tab')}
-		{@render item('edit', 'Rename…', () => (renaming = card), 'rename_session')}
-		{@render item('move', 'Move to…', () => (moving = [card]), 'move_session')}
-		{#if !selection?.ids.has(id)}{@render item('checked', 'Select', () => toggle(id, false))}{/if}
-		<ContextMenu.Separator class="menu-sep" />
-		{@render item('trash', 'Delete…', () => (deleting = [card]), 'delete_session')}
+		{@render item(M, 'arrow', 'Open', () => goto(routes.session(id)), 'open_session')}
+		{@render item(M, 'external', 'Open in new tab', () => window.open(routes.session(id), '_blank', 'noopener'), 'open_session_tab')}
+		{@render item(M, 'edit', 'Rename…', () => (renaming = card), 'rename_session')}
+		{@render item(M, 'move', 'Move to…', () => (moving = [card]), 'move_session')}
+		{#if !selection?.ids.has(id)}{@render item(M, 'checked', 'Select', () => toggle(id, false))}{/if}
+		<M.Separator class="menu-sep" />
+		{@render item(M, 'trash', 'Delete…', () => (deleting = [card]), 'delete_session')}
 	{/if}
 {/snippet}
 

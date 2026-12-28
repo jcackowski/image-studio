@@ -2,8 +2,10 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { endBoot } from '#lib/client/boot.ts';
 	import { clampWidth, readWidth, writeWidth } from '#lib/client/panel-width.ts';
 	import { prefStore } from '#lib/client/prefs.ts';
+	import { setReportError } from '#lib/client/report-error.ts';
 	import { viewOf } from '#lib/client/routes.ts';
 	import { MAX_NAME_LENGTH } from '#lib/data/workspaces.ts';
 	import { plural } from '#lib/client/format.ts';
@@ -29,9 +31,17 @@
 
 	// One studio per connection: the layout remounts this component when another folder is connected.
 	const studio = setStudio(new StudioState());
+	setReportError((text) => studio.sayError(text));
 	const view = $derived(viewOf(page.route.id));
 	/** Only a library kept in browser storage needs reminding: it has no copy anywhere else. */
 	const inBrowser = getConnection().place.kind === 'browser';
+
+	/** The view has something to show: a session once it is open, the Library once its sessions are read, any other at once. */
+	const showing = $derived(view === 'session' ? studio.cur !== null : view !== 'library' || studio.opened);
+	// An effect because the loading mark it takes away is outside the app, in app.html.
+	$effect(() => {
+		if (showing) endBoot();
+	});
 
 	onMount(() => {
 		loadPanelWidths();

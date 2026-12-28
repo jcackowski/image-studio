@@ -2,6 +2,8 @@ import { serial, type Folder } from '#lib/data/folder.ts';
 
 /** The library folder and OpenRouter key this page is using, set once setup is complete. */
 let current: Folder | null = null;
+/** The folder `current` announces changes to. */
+let connected: Folder | null = null;
 let key = '';
 
 /** A change to the folder, as the rest of the page hears about it. */
@@ -58,7 +60,10 @@ function announcing(folder: Folder): Folder {
 	};
 }
 
+/** Connects a folder, or none. Connecting the one already connected changes nothing, so what was read of it is kept. */
 export function useFolder(folder: Folder | null): void {
+	if (folder && folder === connected) return;
+	connected = folder;
 	current = folder && announcing(folder);
 	announce({ kind: 'reset' });
 }

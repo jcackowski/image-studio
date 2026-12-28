@@ -49,7 +49,7 @@ export function memoryFolder(initial: Record<string, Uint8Array | string> = {}):
 				const [name, ...rest] = f.slice(prefix.length).split('/');
 				if (seen.has(name)) continue;
 				const isFile = rest.length === 0;
-				seen.set(name, isFile && opts.modified ? { name, kind: 'file', modified: modified.get(f) } : { name, kind: isFile ? 'file' : 'directory' });
+				seen.set(name, isFile && opts.modified ? { name, kind: 'file', modified: modified.get(f), read: async () => new Uint8Array(files.get(f)!) } : { name, kind: isFile ? 'file' : 'directory' });
 			}
 			for (const d of dirs) {
 				if (!d.startsWith(prefix)) continue;

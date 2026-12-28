@@ -40,8 +40,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { DropdownMenu } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
+	import { Menu, type MenuParts } from '#lib/components/Menu/index.ts';
 
 	/**
 	 * The message box's heading row: what the next message works on (its thumbnail, number and how it is changed:
@@ -58,34 +58,32 @@
 <div class="head" role="group" aria-labelledby="{uid}-what">
 	<div class="row">
 		{#if hasItems}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger class="what trigger" {disabled}>
-					{@render state()}<Icon name="down" size={14} /><span class="visually-hidden">, change the working image</span>
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content class="work-menu" align="start" sideOffset={4}>
-						{#each groups as group, g (g)}
-							{#if g}<DropdownMenu.Separator class="menu-sep" />{/if}
-							<DropdownMenu.RadioGroup value={group.items.some((i) => i.uid === current) ? (current ?? '') : ''} onValueChange={(v) => v && onwork(v)}>
-								<DropdownMenu.GroupHeading class="work-menu-h">{group.heading}</DropdownMenu.GroupHeading>
-								{#each group.items as item (item.uid)}
-									<DropdownMenu.RadioItem class="work-menu-item" value={item.uid}>
-										{#snippet children({ checked })}
-											<span class={['work-menu-dot', { checked }]} aria-hidden="true"></span>
-											<span class="work-menu-thumb">{#if item.thumb}<img src={item.thumb} alt="" />{/if}</span>
-											<span class="work-menu-text">
-												<span class="mono work-menu-seq">#{item.seq}</span>
-												{#if item.parentSeq !== null}<span class="work-menu-from">from #{item.parentSeq}</span>{/if}
-											</span>
-											{#if checked}<span class="work-menu-tag">Working on</span>{/if}
-										{/snippet}
-									</DropdownMenu.RadioItem>
-								{/each}
-							</DropdownMenu.RadioGroup>
-						{/each}
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
-			</DropdownMenu.Root>
+			<Menu {disabled} content={{ class: 'work-menu', collisionPadding: 0 }}>
+				{#snippet trigger(props)}
+					<button {...props} class="what trigger">{@render state()}<Icon name="down" size={14} /><span class="visually-hidden">, change the working image</span></button>
+				{/snippet}
+				{#snippet items(M: MenuParts)}
+					{#each groups as group, g (g)}
+						{#if g}<M.Separator class="menu-sep" />{/if}
+						<M.RadioGroup value={group.items.some((i) => i.uid === current) ? (current ?? '') : ''} onValueChange={(v) => v && onwork(v)}>
+							<M.GroupHeading class="work-menu-h">{group.heading}</M.GroupHeading>
+							{#each group.items as item (item.uid)}
+								<M.RadioItem class="work-menu-item" value={item.uid}>
+									{#snippet children({ checked })}
+										<span class={['work-menu-dot', { checked }]} aria-hidden="true"></span>
+										<span class="work-menu-thumb">{#if item.thumb}<img src={item.thumb} alt="" />{/if}</span>
+										<span class="work-menu-text">
+											<span class="mono work-menu-seq">#{item.seq}</span>
+											{#if item.parentSeq !== null}<span class="work-menu-from">from #{item.parentSeq}</span>{/if}
+										</span>
+										{#if checked}<span class="work-menu-tag">Working on</span>{/if}
+									{/snippet}
+								</M.RadioItem>
+							{/each}
+						</M.RadioGroup>
+					{/each}
+				{/snippet}
+			</Menu>
 		{:else}
 			<p class="what">{@render state()}</p>
 		{/if}
