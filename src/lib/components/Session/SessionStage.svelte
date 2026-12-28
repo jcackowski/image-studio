@@ -445,7 +445,6 @@
 			{@const url = thumbUrl(item.files[0], item.sha256[0])}
 			{@const damaged = isDamaged(item.files[0])}
 			<li class={['frame', { selected: isCurrent, viewed: isViewed }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-				{#if isCurrent}<span class="glint" aria-hidden="true"></span>{/if}
 				<button class="thumb" data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
 					{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
 					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', working on' : ''}{isViewed ? ', viewing' : ''}, show it large</span>
@@ -930,44 +929,23 @@
 	.frame[draggable='true'] {
 		cursor: grab;
 	}
-	.frame.selected {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-	/*
-	 * Light glinting off the working image's edge: two slanted streaks cross the card, then rest. The mask leaves only a
-	 * ring as wide as the edge, which stays solid under them.
-	 */
-	.glint {
-		display: none;
-		position: absolute;
-		inset: -1px;
-		padding: 2px;
-		border-radius: var(--r-control);
-		overflow: hidden;
-		pointer-events: none;
-		mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-	}
-	/* As wide as the card, so the sweep's percentages clear it at any size; the streaks are at its left end. */
-	.glint::before {
+	/* The working image's edge, drawn on its own layer so it can pulse without fading the card. */
+	.frame.selected::after {
 		content: '';
 		position: absolute;
-		inset: 0;
-		background: linear-gradient(90deg, #fff 0 26px, transparent 26px 34px, #fff 34px 40px, transparent 40px);
-		opacity: 0.5;
-		transform: translateX(-110%) skewX(-24deg);
-		animation: glint 6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+		inset: -1px;
+		border: 2px solid var(--accent);
+		border-radius: var(--r-control);
+		pointer-events: none;
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		.glint {
-			display: block;
+		.frame.selected::after {
+			animation: pulse 2.5s ease-in-out infinite;
 		}
 	}
-	/* The sweep takes 0.8 s; the rest of the loop is still. */
-	@keyframes glint {
-		13.33%,
-		100% {
-			transform: translateX(150%) skewX(-24deg);
+	@keyframes pulse {
+		50% {
+			opacity: 0.5;
 		}
 	}
 	/* The image on the stage while it is only being viewed: a quiet grey edge, so the working image's accent stands out. */
