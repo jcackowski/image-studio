@@ -6,7 +6,7 @@ import * as lib from '#lib/data/library.ts';
 import { ANY_SESSION, memoryLibrary, resultMeta } from '#lib/data/test-library.ts';
 import { createRecipe, getRecipe } from '#lib/data/recipes.ts';
 import { resultSaved, setAspect } from '#lib/session-changes.ts';
-import { createSession, deleteSessionForever, emptyTrashedSessions, finishMoves, getSession, listSessions, listTrashedSessions, moveSession, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, sessionWorkspaces, trashSession, workingOf } from '#lib/data/sessions.ts';
+import { createSession, deleteSessionForever, emptyTrashedSessions, finishMoves, getSession, listSessions, listTrashedSessions, moveSession, newSessionId, renameSession, restoreSession, resultIn, saveSession, sessionCards, sessionItems, sessionResults, sessionWorkspaces, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { createWorkspace } from '#lib/data/workspaces.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -27,6 +27,14 @@ describe('sessions', () => {
 		expect(s).toMatchObject({ format: FORMATS.session, workspace: 'default', title: 'Fox in snow', trashedAt: null, working: { kind: 'new-shot' }, references: [], restyle: null, chat: [] });
 		expect((await listSessions('default')).sessions).toEqual([s]);
 		expect(await getSession('default', s.id)).toEqual(s);
+	});
+
+	it('keeps the id a session was set up with, unless another session has it', async () => {
+		const id = newSessionId();
+		expect((await createSession('default', { id })).id).toBe(id);
+		const other = await createSession('default', { id, title: 'Other' });
+		expect(other.id).not.toBe(id);
+		expect((await getSession('default', id)).title).toBe('');
 	});
 
 	it('lists the most recently changed session first', async () => {

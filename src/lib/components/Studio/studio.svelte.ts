@@ -251,7 +251,7 @@ export class StudioState {
 	/** A composer for a new session in a workspace, not yet written: the first image model, and the workspace's Clean up model. */
 	makeComposer(ws: string): Composer {
 		const target = this.chain[0] ?? '';
-		const draft = blankSession(ws, '', new Date().toISOString(), {
+		const draft = blankSession(ws, api.newSessionId(), new Date().toISOString(), {
 			target,
 			newImage: this.fitFor(this.lastNewImage(), target),
 			cleanupModel: this.workspaces.find((w) => w.id === ws)?.cleanupModel ?? null

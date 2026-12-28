@@ -49,7 +49,7 @@ async function details(workspace: string): Promise<WorkspaceDetails> {
 	const { description, rules } = await requireWorkspace(workspace);
 	return { description, rules };
 }
-export { createSession, deleteSessionForever, getSession, moveSession, renameSession, restoreSession, saveSession, sessionCards, sessionItems, trashSession, workingOf } from '#lib/data/sessions.ts';
+export { createSession, deleteSessionForever, getSession, moveSession, newSessionId, renameSession, restoreSession, saveSession, sessionCards, sessionItems, trashSession, workingOf } from '#lib/data/sessions.ts';
 import { emptyTrashedSessions, finishMoves, listTrashedSessions, sessionWorkspaces } from '#lib/data/sessions.ts';
 
 /** Moves one result to the trash. */
