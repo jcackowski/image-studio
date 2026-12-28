@@ -45,7 +45,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt or reply changes, so cached replies are not reused. */
-export const CLEANUP_PROMPT_VERSION = 12;
+export const CLEANUP_PROMPT_VERSION = 13;
 
 /** How many times Clean up may ask before it has to settle the rest itself. */
 export const CLEANUP_MAX_ROUNDS = 4;

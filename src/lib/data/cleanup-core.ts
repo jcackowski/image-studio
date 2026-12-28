@@ -52,6 +52,10 @@ export function allowed(target: CatalogModel, name: string): string[] | null {
 	return spec?.type === 'enum' ? spec.values.map(String) : null;
 }
 
+/** How an edit is worded: a long description of everything in view makes the image model redraw things that should stay. */
+const SHORT =
+	'Keep it short, normally under 60 words: what changes and how it should end up, then one plain sentence naming what must stay exactly as it is. Do not describe what is already there, except to say which thing you mean.';
+
 /** What the request is, and what the rewrite has to be, for each kind of message. */
 function kindOf(input: CleanupInput): { about: string; rewrite: string[] } {
 	if (input.marks) {
@@ -59,7 +63,8 @@ function kindOf(input: CleanupInput): { about: string; rewrite: string[] } {
 			about:
 				'The person has marked areas of an existing image, each with a note saying what to change there. Image 1 is that image. Image 2 is a copy with numbered coloured outlines showing where each note applies; the outlines are not part of the picture. Any further images are references.',
 			rewrite: [
-				'"notes" holds one rewritten note per marked area, in number order. Each says what to change in its area, how it should look, and what there stays as it is.',
+				'"notes" holds one rewritten note per marked area, in number order.',
+				SHORT,
 				'Areas can go to the image model in separate requests, each with only its own notes and a cut-out of the image round it. So each note must make sense alone: repeat what it needs from another note, and say what things are rather than pointing at another area by number.'
 			]
 		};
@@ -68,7 +73,8 @@ function kindOf(input: CleanupInput): { about: string; rewrite: string[] } {
 		return {
 			about: 'The person wants to change an existing image. Image 1 is that image. Any further images are references.',
 			rewrite: [
-				'"prompt" is one plain, direct instruction saying what to change in image 1, where, and how it should look. Describe image 1 only as far as needed to say where a change goes.'
+				'"prompt" is one plain, direct instruction for changing image 1.',
+				SHORT
 			]
 		};
 	}
@@ -92,8 +98,8 @@ export function systemPrompt(input: CleanupInput): string {
 		'How to read the request:',
 		'1. Work out what the person is trying to achieve, beyond their literal words. Put it in "goal", in one sentence.',
 		'2. Look closely at the images, and read every note, reference and rule together, as one request.',
-		'3. Look for anything that works against something else: one part of the request against another, against a rule, or against what the images show. Check in particular whether something the person asks to keep is what stands in the way of their goal. List each in "conflicts". Never settle a conflict silently: ask which side gives way, and suggest the answer that serves the goal.',
-		'4. Imagine several careful artists each carrying out the request exactly as written. Wherever their images would look clearly different from each other, something is undecided. Name each such point in "open", in a few words.',
+		'3. Look for anything that works against something else: one part of the request against another, against a rule, or against what the images show. Check in particular whether something the person asks to keep is what stands in the way of their goal. Then check that everything asked for and everything kept could be true together in one believable picture, with each thing still having the room and support it needs. List each problem in "conflicts". Never settle a conflict silently: ask which side gives way, and suggest the answer that serves the goal.',
+		'4. Imagine several careful artists each carrying out the request exactly as written. Wherever their images would look clearly different from each other, something is undecided. Name each such point in "open", in a few words. What a reference is for is undecided too, unless the request or the images make it plain.',
 		'',
 		'Asking:',
 		`- Ask about the conflicts and open points that would change the image most, at most ${MAX_QUESTIONS} at a time, the most important first. Put related points in one question.`,
@@ -106,7 +112,7 @@ export function systemPrompt(input: CleanupInput): string {
 		'- Always give the finished rewrite, ready to send now. Use the answers so far, and your suggested options for whatever is still open.',
 		...kind.rewrite.map((r) => `- ${r}`),
 		'- Keep every concrete detail the person gave, and any wording that must appear in the image exactly as they wrote it. Add nothing they did not ask for, unless the change cannot work without it.',
-		'- Say what should be seen, not what went wrong before. Refer to a reference by what it shows and what to take from it, never by file name.',
+		'- Say what should be seen, not what went wrong before. For each reference, say by its image number what to copy from it, never by file name.',
 		...(input.marks
 			? []
 			: [

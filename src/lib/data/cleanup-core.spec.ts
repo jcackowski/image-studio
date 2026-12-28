@@ -106,6 +106,12 @@ describe('buildCleanupBody', () => {
 		expect(keys).not.toContain('prompt');
 	});
 
+	it('asks for short rewrites of changes, but not of a new image', () => {
+		expect(systemPrompt(marked)).toContain('Keep it short');
+		expect(systemPrompt({ ...input, edit: true })).toContain('Keep it short');
+		expect(systemPrompt(input)).not.toContain('Keep it short');
+	});
+
 	it('carries on the conversation with each reply and its answers', () => {
 		const messages = buildCleanupBody({ ...marked, rounds: [round()] }, 'm').messages;
 		expect(messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
