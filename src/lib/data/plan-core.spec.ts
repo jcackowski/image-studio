@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answerText, chosenAspect, parsePrompt, parseQuestions, parseStart, promptBody, questionsBody, startBody } from '#lib/data/plan-core.ts';
+import { answerText } from '#lib/questions.ts';
+import { chosenAspect, parsePrompt, parseQuestions, parseStart, promptBody, questionsBody, startBody } from '#lib/data/plan-core.ts';
 import type { CatalogModel, PlanQuestion, WorkspaceDetails } from '#lib/types.ts';
 
 const target: CatalogModel = {

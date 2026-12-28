@@ -10,6 +10,7 @@
 	import BrowserSection from '#lib/components/Setup/BrowserSection.svelte';
 	import View from '#lib/components/Studio/View.svelte';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
+	import CleanupSection from './CleanupSection.svelte';
 	import FallbackSection from './FallbackSection.svelte';
 	import BackupSection from './BackupSection.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
@@ -199,8 +200,13 @@
 		<BackupSection {locked} {lockedHint} />
 	</section>
 
+	<section class="panel" aria-labelledby="{uid}-cleanup">
+		<h2 id="{uid}-cleanup" class="panel-title">Clean up model</h2>
+		<CleanupSection titleId="{uid}-cleanup" />
+	</section>
+
 	<section class="panel" aria-labelledby="{uid}-slow">
-		<h2 id="{uid}-slow" class="panel-title">Paid fallback for Clean up and Plan image</h2>
+		<h2 id="{uid}-slow" class="panel-title">Paid fallback for free models</h2>
 		<FallbackSection />
 	</section>
 

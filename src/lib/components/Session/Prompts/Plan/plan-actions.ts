@@ -67,7 +67,7 @@ export async function startPlan(s: S, c: Composer) {
 	if (!got) return;
 	const { summary, assumed, moment } = got.value;
 	c.planning = { story, model: got.model, summary, assumed, questions: [moment], answers: [{ choice: moment.default }], step: 0, restFor: null };
-	c.status = `${got.note} Answer a few questions about the image, or skip the rest at any point.`.trim();
+	c.status = got.note;
 }
 
 export function answer(c: Composer, a: PlanAnswer) {

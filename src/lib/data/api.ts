@@ -4,11 +4,12 @@
  */
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
-import type { AccountUsage, Aspect, CleanupResult, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace, WorkspaceDetails } from '#lib/types.ts';
+import type { AccountUsage, Aspect, CleanupResult, CleanupRound, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace, WorkspaceDetails } from '#lib/types.ts';
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
 import type { RecipeLines } from '#lib/request-plan.ts';
 import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
+import type { CleanupMarks } from '#lib/data/cleanup-core.ts';
 import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
 import { rewriteRecipeLine as runRewriteRecipeLine } from '#lib/data/recipe-lines.ts';
 import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
@@ -160,6 +161,12 @@ export interface CleanupRequest {
 	targetModel: string;
 	/** A message about the current image (image 1): the reply is an instruction for what to change. */
 	edit?: boolean;
+	/** Marked changes on image 1, with its outlined copy as image 2; the message itself is then empty. */
+	marks?: CleanupMarks;
+	/** The questions asked so far, with their answers. */
+	rounds?: CleanupRound[];
+	/** Settle what is open instead of asking more. */
+	finish?: boolean;
 	/** The Keep lines and notes from recipes, which the rewrite must not contradict (see cleanupInput). */
 	recipes: RecipeLines;
 	/** Tried first; the free chain follows. */
@@ -197,6 +204,9 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 			refs: (body.refs ?? []).map((r) => ({ id: r.id, url: r.preview })),
 			target,
 			edit: body.edit,
+			marks: body.marks,
+			rounds: body.rounds,
+			finish: body.finish,
 			recipes: body.recipes,
 			workspace: await details(body.workspace)
 		},

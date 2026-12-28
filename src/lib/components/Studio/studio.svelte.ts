@@ -4,6 +4,7 @@ import { goto } from '$app/navigation';
 import * as api from '#lib/data/api.ts';
 import { Composer } from '#lib/client/composer.svelte.ts';
 import { plural, shortModel } from '#lib/client/format.ts';
+import { CHEAP_CLEANUP_MODEL, DEFAULT_CLEANUP_MODEL } from '#lib/config.ts';
 import { readFallbackModel, resolveFallbackModel, writeFallbackModel } from '#lib/client/fallback.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
@@ -14,6 +15,7 @@ import { blankSession, DEFAULT_SHAPE, fitShape, setCleanupModel, setTarget } fro
 import { askedShape, nextMessage, shapeSettled, markedMessage, type CleanupNotes, type NextMessage } from '#lib/session-request.ts';
 import { TrashState } from '#lib/components/Trash/trash.svelte.ts';
 import { FORMATS } from '#lib/types.ts';
+import { cleanupModelFor, mustAsk, readCleanupChoice, writeCleanupChoice, type CleanupChoice } from '#lib/client/cleanup-choice.ts';
 import { track } from '#lib/client/analytics.ts';
 import type { CleanupModelInfo, ModelInfo, Recipe, Session, SessionCard, SessionItem, Shape, SkippedFile, Workspace, WorkspaceEdit } from '#lib/types.ts';
 
@@ -53,6 +55,11 @@ export class StudioState {
 	/** The backup actually used, and whether the saved one has left OpenRouter's list. */
 	readonly paidFallback = $derived(resolveFallbackModel(this.paidFallbackSaved, this.chatModels));
 	readonly paidFallbackName = $derived(this.chatModels.find((m) => m.id === this.paidFallback.id)?.name ?? shortModel(this.paidFallback.id));
+
+	/** Which model Clean up starts with in this browser: the paid default, the cheaper one or free; null until it has been asked. */
+	cleanupChoice = $state(readCleanupChoice());
+	readonly cleanupDefaultName = $derived(this.#plainName(DEFAULT_CLEANUP_MODEL));
+	readonly cleanupCheapName = $derived(this.#plainName(CHEAP_CLEANUP_MODEL));
 
 	/** The workspace the Library, its sessions and Trash act on. */
 	workspace = $state('default');
@@ -96,6 +103,8 @@ export class StudioState {
 	readonly anyTaskRunning = $derived([...this.composers.values()].some((c) => c.busy !== ''));
 	/** The open session is busy, or the Library is changing. */
 	readonly isBusy = $derived((this.cur?.busy ?? '') !== '' || this.libBusy);
+	/** Also true while Clean up has questions open: what they are about can't change until they are answered or stopped. */
+	readonly isLocked = $derived(this.isBusy || (this.cur?.cleaning ?? null) !== null);
 
 
 	// ---------- Messages ----------
@@ -116,6 +125,27 @@ export class StudioState {
 	setPaidFallback(id: string) {
 		writeFallbackModel(id);
 		this.paidFallbackSaved = readFallbackModel();
+	}
+
+	/** A chat model's name without its maker: "Claude Opus 5.6". */
+	#plainName(id: string): string {
+		return this.chatModels.find((m) => m.id === id)?.name.replace(/^[^:]+: /, '') ?? shortModel(id);
+	}
+
+	/** Saves which model Clean up starts with in this browser. */
+	setCleanupChoice(choice: CleanupChoice) {
+		writeCleanupChoice(choice);
+		this.cleanupChoice = choice;
+	}
+
+	/** The model a session's Clean up starts with. */
+	cleanupModelOf(c: Composer): string {
+		return cleanupModelFor(c.session.cleanupModel, this.cleanupChoice);
+	}
+
+	/** Whether Clean up in a session first asks about the paid default. */
+	asksCleanupModel(c: Composer): boolean {
+		return mustAsk(c.session.cleanupModel, this.cleanupChoice);
 	}
 
 	// ---------- Start-up ----------
@@ -464,9 +494,9 @@ export class StudioState {
 		return isMarking(c) ? this.markedPlan(c, modelId, null) : this.nextMessage(c, modelId, cleaned);
 	}
 
-	/** The next message as marked changes (markedMessage); `guide` is the saved guide, null until Send draws it. */
-	markedPlan(c: Composer, modelId = c.session.target, guide: { id: string; path: string } | null = null): NextMessage {
-		return markedMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned: null }, guide);
+	/** The next message as marked changes (markedMessage); `guide` is the saved guide, null until Send draws it, and `cleaned` the cleanup of their notes. */
+	markedPlan(c: Composer, modelId = c.session.target, guide: { id: string; path: string } | null = null, cleaned: CleanupNotes | null = c.cleanupNotes): NextMessage {
+		return markedMessage({ session: c.session, items: c.items, maxRefs: this.maxRefs(modelId), cleaned }, guide);
 	}
 
 	/** Frees a paid image that couldn't be saved. */

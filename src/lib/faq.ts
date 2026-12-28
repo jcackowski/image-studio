@@ -103,7 +103,8 @@ export const FAQ: FaqGroup[] = [
 			},
 			{
 				q: 'What does Clean up do?',
-				a: ['**Clean up** rewrites your message so the image model understands it better, using a free model by default. You can edit the result or choose **Undo cleanup**. It never sends anything on its own.']
+				a: ['**Clean up** reads your message, or all your marked changes together, with the images. If something is unclear or pulls two ways, it asks a few questions first. Then it rewrites your words so the image model understands them better. You can edit the result or choose **Undo cleanup**. It never sends an image on its own.',
+					'The first time, it asks which model to use: a paid one (about 3–7¢ each time), a slower one that costs under 1¢ a reply, or a free one. You can change that in **Settings**.']
 			},
 			{
 				q: 'Why can’t I send my long text?',
@@ -138,7 +139,7 @@ export const FAQ: FaqGroup[] = [
 				q: 'How much does an image cost?',
 				a: [
 					'It depends on the model and size. **Advanced**, under the text box, shows an estimate before you send, and each image shows what it actually cost.',
-					'Clean up, Plan image and naming references use free models by default.'
+					'Plan image and naming references use free models by default. Clean up uses a paid model, about 3–7¢ each time, unless you choose the cheaper one or the free ones.'
 				]
 			},
 			{

@@ -1,7 +1,8 @@
 import type { BeforeRestore } from '#lib/session-changes.ts';
 import type { CleanupNotes, NextMessage } from '#lib/session-request.ts';
 import type { Mark } from '#lib/marks.ts';
-import type { ChatEntry, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
+import type { RecipeLines } from '#lib/request-plan.ts';
+import type { ChatEntry, CleanupReply, CleanupRound, ClientRef, FallbackOption, PlanAnswer, PlanQuestion, Preview, Session, SessionItem, Shape, UnsavedResult } from '#lib/types.ts';
 
 export type Busy = '' | 'loading' | 'upload' | 'cleanup' | 'plan' | 'generate';
 
@@ -65,6 +66,47 @@ export interface Held {
 export interface Cleaned extends CleanupNotes {
 	/** Your text before the cleanup. */
 	original: string;
+	/** Your marks before it, when it rewrote their notes; null when it rewrote the text. */
+	marks: Mark[] | null;
+	/** What its calls cost together; 0 for free models and reused replies. */
+	costUsd: number;
+	/** The shape it chose for the image, or empty when it left yours. */
+	shape: string;
+}
+
+/** What a cleanup was started from, kept so later rounds and Undo use the same. */
+export interface CleanupSource {
+	text: string;
+	/** The marked changes it is about, or null for the text. */
+	marks: Mark[] | null;
+	/** The area numbers that go to the image model in one request, for each request. */
+	groups: number[][];
+	/** The images it is sent, in the image request's order. */
+	refs: { id: string; preview: string }[];
+	edit: boolean;
+	recipes: RecipeLines;
+	/** The image model. */
+	target: string;
+	/** The working image's uid, or null for a new image. */
+	working: string | null;
+}
+
+/** Clean up's questions on screen: one round of them, after the rounds already answered. */
+export interface Cleaning {
+	source: CleanupSource;
+	rounds: CleanupRound[];
+	/** The reply asking the questions, with a rewrite that takes the suggested answers. */
+	reply: CleanupReply;
+	/** One per question, starting at the model's pick. */
+	answers: PlanAnswer[];
+	/** The question on screen. */
+	step: number;
+	/** The model that asked. */
+	model: string;
+	/** What the calls so far cost. */
+	costUsd: number;
+	/** Why the last answers couldn't be sent, shown with the questions; empty otherwise. */
+	error: string;
 }
 
 /** What a message put back in the box with Try again replaced, so it can be undone. */
@@ -113,6 +155,10 @@ export class Composer {
 	previews = $state<Record<string, string>>({});
 	text = $state('');
 	cleaned = $state<Cleaned | null>(null);
+	/** Clean up's open questions; each change replaces the whole object. */
+	cleaning = $state.raw<Cleaning | null>(null);
+	/** The first Clean up in this browser is asking whether to use the paid model. */
+	choosingCleanup = $state(false);
 	planning = $state<Planning | null>(null);
 	planned = $state<Planned | null>(null);
 	/** The sent message in the box, put there by Try again, until it is sent or another image is worked on. */
@@ -147,10 +193,12 @@ export class Composer {
 
 	/**
 	 * Ends what belongs to the image worked on or the shot: marked areas, a whole-image change, a reshape, a chosen
-	 * shape, and a message put back to try again.
+	 * shape, a message put back to try again, and a cleanup of the marked notes or its open questions.
 	 */
 	endChange() {
 		this.marks = [];
+		this.cleaning = null;
+		if (this.cleaned?.marks) this.cleaned = null;
 		this.retried = null;
 		this.wholeImage = false;
 		this.reshape = { aspect: '', resolution: '' };
@@ -187,8 +235,9 @@ export class Composer {
 		return this.session.workspace;
 	}
 
-	/** The cleanup the text in the box is credited to: the last Clean up, or the one a message being tried again had. */
+	/** The cleanup the marked notes, or the text in the box, are credited to: the last Clean up, or for text the one a message being tried again had. */
 	get cleanupNotes(): CleanupNotes | null {
+		if (this.marks.length) return this.cleaned?.marks ? this.cleaned : null;
 		return this.cleaned ?? this.retried?.cleaned ?? null;
 	}
 

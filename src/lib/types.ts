@@ -362,9 +362,45 @@ export interface MarkedUse {
 	crops: MarkedCrop[];
 }
 
+/** A question Clean up asks about a request, with the numbers of the marked areas it concerns (none for a typed message). */
+export interface CleanupQuestion {
+	marks: number[];
+	question: string;
+	options: PlanOption[];
+	/** The option the model would pick, preselected. */
+	default: number;
+}
+
+/**
+ * One reply from Clean up. The rewrite is always complete: it uses the answers so far and the model's own picks for
+ * the rest, so it can be sent as it is. The request is settled when there are no questions.
+ */
+export interface CleanupReply {
+	/** What the model takes the person to be after. */
+	goal: string;
+	/** What works against something else in the request. */
+	conflicts: string[];
+	/** Short names of what is still undecided. */
+	open: string[];
+	questions: CleanupQuestion[];
+	/** The rewritten message; empty for marked changes. */
+	prompt: string;
+	/** The rewritten note of each marked area, in order; empty for a typed message. */
+	notes: string[];
+	/** A short title for the image; never for marked changes. */
+	title?: string;
+	suggested: Draft['suggested'];
+}
+
+/** A round of Clean up's questions and the answers to them, one per question. */
+export interface CleanupRound {
+	reply: CleanupReply;
+	answers: PlanAnswer[];
+}
+
 export type CleanupResult =
-	| { ok: true; draft: Draft; model: string; cached: boolean; attempts: Attempt[] }
-	| { ok: false; attempts: Attempt[]; message: string };
+	| { ok: true; reply: CleanupReply; model: string; cached: boolean; costUsd: number; attempts: Attempt[] }
+	| { ok: false; attempts: Attempt[]; message: string; stopped?: boolean };
 
 /** One line of usage/usage.jsonl in the library folder: a billable or free OpenRouter call. */
 export interface UsageEntry {

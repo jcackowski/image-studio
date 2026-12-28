@@ -213,7 +213,7 @@ export function markedMessage(input: NextMessageInput, guide: { id: string; path
 		keepPlan: { lines: [], notes: [] },
 		recipes: [],
 		suggested: fromCleanup({ key: item.uid, settings: item.settings }, null).suggested,
-		cleanedBy: null,
+		cleanedBy: fromCleanup({ key: item.uid, settings: item.settings }, input.cleaned).cleanedBy ?? null,
 		marked: true
 	};
 }

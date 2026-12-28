@@ -5,6 +5,7 @@
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import Tip from '#lib/components/Tip.svelte';
 	import Progress from '../Progress.svelte';
+	import Question from '../Question.svelte';
 	import { answer, back, cancelPlan, finish, next, removeAssumed } from './plan-actions.ts';
 
 	/** Plan image's questions, one at a time, in place of the message box while planning. */
@@ -27,24 +28,6 @@
 	const restKnown = $derived(plan.restFor === JSON.stringify(plan.answers[0]));
 	const last = $derived(restKnown && plan.step === plan.questions.length - 1);
 	const topicLabel = (t: PlanTopic) => (t === 'moment' ? 'Moment' : t === 'aspect' ? 'Shape' : ASPECT_INFO[t].label);
-
-	/** Choosing Other moves focus into its text field. */
-	let focusOther = false;
-
-	function chooseOther() {
-		focusOther = true;
-		answer(c, { other: a && 'other' in a ? a.other : '' });
-	}
-
-	/** A new question takes focus, so moving on (or back) announces it; the first one too, as the button that started planning is gone. */
-	function questionShown(el: HTMLElement) {
-		el.focus();
-	}
-
-	function otherField(el: HTMLInputElement) {
-		if (focusOther) el.focus();
-		focusOther = false;
-	}
 </script>
 
 <div class="plan" role="group" aria-labelledby="{uid}-h">
@@ -74,38 +57,9 @@
 	{/if}
 
 	{#key plan.step}
-		<fieldset disabled={busy}>
-			<legend>
-				<span class="topic">{topicLabel(q.topic)}</span>
-				<span class="question" tabindex="-1" {@attach questionShown}>{q.question}</span>
-			</legend>
-			{#each q.options as o, i (i)}
-				<label class="option">
-					<input type="radio" name="{uid}-answer" checked={'choice' in a && a.choice === i} onchange={() => answer(c, { choice: i })} />
-					<span><span class="label">{o.label}{i === q.default ? ' (suggested)' : ''}</span><span class="detail">{o.detail}</span></span>
-				</label>
-			{/each}
-			<label class="option">
-				<input type="radio" name="{uid}-answer" checked={'other' in a} onchange={chooseOther} />
-				<span><span class="label">Other…</span></span>
-			</label>
-			{#if 'other' in a}
-				<label class="visually-hidden" for="{uid}-other">Your answer</label>
-				<input
-					id="{uid}-other"
-					class="other"
-					type="text"
-					placeholder="Say it in your own words"
-					value={a.other}
-					{@attach otherField}
-					oninput={(e) => answer(c, { other: e.currentTarget.value })}
-				/>
-			{/if}
-			<label class="option">
-				<input type="radio" name="{uid}-answer" checked={'decide' in a} onchange={() => answer(c, { decide: true })} />
-				<span><span class="label">Let AI decide</span></span>
-			</label>
-		</fieldset>
+		<Question {q} answer={a} onanswer={(x) => answer(c, x)} disabled={busy}>
+			{#snippet lead()}<span class="topic">{topicLabel(q.topic)}</span>{/snippet}
+		</Question>
 	{/key}
 
 	<div class="plan-row">
@@ -178,66 +132,12 @@
 		color: var(--text);
 		background: var(--surface-2);
 	}
-	fieldset {
-		display: grid;
-		gap: var(--s-1);
-		min-width: 0;
-		margin: 0;
-		padding: 0;
-		border: 0;
-	}
-	legend {
-		display: grid;
-		gap: 2px;
-		margin-bottom: var(--s-2);
-		padding: 0;
-	}
 	.topic {
 		font-size: var(--step--2);
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 		color: var(--text-2);
-	}
-	.question {
-		font-weight: 600;
-	}
-	.question:focus-visible {
-		outline: var(--focus-ring);
-		outline-offset: 2px;
-	}
-	.option {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--s-2);
-		padding: var(--s-2);
-		border: 1px solid var(--grid);
-		border-radius: var(--r-control);
-		background: var(--surface);
-		cursor: pointer;
-	}
-	.option:has(input:checked) {
-		border-color: var(--accent);
-	}
-	.option input {
-		flex: none;
-		margin-top: 3px;
-	}
-	.option > span {
-		display: grid;
-		gap: 2px;
-		min-width: 0;
-	}
-	.label {
-		font-size: var(--step--1);
-		font-weight: 600;
-	}
-	.detail {
-		font-size: var(--step--1);
-		color: var(--text-2);
-	}
-	.other {
-		width: 100%;
 	}
 	.buttons {
 		display: flex;

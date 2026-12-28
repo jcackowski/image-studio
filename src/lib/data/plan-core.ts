@@ -7,6 +7,7 @@ import { PLAN_TOPICS } from '#lib/types.ts';
 import type { CatalogModel, PlanAnswer, PlanDraft, PlanOption, PlanQuestion, PlanStart, PlanTopic, WorkspaceDetails } from '#lib/types.ts';
 import { workspaceContext } from '#lib/data/build-request.ts';
 import { allowed } from '#lib/data/cleanup-core.ts';
+import { answerText } from '#lib/questions.ts';
 import { extractJson, jsonRequest } from '#lib/data/chat-body.ts';
 import { recipeLinesText, type RecipeLines } from '#lib/request-plan.ts';
 
@@ -202,14 +203,6 @@ export function promptBody(input: PlanPromptInput, model: string, params: readon
 			...user(`Story:\n\n${input.story.trim()}${settled(input.assumed)}${fixed(input.recipes)}\n\nAnswers about the image:\n\n${qa}`)
 		]
 	});
-}
-
-/** An answer as the model reads it. */
-export function answerText(q: PlanQuestion, a: PlanAnswer): string {
-	if ('decide' in a) return 'Let AI decide';
-	if ('other' in a) return a.other.trim() || 'Let AI decide';
-	const o = q.options[a.choice];
-	return o ? `${o.label}: ${o.detail}` : 'Let AI decide';
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
