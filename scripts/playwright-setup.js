@@ -49,15 +49,45 @@ async (page) => {
 		{ id: 'other/test-image', name: 'Test Image Model', supported_parameters: {} },
 		{ id: 'other/edit-test', name: 'Edit Test Model', supported_parameters: { input_references: { type: 'range', min: 0, max: 4 } } }
 	];
-	/** Chat models that return JSON: two paid ones that read images (GPT-6 Luna is the default backup), a paid text-only one and a free one. */
+	/** Chat models that return JSON: three paid ones that read images (Claude Sonnet 5.6 is Clean up's default, GPT-6 Luna the default backup), a paid text-only one and a free one. */
 	const chatModel = (id, name, price, inputs) => ({ id, name, pricing: { prompt: price, completion: price }, architecture: { input_modalities: inputs }, supported_parameters: ['structured_outputs'] });
 	const chatModels = [
+		chatModel('anthropic/claude-sonnet-5.6', 'Anthropic: Claude Sonnet 5.6', '0.000003', ['text', 'image']),
 		chatModel('openai/gpt-6-luna', 'OpenAI: GPT-6 Luna', '0.0000002', ['text', 'image']),
 		chatModel('acme/vision-pro', 'Acme: Vision Pro', '0.000001', ['text', 'image']),
 		chatModel('acme/text-only', 'Acme: Text Only', '0.0000005', ['text']),
 		chatModel('baidu/ernie-5.5-flash-preview:free', 'Baidu: ERNIE 5.5 Flash (free)', '0', ['text', 'image'])
 	];
 	const option = (label, detail) => ({ label, detail });
+	/**
+	 * Clean up's reply, when the request holds a marker: "[clear]" is settled at once, "[ask]" asks two questions first,
+	 * "[ask twice]" a second round of one, and "[ask fail]" fails once it is answered. Anything else gets null, a failure.
+	 */
+	const cleanupReply = (body) => {
+		const messages = body.messages ?? [];
+		const ask = (messages[1]?.content ?? []).find((part) => part.type === 'text')?.text ?? '';
+		const marker = ask.match(/\[(clear|ask|ask twice|ask fail)\]/)?.[1];
+		if (!marker) return null;
+		const rounds = messages.filter((m) => m.role === 'assistant').length;
+		const last = JSON.stringify(messages.at(-1).content);
+		if (marker === 'ask fail' && rounds) return null;
+		const question = (marks, text, ...options) => ({ marks, question: text, options, default: 0 });
+		const areas = ask.match(/^\d \(\w+ outline\): /gm)?.length ?? 0;
+		const asks =
+			marker === 'clear' || last.includes('Ask nothing more')
+				? []
+				: rounds === 0
+					? [
+							question(areas ? [1] : [], 'The lamp is asked to be both brighter and unchanged. Which should give way?', option('Brighten the lamp', 'The lamp glows warmly and lights the wall behind it.'), option('Keep the lamp as it is', 'Only the wall gets lighter.')),
+							question(areas > 1 ? [1, 2] : [], 'How far should the warm light reach across the room?', option('Only the table', 'A small pool of light on the table top.'), option('The whole room', 'Every surface picks up the warm colour.'), option('Up to the window', 'The light fades out before it reaches the glass.'))
+						]
+					: marker === 'ask twice' && rounds === 1
+						? [question(areas ? [1] : [], 'With the whole scene warmer, should the window stay cool blue?', option('Keep it blue', 'The window stands out against the warm room.'), option('Warm it too', 'The window matches the room.'))]
+						: [];
+		const rewrite = `Make the lamp glow warmly, lighting the wall behind it and the table top, after ${rounds} rounds. Keep the lamp's shape, the table, the window and everything else in the room exactly as they are, with the same colours and the same camera position.`;
+		const reading = { goal: 'A warmer room.', conflicts: [], open: asks.length ? ['how bright the lamp is', 'how far its light reaches'] : [], questions: asks };
+		return areas ? { ...reading, notes: Array.from({ length: areas }, (_, i) => `Area ${i + 1}: ${rewrite}`) } : { ...reading, prompt: rewrite, title: 'Warm lamp', suggested: { aspect_ratio: 'auto', resolution: 'auto' } };
+	};
 	/** Plan image's three steps, by the schema each request asks for. */
 	const planReply = (schema) =>
 		({
@@ -141,10 +171,15 @@ async (page) => {
 				const line = `${updating ? 'Updated: ' : ''}${recipeLines[aspect]}`;
 				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify({ line }) } }], usage: { cost: 0, total_tokens: 900 } }));
 			}
+			const cleaned = body.response_format?.json_schema?.name === 'image_request' ? cleanupReply(body) : null;
+			if (cleaned) {
+				await new Promise((r) => setTimeout(r, 1_000));
+				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(cleaned) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.012, total_tokens: 2500 } })).catch(() => {});
+			}
 			const plan = planReply(body.response_format?.json_schema?.name);
 			// A cleanup whose message contains "[slow]" answers after 25 s on a free model (past the paid-fallback
 			// offer) or 8 s on a paid one, so it can be stopped at each stage; each answer it sends is counted in
-			// `window.__cleanupsAnswered`. Any other cleanup fails at once.
+			// `window.__cleanupsAnswered`. Any other cleanup without a marker of cleanupReply's fails at once.
 			if (!plan && JSON.stringify(body.messages ?? []).includes('[slow]')) {
 				await new Promise((r) => setTimeout(r, String(body.model).endsWith(':free') ? 25_000 : 8_000));
 				await page.evaluate(() => (window.__cleanupsAnswered = (window.__cleanupsAnswered ?? 0) + 1)).catch(() => {});

@@ -114,7 +114,7 @@
 							icon="refresh"
 							label="Try again"
 							detail={retry.kind === 'marks' ? `: put these marks back on #${retry.from.seq}` : `: put this message back in the box${item ? `, from image #${item.seq}` : ''}`}
-							disabled={studio.isBusy || c.planning !== null}
+							disabled={studio.isLocked || c.planning !== null}
 							onclick={() => ontryagain(m)}
 							track="try_again"
 						/>

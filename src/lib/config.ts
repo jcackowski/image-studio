@@ -17,6 +17,11 @@ export const CLEANUP_CHAIN = [
 	'particle-ai/particle-1:free'
 ];
 
+/** What Clean up starts with unless a session or the browser chose otherwise. Paid, so the first use asks. */
+export const DEFAULT_CLEANUP_MODEL = 'anthropic/claude-sonnet-5.6';
+/** What a cleanup with it usually costs, as the app says it (1.9 cents on average over 16 varied requests). */
+export const DEFAULT_CLEANUP_COST = 'about 2¢';
+
 export const CLEANUP_SEED = 7;
 
 /** Labels and hints for the aspects a recipe's Always lines can set. */

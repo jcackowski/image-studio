@@ -14,10 +14,8 @@ import { routes } from '#lib/client/routes.ts';
 import type { Composer, Held, PendingMessage, Replaced } from '#lib/client/composer.svelte.ts';
 import type { SessionCard } from '#lib/types.ts';
 import type { StudioState } from '#lib/components/Studio/studio.svelte.ts';
-import { CLEANUP_CHAIN } from '#lib/config.ts';
-import { withPaidFallback } from '#lib/client/fallback.ts';
 import * as change from '#lib/session-changes.ts';
-import { cleanupInput, messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
+import { messageRequest, messageSetup, markedText, uiChoices, type NextMessage } from '#lib/session-request.ts';
 import { marksSummary, readyToSend, type Mark } from '#lib/marks.ts';
 import { outputBaseName } from '#lib/slug.ts';
 import { nearestAspect } from '#lib/aspect.ts';
@@ -290,14 +288,14 @@ export async function workOn(s: S, c: Composer, item: SessionItem) {
 }
 
 /**
- * Replaces the marked changes, as the Mark changes dialog leaves them. Marking the first area sets the message's
- * cleanup aside, since marked changes are sent as written.
+ * Replaces the marked changes, as the Mark changes dialog leaves them. Marking the first area, or clearing the last,
+ * sets the cleanup aside: it was of the text, or of notes that are gone.
  */
 export async function setMarks(s: S, c: Composer, marks: Mark[]) {
 	if (!s.workingItem(c)) return;
 	const had = c.marks.length > 0;
 	c.marks = marks;
-	if (marks.length && !had) c.cleaned = null;
+	if (marks.length > 0 !== had) c.cleaned = null;
 	if (had && !marks.length) c.status = 'Marks cleared.';
 	await refreshPreview(s, c);
 }
@@ -483,7 +481,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	c.busy = 'generate';
 	c.startedAt = Date.now();
 	c.error = '';
-	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: marked ? null : c.cleanupNotes, marked };
+	const pending: PendingMessage = retry ?? { text, at: new Date().toISOString(), cleaned: c.cleanupNotes, marked };
 	c.pending = pending;
 	if (!retry && !marked) {
 		c.text = '';
@@ -496,7 +494,7 @@ export async function send(s: S, c: Composer, modelId = c.session.target) {
 	let kind: 'new' | 'edit' | 'marked' = marked ? 'marked' : 'new';
 	try {
 		await s.ensureSession(c);
-		const plan = marked ? s.markedPlan(c, modelId, await guideFor(s, c, marked)) : s.nextMessage(c, modelId, pending.cleaned);
+		const plan = marked ? s.markedPlan(c, modelId, await guideFor(s, c, marked), pending.cleaned) : s.nextMessage(c, modelId, pending.cleaned);
 		if (!marked && plan.working) kind = 'edit';
 		if (plan.working) {
 			// The working image goes in refs/ like any reference; its id there is the checksum it was planned with.
@@ -591,6 +589,8 @@ async function keepMissed(s: S, c: Composer, marks: readonly Mark[], missed: Mis
 	if (!missed.areas.length) return;
 	const left = missed.areas.flatMap((m) => m.areas).sort((a, b) => a - b);
 	const lead = message ? 'Nothing was saved.' : `${c.status} Not every marked area changed.`;
+	// Undo would bring back the areas that did change.
+	if (c.cleaned?.marks) c.cleaned = null;
 	await setMarks(s, c, left.map((i) => marks[i]));
 	const why = missed.areas
 		.map((m) => `${m.areas.length > 1 ? 'Areas' : 'Area'} ${m.areas.map((a) => a + 1).join(' and ')}: ${m.reason.replace(/[.\s]+$/, '')}.`)
@@ -680,113 +680,6 @@ export async function retrySave(s: S, c: Composer) {
 	} finally {
 		c.busy = '';
 	}
-}
-
-// ---------- Clean up ----------
-
-/**
- * Puts a cleanup's suggested aspect and resolution into your choice: the shape of a new image, or the reshape of a
- * whole-image change (`working`). Returns what the status adds, empty when nothing changed.
- */
-async function useSuggestedShape(s: S, c: Composer, suggested: { aspect_ratio?: string; resolution?: string }, working: boolean): Promise<string> {
-	const now = working ? c.reshape : c.session.newImage;
-	const next = { aspect: suggested.aspect_ratio || now.aspect, resolution: suggested.resolution || now.resolution };
-	if (next.aspect === now.aspect && next.resolution === now.resolution) return '';
-	if (working) c.reshape = next;
-	else if (!(await s.change(c, (x) => change.setResolution(change.setAspect(x, next.aspect), next.resolution)))) return '';
-	return ` It set the shape to ${[next.aspect, next.resolution].filter(Boolean).join(', ')}.`;
-}
-
-/**
- * Rewrites the message in the text box with the cleanup model; nothing is sent to the image model. It is sent
- * the same images, in the same order, as the image request (cleanupInput). With a working image, that image is
- * image 1 and the reply is an instruction for what to change in it.
- */
-export async function cleanUp(s: S, c: Composer) {
-	const text = c.text.trim();
-	const target = c.session.target;
-	if (!text || !target) return;
-	const stopper = (c.stopper = new AbortController());
-	const stopped = 'Clean up stopped. Your message is unchanged.';
-	c.busy = 'cleanup';
-	c.startedAt = Date.now();
-	c.error = '';
-	c.status = 'Cleaning up your message…';
-	try {
-		const plan = s.nextMessage(c);
-		const input = cleanupInput(plan);
-		const refs: { id: string; preview: string }[] = [];
-		for (const r of input.refs) {
-			let preview = r.source === 'board' ? (c.previews[r.id] ?? '') : '';
-			if (!preview) preview = await makePreview(await api.readImage(r.path, r.sha256 ?? undefined));
-			if (r.source === 'board') c.previews[r.id] = preview;
-			refs.push({ id: r.id, preview });
-		}
-		const chosen = c.session.cleanupModel || CLEANUP_CHAIN[0];
-		const res = await withPaidFallback(
-			c,
-			'cleanup',
-			isFreeModel(s, chosen),
-			s.paidFallback.id,
-			(o) =>
-				api.cleanup({
-					idea: text,
-					refs,
-					targetModel: target,
-					cleanupModel: chosen,
-					edit: input.edit,
-					recipes: input.recipes,
-					workspace: c.workspace,
-					session: c.session.id,
-					...o
-				}),
-			(why, auto) => sayPaidSwitch(s, c, why, auto),
-			stopper.signal
-		);
-		// Checked before the result, so a reply that arrived as Stop was pressed isn't used either.
-		if (stopper.signal.aborted) {
-			c.status = stopped;
-			return;
-		}
-		if (!res.ok) {
-			const tried = res.attempts.map((a) => `${a.model}: ${a.error}`).join(' | ');
-			c.fail(`${res.message} Your message is unchanged and nothing was paid for.${tried ? ` (${tried})` : ''}`);
-			return;
-		}
-		const d = res.reply;
-		// Only use the cleaned text if you haven't typed since pressing Clean up.
-		if (c.text.trim() !== text) {
-			c.status = 'You changed the message while it was being cleaned up, so the cleanup was not used.';
-			return;
-		}
-		c.cleaned = { original: c.text, model: res.model, suggested: d.suggested, forCurrent: plan.working?.item.uid ?? null };
-		c.text = d.prompt;
-		if (d.title && !c.session.named) {
-			await s.change(c, (x) => change.suggestTitle(x, d.title!));
-			if (c.saved && c.workspace === s.workspace) await s.reloadCards();
-		}
-		const shaped = await useSuggestedShape(s, c, d.suggested, plan.working !== null);
-		const who = res.model !== chosen ? `${chosen} didn't answer, so ${res.model} cleaned it up. ` : '';
-		const done = res.cached ? 'Cleaned up (same message as before, so the saved result was reused).' : 'Cleaned up. Edit it or Send.';
-		const asks = d.questions.length ? ` The model asks: ${d.questions.map((q) => q.question).join(' ')}` : '';
-		c.status = `${who}${done}${shaped}${asks}`;
-		await refreshPreview(s, c);
-	} catch (e) {
-		if (stopper.signal.aborted) c.status = stopped;
-		else c.fail((e as Error).message);
-	} finally {
-		c.busy = '';
-		c.startedAt = null;
-		c.stopper = null;
-	}
-}
-
-export function undoCleanup(s: S, c: Composer) {
-	if (!c.cleaned) return;
-	c.text = c.cleaned.original;
-	c.cleaned = null;
-	c.status = 'Back to your own text.';
-	refreshPreview(s, c);
 }
 
 // ---------- The session and its images ----------

@@ -101,7 +101,7 @@
 	let pickFor = $state<SessionItem | null>(null);
 
 	function onPaste(e: ClipboardEvent) {
-		if (!c) return;
+		if (!c || c.cleaning) return;
 		const files = [...(e.clipboardData?.files ?? [])].filter(isImageFile);
 		if (files.length === 0) return;
 		e.preventDefault();
@@ -253,7 +253,7 @@
 			items={c.items}
 			{current}
 			{shown}
-			busy={studio.isBusy}
+			busy={studio.isLocked}
 			onworkon={workOn}
 			onuseelsewhere={useElsewhere}
 			ondelete={(item) => (trashAsk = { kind: 'image', item })}
@@ -275,7 +275,7 @@
 			bind:this={boardPanel}
 			refs={c.boardRefs}
 			{maxRefs}
-			busy={studio.isBusy}
+			busy={studio.isLocked}
 			onfiles={(files) => act.addFiles(studio, c, files)}
 			onresult={(key) => {
 				const item = c.items.find((i) => i.uid === key);

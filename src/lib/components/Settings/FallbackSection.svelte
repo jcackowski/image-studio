@@ -30,7 +30,7 @@
 </script>
 
 <div class="fallback">
-	<p class="lead">These use free models. If one takes over {seconds} seconds or they all fail, this paid model can take over. Saved in this browser.</p>
+	<p class="lead">Plan image uses free models, and so does Clean up when you choose them. If one takes over {seconds} seconds or they all fail, this paid model can take over. Saved in this browser.</p>
 	<div class="field">
 		<label class="label" for="{uid}-model">Fallback model</label>
 		<ModelPicker

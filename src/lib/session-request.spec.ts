@@ -333,6 +333,12 @@ describe('marked changes', () => {
 		expect(markedSendable(plan)).toBe(true);
 	});
 
+	it('credits the cleanup of its notes, unless that was for another image', () => {
+		const cleaned = { model: 'm', suggested: {}, forCurrent: item(3).uid };
+		expect(markedMessage({ ...busy(), cleaned }, GUIDE).cleanedBy).toBe('m');
+		expect(markedMessage({ ...busy(), cleaned: { ...cleaned, forCurrent: 'r_0' } }, GUIDE).cleanedBy).toBeNull();
+	});
+
 	it('leaves the usual next message as it was', () => {
 		const plan = nextMessage(busy());
 		expect(plan.marked).toBe(false);

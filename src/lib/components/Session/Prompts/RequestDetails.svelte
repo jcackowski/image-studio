@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { formatUsd, priceLabel, shortModel } from '#lib/client/format.ts';
-	import { CLEANUP_CHAIN, PLAN_CHAIN } from '#lib/config.ts';
+	import { CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview, Shape } from '#lib/types.ts';
 	import { RadioGroup } from 'bits-ui';
 	import { tick } from 'svelte';
@@ -40,7 +40,7 @@
 	const session = $derived(c.session);
 	const aspectValues = $derived(studio.enumValues('aspect_ratio', session.target));
 	const resolutionValues = $derived(studio.enumValues('resolution', session.target));
-	const cleanupChoice = $derived(session.cleanupModel || CLEANUP_CHAIN[0]);
+	const cleanupChoice = $derived(studio.cleanupModelOf(c));
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
 	const planChoice = $derived(session.planModel || PLAN_CHAIN[0]);
@@ -263,10 +263,10 @@
 			<ModelPicker
 				id="{uid}-cleanup-model"
 				models={cleanupOptions}
-				chain={CLEANUP_CHAIN}
+				chain={[DEFAULT_CLEANUP_MODEL, ...CLEANUP_CHAIN]}
 				value={cleanupChoice}
 				detail={priceLabel}
-				chainHeading="Free chain (fallback when your choice fails)"
+				chainHeading="Default, then the free fallbacks"
 				placeholder="Search models that read images"
 				listLabel="Show all prompt cleanup models"
 				disabled={busy}
