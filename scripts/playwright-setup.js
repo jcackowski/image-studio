@@ -1,8 +1,7 @@
 // Safe starting point for browser tests with playwright-cli: nothing touches a real folder and nothing is spent.
 // - The folder picker returns a browser-private folder (Playwright can't open the native picker).
 // - Every openrouter.ai request is answered here: a two-model catalog, prices, a 1x1 PNG for each generation
-//   ($0.041 reported), a six-model chat catalog, key usage, a failing cleanup, and fixed Plan image replies
-//   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
+//   ($0.041 reported), a six-model chat catalog, key usage, a failing cleanup, a
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
 //   recipe Always lines for whichever aspects are asked for, after 1 s. A message containing "[slow]" makes Clean up
 //   answer after 25 s on free models and 8 s on a paid one, to test stopping it.
@@ -89,24 +88,6 @@ async (page) => {
 		const reading = { goal: 'A warmer room.', conflicts: [], open: asks.length ? ['how bright the lamp is', 'how far its light reaches'] : [], questions: asks };
 		return areas ? { ...reading, notes: Array.from({ length: areas }, (_, i) => `Area ${i + 1}: ${rewrite}`) } : { ...reading, prompt: rewrite, title: 'Warm lamp', suggested: { aspect_ratio: 'auto', resolution: 'auto' } };
 	};
-	/** Plan image's three steps, by the schema each request asks for. */
-	const planReply = (schema) =>
-		({
-			plan_moment: {
-				summary: 'You want a moody picture of the cartographer in her drowned city.',
-				assumed: ['She is tall and thin, with black hair and a white streak.', 'She wears a long dark-green oilcloth coat and a red scarf.'],
-				moment: { question: 'Which moment should the image show?', options: [option('At the map table', 'She bends over the huge map in the bell tower.'), option('At the night market', 'She stands at the raft edge among lanterns.'), option('Finding the cut map', 'She kneels by the rain barrel with the strips.')], default: 0 }
-			},
-			plan_questions: {
-				questions: [
-					{ topic: 'pose', question: 'How should she be posed?', options: [option('Leaning over the map', 'Pencil in hand, close to the paper.'), option('Looking out of the arch', 'Turned away, over the city.')], default: 0 },
-					{ topic: 'lighting', question: 'What light?', options: [option('Cool daylight', 'Grey-blue light through the arches.'), option('Lamp light', 'One warm lamp on the table.')], default: 1 },
-					{ topic: 'aspect', question: 'What shape?', options: [option('16:9', 'Wide, with the city around her.'), option('1:1', 'Square and close.')], default: 0 }
-				]
-			},
-			reference_name: { name: 'Red Fox Sketch' },
-			image_prompt: { title: 'Cartographer at her map', prompt: 'A painterly fantasy illustration of a tall, thin woman with black hair and a white streak, in a long dark-green oilcloth coat and a red scarf, leaning over a huge linen map in a stone bell tower, lit by one warm lamp, the drowned city visible through tall arches.' }
-		})[schema];
 	/** Recipe drafting: one line per aspect the request's schema asks for. */
 	const recipeLines = {
 		subject: 'A tall, thin woman in her thirties with black hair and a white streak, a narrow face, grey eyes and a small scar over her left brow, in a long dark-green oilcloth coat and a red scarf.',
@@ -177,11 +158,14 @@ async (page) => {
 				await new Promise((r) => setTimeout(r, 1_000));
 				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(cleaned) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.012, total_tokens: 2500 } })).catch(() => {});
 			}
-			const plan = planReply(body.response_format?.json_schema?.name);
+			if (body.response_format?.json_schema?.name === 'reference_name') {
+				await new Promise((r) => setTimeout(r, 4_000));
+				return route.fulfill(json({ choices: [{ message: { content: JSON.stringify({ name: 'Red Fox Sketch' }) } }], usage: { cost: 0, total_tokens: 1500 } }));
+			}
 			// A cleanup whose message contains "[slow]" answers after 25 s on a free model (past the paid-fallback
 			// offer) or 8 s on a paid one, so it can be stopped at each stage; each answer it sends is counted in
 			// `window.__cleanupsAnswered`. Any other cleanup without a marker of cleanupReply's fails at once.
-			if (!plan && JSON.stringify(body.messages ?? []).includes('[slow]')) {
+			if (JSON.stringify(body.messages ?? []).includes('[slow]')) {
 				await new Promise((r) => setTimeout(r, String(body.model).endsWith(':free') ? 25_000 : 8_000));
 				await page.evaluate(() => (window.__cleanupsAnswered = (window.__cleanupsAnswered ?? 0) + 1)).catch(() => {});
 				const draft = { title: 'Slow fox', prompt: 'Cleaned: a red fox curled up in snow at dusk.', references: [], suggested: {}, questions: [] };
@@ -189,12 +173,7 @@ async (page) => {
 					.fulfill(json({ choices: [{ message: { content: JSON.stringify(draft) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.0004, total_tokens: 1500 } }))
 					.catch(() => {});
 			}
-			if (!plan) return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
-			// A story containing "[slow]" keeps free models waiting past the paid-fallback offer; the paid model answers at once.
-			const text = JSON.stringify(body.messages ?? []);
-			if (body.response_format?.json_schema?.name === 'reference_name') await new Promise((r) => setTimeout(r, 4_000));
-			if (text.includes('[slow]') && String(body.model).endsWith(':free')) await new Promise((r) => setTimeout(r, 25_000));
-			return route.fulfill(json({ choices: [{ message: { content: JSON.stringify(plan) } }], usage: { cost: body.model.endsWith(':free') ? 0 : 0.0004, total_tokens: 1500 } }));
+			return route.fulfill({ status: 503, body: 'mocked: no cleanup in tests' });
 		}
 		return route.fulfill({ status: 404, body: 'not mocked' });
 	});

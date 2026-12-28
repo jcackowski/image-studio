@@ -61,7 +61,12 @@ interface Events {
 const RETIRED_EVENTS = [] as const satisfies readonly string[];
 
 /** `data-track` names that were sent once and are no longer; `analytics.spec.ts` fails if one is used again. */
-export const RETIRED_CONTROLS: readonly string[] = [];
+export const RETIRED_CONTROLS: readonly string[] = [
+	// 2026-12-28, with Plan image; Clean up does its job.
+	'plan_prompt',
+	'undo_plan',
+	'prompt_options'
+];
 
 export type EventName = keyof Events;
 

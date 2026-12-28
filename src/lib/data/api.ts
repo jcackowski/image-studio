@@ -4,7 +4,7 @@
  */
 import { GENERATION_CHAIN } from '#lib/config.ts';
 import { entriesForWorkspace, summarizeUsage } from '#lib/usage-summary.ts';
-import type { AccountUsage, Aspect, CleanupResult, CleanupRound, GenerateResult, ModelInfo, OutputSidecar, PlanAnswer, PlanDraft, PlanQuestion, PlanStart, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace, WorkspaceDetails } from '#lib/types.ts';
+import type { AccountUsage, Aspect, CleanupResult, CleanupRound, GenerateResult, ModelInfo, OutputSidecar, Preview, RefInfo, SkippedFile, TrashedResult, TrashedSession, UnsavedResult, UsageSummary, Workspace, WorkspaceDetails } from '#lib/types.ts';
 import { getCatalog, getChatCatalog, getModel } from '#lib/data/catalog.ts';
 import type { ChainResult } from '#lib/data/chat-chain.ts';
 import type { RecipeLines } from '#lib/request-plan.ts';
@@ -12,7 +12,6 @@ import { cleanup as runCleanup } from '#lib/data/cleanup.ts';
 import type { CleanupMarks } from '#lib/data/cleanup-core.ts';
 import { nameRef as runNameRef } from '#lib/data/ref-name.ts';
 import { rewriteRecipeLine as runRewriteRecipeLine } from '#lib/data/recipe-lines.ts';
-import { planPrompt as runPlanPrompt, planQuestions as runPlanQuestions, planStart as runPlanStart, type PlanRun } from '#lib/data/plan.ts';
 import { discardHeld, generate as runGenerate, preview as runPreview, type GenerateInput, type PreviewInput } from '#lib/data/generate.ts';
 import * as lib from '#lib/data/library.ts';
 import { accountUsage, keyInfo, readUsage, sessionSpend as readSessionSpend, type KeyInfo } from '#lib/data/usage.ts';
@@ -215,40 +214,9 @@ export async function cleanup(body: CleanupRequest): Promise<CleanupResult> {
 	);
 }
 
-/** Models Plan can use: any chat model that returns schema-checked JSON. */
-export function planModels() {
+/** Every chat model that returns schema-checked JSON: Clean up and its paid backup use the ones that read images. */
+export function chatModels() {
 	return getChatCatalog();
-}
-
-/** What a plan step needs besides its own inputs: the story, the image model, and which models to try. */
-export interface PlanRequest extends PlanRun {
-	story: string;
-	targetModel: string;
-	/** The Keep lines and notes from the session's recipes (recipeLines of the next message's Keep plan), which the plan must not contradict. */
-	recipes: RecipeLines;
-	/** The workspace the plan is for, logged with each call. */
-	workspace: string;
-	/** The session the plan is for, logged with each call. */
-	session: string;
-}
-
-/** Plan step 1: what the story seems to want, what it settles, and which moment to show. */
-export async function planStart(body: PlanRequest): Promise<ChainResult<PlanStart>> {
-	if (!body.story.trim()) throw new Error('There is no story to plan from.');
-	return runPlanStart({ story: body.story, target: await imageModel(body.targetModel), recipes: body.recipes, workspace: await details(body.workspace) }, body);
-}
-
-/** Plan step 2: the rest of the questions, for the chosen moment. */
-export async function planQuestions(body: PlanRequest & { assumed: string[]; moment: PlanQuestion; answer: PlanAnswer }): Promise<ChainResult<PlanQuestion[]>> {
-	return runPlanQuestions({ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, moment: body.moment, answer: body.answer, recipes: body.recipes, workspace: await details(body.workspace) }, body);
-}
-
-/** Plan step 3: the prompt, from the story and every answer. */
-export async function planPrompt(body: PlanRequest & { assumed: string[]; questions: PlanQuestion[]; answers: PlanAnswer[] }): Promise<ChainResult<PlanDraft>> {
-	return runPlanPrompt(
-		{ story: body.story, target: await imageModel(body.targetModel), assumed: body.assumed, questions: body.questions, answers: body.answers, recipes: body.recipes, workspace: await details(body.workspace) },
-		body
-	);
 }
 
 function checkGenerate(body: PreviewInput) {

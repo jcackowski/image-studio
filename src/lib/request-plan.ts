@@ -132,7 +132,7 @@ export function keepPlan(input: KeepPlanInput): KeepPlan {
 	return { lines, notes };
 }
 
-/** The recipe lines a message is sent with, as Clean up and Plan are told them so they don't contradict them. */
+/** The recipe lines a message is sent with, as Clean up is told them so it doesn't contradict them. */
 export interface RecipeLines {
 	/** The Keep lines that come from recipes, in aspect order; `recipe` is the recipe's name. */
 	lines: { aspect: Aspect; detail: string; recipe: string }[];

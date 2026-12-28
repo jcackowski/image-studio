@@ -53,26 +53,19 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt or reply changes, so cached replies are not reused. */
-export const CLEANUP_PROMPT_VERSION = 14;
+export const CLEANUP_PROMPT_VERSION = 15;
 
 /** How many times Clean up may ask before it has to settle the rest itself. */
 export const CLEANUP_MAX_ROUNDS = 4;
 
-/** Free text models tried in order to plan an image from a long story. They read text only, which is all Plan sends. */
-export const PLAN_CHAIN = [
-	'baidu/ernie-5.5-flash-preview:free',
-	'particle-ai/particle-1:free',
-	'nvidia/nemotron-3.5-super-vl:free'
-];
-
-/** The paid backup for Plan and Clean up when nothing else is chosen in Settings. It reads images, which Clean up needs. */
+/** The paid backup for Clean up when nothing else is chosen in Settings. It reads images, which Clean up needs. */
 export const DEFAULT_PAID_FALLBACK = 'openai/gpt-6-luna';
 
 /** How long a free model may take before the paid model is offered. */
 export const SLOW_AFTER_MS = 20_000;
 
-/** Typed text this long or longer, before the first image, has to be planned rather than sent as it is. */
-export const PLAN_THRESHOLD = 1500;
+/** Text this long or longer, before the first image, gets a hint that Clean up can help (showLongHint). */
+export const LONG_TEXT = 1500;
 
 /** Used when neither you nor the cleanup model chose a value. */
 export const DEFAULTS = { aspect_ratio: '1:1', resolution: '1K' };

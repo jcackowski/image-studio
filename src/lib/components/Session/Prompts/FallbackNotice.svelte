@@ -13,14 +13,12 @@
 	const studio = getStudio();
 	const uid = $props.id();
 	let remember = $state(false);
-
-	const what = $derived(c.slow?.task === 'plan' ? 'plan the image' : 'clean up the message');
 </script>
 
 {#if c.slow}
 	<div class="notice" role="status" aria-labelledby="{uid}-msg">
 		<p id="{uid}-msg">
-			{#if c.slow.failed}The free models couldn't {what}.{:else}The free models are slow right now.{/if}
+			{#if c.slow.failed}The free models couldn't clean up the message.{:else}The free models are slow right now.{/if}
 			Use {studio.paidFallbackName} instead? It's paid, a fraction of a cent a call, and logged in Usage.
 		</p>
 		<div class="row">

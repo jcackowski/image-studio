@@ -104,7 +104,7 @@
 
 	/** What the session has cost, in words: "at least" when some calls reported no cost. */
 	const spentText = $derived(spent ? `${spent.unpriced ? 'at least ' : ''}${costLabel(spent.usd)} spent` : '');
-	const SPENT_TIP = 'Every image made in this session, deleted ones too, and the calls made for it behind the scenes (Clean up, Plan, naming)';
+	const SPENT_TIP = 'Every image made in this session, deleted ones too, and the calls made for it behind the scenes (Clean up, naming)';
 
 	/** The last image the stage finished loading, shown while the next one is still being read, so paging never blanks. */
 	let held = $state<string | undefined>();

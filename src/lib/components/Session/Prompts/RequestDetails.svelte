@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { formatUsd, priceLabel, shortModel } from '#lib/client/format.ts';
-	import { CHEAP_CLEANUP_MODEL, CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
+	import { CHEAP_CLEANUP_MODEL, CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview, Shape } from '#lib/types.ts';
 	import { RadioGroup } from 'bits-ui';
 	import { tick } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Popup, { openPopup } from '#lib/components/Popup.svelte';
 	import { getStudio, isMarking } from '#lib/components/Studio/studio.svelte.ts';
-	import { changeNewImage, changeReshape, changeTarget, previewFor, setCleanupModel, setPlanModel } from '#lib/components/Session/session-actions.ts';
+	import { changeNewImage, changeReshape, changeTarget, previewFor, setCleanupModel } from '#lib/components/Session/session-actions.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import ShapeFields from './ShapeFields.svelte';
 
@@ -25,13 +25,11 @@
 		maxRefs: number;
 		/** Models Clean up can use, free and paid. */
 		cleanupOptions: CleanupModelInfo[];
-		/** Models Plan image can use, free and paid. */
-		planOptions: CleanupModelInfo[];
 		/** The panel closed after Whole image was chosen in it, so the text box can take focus. */
 		onwholechosen?: () => void;
 	}
 
-	let { c, maxRefs, cleanupOptions, planOptions, onwholechosen }: Props = $props();
+	let { c, maxRefs, cleanupOptions, onwholechosen }: Props = $props();
 
 	const studio = getStudio();
 	const uid = $props.id();
@@ -43,9 +41,6 @@
 	const cleanupChoice = $derived(studio.cleanupModelOf(c));
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
-	const planChoice = $derived(session.planModel || PLAN_CHAIN[0]);
-	const planInfo = $derived(planOptions.find((m) => m.id === planChoice));
-	const planFree = $derived(planInfo ? planInfo.free : planChoice.endsWith(':free'));
 	const refLabel = (id: string) => [...session.references, ...session.recipes.flatMap((r) => r.references)].find((r) => r.id === id)?.label;
 
 	let open = $state(false);
@@ -160,10 +155,6 @@
 	function pickCleanupModel(id: string) {
 		setCleanupModel(studio, c, id, cleanupOptions.find((m) => m.id === id)?.name ?? id);
 	}
-
-	function pickPlanModel(id: string) {
-		setPlanModel(studio, c, id, planOptions.find((m) => m.id === id)?.name ?? id);
-	}
 </script>
 
 <button class="row" type="button" aria-haspopup="dialog" style:anchor-name={anchor} onclick={() => openPopup(`${uid}-panel`)}>
@@ -276,26 +267,6 @@
 				{#if cleanupFree}Free. The free chain takes over if it fails.{:else}Paid: {cleanupInfo ? priceLabel(cleanupInfo) : 'price unknown'}. Each cleanup is logged in Usage; the free chain takes over if it fails.{/if}
 			</span>
 		</div>
-		{#if c.items.length === 0}
-			<div class="field">
-				<label for="{uid}-plan-model">Plan image model</label>
-				<ModelPicker
-					id="{uid}-plan-model"
-					models={planOptions}
-					chain={PLAN_CHAIN}
-					value={planChoice}
-					detail={priceLabel}
-					chainHeading="Free chain (fallback when your choice fails)"
-					placeholder="Search models"
-					listLabel="Show all image planning models"
-					disabled={busy}
-					onchange={pickPlanModel}
-				/>
-				<span class="hint">
-					{#if planFree}Free. The free chain takes over if it fails.{:else}Paid: {planInfo ? priceLabel(planInfo) : 'price unknown'}. Each planning call is logged in Usage; the free chain takes over if it fails.{/if}
-				</span>
-			</div>
-		{/if}
 		{#if c.preview}
 			{@const p = c.preview}
 			<dl class="fields">

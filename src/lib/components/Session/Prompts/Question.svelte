@@ -1,16 +1,16 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Question } from '#lib/questions.ts';
-	import type { PlanAnswer } from '#lib/types.ts';
+	import type { Answer } from '#lib/types.ts';
 
 	/**
-	 * One question with its options, Other… and Let AI decide, as Plan image and Clean up ask it. It takes focus when
+	 * One question with its options, Other… and Let AI decide, as Clean up asks it. It takes focus when
 	 * it appears, which announces it, so show each new question in a {#key} block.
 	 */
 	interface Props {
 		q: Question;
-		answer: PlanAnswer;
-		onanswer: (a: PlanAnswer) => void;
+		answer: Answer;
+		onanswer: (a: Answer) => void;
 		disabled: boolean;
 		/** Shown above the question: its topic, or the areas it is about. */
 		lead?: Snippet;

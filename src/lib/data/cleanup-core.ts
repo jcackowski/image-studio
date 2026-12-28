@@ -56,6 +56,12 @@ export function allowed(target: CatalogModel, name: string): string[] | null {
 const SHORT =
 	'Keep it short, normally under 60 words: what changes and how it should end up, then one plain sentence naming what must stay exactly as it is. Do not describe what is already there, except to say which thing you mean.';
 
+/** Text for a new image can be a story, or not about an image at all. */
+const LONG_TEXTS = [
+	'- One image shows one moment. When the text tells a story with several, which one to show is undecided: ask that first, on its own question, with the moments as the options. A long description of a single scene is not a story: do not ask about moments, and keep its details.',
+	'- When the text does not describe anything to picture (meeting notes, an email, instructions), say so in the first question and ask what the image should show, with options drawn from the text.'
+];
+
 /** What the request is, and what the rewrite has to be, for each kind of message. */
 function kindOf(input: CleanupInput): { about: string; rewrite: string[] } {
 	if (input.marks) {
@@ -80,7 +86,10 @@ function kindOf(input: CleanupInput): { about: string; rewrite: string[] } {
 	}
 	return {
 		about: 'The person wants a new image. Any images attached are references.',
-		rewrite: ['"prompt" describes the whole image in plain prose, as someone would describe a finished picture.']
+		rewrite: [
+			'"prompt" describes the whole image in plain prose, as someone would describe a finished picture.',
+			'From a story, describe only the chosen moment. Leave out what happens before or after it, and check each object and garment against the text: include it only if it would be there at that moment. This comes before keeping every detail.'
+		]
 	};
 }
 
@@ -104,6 +113,7 @@ export function systemPrompt(input: CleanupInput): string {
 		'Asking:',
 		`- Ask about the conflicts and open points that would change the image most, at most ${MAX_QUESTIONS} at a time, the most important first. Put related points in one question.`,
 		'- Ask only what the images, the notes and the earlier answers do not settle. Decide small details yourself. Never ask for confirmation, and never ask the same thing twice.',
+		...(input.marks || input.edit ? [] : LONG_TEXTS),
 		`- Write each question in terms of this image, with 2 to ${MAX_OPTIONS} options that would look clearly different. An option has a "label" of at most 8 words and a "detail" of one sentence saying what would be seen. "default" is the 0-based index of the one you suggest.`,
 		'- The person does not see image numbers. In "question", "options" and "open", never write "image 1", "image 2" and so on: call the image being changed "the image", and a reference "your reference image", adding what it shows when there is more than one.',
 		input.marks ? '- "marks" holds the numbers of the areas the question is about.' : '- Leave "marks" empty.',

@@ -97,7 +97,7 @@ export function rulesBlock(rules: readonly string[]): string | null {
 }
 
 /**
- * What a helper model (Clean up, Plan image) is told about the workspace: what it is for, and the rules the
+ * What a helper model (Clean up) is told about the workspace: what it is for, and the rules the
  * image request adds after the prompt. Empty when the workspace has neither.
  */
 export function workspaceContext(details: WorkspaceDetails): string {

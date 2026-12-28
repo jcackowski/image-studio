@@ -107,8 +107,8 @@ export const FAQ: FaqGroup[] = [
 					'The first time, it asks which model to use: a paid one (about 3–7¢ each time), a slower one that costs under 1¢ a reply, or a free one. You can change that in **Settings**.']
 			},
 			{
-				q: 'Why can’t I send my long text?',
-				a: ['Text of 1,500 characters or more, like a story or character notes, goes through **Plan image** first. It asks which moment to show and a few questions about it, then writes a prompt you can send.']
+				q: 'Can I use a long story?',
+				a: ['Yes. Images work best with one clear scene, so try **Clean up** first: if your text has several moments, it asks which one to show, then writes a prompt for it. You can also send the text as it is.']
 			}
 		]
 	},
@@ -139,7 +139,7 @@ export const FAQ: FaqGroup[] = [
 				q: 'How much does an image cost?',
 				a: [
 					'It depends on the model and size. **Advanced**, under the text box, shows an estimate before you send, and each image shows what it actually cost.',
-					'Plan image and naming references use free models by default. Clean up uses a paid model, about 3–7¢ each time, unless you choose the cheaper one or the free ones.'
+					'Naming references uses free models. Clean up uses a paid model, about 3–7¢ each time, unless you choose the cheaper one or the free ones.'
 				]
 			},
 			{
