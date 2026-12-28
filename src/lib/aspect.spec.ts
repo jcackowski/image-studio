@@ -1,21 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { nearestAspect, ratioOf, thumbAspect } from '#lib/aspect.ts';
+import { nearestAspect, ratioOf } from '#lib/aspect.ts';
 
 describe('ratioOf', () => {
 	it('reads W:H and nothing else', () => {
 		expect(ratioOf('16:9')).toBeCloseTo(16 / 9);
 		expect(ratioOf('auto')).toBeNull();
 		expect(ratioOf('0:1')).toBeNull();
-	});
-});
-
-describe('thumbAspect', () => {
-	it("keeps a landscape image's shape", () => {
-		expect(thumbAspect('16:9')).toBeCloseTo(16 / 9);
-	});
-
-	it('is a square for square and portrait images, and when the shape is not known', () => {
-		for (const aspect of ['1:1', '9:16', 'auto', undefined]) expect(thumbAspect(aspect)).toBe(1);
 	});
 });
 

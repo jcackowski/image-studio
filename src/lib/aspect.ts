@@ -7,14 +7,6 @@ export function ratioOf(value: string): number | null {
 	return w > 0 && h > 0 ? w / h : null;
 }
 
-/**
- * The shape (width over height) of a thumbnail's box for an image made at `aspect`: a landscape image's own, and a
- * square for the rest, so no thumbnail is taller than it is wide. An aspect that isn't a ratio gets a square too.
- */
-export function thumbAspect(aspect: string | undefined): number {
-	return Math.max(1, ratioOf(aspect ?? '') ?? 1);
-}
-
 /** Of `values` (a model's aspect ratios), the one closest in shape to a width × height image; null when none is a ratio. */
 export function nearestAspect(width: number, height: number, values: readonly string[]): string | null {
 	const target = Math.log(width / height);

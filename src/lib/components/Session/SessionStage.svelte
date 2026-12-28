@@ -10,7 +10,6 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Tip from '#lib/components/Tip.svelte';
-	import { thumbAspect } from '#lib/aspect.ts';
 	import { shotGroups, shotOpen } from '#lib/series.ts';
 	import { Zoom } from '#lib/client/zoom.svelte.ts';
 	import type { Spend } from '#lib/client/session-spend.svelte.ts';
@@ -446,7 +445,8 @@
 			{@const url = thumbUrl(item.files[0], item.sha256[0])}
 			{@const damaged = isDamaged(item.files[0])}
 			<li class={['frame', { selected: isCurrent, viewed: isViewed }]} draggable={!damaged} ondragstart={(e) => dragStart(e, item)}>
-				<button class="thumb" style:--shape={thumbAspect(item.settings.aspect_ratio)} data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
+				{#if isCurrent}<span class="glint" aria-hidden="true"></span>{/if}
+				<button class="thumb" data-track="view_thumb" id={`frame-${item.uid}`} type="button" draggable="false" aria-current={isViewed || (working && isCurrent) ? 'true' : undefined} onclick={() => onview(item)}>
 					{#if url}<img src={url} alt="" draggable="false" />{:else}<span class="loading"></span>{/if}
 					<span class="visually-hidden">Image #{item.seq}{isCurrent ? ', working on' : ''}{isViewed ? ', viewing' : ''}, show it large</span>
 				</button>
@@ -912,9 +912,11 @@
 		gap: var(--s-2);
 	}
 	.frame {
+		position: relative;
 		display: grid;
 		gap: var(--s-1);
-		align-content: start;
+		/* The number's row takes any spare height, so the buttons line up when one card's number wraps. */
+		grid-template-rows: auto 1fr auto;
 		padding: var(--s-1);
 		border: 1px solid transparent;
 		border-radius: var(--r-control);
@@ -932,10 +934,46 @@
 		border-color: var(--accent);
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
-	/* The image on the stage while it is only being viewed: a plain edge, unlike the working image's accent. */
+	/*
+	 * Light glinting off the working image's edge: two slanted streaks cross the card, then rest. The mask leaves only a
+	 * ring as wide as the edge, which stays solid under them.
+	 */
+	.glint {
+		display: none;
+		position: absolute;
+		inset: -1px;
+		padding: 2px;
+		border-radius: var(--r-control);
+		overflow: hidden;
+		pointer-events: none;
+		mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+	}
+	/* As wide as the card, so the sweep's percentages clear it at any size; the streaks are at its left end. */
+	.glint::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(90deg, #fff 0 26px, transparent 26px 34px, #fff 34px 40px, transparent 40px);
+		opacity: 0.5;
+		transform: translateX(-110%) skewX(-24deg);
+		animation: glint 6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.glint {
+			display: block;
+		}
+	}
+	/* The sweep takes 0.8 s; the rest of the loop is still. */
+	@keyframes glint {
+		13.33%,
+		100% {
+			transform: translateX(150%) skewX(-24deg);
+		}
+	}
+	/* The image on the stage while it is only being viewed: a quiet grey edge, so the working image's accent stands out. */
 	.frame.viewed {
-		border-color: var(--text);
-		box-shadow: inset 0 0 0 1px var(--text);
+		border-color: var(--control);
+		box-shadow: inset 0 0 0 1px var(--control);
 	}
 	.thumb {
 		display: block;
@@ -946,11 +984,12 @@
 		border-radius: var(--r-thumb);
 		cursor: pointer;
 	}
+	/* A square for every image, which fits inside it whole: cards are one size, and an image's shape shows at a glance. */
 	.thumb img,
 	.thumb .loading {
 		display: block;
 		width: 100%;
-		aspect-ratio: var(--shape);
+		aspect-ratio: 1;
 		object-fit: contain;
 		border-radius: var(--r-thumb);
 	}
