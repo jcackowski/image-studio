@@ -1,20 +1,20 @@
 /**
  * Usage analytics: which views and controls get used, so the app can be improved where it matters.
  *
- * Events go to `window.dataLayer`; Google Tag Manager (loaded by `static/gtm-init.js`, on the live site only)
- * sends every one of them to Google Analytics, whatever its name. A parameter never carries anything the user typed
- * or named: no prompts, names, file names, ids or keys. Page paths are the view only (`/session`, never `/session/<id>`).
+ * Events go to the site's own Worker (`worker/events.js`), which keeps them in Cloudflare's Workers Analytics Engine.
+ * Only the live site sends any. A parameter never carries anything the user typed or named: no prompts, names, file
+ * names, ids or keys. A visit is a random id made on each page load and never stored, so visits can't be linked.
  *
- * Every event shares the same four slots, so a new event needs no change in Tag Manager or Analytics. What each slot
- * means is per event, documented here and in the tracking plan (`docs/analytics.md`).
+ * Every event shares the same four slots. What each slot means is per event, documented here and in the tracking plan
+ * (`docs/analytics.md`).
  */
+import { readPref, writePref } from '#lib/client/prefs.ts';
 import type { View } from '#lib/client/routes.ts';
+import { EVENTS_PATH, LIVE_HOST, MAX_BATCH, type EVENT_NAMES, type EventBatch, type SentEvent, type SLOTS, type TRACKED_VIEWS } from '#lib/usage-events.ts';
 
 /** What a page view or event is reported from: an app view, or setup before the library opens. */
 export type TrackedView = View | 'setup';
 
-/** The four slots: what was acted on, which way, how it ended, where it started. */
-export const SLOTS = ['target', 'variant', 'result', 'source'] as const;
 type Slot = (typeof SLOTS)[number];
 
 interface Events {
@@ -65,44 +65,58 @@ export const RETIRED_CONTROLS: readonly string[] = [];
 
 export type EventName = keyof Events;
 
-/** Fails type-checking when an event has a parameter that isn't a slot or isn't text, or a retired name comes back. */
+/**
+ * Fails type-checking when an event has a parameter that isn't a slot or isn't text, a retired name comes back, or the
+ * events or views differ from the lists the Worker accepts (`usage-events.ts`).
+ */
 type TextSlots<T extends Record<EventName, Partial<Record<Slot, string>>>> = T;
 type Nothing<T extends never> = T;
 type ExtraParams = { [E in EventName]: Exclude<keyof Events[E], Slot> }[EventName];
 export type EventsCheck = [
 	TextSlots<Events>,
 	Nothing<ExtraParams>,
-	Nothing<Extract<EventName, (typeof RETIRED_EVENTS)[number]>>
+	Nothing<Extract<EventName, (typeof RETIRED_EVENTS)[number]>>,
+	Nothing<Exclude<EventName, (typeof EVENT_NAMES)[number]>>,
+	Nothing<Exclude<(typeof EVENT_NAMES)[number], EventName>>,
+	Nothing<Exclude<TrackedView, (typeof TRACKED_VIEWS)[number]>>,
+	Nothing<Exclude<(typeof TRACKED_VIEWS)[number], TrackedView>>
 ];
 
 /** A `data-track` name: lower-case words joined by underscores. */
 const CONTROL = /^[a-z][a-z0-9_]{0,39}$/;
 
+/** `?stats=off` in the address stops this browser being counted, for the people who work on the app; `?stats=on` undoes it. */
+const STATS_KEY = 'stats';
+
+/** How long to wait after an event for more to send with it. */
+const SEND_AFTER_MS = 5000;
+
 let current: TrackedView = 'setup';
-
-/** A view's path as reported: `/` for the Library, `/<view>` otherwise. Tag Manager builds the page address from it. */
-export function pathOf(view: TrackedView): string {
-	return view === 'library' ? '/' : `/${view}`;
-}
-
-/**
- * The object pushed for an event: its slots, the current view and its path. Tag Manager keeps the last value pushed
- * for a key, so the slots an event doesn't use are cleared; otherwise a click would carry the last image's model.
- */
-export function eventFor<E extends EventName>(event: E, params: Events[E], view: TrackedView): Record<string, unknown> {
-	const cleared = Object.fromEntries(SLOTS.map((s) => [s, undefined]));
-	return { event, ...cleared, view, page_path: pathOf(view), ...params };
-}
+/** This page load's visit; null while nothing is sent (before `startTracking`, off the live site, or turned off). */
+let visit: Pick<EventBatch, 'visit' | 'device'> | null = null;
+let queue: SentEvent[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
 
 export function isControlName(name: string): boolean {
 	return CONTROL.test(name);
 }
 
-/** Reports an event. Does nothing outside a browser; before Tag Manager loads, the push waits in the queue. */
+/** Sends what's waiting. A beacon still goes out while the page closes; one that fails is lost, which is fine. */
+function send() {
+	clearTimeout(timer);
+	if (!visit || !queue.length) return;
+	const batch: EventBatch = { ...visit, events: queue };
+	queue = [];
+	navigator.sendBeacon(EVENTS_PATH, JSON.stringify(batch));
+}
+
+/** Reports an event from the current view. Does nothing unless this page load is counted. */
 export function track<E extends EventName>(event: E, params: Events[E]): void {
-	if (typeof window === 'undefined') return;
-	window.dataLayer ??= [];
-	window.dataLayer.push(eventFor(event, params, current));
+	if (!visit) return;
+	queue.push({ event, view: current, at: Math.round(performance.now() / 1000), ...params });
+	clearTimeout(timer);
+	if (queue.length >= MAX_BATCH) send();
+	else timer = setTimeout(send, SEND_AFTER_MS);
 }
 
 /** Reports a page view for a view; later events are reported from it. */
@@ -111,27 +125,42 @@ export function trackView(view: TrackedView): void {
 	track('page_view', {});
 }
 
+/** Whether this page load is counted: on the live site, unless this browser was turned off. */
+function counted(): boolean {
+	const choice = new URL(location.href).searchParams.get('stats');
+	if (choice === 'off') writePref(STATS_KEY, 'off');
+	else if (choice === 'on') writePref(STATS_KEY, null);
+	return location.hostname === LIVE_HOST && choice !== 'off' && readPref(STATS_KEY) !== 'off';
+}
+
 /**
- * Starts reporting clicks on controls marked `data-track="name"` and app installs. Returns a function that stops.
- * One listener for the page, in the capture phase, so a control that stops its click from bubbling still counts.
+ * Starts reporting: events from `track`, clicks on controls marked `data-track="name"`, and app installs. Returns a
+ * function that stops. One click listener for the page, in the capture phase, so a control that stops its click from
+ * bubbling still counts.
  */
 export function startTracking(): () => void {
+	if (!counted()) return () => {};
+	// The same width at which the sidebar and session switch to the phone layout.
+	visit = { visit: crypto.randomUUID(), device: matchMedia('(max-width: 50rem)').matches ? 'phone' : 'desktop' };
 	const onClick = (e: MouseEvent) => {
 		const el = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-track]') : null;
 		const control = el?.dataset.track;
 		if (control && isControlName(control)) track('ui_click', { target: control });
 	};
 	const onInstall = () => track('app_install', {});
+	const onHidden = () => {
+		if (document.visibilityState === 'hidden') send();
+	};
 	document.addEventListener('click', onClick, true);
+	document.addEventListener('visibilitychange', onHidden);
+	window.addEventListener('pagehide', send);
 	window.addEventListener('appinstalled', onInstall);
 	return () => {
 		document.removeEventListener('click', onClick, true);
+		document.removeEventListener('visibilitychange', onHidden);
+		window.removeEventListener('pagehide', send);
 		window.removeEventListener('appinstalled', onInstall);
+		send();
+		visit = null;
 	};
-}
-
-declare global {
-	interface Window {
-		dataLayer?: unknown[];
-	}
 }
