@@ -33,4 +33,4 @@ npm run start    # serve build/ on http://127.0.0.1:5200
 
 ## License
 
-Copyright (C) 2026 Jay Cackowski. Licensed under the [GNU Affero General Public License v3.0](LICENSE): if you share a modified version, or let people use one over a network, you have to offer them its source code.
+AI Image Studio is licensed under [AGPL-3.0](LICENSE). © Jay Cackowski.
