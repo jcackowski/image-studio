@@ -3,7 +3,7 @@
 	import { HELP_LABEL } from '#lib/labels.ts';
 	import View from '#lib/components/Studio/View.svelte';
 
-	/** Common questions about using the app, by topic, each answer behind its question. */
+	/** Common questions about using the app, by topic, each answer behind its question, then a link to the source code. */
 	const uid = $props.id();
 </script>
 
@@ -27,6 +27,10 @@
 			</div>
 		</section>
 	{/each}
+	<section class="panel" aria-labelledby="{uid}-source">
+		<h2 id="{uid}-source" class="panel-title">Source code</h2>
+		<p class="source">AI Image Studio is open source, under the AGPL-3.0 license. <a href="https://github.com/jcackowski/image-studio" target="_blank" rel="noopener noreferrer">View the code on GitHub (opens in a new tab)</a></p>
+	</section>
 </View>
 
 <style>
@@ -94,6 +98,15 @@
 	.answer strong {
 		color: var(--text);
 		font-weight: 600;
+	}
+	.source {
+		margin: 0;
+		max-width: 60ch;
+		line-height: var(--leading);
+	}
+	.source a {
+		color: var(--accent);
+		text-underline-offset: 2px;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		summary::before {
