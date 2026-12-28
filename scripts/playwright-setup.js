@@ -1,7 +1,7 @@
 // Safe starting point for browser tests with playwright-cli: nothing touches a real folder and nothing is spent.
 // - The folder picker returns a browser-private folder (Playwright can't open the native picker).
 // - Every openrouter.ai request is answered here: a two-model catalog, prices, a 1x1 PNG for each generation
-//   ($0.041 reported), a four-model chat catalog, key usage, a failing cleanup, and fixed Plan image replies
+//   ($0.041 reported), a six-model chat catalog, key usage, a failing cleanup, and fixed Plan image replies
 //   (a story containing "[slow]" makes the free plan models wait 25 s, to show the paid-model offer), and a
 //   reference name ("Red Fox Sketch") for a pasted image, after 4 s so a rename can be made first, and drafted
 //   recipe Always lines for whichever aspects are asked for, after 1 s. A message containing "[slow]" makes Clean up
@@ -49,10 +49,11 @@ async (page) => {
 		{ id: 'other/test-image', name: 'Test Image Model', supported_parameters: {} },
 		{ id: 'other/edit-test', name: 'Edit Test Model', supported_parameters: { input_references: { type: 'range', min: 0, max: 4 } } }
 	];
-	/** Chat models that return JSON: three paid ones that read images (Claude Sonnet 5.6 is Clean up's default, GPT-6 Luna the default backup), a paid text-only one and a free one. */
+	/** Chat models that return JSON: four paid ones that read images (Claude Opus 5.6 is Clean up's default, Kimi K3.2 Flash its cheaper choice, GPT-6 Luna the default backup), a paid text-only one and a free one. */
 	const chatModel = (id, name, price, inputs) => ({ id, name, pricing: { prompt: price, completion: price }, architecture: { input_modalities: inputs }, supported_parameters: ['structured_outputs'] });
 	const chatModels = [
-		chatModel('anthropic/claude-sonnet-5.6', 'Anthropic: Claude Sonnet 5.6', '0.000003', ['text', 'image']),
+		chatModel('anthropic/claude-opus-5.6', 'Anthropic: Claude Opus 5.6', '0.000004', ['text', 'image']),
+		chatModel('moonshotai/kimi-k3.2-flash', 'MoonshotAI: Kimi K3.2 Flash', '0.0000003', ['text', 'image']),
 		chatModel('openai/gpt-6-luna', 'OpenAI: GPT-6 Luna', '0.0000002', ['text', 'image']),
 		chatModel('acme/vision-pro', 'Acme: Vision Pro', '0.000001', ['text', 'image']),
 		chatModel('acme/text-only', 'Acme: Text Only', '0.0000005', ['text']),

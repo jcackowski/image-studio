@@ -4,7 +4,7 @@ import { goto } from '$app/navigation';
 import * as api from '#lib/data/api.ts';
 import { Composer } from '#lib/client/composer.svelte.ts';
 import { plural, shortModel } from '#lib/client/format.ts';
-import { DEFAULT_CLEANUP_MODEL } from '#lib/config.ts';
+import { CHEAP_CLEANUP_MODEL, DEFAULT_CLEANUP_MODEL } from '#lib/config.ts';
 import { readFallbackModel, resolveFallbackModel, writeFallbackModel } from '#lib/client/fallback.ts';
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import { routes } from '#lib/client/routes.ts';
@@ -56,9 +56,10 @@ export class StudioState {
 	readonly paidFallback = $derived(resolveFallbackModel(this.paidFallbackSaved, this.chatModels));
 	readonly paidFallbackName = $derived(this.chatModels.find((m) => m.id === this.paidFallback.id)?.name ?? shortModel(this.paidFallback.id));
 
-	/** Which model Clean up starts with in this browser: the paid default or free; null until it has been asked. */
+	/** Which model Clean up starts with in this browser: the paid default, the cheaper one or free; null until it has been asked. */
 	cleanupChoice = $state(readCleanupChoice());
-	readonly cleanupDefaultName = $derived(this.chatModels.find((m) => m.id === DEFAULT_CLEANUP_MODEL)?.name ?? shortModel(DEFAULT_CLEANUP_MODEL));
+	readonly cleanupDefaultName = $derived(this.#plainName(DEFAULT_CLEANUP_MODEL));
+	readonly cleanupCheapName = $derived(this.#plainName(CHEAP_CLEANUP_MODEL));
 
 	/** The workspace the Library, its sessions and Trash act on. */
 	workspace = $state('default');
@@ -124,6 +125,11 @@ export class StudioState {
 	setPaidFallback(id: string) {
 		writeFallbackModel(id);
 		this.paidFallbackSaved = readFallbackModel();
+	}
+
+	/** A chat model's name without its maker: "Claude Opus 5.6". */
+	#plainName(id: string): string {
+		return this.chatModels.find((m) => m.id === id)?.name.replace(/^[^:]+: /, '') ?? shortModel(id);
 	}
 
 	/** Saves which model Clean up starts with in this browser. */

@@ -39,6 +39,16 @@ type Part = { type: string; text?: string; cache_control?: unknown };
 /** The text of the first user message. */
 const asked = (i: CleanupInput) => (buildCleanupBody(i, 'm').messages[1].content as Part[]).at(-1)!.text!;
 
+describe('the request', () => {
+	it('keeps image numbers out of the questions, for every kind of message', () => {
+		for (const i of [input, { ...input, edit: true }, marked]) expect(systemPrompt(i)).toContain('The person does not see image numbers.');
+	});
+
+	it('leaves room for models that think at length', () => {
+		expect(buildCleanupBody(marked, 'm').max_tokens).toBe(8000);
+	});
+});
+
 describe('parseReply', () => {
 	it('keeps a tidied prompt and title, and only suggestions the image model accepts', () => {
 		const r = parseReply(reply({ prompt: ' A fox. ', title: ' "Red fox asleep in snow." ', suggested: { aspect_ratio: '4:3', resolution: '2K' } }), input);

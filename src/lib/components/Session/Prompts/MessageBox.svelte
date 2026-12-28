@@ -202,6 +202,8 @@
 		return missing.length ? `Say what to change in area ${missing.join(', ')}` : '';
 	});
 	const canSend = $derived(marks ? !busy && c.session.target !== '' && readyToSend(marks) && touchBlock === '' : canAct && !locked && !gated);
+	/** The first-use question about Clean up's model is open; its answer is then the primary action. */
+	const choosingCleanup = $derived(c.choosingCleanup && studio.asksCleanupModel(c));
 	const cleanupChoice = $derived(studio.cleanupModelOf(c));
 	const cleanupInfo = $derived(cleanupOptions.find((m) => m.id === cleanupChoice));
 	const cleanupFree = $derived(cleanupInfo ? cleanupInfo.free : cleanupChoice.endsWith(':free'));
@@ -348,7 +350,9 @@
 				refs={next.sent.filter((r) => r.source !== 'working' && r.source !== 'guide').length}
 				generating={c.busy === 'generate' ? elapsed : null}
 				held={c.held !== null}
+				choosing={choosingCleanup}
 				cleaned={cleanedLine}
+				notice={choiceNotice}
 				cleanup={marksCleanup}
 			/>
 		{/if}
@@ -360,7 +364,6 @@
 			<Plan {c} plan={c.planning} {elapsed} />
 			<FallbackNotice {c} />
 		{:else if marks}
-			{@render choiceNotice()}
 			<FallbackNotice {c} />
 		{:else if gated && current}
 			<div class="ask-wrap">
@@ -464,7 +467,7 @@
 							</DropdownMenu.Root>
 						</span>
 					{/if}
-					<button class={['btn send', { primary: !c.held }]} type="button" data-track="send" disabled={!canSend} onclick={sendOrAsk}>
+					<button class={['btn send', { primary: !c.held && !choosingCleanup }]} type="button" data-track="send" disabled={!canSend} onclick={sendOrAsk}>
 						{#if c.busy === 'generate'}<Progress label="Generating" seconds={elapsed} />{:else}Send{/if}
 					</button>
 				</span>

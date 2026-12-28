@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { CleanupChoice } from '#lib/client/cleanup-choice.ts';
-	import { DEFAULT_CLEANUP_COST } from '#lib/config.ts';
+	import { CHEAP_CLEANUP_COST, DEFAULT_CLEANUP_COST } from '#lib/config.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 
 	/** Which model Clean up starts with, in this browser. A session's own choice in Advanced comes first. */
@@ -15,7 +15,8 @@
 
 	const choices = $derived<{ value: CleanupChoice; label: string; hint: string }[]>([
 		{ value: 'paid', label: studio.cleanupDefaultName, hint: `Paid: ${DEFAULT_CLEANUP_COST} each time, charged to your OpenRouter key and logged in Usage.` },
-		{ value: 'free', label: 'Free models', hint: 'Slower, and they sometimes fail or are busy.' }
+		{ value: 'cheap', label: studio.cleanupCheapName, hint: `Paid and slower: ${CHEAP_CLEANUP_COST} a reply.` },
+		{ value: 'free', label: 'Free models', hint: 'They sometimes fail or are busy.' }
 	]);
 </script>
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
-	import { CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
+	import { CHEAP_CLEANUP_MODEL, CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
 	import type { ChatMessageEntry, CleanupModelInfo, SessionItem } from '#lib/types.ts';
 	import { getStudio } from '#lib/components/Studio/studio.svelte.ts';
 	import MessageBox from './MessageBox.svelte';
@@ -49,7 +49,7 @@
 	}
 
 	/** Models Clean up can use. */
-	const cleanupOptions = $derived(withChain(studio.cleanupModels, [DEFAULT_CLEANUP_MODEL, ...CLEANUP_CHAIN], c.session.cleanupModel ?? ''));
+	const cleanupOptions = $derived(withChain(studio.cleanupModels, [DEFAULT_CLEANUP_MODEL, CHEAP_CLEANUP_MODEL, ...CLEANUP_CHAIN], c.session.cleanupModel ?? ''));
 	/** Models Plan image can use. */
 	const planOptions = $derived(withChain(studio.chatModels, PLAN_CHAIN, c.session.planModel ?? ''));
 </script>

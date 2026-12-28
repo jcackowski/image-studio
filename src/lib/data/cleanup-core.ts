@@ -105,6 +105,7 @@ export function systemPrompt(input: CleanupInput): string {
 		`- Ask about the conflicts and open points that would change the image most, at most ${MAX_QUESTIONS} at a time, the most important first. Put related points in one question.`,
 		'- Ask only what the images, the notes and the earlier answers do not settle. Decide small details yourself. Never ask for confirmation, and never ask the same thing twice.',
 		`- Write each question in terms of this image, with 2 to ${MAX_OPTIONS} options that would look clearly different. An option has a "label" of at most 8 words and a "detail" of one sentence saying what would be seen. "default" is the 0-based index of the one you suggest.`,
+		'- The person does not see image numbers. In "question", "options" and "open", never write "image 1", "image 2" and so on: call the image being changed "the image", and a reference "your reference image", adding what it shows when there is more than one.',
 		input.marks ? '- "marks" holds the numbers of the areas the question is about.' : '- Leave "marks" empty.',
 		'- When what is left is too small to matter, the request is settled: leave "questions" and "open" empty. A request that is already clear is settled at once, and most need no more than one round.',
 		'',
@@ -229,7 +230,8 @@ export function buildCleanupBody(input: CleanupInput, model: string, params: rea
 	return jsonRequest(model, params, {
 		temperature: 0,
 		seed: CLEANUP_SEED,
-		maxTokens: 5000,
+		// Thinking counts too: models that think at length use over 5000.
+		maxTokens: 8000,
 		schemaName: 'image_request',
 		schema: responseSchema(input),
 		messages: messages(input, model)

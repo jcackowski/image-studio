@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { formatUsd, priceLabel, shortModel } from '#lib/client/format.ts';
-	import { CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
+	import { CHEAP_CLEANUP_MODEL, CLEANUP_CHAIN, DEFAULT_CLEANUP_MODEL, PLAN_CHAIN } from '#lib/config.ts';
 	import type { CleanupModelInfo, Preview, Shape } from '#lib/types.ts';
 	import { RadioGroup } from 'bits-ui';
 	import { tick } from 'svelte';
@@ -263,7 +263,7 @@
 			<ModelPicker
 				id="{uid}-cleanup-model"
 				models={cleanupOptions}
-				chain={[DEFAULT_CLEANUP_MODEL, ...CLEANUP_CHAIN]}
+				chain={[DEFAULT_CLEANUP_MODEL, CHEAP_CLEANUP_MODEL, ...CLEANUP_CHAIN]}
 				value={cleanupChoice}
 				detail={priceLabel}
 				chainHeading="Default, then the free fallbacks"

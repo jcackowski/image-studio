@@ -18,9 +18,12 @@ export const CLEANUP_CHAIN = [
 ];
 
 /** What Clean up starts with unless a session or the browser chose otherwise. Paid, so the first use asks. */
-export const DEFAULT_CLEANUP_MODEL = 'anthropic/claude-sonnet-5.6';
-/** What a cleanup with it usually costs, as the app says it (1.9 cents on average over 16 varied requests). */
-export const DEFAULT_CLEANUP_COST = 'about 2¢';
+export const DEFAULT_CLEANUP_MODEL = 'anthropic/claude-opus-5.6';
+/** What a cleanup with it costs, as the app says it (3 to 6 cents in tests, questions included). */
+export const DEFAULT_CLEANUP_COST = 'about 3–6¢';
+/** The cheaper paid model offered beside it: about a seventh of the cost, and about twice as slow. */
+export const CHEAP_CLEANUP_MODEL = 'moonshotai/kimi-k3.2-flash';
+export const CHEAP_CLEANUP_COST = 'under 1¢';
 
 export const CLEANUP_SEED = 7;
 
@@ -50,7 +53,7 @@ export const DEFAULT_LIMIT = 10;
 export const KEY_EXPIRATION = '90-days';
 
 /** Bump when the cleanup system prompt or reply changes, so cached replies are not reused. */
-export const CLEANUP_PROMPT_VERSION = 13;
+export const CLEANUP_PROMPT_VERSION = 14;
 
 /** How many times Clean up may ask before it has to settle the rest itself. */
 export const CLEANUP_MAX_ROUNDS = 4;

@@ -28,13 +28,17 @@
 		generating: number | null;
 		/** Paid answers are held to download or discard: Send only says so, so it isn't the primary action. */
 		held: boolean;
+		/** The first-use question about Clean up's model is open: its answer is the primary action, not Send. */
+		choosing: boolean;
 		/** Who cleaned the notes up, with Undo; nothing when they are your own. */
 		cleaned: Snippet;
+		/** The first-use question about Clean up's model, above the buttons. */
+		notice: Snippet;
 		/** The Clean up button. */
 		cleanup: Snippet;
 	}
 
-	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating, held, cleaned, cleanup }: Props = $props();
+	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating, held, choosing, cleaned, notice, cleanup }: Props = $props();
 
 	const uid = $props.id();
 
@@ -78,9 +82,10 @@
 	{/if}
 	{@render cleaned()}
 	<p class="hint" id="{uid}-hint">{block || hint}</p>
+	{@render notice()}
 	<div class="toolbar">
 		{@render cleanup()}
-		<button class={['btn send', { primary: !held }]} type="button" data-track="send_marked" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
+		<button class={['btn send', { primary: !held && !choosing }]} type="button" data-track="send_marked" disabled={!cansend} aria-describedby="{uid}-hint" onclick={onsend}>
 			{#if generating !== null}<Progress label="Generating" seconds={generating} />{:else}Send{/if}
 		</button>
 	</div>
