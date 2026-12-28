@@ -29,9 +29,15 @@ describe('usage events endpoint', () => {
 		const res = await worker.fetch(post(batch([click, image])), env);
 		expect(res.status).toBe(204);
 		expect(env.EVENTS.writeDataPoint.mock.calls.map(([p]) => p)).toEqual([
-			{ indexes: [VISIT], blobs: ['ui_click', 'session', 'send', '', '', '', 'US', 'phone'], doubles: [12] },
-			{ indexes: [VISIT], blobs: ['generate_image', 'session', 'google/x-2.1:free', 'new', 'done', '', 'US', 'phone'], doubles: [40] }
+			{ indexes: [expect.any(String)], blobs: ['ui_click', 'session', 'send', '', '', '', 'US', 'phone', VISIT], doubles: [12] },
+			{ indexes: [expect.any(String)], blobs: ['generate_image', 'session', 'google/x-2.1:free', 'new', 'done', '', 'US', 'phone', VISIT], doubles: [40] }
 		]);
+	});
+
+	it('gives every event its own index, so a batch is not sampled', async () => {
+		const env = makeEnv();
+		await worker.fetch(post(batch([click, click, click])), env);
+		expect(new Set(env.EVENTS.writeDataPoint.mock.calls.map(([p]) => p.indexes[0])).size).toBe(3);
 	});
 
 	it('drops unknown events and views, and anything that could be typed text, and keeps the rest', async () => {

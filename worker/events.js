@@ -24,6 +24,7 @@ function isValid(e) {
 /**
  * Stores a batch of the app's usage events in Workers Analytics Engine, one data point each. Anyone can post here, so
  * only the live site's own batches are read and only known events are kept; the rest are dropped.
+ * Each event gets an index of its own: Analytics Engine samples per index, and a batch sharing one loses events.
  * The order of the blobs is the dataset's column order (`docs/analytics.md`): add new ones at the end only.
  */
 export async function recordEvents(request, env) {
@@ -47,8 +48,8 @@ export async function recordEvents(request, env) {
 	const country = request.cf?.country ?? '';
 	for (const e of events.filter(isValid)) {
 		env.EVENTS.writeDataPoint({
-			indexes: [visit],
-			blobs: [e.event, e.view, ...SLOTS.map((s) => e[s] ?? ''), country, device],
+			indexes: [crypto.randomUUID()],
+			blobs: [e.event, e.view, ...SLOTS.map((s) => e[s] ?? ''), country, device, visit],
 			doubles: [Number.isFinite(e.at) ? e.at : 0]
 		});
 	}
