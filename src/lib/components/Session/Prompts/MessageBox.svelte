@@ -4,6 +4,7 @@
 	import type { Composer } from '#lib/client/composer.svelte.ts';
 	import { formatUsd, plural, priceTagged, shortModel } from '#lib/client/format.ts';
 	import { thumbUrl } from '#lib/client/library-image.ts';
+	import { mentionedImages } from '#lib/image-mentions.ts';
 	import { markedSendable } from '#lib/session-request.ts';
 	import { REDRAW_WARN, redraws } from '#lib/redraws.ts';
 	import { missingNotes, readyToSend } from '#lib/marks.ts';
@@ -32,6 +33,7 @@
 	import CleanupChoiceNotice from './CleanupQuestions/CleanupChoiceNotice.svelte';
 	import { chooseCleanup, cleanUp, settle, undoCleanup, type CleanupEnd } from './CleanupQuestions/cleanup-actions.ts';
 	import FallbackNotice from './FallbackNotice.svelte';
+	import ImageKey from './ImageKey.svelte';
 	import Plan from './Plan';
 	import { startPlan, undoPlan } from './Plan/plan-actions.ts';
 	import Progress from './Progress.svelte';
@@ -254,6 +256,18 @@
 			return { ...p, key: `${typeof p.source === 'object' ? p.source.recipe : 'board'}:${p.id}`, on, dropped, tip };
 		});
 	});
+	/** Which picture each image number in the text or the marks' notes is, in the order they are sent. */
+	const imageKey = $derived(
+		mentionedImages(marks ? marks.map((m) => m.note) : [c.text]).map((n) => {
+			const s = next.sent.find((x) => x.badge === n);
+			if (!s) return { n, label: 'not attached', src: null };
+			const seq = next.working?.item.seq;
+			const thumb = next.working ? thumbOf(next.working.item) : null;
+			if (s.source === 'working') return { n, label: `#${seq}, being changed`, src: thumb };
+			if (s.source === 'guide') return { n, label: `#${seq} with your marks`, src: thumb };
+			return { n, label: s.label || 'reference', src: refPills.find((p) => p.id === s.id)?.src ?? null };
+		})
+	);
 	/** The recipes' references, switched on and off in the Recipes group (the board holds only images you added). */
 	const recipeRefs = $derived(refPills.filter((p) => p.source !== 'board'));
 	/** The line's groups: empty ones are left out. */
@@ -352,6 +366,7 @@
 				held={c.held !== null}
 				choosing={choosingCleanup}
 				cleaned={cleanedLine}
+				key={marksKey}
 				notice={choiceNotice}
 				cleanup={marksCleanup}
 			/>
@@ -387,6 +402,7 @@
 				oninput={() => schedulePreview(studio, c)}
 				{onkeydown}
 			></textarea>
+			<ImageKey images={imageKey} />
 			{#if current}
 				{@const warn = redrawn >= REDRAW_WARN}
 				<p class="redraws">
@@ -507,6 +523,8 @@
 {/snippet}
 
 {#snippet marksCleanup()}{@render cleanupButton(false)}{/snippet}
+
+{#snippet marksKey()}<ImageKey images={imageKey} />{/snippet}
 
 {#snippet choiceNotice()}
 	<CleanupChoiceNotice {c} onchoose={async (choice) => cleanupEnded(await chooseCleanup(studio, c, choice))} />

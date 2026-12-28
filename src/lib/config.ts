@@ -19,8 +19,8 @@ export const CLEANUP_CHAIN = [
 
 /** What Clean up starts with unless a session or the browser chose otherwise. Paid, so the first use asks. */
 export const DEFAULT_CLEANUP_MODEL = 'anthropic/claude-opus-5.6';
-/** What a cleanup with it costs, as the app says it (3 to 6 cents in tests, questions included). */
-export const DEFAULT_CLEANUP_COST = 'about 3–6¢';
+/** What a cleanup with it costs, as the app says it (3 to 7 cents in use, questions included). */
+export const DEFAULT_CLEANUP_COST = 'about 3–7¢';
 /** The cheaper paid model offered beside it: about a seventh of the cost, and about twice as slow. */
 export const CHEAP_CLEANUP_MODEL = 'moonshotai/kimi-k3.2-flash';
 export const CHEAP_CLEANUP_COST = 'under 1¢';

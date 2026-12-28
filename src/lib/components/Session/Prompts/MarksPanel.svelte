@@ -30,6 +30,8 @@
 		held: boolean;
 		/** The first-use question about Clean up's model is open: its answer is the primary action, not Send. */
 		choosing: boolean;
+		/** Which picture each image number in the notes is. */
+		key: Snippet;
 		/** Who cleaned the notes up, with Undo; nothing when they are your own. */
 		cleaned: Snippet;
 		/** The first-use question about Clean up's model, above the buttons. */
@@ -38,7 +40,7 @@
 		cleanup: Snippet;
 	}
 
-	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating, held, choosing, cleaned, notice, cleanup }: Props = $props();
+	let { marks, seq, disabled, onmark, onclear, onsend, cansend, block, refs, generating, held, choosing, key, cleaned, notice, cleanup }: Props = $props();
 
 	const uid = $props.id();
 
@@ -80,6 +82,7 @@
 	{#if long}
 		<button class="link more" type="button" data-track="marks_full_notes" aria-expanded={full} aria-controls="{uid}-notes" onclick={() => (full = !full)}>{full ? 'Shorten the notes' : 'Show the full notes'}</button>
 	{/if}
+	{@render key()}
 	{@render cleaned()}
 	<p class="hint" id="{uid}-hint">{block || hint}</p>
 	{@render notice()}
