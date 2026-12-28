@@ -19,9 +19,9 @@
 	import DownloadDialog from './DownloadDialog/index.ts';
 
 	/**
-	 * A session's shown image, large; then its outputs as numbered frames, newest first, grouped by shot
-	 * once there is more than one (the working image's shot first); then `children` (the references board). Each shot
-	 * opens and closes: unless the user chose, only the shots with the working and the shown image are open.
+	 * A session's shown image, large; then its outputs as numbered frames, newest first, in a tray for each
+	 * shot (the working image's shot first); then `children` (the references board). Once there is more than one, each
+	 * shot opens and closes: unless the user chose, only the shots with the working and the shown image are open.
 	 *
 	 * The stage shows the working image (the one the next message changes: accent edge, and Working on) unless
 	 * another is being viewed, which has Work on this instead. The stage's own width sets the layout (container
@@ -372,7 +372,7 @@
 			<IconButton icon={outputs.hidden ? 'down' : 'up'} label={outputs.hidden ? 'Show Outputs' : 'Hide Outputs'} expanded={!outputs.hidden} controls="{uid}-outputs-body" onclick={() => outputs.toggle()} />
 		</div>
 		<div class="collapsible outputs-body" id="{uid}-outputs-body" hidden={outputs.hidden}>
-			<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Click an image to view it above. The next message works on the image marked Working on; press Work on this to choose another. Drag an image to References below to add it.</span>
+			<span class="hint">Newest first, by shot. Click an image to view it above. The next message works on the image marked Working on; press Work on this to choose another. Drag an image to References below to add it.</span>
 			{@render outputsList()}
 		</div>
 	</section>
@@ -381,7 +381,7 @@
 {#if part === 'outputs'}
 	<div class="outputs-body">
 		{#if spentText}<p class="spent-line"><strong>{spentText}</strong> on this session, including deleted images and the calls made for it behind the scenes.</p>{/if}
-		<span class="hint">Newest first{shots.length > 1 ? ', by shot' : ''}. Tap an image to view it. Work on this picks the image the next message changes; ⋯ has Use as reference and Delete.</span>
+		<span class="hint">Newest first, by shot. Tap an image to view it. Work on this picks the image the next message changes; ⋯ has Use as reference and Delete.</span>
 		{@render outputsList()}
 	</div>
 {/if}
@@ -411,27 +411,31 @@
 {/snippet}
 
 {#snippet outputsList()}
-	{#if shots.length > 1}
-		{#each shots as shot (shot.shot)}
-			{@const isOpen = shotOpen(shot, shown?.uid ?? null, shotChoices[shot.shot])}
-			{@const newest = shot.items[0]}
-			{@const thumb = isOpen ? undefined : thumbUrl(newest.files[0], newest.sha256[0])}
-			{@const viewing = !isOpen && !working && shot.items.some((i) => i.uid === shown?.uid)}
-			<section class="shot" aria-labelledby="{uid}-{shot.shot}">
-				<h3 class="shot-h" id="{uid}-{shot.shot}">
-					<button class="shot-toggle" type="button" data-track="toggle_shot" aria-expanded={isOpen} aria-controls="{uid}-{shot.shot}-images" onclick={() => onshot(shot.shot, !isOpen)}>
+	{#each shots as shot (shot.shot)}
+		{@const only = shots.length === 1}
+		{@const isOpen = only || shotOpen(shot, shown?.uid ?? null, shotChoices[shot.shot])}
+		{@const newest = shot.items[0]}
+		{@const thumb = isOpen ? undefined : thumbUrl(newest.files[0], newest.sha256[0])}
+		{@const viewing = !isOpen && !working && shot.items.some((i) => i.uid === shown?.uid)}
+		<section class="shot" aria-labelledby="{uid}-{shot.shot}">
+			<h3 class="shot-h" id="{uid}-{shot.shot}">
+				{#snippet name()}
+					<span class="shot-name">Shot {shot.number} <span class="hint">{plural(shot.items.length, 'image')}{shot.current ? ', working on' : ''}{viewing ? ', viewing' : ''}</span></span>
+				{/snippet}
+				{#if only}
+					<span class="shot-row">{@render name()}</span>
+				{:else}
+					<button class="shot-row shot-toggle" type="button" data-track="toggle_shot" aria-expanded={isOpen} aria-controls="{uid}-{shot.shot}-images" onclick={() => onshot(shot.shot, !isOpen)}>
 						{#if !isOpen}<span class="shot-thumb">{#if thumb}<img src={thumb} alt="" draggable="false" />{/if}</span>{/if}
-						<span class="shot-name">Shot {shot.number} <span class="hint">{plural(shot.items.length, 'image')}{shot.current ? ', working on' : ''}{viewing ? ', viewing' : ''}</span></span>
+						{@render name()}
 						<Icon name={isOpen ? 'up' : 'down'} size={16} />
 					</button>
-				</h3>
-				<!-- Only an open shot's cards are drawn, so a closed one doesn't read every thumbnail. -->
-				<div id="{uid}-{shot.shot}-images" hidden={!isOpen}>{#if isOpen}{@render frames(shot.items)}{/if}</div>
-			</section>
-		{/each}
-	{:else}
-		{@render frames(shots[0]?.items ?? [])}
-	{/if}
+				{/if}
+			</h3>
+			<!-- Only an open shot's cards are drawn, so a closed one doesn't read every thumbnail. -->
+			<div class="shot-images" id="{uid}-{shot.shot}-images" hidden={!isOpen}>{#if isOpen}{@render frames(shot.items)}{/if}</div>
+		</section>
+	{/each}
 {/snippet}
 
 {#snippet frames(list: SessionItem[])}
@@ -837,9 +841,15 @@
 	.titled .hint {
 		font-weight: 400;
 	}
+	/* A shot is a tray: its heading is the top row, and closed it folds to that row. */
 	.shot {
-		display: grid;
-		gap: var(--s-2);
+		min-width: 0;
+		background: var(--bg);
+		border-radius: 8px;
+	}
+	/* With a card's own border and padding, this puts the images on the heading's left edge. */
+	.shot-images {
+		padding: 0 var(--s-1) var(--s-1);
 	}
 	.shot-h {
 		margin: 0;
@@ -849,24 +859,26 @@
 	.shot-h .hint {
 		font-weight: 400;
 	}
-	/* The same row open or closed, so the headings and chevrons line up; closed, it adds the newest image. */
-	.shot-toggle {
+	/* The same row open, closed or alone, so the headings and chevrons line up; closed, it adds the newest image. */
+	.shot-row {
 		display: flex;
 		align-items: center;
 		gap: var(--s-3);
 		width: 100%;
 		min-height: var(--target-main);
 		padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+		border: 1px solid transparent;
+	}
+	.shot-toggle {
 		font: inherit;
 		color: var(--text);
 		text-align: left;
-		background: var(--surface);
-		border: 1px solid var(--grid);
-		border-radius: var(--r-control);
+		background: none;
+		border-radius: 8px;
 		cursor: pointer;
 	}
 	.shot-toggle:hover {
-		border-color: var(--control);
+		background: var(--surface-2);
 	}
 	.shot-toggle :global(svg) {
 		flex: none;
@@ -896,18 +908,22 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(9rem, calc(50% - var(--s-3) / 2)), 1fr));
-		gap: var(--s-3);
+		grid-template-columns: repeat(auto-fill, minmax(min(9rem, calc(50% - var(--s-2) / 2)), 1fr));
+		gap: var(--s-2);
 	}
 	.frame {
 		display: grid;
 		gap: var(--s-1);
 		align-content: start;
-		padding: var(--s-2);
-		background: var(--surface);
-		border: 1px solid var(--grid);
+		padding: var(--s-1);
+		border: 1px solid transparent;
 		border-radius: var(--r-control);
 		min-width: 0;
+	}
+	/* Only the working image and the one being viewed have an edge, so they stand out from the rest. */
+	.frame.selected,
+	.frame.viewed {
+		background: var(--surface);
 	}
 	.frame[draggable='true'] {
 		cursor: grab;
