@@ -25,7 +25,7 @@ function isValid(e) {
  * Stores a batch of the app's usage events in Workers Analytics Engine, one data point each. Anyone can post here, so
  * only the live site's own batches are read and only known events are kept; the rest are dropped.
  * Each event gets an index of its own: Analytics Engine samples per index, and a batch sharing one loses events.
- * The order of the blobs is the dataset's column order (`docs/analytics.md`): add new ones at the end only.
+ * The order of the blobs is the dataset's column order (`internal/docs/analytics.md`): add new ones at the end only.
  */
 export async function recordEvents(request, env) {
 	if (request.headers.get('Origin') !== `https://${LIVE_HOST}`) return reply(403);

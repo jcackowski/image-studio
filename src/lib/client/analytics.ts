@@ -6,7 +6,7 @@
  * names, ids or keys. A visit is a random id made on each page load and never stored, so visits can't be linked.
  *
  * Every event shares the same four slots. What each slot means is per event, documented here and in the tracking plan
- * (`docs/analytics.md`).
+ * (`internal/docs/analytics.md`).
  */
 import { readPref, writePref } from '#lib/client/prefs.ts';
 import type { View } from '#lib/client/routes.ts';
